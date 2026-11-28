@@ -100,6 +100,8 @@ export const STORAGE_KEYS = {
   WIZARD_FEATURE_FLAGS: 'gmao_wizard_feature_flags_v1',
   CURRENCY_CONFIG: 'gmao_currency_config_v1',
   FINANCIAL_BUDGETS: 'gmao_financial_budgets_v1',
+  FINANCIAL_BUDGETS_BY_YEAR: 'gmao_financial_budgets_by_year_v1',
+  EXCHANGE_RATES: 'gmao_historical_exchange_rates_v1',
   AUDIT_EVENTS: 'gmao_audit_events_v1',
   WORKSPACE_PROFILE: 'gmao_workspace_profile_v1',
   IDB_OFFLOADED_KEYS: 'gmao_idb_offloaded_keys_v1',
@@ -154,6 +156,7 @@ export const IDB_PRIMARY_KEYS: ReadonlySet<string> = new Set<string>([
   STORAGE_KEYS.PART_DESIGNATIONS,
   STORAGE_KEYS.SORTIE_EXTERNE,
   STORAGE_KEYS.FINANCIAL_BUDGETS,
+  STORAGE_KEYS.FINANCIAL_BUDGETS_BY_YEAR,
   STORAGE_KEYS.AUDIT_EVENTS,
 ]);
 

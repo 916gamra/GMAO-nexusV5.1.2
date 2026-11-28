@@ -445,6 +445,35 @@ export default function MonthlyExecutiveReportView({
         />
       </GmaoKpiGrid>
 
+      {/* Maker-Checker Honesty Banner (Transparency when unapproved claims exist in the selected month) */}
+      {(currentReport.excludedUnapprovedInMonth?.totalExcludedCount ?? 0) > 0 && (
+        <div
+          data-testid="monthly-pending-honesty-banner"
+          className="bg-amber-50/90 border border-amber-300/80 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-950 shadow-2xs print:hidden"
+        >
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+            <span>
+              <strong>Gouvernance Maker-Checker ({selectedMonth}) :</strong>{' '}
+              <strong>{currentReport.excludedUnapprovedInMonth?.totalExcludedCount}</strong> déclaration(s) non approuvée(s)
+              (BT: {currentReport.excludedUnapprovedInMonth?.correctiveCount} · PM:{' '}
+              {currentReport.excludedUnapprovedInMonth?.preventiveCount}) sont{' '}
+              <strong>exclues</strong> des coûts officiels et de la fiabilité tant qu&apos;elles ne sont pas validées.
+            </span>
+          </div>
+          {onNavigateToTab && (
+            <button
+              type="button"
+              onClick={() => onNavigateToTab('validation_center')}
+              className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-black text-[11px] inline-flex items-center gap-1.5 cursor-pointer shrink-0 shadow-xs"
+            >
+              <span>Ouvrir le Centre de Validation</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Month-over-Month Executive Delta Strip */}
       <div className="bg-white px-4 py-3 rounded-2xl border border-slate-200/80 shadow-xs flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex items-center gap-2 font-black text-slate-700 uppercase tracking-wider text-[11px]">
@@ -968,6 +997,11 @@ export default function MonthlyExecutiveReportView({
                     ))}
                   </tbody>
                 </table>
+                {currentReport.technicianBreakdown.length > 8 && (
+                  <div className="px-4 py-2 bg-slate-50 border-t border-slate-200/70 text-[11px] font-semibold text-slate-600 text-right">
+                    + {currentReport.technicianBreakdown.length - 8} autre(s) intervenant(s) inclus dans l&apos;export Excel
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -1048,8 +1082,8 @@ export default function MonthlyExecutiveReportView({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200/70">
-                    {criticalShortages.map((item) => (
-                      <tr key={item.ref} className="hover:bg-rose-50/30 transition-colors">
+                    {criticalShortages.map((item, idx) => (
+                      <tr key={`${item.status}-${item.ref}-${idx}`} className="hover:bg-rose-50/30 transition-colors">
                         <td className="py-2.5 px-3 border-r border-slate-100">
                           <span
                             className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold ${
@@ -1080,6 +1114,11 @@ export default function MonthlyExecutiveReportView({
                     ))}
                   </tbody>
                 </table>
+                {currentReport.ruptureCount + currentReport.alerteCount > criticalShortages.length && (
+                  <div className="px-4 py-2 bg-rose-50/50 border-t border-rose-200/70 text-[11px] font-semibold text-rose-900 text-right">
+                    + {currentReport.ruptureCount + currentReport.alerteCount - criticalShortages.length} autre(s) article(s) sous seuil — liste complète dans l&apos;export Excel
+                  </div>
+                )}
               </div>
             )}
           </div>

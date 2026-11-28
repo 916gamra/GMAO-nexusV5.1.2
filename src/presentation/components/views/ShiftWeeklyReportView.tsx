@@ -86,7 +86,7 @@ export default function ShiftWeeklyReportView({
   preventiveExecutions = [],
   sortieDemands: propSortieDemands,
   sortiesExterne: propSortiesExterne,
-  machines = [],
+  machines: propMachines,
   onNavigateToTab,
   showToast,
 }: ShiftWeeklyReportViewProps) {
@@ -94,8 +94,10 @@ export default function ShiftWeeklyReportView({
   const { config: currencyConfig, formatCurrency } = useCurrency();
   const storeSortieDemands = useGmaoStore((s) => s.sortieDemands);
   const storeSortiesExterne = useGmaoStore((s) => s.sortiesExterne);
+  const storeMachines = useGmaoStore((s) => s.machines || []);
   const sortieDemands = propSortieDemands ?? storeSortieDemands ?? [];
   const sortiesExterne = propSortiesExterne ?? storeSortiesExterne ?? [];
+  const machines = propMachines && propMachines.length > 0 ? propMachines : storeMachines;
 
   // Default period: LAST_7_DAYS (last 7 calendar days inclusive: [today - 6 days .. today])
   const [preset, setPreset] = useState<PeriodPreset>('LAST_7_DAYS');
@@ -1253,6 +1255,11 @@ export default function ShiftWeeklyReportView({
                     ))}
                   </tbody>
                 </table>
+                {report.preventiveOverdueSnapshotCount > report.overdueTasksSample.length && (
+                  <div className="px-3 py-2 bg-rose-50/50 border-t border-rose-200/70 text-[11px] font-semibold text-rose-900 text-right">
+                    + {report.preventiveOverdueSnapshotCount - report.overdueTasksSample.length} autre(s) tâche(s) en retard (voir export Excel B3)
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -1515,6 +1522,11 @@ export default function ShiftWeeklyReportView({
                       </span>
                     </div>
                   ))}
+                  {report.technicianBreakdown.length > 8 && (
+                    <span className="px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-600">
+                      + {report.technicianBreakdown.length - 8} autre(s) intervenant(s)
+                    </span>
+                  )}
                 </div>
               )}
             </div>

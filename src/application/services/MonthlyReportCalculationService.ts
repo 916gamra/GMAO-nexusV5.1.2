@@ -21,6 +21,35 @@ export interface UnapprovedClaimLike {
   [key: string]: unknown;
 }
 
+/**
+ * Canonical archive predicate for stock/PDR articles across Monthly, Shift/Weekly, and Financial engines.
+ * Archived articles remain eligible for historical price lookup (`stockPriceMap`), but are excluded from
+ * active stock valuation, reorder alerts, and catalog shortage counts.
+ */
+export function isStockItemArchived(item: unknown): boolean {
+  if (!item || typeof item !== 'object') return false;
+  const rec = item as Record<string, unknown>;
+  if (
+    rec.archived === true ||
+    rec.isArchived === true ||
+    rec.is_active === false ||
+    rec.actif === false
+  ) {
+    return true;
+  }
+  const st = String(rec.statut || rec.status || rec.etat || '')
+    .trim()
+    .toUpperCase();
+  return (
+    st === 'ARCHIVE' ||
+    st === 'ARCHIVEE' ||
+    st === 'ARCHIVÉ' ||
+    st === 'ARCHIVÉE' ||
+    st === 'INACTIF' ||
+    st === 'OBSOLETE'
+  );
+}
+
 export interface ReportStockItemLike {
   ref?: string;
   reference?: string;
@@ -395,6 +424,13 @@ export interface MonthlyFactoryReportData {
   externalBobinageCost: number;
   totalOfficialMaintenanceCost: number;
   machineCostBreakdown: MachineOfficialCostRow[];
+
+  // 6. Maker-Checker Transparency: unapproved field claims excluded from this month's official KPIs
+  excludedUnapprovedInMonth?: {
+    correctiveCount: number;
+    preventiveCount: number;
+    totalExcludedCount: number;
+  };
 }
 
 export interface MonthOverMonthDelta {
@@ -515,9 +551,10 @@ export class MonthlyReportCalculationService {
     };
 
     // =========================================================================
-    // 1. Inventory Valuation & Alerts
+    // 1. Inventory Valuation & Alerts (Active Stock Items Only)
     // =========================================================================
     let stockValuationTotal = 0;
+    let activeStockItemsCount = 0;
     let ruptureCount = 0;
     let alerteCount = 0;
     const ruptureItems: MonthlyFactoryReportData['ruptureItems'] = [];
@@ -525,14 +562,24 @@ export class MonthlyReportCalculationService {
     const stockPriceMap = new Map<string, number>();
 
     (stockItems || []).forEach((item) => {
+      if (!item || typeof item !== 'object') return;
       const ref = String(item.ref || item.reference || item.code_article || 'REF').trim();
-      const stock = Number(item.stockActuel ?? item.stock ?? item.stockInitial ?? 0);
-      const seuil = Number(item.seuil ?? item.stockMin ?? 5);
       const price = Number(item.prix_unitaire ?? item.prixUnitaire ?? item.prix_achat_ht ?? item.prix ?? item.unitPrice ?? 0);
 
+      // Keep archived prices available in lookup map for historical movement cost attribution
       if (ref && price > 0) {
         stockPriceMap.set(ref.toUpperCase(), price);
       }
+
+      if (isStockItemArchived(item)) return;
+
+      activeStockItemsCount++;
+      const stock = Number(item.stockActuel ?? item.stock ?? item.stockInitial ?? 0);
+      const rawSeuil = item.seuil ?? item.stockMin;
+      const seuil =
+        rawSeuil !== undefined && rawSeuil !== null && String(rawSeuil).trim() !== ''
+          ? Math.max(0, Number(rawSeuil) || 0)
+          : 0;
 
       stockValuationTotal += Math.max(0, stock) * (price > 0 ? price : 0);
 
@@ -545,7 +592,7 @@ export class MonthlyReportCalculationService {
           seuil,
           prixUnitaire: price,
         });
-      } else if (stock <= seuil) {
+      } else if (seuil > 0 && stock <= seuil) {
         alerteCount++;
         alerteItems.push({
           ref,
@@ -601,17 +648,22 @@ export class MonthlyReportCalculationService {
         monthSortiesCount++;
         monthConsumptionCost += cost;
 
-        const existing = consumedPartsMap.get(ref);
+        const refKey = ref.toUpperCase();
+        const existing = consumedPartsMap.get(refKey);
         if (existing) {
           existing.quantity += qty;
-          existing.totalCost += cost;
+          existing.totalCost = Number((existing.totalCost + cost).toFixed(2));
+          existing.unitPrice =
+            existing.quantity > 0
+              ? Number((existing.totalCost / existing.quantity).toFixed(2))
+              : existing.unitPrice;
         } else {
-          consumedPartsMap.set(ref, {
+          consumedPartsMap.set(refKey, {
             ref,
             designation: String(m.designation || ref).trim(),
             quantity: qty,
-            unitPrice: price,
-            totalCost: cost,
+            unitPrice: Number(price.toFixed(2)),
+            totalCost: Number(cost.toFixed(2)),
             unit: String(m.unit || m.unite || 'pcs'),
           });
         }
@@ -681,8 +733,10 @@ export class MonthlyReportCalculationService {
       return entry;
     };
 
+    let excludedUnapprovedCorrectiveInMonth = 0;
+
     (correctiveInterventions || []).forEach((ci) => {
-      if (!ci || isUnapprovedFieldClaim(ci)) return;
+      if (!ci) return;
       const status = String(ci.statut || ci.etat || '').toUpperCase();
       const isClosed = status === 'CLOTURE' || status === 'FERME' || status === 'TERMINE';
       const ciDate = normalizeDateToYMD(
@@ -698,6 +752,13 @@ export class MonthlyReportCalculationService {
       if (!ciDate || !ciDate.startsWith(targetMonth)) return;
 
       const meta = resolveRecordAssetMeta(ci, 'code_machine');
+
+      if (isUnapprovedFieldClaim(ci)) {
+        if (matchesClassFilter(meta.assetClass)) {
+          excludedUnapprovedCorrectiveInMonth++;
+        }
+        return;
+      }
 
       // Isolate active PRODUCTION interventions for MTBF / MTTR / Availability
       if (meta.assetClass === 'PRODUCTION' && !meta.isArchived) {
@@ -806,12 +867,20 @@ export class MonthlyReportCalculationService {
     // =========================================================================
     // 4. Preventive Maintenance Discipline & Technician Distribution
     // =========================================================================
+    let excludedUnapprovedPreventiveInMonth = 0;
     const monthExecutions = (preventiveExecutions || []).filter((e) => {
-      if (!e || isUnapprovedFieldClaim(e)) return false;
+      if (!e) return false;
       const meta = resolveRecordAssetMeta(e, 'machineCode');
       if (!matchesClassFilter(meta.assetClass)) return false;
       const eDate = normalizeDateToYMD(e.executedAt);
-      return (e.periodMonth && e.periodMonth === targetMonth) || (eDate && eDate.startsWith(targetMonth));
+      const inTargetMonth =
+        (e.periodMonth && e.periodMonth === targetMonth) || Boolean(eDate && eDate.startsWith(targetMonth));
+      if (!inTargetMonth) return false;
+      if (isUnapprovedFieldClaim(e)) {
+        excludedUnapprovedPreventiveInMonth++;
+        return false;
+      }
+      return true;
     });
 
     monthExecutions.forEach((exec) => {
@@ -946,7 +1015,7 @@ export class MonthlyReportCalculationService {
       periodMonth: targetMonth,
       assetClassFilter: assetClass,
       stockValuationTotal: Number(stockValuationTotal.toFixed(2)),
-      stockItemsCount: (stockItems || []).length,
+      stockItemsCount: activeStockItemsCount,
       ruptureCount,
       alerteCount,
       ruptureItems: ruptureItems.slice(0, 10),
@@ -984,6 +1053,12 @@ export class MonthlyReportCalculationService {
       externalBobinageCost: Number(externalBobinageCost.toFixed(2)),
       totalOfficialMaintenanceCost,
       machineCostBreakdown,
+      excludedUnapprovedInMonth: {
+        correctiveCount: excludedUnapprovedCorrectiveInMonth,
+        preventiveCount: excludedUnapprovedPreventiveInMonth,
+        totalExcludedCount:
+          excludedUnapprovedCorrectiveInMonth + excludedUnapprovedPreventiveInMonth,
+      },
     };
   }
 

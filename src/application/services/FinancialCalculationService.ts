@@ -18,7 +18,7 @@ import {
   BudgetCategoryKey,
   EMPTY_FISCAL_BUDGET,
 } from '../../domain/finance/entities/FinancialBudget';
-import { isUnapprovedFieldClaim } from './MonthlyReportCalculationService';
+import { isStockItemArchived, isUnapprovedFieldClaim } from './MonthlyReportCalculationService';
 import { filterActiveMachines, type MachineLifecycleLike } from '../../utils/activeMachines';
 import { AvailabilityCalculationService } from '../../domain/services/AvailabilityCalculationService';
 
@@ -686,7 +686,7 @@ export class FinancialCalculationService {
       let partsCost = 0;
       if (Array.isArray(ci.pieces_utilisees) && ci.pieces_utilisees.length > 0) {
         partsCost = ci.pieces_utilisees.reduce((sum: number, p: FinancialSpareLineLike) => {
-          const q = Math.max(0, Number(p.quantite ?? p.qte ?? 1));
+          const q = Math.max(0, Number(p.quantite ?? p.qte ?? (p as any).qty ?? 1));
           const refKey = String(p.ref || p.ref_article || p.code_article || p.code || '').trim().toUpperCase();
           const pr = Math.max(
             0,
@@ -789,9 +789,10 @@ export class FinancialCalculationService {
       }
     });
 
-    // 5. تقييم المخزون الحالي (Stock Valuation au PMP / Prix Moyen Pondéré)
+    // 5. تقييم المخزون الحالي (Stock Valuation au PMP / Prix Moyen Pondéré — Articles Actifs uniquement)
     let stockValuationPMP_MAD = 0;
     stock.forEach((item) => {
+      if (isStockItemArchived(item)) return;
       const qte = Math.max(0, Number(item.stockActuel ?? item.quantite ?? 0));
       const pmp = Math.max(0, Number(item.prix_unitaire ?? item.pmp ?? item.prix ?? 0));
       stockValuationPMP_MAD += qte * pmp;

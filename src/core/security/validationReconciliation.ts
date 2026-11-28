@@ -1327,6 +1327,23 @@ export function computeStockReorderAlerts({
 
   for (const raw of stockItems || []) {
     if (!raw || typeof raw !== 'object') continue;
+    const rawStatus = String((raw as any).statut || (raw as any).status || (raw as any).etat || '')
+      .trim()
+      .toUpperCase();
+    if (
+      (raw as any).archived === true ||
+      (raw as any).isArchived === true ||
+      (raw as any).is_active === false ||
+      (raw as any).actif === false ||
+      rawStatus === 'ARCHIVE' ||
+      rawStatus === 'ARCHIVEE' ||
+      rawStatus === 'ARCHIVÉ' ||
+      rawStatus === 'ARCHIVÉE' ||
+      rawStatus === 'INACTIF' ||
+      rawStatus === 'OBSOLETE'
+    ) {
+      continue;
+    }
     const ref = String(raw.ref || raw.reference || raw.code_article || raw.id || '').trim();
     if (!ref) continue;
 

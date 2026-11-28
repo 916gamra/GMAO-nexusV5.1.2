@@ -580,6 +580,7 @@ export function buildShiftOrWeeklyReport({
       name: string;
       assetClass: 'PRODUCTION' | 'SYSTEM_GENERAL';
       systemTypeCode: string;
+      isArchived: boolean;
     }
   >();
 
@@ -599,6 +600,14 @@ export function buildShiftOrWeeklyReport({
     const mClass = getMachineAssetClass(m);
     const sysType = String(m.system_type_code || (mClass === 'SYSTEM_GENERAL' ? 'SYS-AUTRE' : '')).trim().toUpperCase();
     const mName = String(m.nom || m.designation || m.name || rawCodes[0]).trim();
+    const st = String(m.status || m.statut || '').trim().toUpperCase();
+    const isArchived =
+      st === 'ARCHIVEE' ||
+      st === 'ARCHIVE' ||
+      st === 'ARCHIVÉE' ||
+      m.archived === true ||
+      m.is_active === false ||
+      m.actif === false;
 
     for (const c of rawCodes) {
       machineInfoMap.set(c, {
@@ -606,6 +615,7 @@ export function buildShiftOrWeeklyReport({
         name: mName,
         assetClass: mClass,
         systemTypeCode: sysType,
+        isArchived,
       });
     }
   });
@@ -618,6 +628,7 @@ export function buildShiftOrWeeklyReport({
     machineCode: string;
     machineName: string;
     systemTypeCode: string;
+    isArchived: boolean;
   } => {
     const explicitClass = String(record?.asset_class || '').trim().toUpperCase();
     const rawCode = String(
@@ -650,6 +661,7 @@ export function buildShiftOrWeeklyReport({
       machineCode: info?.code || rawCode || 'GLOBAL',
       machineName: String(record?.nom_machine || record?.machineName || info?.name || rawCode || 'GLOBAL'),
       systemTypeCode: sysType,
+      isArchived: Boolean(info?.isArchived),
     };
   };
 
@@ -786,7 +798,7 @@ export function buildShiftOrWeeklyReport({
       systemGeneralCorrectiveInPeriod++;
       if (isClosed) systemGeneralCorrectiveClosedInPeriod++;
       ensureSysGenBucket(meta.systemTypeCode).correctiveCount++;
-    } else {
+    } else if (!meta.isArchived) {
       productionCorrectiveInPeriod.push(ci);
     }
 
@@ -854,20 +866,22 @@ export function buildShiftOrWeeklyReport({
       tEntry.totalHours = Number((tEntry.totalHours + workMins / 60).toFixed(1));
     }
 
-    const existingM = machineFailuresMap.get(meta.machineCode);
-    if (existingM) {
-      existingM.failureCount++;
-      existingM.totalDowntimeHours = Number(
-        (existingM.totalDowntimeHours + (dtHours > 0 ? dtHours : 0)).toFixed(1)
-      );
-    } else {
-      machineFailuresMap.set(meta.machineCode, {
-        machineCode: meta.machineCode,
-        machineName: meta.machineName,
-        assetClass: meta.assetClass,
-        failureCount: 1,
-        totalDowntimeHours: Number((dtHours > 0 ? dtHours : 0).toFixed(1)),
-      });
+    if (!meta.isArchived) {
+      const existingM = machineFailuresMap.get(meta.machineCode);
+      if (existingM) {
+        existingM.failureCount++;
+        existingM.totalDowntimeHours = Number(
+          (existingM.totalDowntimeHours + (dtHours > 0 ? dtHours : 0)).toFixed(1)
+        );
+      } else {
+        machineFailuresMap.set(meta.machineCode, {
+          machineCode: meta.machineCode,
+          machineName: meta.machineName,
+          assetClass: meta.assetClass,
+          failureCount: 1,
+          totalDowntimeHours: Number((dtHours > 0 ? dtHours : 0).toFixed(1)),
+        });
+      }
     }
   });
 
@@ -875,8 +889,9 @@ export function buildShiftOrWeeklyReport({
     .sort((a, b) => b.failureCount - a.failureCount || b.totalDowntimeHours - a.totalDowntimeHours)
     .slice(0, 5);
 
-  const productionMachinesCount = Math.max(1, activeProductionMachines.length || 1);
-  const scheduledProductionHours = productionMachinesCount * daysCount * 8;
+  const productionMachinesCount = activeProductionMachines.length;
+  const scheduledProductionHours =
+    productionMachinesCount > 0 ? productionMachinesCount * daysCount * 8 : 0;
   const mttrHours = AvailabilityCalculationService.calculateMTTR(productionCorrectiveInPeriod);
   const mttrFormatted = AvailabilityCalculationService.formatMTTR(productionCorrectiveInPeriod);
   const mtbfHours = AvailabilityCalculationService.calculateMTBF(
@@ -1010,7 +1025,30 @@ export function buildShiftOrWeeklyReport({
     machines,
   });
 
-  const preventiveOverdueSnapshotCount = overdueTasksList.length;
+  // Synchronize overdueTasksList with pmCompliance OVERDUE items so KPI counts and table rows never contradict
+  const mergedOverdueMap = new Map<string, OverduePreventiveTaskSnapshotItem>();
+  for (const item of pmCompliance.items) {
+    if (item.status !== 'OVERDUE') continue;
+    mergedOverdueMap.set(item.taskId, {
+      id: item.taskId,
+      taskName: item.taskName,
+      machineCode: item.machineCode,
+      machineName: item.machineName,
+      assetClass: item.assetClass,
+      dueDate: item.dueDate,
+      assignedTo: item.assignedTo,
+    });
+  }
+  for (const legacyItem of overdueTasksList) {
+    if (!mergedOverdueMap.has(legacyItem.id)) {
+      mergedOverdueMap.set(legacyItem.id, legacyItem);
+    }
+  }
+  const synchronizedOverdueTasks = Array.from(mergedOverdueMap.values()).sort((a, b) =>
+    a.dueDate.localeCompare(b.dueDate)
+  );
+
+  const preventiveOverdueSnapshotCount = synchronizedOverdueTasks.length;
   const preventiveDueInWindowCount =
     pmCompliance.totalEligibleCount > 0
       ? pmCompliance.totalEligibleCount
@@ -1070,17 +1108,22 @@ export function buildShiftOrWeeklyReport({
       sortiesTotalQuantity += qty;
       consumptionCost += cost;
 
-      const existing = consumedPartsMap.get(ref);
+      const refKey = ref.toUpperCase();
+      const existing = consumedPartsMap.get(refKey);
       if (existing) {
         existing.quantity += qty;
-        existing.totalCost += cost;
+        existing.totalCost = Number((existing.totalCost + cost).toFixed(2));
+        existing.unitPrice =
+          existing.quantity > 0
+            ? Number((existing.totalCost / existing.quantity).toFixed(2))
+            : existing.unitPrice;
       } else {
-        consumedPartsMap.set(ref, {
+        consumedPartsMap.set(refKey, {
           ref,
           designation: String(m.designation || ref).trim(),
           quantity: qty,
-          unitPrice: price,
-          totalCost: cost,
+          unitPrice: Number(price.toFixed(2)),
+          totalCost: Number(cost.toFixed(2)),
           unit: String(m.unit || m.unite || 'pcs'),
         });
       }
@@ -1193,7 +1236,7 @@ export function buildShiftOrWeeklyReport({
     preventiveOverdueSnapshotCount,
     overdueSnapshotDefinition:
       "Snapshot des tâches préventives actives ayant le statut « En retard » ou une date d'échéance antérieure à la fin de période et non clôturées.",
-    overdueTasksSample: overdueTasksList.slice(0, 5),
+    overdueTasksSample: synchronizedOverdueTasks.slice(0, 5),
     preventiveTotalCost: Number(preventiveTotalCost.toFixed(2)),
     preventiveLaborHours,
     pmCompliance,

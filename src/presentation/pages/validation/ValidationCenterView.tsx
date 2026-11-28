@@ -520,7 +520,8 @@ export default function ValidationCenterView({
         : Array.isArray(bt?.pieces_utilisees) && bt.pieces_utilisees.length > 0
         ? bt.pieces_utilisees.map((p: CorrectivePdrConsumedItem) => ({ ...p }))
         : [];
-    // Pre-detect if storekeeper already booked the corresponding BS movement to prevent double stock deduction.
+    // Pre-detect if storekeeper already booked the corresponding BS movement (or Sortie Rapide -> BT bridge)
+    // to prevent double stock deduction.
     const rec = reconcileFieldClaim({
       claimType: 'CORRECTIVE',
       claimId: String(bt?.id || ''),
@@ -534,11 +535,29 @@ export default function ValidationCenterView({
       sortieDemands,
       reconciliationIndex,
     });
+    const btTargetId = String(bt?.id || bt?.num_bt || '').trim().toUpperCase();
+    const allPiecesAlreadyDeductedByStore =
+      initialPieces.length > 0 &&
+      initialPieces.every((piece) => {
+        if ((piece as any)?.alreadyDeductedByStore === true || (piece as any)?.stock_status === 'ALREADY_DEDUCTED_BY_STORE') {
+          return true;
+        }
+        const pieceRef = String(piece?.ref || '').trim().toUpperCase();
+        if (!pieceRef) return false;
+        return (mouvements || []).some((m) => {
+          const mType = String(m?.type || '').toLowerCase();
+          if (!mType.includes('sortie')) return false;
+          const mRef = String(m?.ref || '').trim().toUpperCase();
+          if (mRef !== pieceRef) return false;
+          const mSourceBt = String(m?.source_bt_id || '').trim().toUpperCase();
+          return Boolean(btTargetId && mSourceBt && mSourceBt === btTargetId);
+        });
+      });
     setReviewBt(bt);
     setBtActionRealisee(bt?.action_realisee || bt?.travail_a_faire || '');
     setBtNature(bt?.intervention_nature || '');
     setBtPieces(initialPieces);
-    setBtSkipStockDeduction(Boolean(rec?.exactMovementMatch));
+    setBtSkipStockDeduction(Boolean(rec?.exactMovementMatch) || allPiecesAlreadyDeductedByStore);
     setBtNote(bt?.validation_note || '');
   };
 
@@ -609,7 +628,7 @@ export default function ValidationCenterView({
       showToast?.(
         btSkipStockDeduction
           ? `BT ${reviewBt.num_bt || reviewBt.id} validé et clôturé (coût imputé sur machine sans 2e déstockage).`
-          : `BT ${reviewBt.num_bt || reviewBt.id} validé et clôturé (${btPieces.length} réf. déduite(s) du stock).`,
+          : `BT ${reviewBt.num_bt || reviewBt.id} validé et clôturé (${normalizedPieces.length} réf. déduite(s) du stock).`,
         'success'
       );
     } else if (decision === 'NEEDS_CLARIFICATION') {
@@ -724,7 +743,7 @@ export default function ValidationCenterView({
       showToast?.(
         execSkipStockDeduction
           ? `Exécution préventive ${reviewExec.machineCode} approuvée (coût imputé sur machine sans 2e déstockage)${diSuffix}`
-          : `Exécution préventive ${reviewExec.machineCode} approuvée (${execSpares.length} réf. déduite(s) du stock)${diSuffix}`,
+          : `Exécution préventive ${reviewExec.machineCode} approuvée (${normalizedExecSpares.length} réf. déduite(s) du stock)${diSuffix}`,
         'success'
       );
     } else if (decision === 'NEEDS_CLARIFICATION') {
@@ -745,10 +764,26 @@ export default function ValidationCenterView({
       showToast?.('Droits insuffisants pour valider les demandes de sortie magasin.', 'warning');
       return;
     }
+    const mappedItems = Array.isArray(dem.items) ? dem.items.map((it: ISortieDemandItem) => ({ ...it })) : [];
+    const rec = reconcileFieldClaim({
+      claimType: 'SORTIE',
+      claimId: String(dem.id || ''),
+      numBonSaisi: dem.code_bon_tech,
+      machineCode: dem.id_machine_registered,
+      proposedSpares: mappedItems,
+      stockItems,
+      mouvements,
+      correctiveInterventions,
+      preventiveExecutions,
+      sortieDemands,
+      reconciliationIndex,
+    });
     setReviewDemand(dem);
-    setDemandCodeBonMagasin(dem.code_bon_magasin || dem.code_bon_tech || '');
-    setDemandMergeMovementId('');
-    setDemandItems(Array.isArray(dem.items) ? dem.items.map((it: ISortieDemandItem) => ({ ...it })) : []);
+    setDemandCodeBonMagasin(
+      dem.code_bon_magasin || rec?.exactMovementMatch?.code_bon || dem.code_bon_tech || ''
+    );
+    setDemandMergeMovementId(String(rec?.exactMovementMatch?.id || ''));
+    setDemandItems(mappedItems);
     setDemandNote(dem.validation_note || '');
   };
 
@@ -1342,7 +1377,13 @@ export default function ValidationCenterView({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Toutes ({queues.totalPending + queues.totalClarification})
+                {statusFocus === 'REJECTED_ONLY'
+                  ? `Rejetées (${queues.totalRejected})`
+                  : statusFocus === 'PENDING_ONLY'
+                  ? `En attente (${queues.totalPending})`
+                  : statusFocus === 'CLARIFY_ONLY'
+                  ? `À clarifier (${queues.totalClarification})`
+                  : `Toutes (${queues.totalPending + queues.totalClarification})`}
               </button>
               <button
                 type="button"
@@ -1356,7 +1397,15 @@ export default function ValidationCenterView({
                 }`}
               >
                 <Wrench className="w-3.5 h-3.5 shrink-0" />
-                <span>BT ({queues.pendingCorrective.length})</span>
+                <span>
+                  BT (
+                  {statusFocus === 'REJECTED_ONLY'
+                    ? queues.rejectedCorrective.length
+                    : statusFocus === 'CLARIFY_ONLY'
+                    ? queues.clarificationCorrective.length
+                    : queues.pendingCorrective.length}
+                  )
+                </span>
               </button>
               <button
                 type="button"
@@ -1370,7 +1419,15 @@ export default function ValidationCenterView({
                 }`}
               >
                 <Calendar className="w-3.5 h-3.5 shrink-0" />
-                <span>PM ({queues.pendingPreventive.length})</span>
+                <span>
+                  PM (
+                  {statusFocus === 'REJECTED_ONLY'
+                    ? queues.rejectedPreventive.length
+                    : statusFocus === 'CLARIFY_ONLY'
+                    ? queues.clarificationPreventive.length
+                    : queues.pendingPreventive.length}
+                  )
+                </span>
               </button>
               <button
                 type="button"
@@ -1382,7 +1439,15 @@ export default function ValidationCenterView({
                 }`}
               >
                 <Package className="w-3.5 h-3.5 shrink-0" />
-                <span>Sorties ({queues.pendingSortieDemands.length})</span>
+                <span>
+                  Sorties (
+                  {statusFocus === 'REJECTED_ONLY'
+                    ? queues.rejectedSortieDemands.length
+                    : statusFocus === 'CLARIFY_ONLY'
+                    ? queues.clarificationSortieDemands.length
+                    : queues.pendingSortieDemands.length}
+                  )
+                </span>
               </button>
             </div>
           </div>
@@ -1462,7 +1527,9 @@ export default function ValidationCenterView({
                   )}
                 </h2>
                 <p className="text-[11px] text-slate-500">
-                  En attente d'abord ({queues.pendingCorrective.length}), puis À clarifier ({queues.clarificationCorrective.length}) • Approbation = Clôture + Sortie PDR officielle
+                  {statusFocus === 'REJECTED_ONLY'
+                    ? `Déclarations rejetées (${queues.rejectedCorrective.length}) • Aucun déstockage effectué`
+                    : `En attente d'abord (${queues.pendingCorrective.length}), puis À clarifier (${queues.clarificationCorrective.length}) • Approbation = Clôture + Sortie PDR officielle`}
                 </p>
               </div>
             </div>
@@ -1676,7 +1743,9 @@ export default function ValidationCenterView({
                   )}
                 </h2>
                 <p className="text-[11px] text-slate-500">
-                  En attente d'abord ({queues.pendingPreventive.length}), puis À clarifier ({queues.clarificationPreventive.length}) • Approbation = Fait + Sortie PDR officielle
+                  {statusFocus === 'REJECTED_ONLY'
+                    ? `Exécutions rejetées (${queues.rejectedPreventive.length}) • Aucun déstockage effectué`
+                    : `En attente d'abord (${queues.pendingPreventive.length}), puis À clarifier (${queues.clarificationPreventive.length}) • Approbation = Fait + Sortie PDR officielle`}
                 </p>
               </div>
             </div>
@@ -1876,7 +1945,9 @@ export default function ValidationCenterView({
                   )}
                 </h2>
                 <p className="text-[11px] text-slate-500">
-                  En attente d'abord ({queues.pendingSortieDemands.length}), puis À clarifier ({queues.clarificationSortieDemands.length}) • Rapprochement BS-Tech × BS-Magasin sans double déstockage
+                  {statusFocus === 'REJECTED_ONLY'
+                    ? `Déclarations rejetées (${queues.rejectedSortieDemands.length}) — Consultation & traçabilité d'audit`
+                    : `En attente d'abord (${queues.pendingSortieDemands.length}), puis À clarifier (${queues.clarificationSortieDemands.length}) • Rapprochement BS-Tech × BS-Magasin sans double déstockage`}
                 </p>
               </div>
             </div>

@@ -43,14 +43,15 @@ import {
   Hash,
   ShieldAlert,
 } from 'lucide-react';
-import { useCurrency } from '../../../utils/currencyService';
-import { storageService } from '../../../utils/storageService';
+import {
+  useCurrency,
+  formatCurrency as formatCurrencyStatic,
+} from '../../../utils/currencyService';
 import { DataGateway } from '../../../application/DataGateway';
 import {
   FiscalBudgetConfig,
   HistoricalExchangeRate,
   BudgetPeriodMode,
-  INITIAL_EXCHANGE_RATES,
 } from '../../../domain/finance/entities/FinancialBudget';
 import {
   FinancialCalculationService,
@@ -61,7 +62,9 @@ import {
   PeriodFinancialSummary,
   extractRecordYear,
   isUnapprovedFinancialRecord,
+  matchesFiscalYear,
 } from '../../../application/services/FinancialCalculationService';
+import { isStockItemArchived } from '../../../application/services/MonthlyReportCalculationService';
 import { FinancialExportService } from '../../../services/financialExportService';
 import { useAuth } from '../../../context/AuthContext';
 import { AuthorizationService } from '../../../core/security/AuthorizationService';
@@ -174,11 +177,59 @@ export default function FinanceView({
     return () => window.removeEventListener('gmao_financial_budget_updated', handleBudgetUpdated);
   }, []);
 
-  // 2. Exchange Rates State
-  const [exchangeRates] = useState<HistoricalExchangeRate[]>(() => {
-    const saved = storageService.getItem('gmao_historical_exchange_rates_v1');
-    return Array.isArray(saved) && saved.length > 0 ? saved : INITIAL_EXCHANGE_RATES;
-  });
+  // 2. Exchange Rates State via DataGateway (persistent + audited + synced with currencyService)
+  const [exchangeRates, setExchangeRates] = useState<HistoricalExchangeRate[]>(() =>
+    DataGateway.getExchangeRates()
+  );
+
+  useEffect(() => {
+    const handleRatesUpdated = (e: Event) => {
+      const customEvt = e as CustomEvent<HistoricalExchangeRate[]>;
+      if (Array.isArray(customEvt?.detail)) {
+        setExchangeRates(customEvt.detail);
+      } else {
+        setExchangeRates(DataGateway.getExchangeRates());
+      }
+    };
+    window.addEventListener('gmao_exchange_rates_updated', handleRatesUpdated);
+    return () => window.removeEventListener('gmao_exchange_rates_updated', handleRatesUpdated);
+  }, []);
+
+  const handleAddExchangeRate = (input: {
+    sourceCurrency: 'EUR' | 'USD';
+    rate: number;
+    date?: string;
+    note?: string;
+  }) => {
+    if (!canManage) return;
+    const actor = {
+      id: user?.id || user?.code || user?.username || 'ADMIN',
+      name: user?.name || user?.nom || user?.username || user?.role || 'ADMIN',
+      role: user?.role || 'RESPONSABLE',
+    };
+    const next = DataGateway.saveExchangeRate(input, actor);
+    setExchangeRates(next);
+    if (showToast) {
+      showToast(
+        `Taux ${input.sourceCurrency} → MAD (${input.rate}) enregistré et synchronisé.`,
+        'success'
+      );
+    }
+  };
+
+  const handleDeleteExchangeRate = (rateId: string) => {
+    if (!canManage) return;
+    const actor = {
+      id: user?.id || user?.code || user?.username || 'ADMIN',
+      name: user?.name || user?.nom || user?.username || user?.role || 'ADMIN',
+      role: user?.role || 'RESPONSABLE',
+    };
+    const next = DataGateway.deleteExchangeRate(rateId, actor);
+    setExchangeRates(next);
+    if (showToast) {
+      showToast('Entrée de taux historique supprimée.', 'info');
+    }
+  };
 
   // P2-1 / P2-3: Period inspection mode & selected month/quarter
   const [viewPeriodMode, setViewPeriodMode] = useState<BudgetPeriodMode>(
@@ -261,10 +312,13 @@ export default function FinanceView({
   const [isEditingBudget, setIsEditingBudget] = useState(false);
   const [editBudgetDraft, setEditBudgetDraft] = useState<FiscalBudgetConfig>(budget);
 
-  // Official approved external dossiers (matches FinancialCalculationService Maker-Checker filter)
+  // Official approved external dossiers strictly matching the active fiscal year
   const approvedSortiesExterne = useMemo(
-    () => (sortiesExterne || []).filter((se) => se && !isUnapprovedFinancialRecord(se)),
-    [sortiesExterne]
+    () =>
+      (sortiesExterne || []).filter(
+        (se) => se && !isUnapprovedFinancialRecord(se) && matchesFiscalYear(se as any, budget.fiscalYear)
+      ),
+    [sortiesExterne, budget.fiscalYear]
   );
 
   // Dynamic fiscal year selector list combining rolling years, selected fiscal year, and record years
@@ -338,18 +392,14 @@ export default function FinanceView({
     ? activePeriodSummary.totalBurnRate
     : synthesis.totalBurnRate;
 
-  // Displayed Zone Cost Breakdown (Annual vs Current Selected Period)
+  // Displayed Zone Cost Breakdown (Annual vs Selected Month in Tab 5)
   const displayedZoneBreakdown = useMemo(() => {
     if (zoneScopeMode === 'CURRENT_PERIOD') {
-      if (viewPeriodMode === 'QUARTERLY') {
-        const q = synthesis.quarterlyBreakdown.find((x) => x.periodIndex === selectedQuarterIdx);
-        if (q) return q.zoneCostBreakdown;
-      }
       const m = synthesis.monthlyBreakdown.find((x) => x.periodIndex === selectedMonthIdx);
       if (m) return m.zoneCostBreakdown;
     }
     return synthesis.zoneCostBreakdown;
-  }, [zoneScopeMode, viewPeriodMode, selectedMonthIdx, selectedQuarterIdx, synthesis]);
+  }, [zoneScopeMode, selectedMonthIdx, synthesis]);
 
   // Filtered & Sorted Machines TCO
   const filteredTcoMachines = useMemo(() => {
@@ -403,9 +453,15 @@ export default function FinanceView({
     );
   };
 
+  // Active Stock Items (excluding archived articles to match PMP valuation)
+  const activeStockItems = useMemo(
+    () => (stockItems || []).filter((item) => item && !isStockItemArchived(item)),
+    [stockItems]
+  );
+
   // Filtered & Sorted Stock Items for PMP
   const topValuedStock = useMemo(() => {
-    const list = stockItems.map((item) => {
+    const list = activeStockItems.map((item) => {
       const qte = Math.max(0, Number(item.stockActuel ?? item.quantite ?? 0));
       const pmp = Math.max(0, Number(item.prix_unitaire ?? item.pmp ?? item.prix ?? 0));
       const totalHT = qte * pmp;
@@ -1186,7 +1242,7 @@ export default function FinanceView({
                   Devise : {currencyCode}
                 </span>
                 <span className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded-lg text-[11px] font-bold border border-slate-200 font-mono">
-                  {synthesis.machinesTCO.length} machines évaluées
+                  {synthesis.machinesValuedCount} / {synthesis.machinesTCO.length} machines évaluées
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 font-medium">
@@ -1213,7 +1269,7 @@ export default function FinanceView({
                 type="button"
                 onClick={() => {
                   setCurrency('MAD');
-                  setBudget((prev) => ({ ...prev, fiscalYear: new Date().getFullYear() }));
+                  setBudget(DataGateway.getFinancialBudget(new Date().getFullYear()));
                 }}
                 className="w-8 h-8 rounded-full border border-rose-200/80 bg-rose-50 hover:bg-rose-100 text-rose-700 transition flex items-center justify-center cursor-pointer shadow-2xs active:scale-95 animate-in fade-in shrink-0"
                 title="Rétablir la devise MAD et l'exercice en cours"
@@ -1242,7 +1298,7 @@ export default function FinanceView({
                 value={budget.fiscalYear}
                 onChange={(e) => {
                   const nextYr = Number(e.target.value) || new Date().getFullYear();
-                  setBudget((prev) => ({ ...prev, fiscalYear: nextYr }));
+                  setBudget(DataGateway.getFinancialBudget(nextYr));
                 }}
                 aria-label="Exercice fiscal"
                 className="w-full bg-transparent text-xs font-mono font-bold text-slate-900 focus:outline-none cursor-pointer"
@@ -1690,21 +1746,33 @@ export default function FinanceView({
                   />
                 </div>
 
-                {/* Conversion Result Box */}
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 flex flex-col justify-center">
-                  <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider">
-                    Total Converti TTC ({currencyCode})
-                  </span>
-                  <span className="text-base font-black text-emerald-900 font-mono mt-0.5">
-                    {formatCurrency(
-                      Math.round(simForeignPrice * simQuantity * simCustomRate * (1 + budget.defaultVatRate / 100) * 100) /
-                        100
-                    )}
-                  </span>
-                  <span className="text-[10px] text-emerald-700">
-                    HT: {formatCurrency(Math.round(simForeignPrice * simQuantity * simCustomRate * 100) / 100)}
-                  </span>
-                </div>
+                {/* Conversion Result Box (Active Display Currency + Transparent Base MAD) */}
+                {(() => {
+                  const simBaseHT = Math.round(simForeignPrice * simQuantity * simCustomRate * 100) / 100;
+                  const simBaseTTC =
+                    Math.round(simBaseHT * (1 + budget.defaultVatRate / 100) * 100) / 100;
+                  const madDisplayConfig = {
+                    ...currencyConfig,
+                    activeCurrencyCode: 'MAD' as const,
+                    applyExchangeRateConversion: false,
+                  };
+                  return (
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 flex flex-col justify-center">
+                      <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider">
+                        Total Converti TTC ({currencyCode})
+                      </span>
+                      <span className="text-base font-black text-emerald-900 font-mono mt-0.5">
+                        {formatCurrency(simBaseTTC)}
+                      </span>
+                      <span className="text-[10px] text-emerald-700">
+                        HT: {formatCurrency(simBaseHT)}
+                        {currencyCode !== 'MAD'
+                          ? ` · Base: ${formatCurrencyStatic(simBaseTTC, { config: madDisplayConfig, decimals: 2 })}`
+                          : ''}
+                      </span>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           </div>
@@ -1722,7 +1790,7 @@ export default function FinanceView({
                       Filtres &amp; Valorisation PMP du Stock
                     </span>
                     <span className="bg-blue-50 text-blue-800 px-2.5 py-0.5 rounded-lg text-[11px] font-bold border border-blue-200/70 shadow-2xs font-mono">
-                      {topValuedStock.length} / {stockItems.length}
+                      {topValuedStock.length} / {activeStockItems.length}
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-400 font-medium">
@@ -1893,6 +1961,10 @@ export default function FinanceView({
         <FinanceCurrencyMatrixSubTab
           exchangeRates={exchangeRates}
           symbol={symbol}
+          baseCurrencyCode={currencyConfig.baseCurrencyCode || 'MAD'}
+          canManage={canManage}
+          onAddExchangeRate={handleAddExchangeRate}
+          onDeleteExchangeRate={handleDeleteExchangeRate}
         />
       )}
 
@@ -1903,6 +1975,7 @@ export default function FinanceView({
         editBudgetDraft={editBudgetDraft}
         setEditBudgetDraft={setEditBudgetDraft}
         symbol={symbol}
+        baseCurrencyCode={currencyConfig.baseCurrencyCode || 'MAD'}
         onClose={() => setIsEditingBudget(false)}
         onSave={saveBudget}
       />

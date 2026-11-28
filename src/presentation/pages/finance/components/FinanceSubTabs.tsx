@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -12,9 +12,11 @@ import {
   FileText,
   History,
   MapPin,
+  Plus,
   Receipt,
   ShieldAlert,
   Sliders,
+  Trash2,
   User,
   Wallet,
   Wrench,
@@ -414,7 +416,7 @@ export function FinanceBudgetsSubTab({
             <div>Écart: <span className={`font-black ${displayedTotalVariance >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>{displayedTotalVariance >= 0 ? '+' : ''}{formatCurrency(displayedTotalVariance)}</span></div>
             <div>Taux: <span className="text-slate-800 font-black">{displayedTotalAllocated > 0 ? `${displayedTotalBurnRate}%` : '—'}</span></div>
             <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${displayedTotalVariance >= 0 ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-rose-100 text-rose-800 border border-rose-200'}`}>
-              {displayedTotalAllocated === 0 && displayedTotalActual === 0 ? 'Plafond 0 DH' : displayedTotalVariance >= 0 ? 'Solde Positif' : 'Dépassement Période'}
+              {displayedTotalAllocated === 0 && displayedTotalActual === 0 ? `Plafond ${formatCurrency(0)}` : displayedTotalVariance >= 0 ? 'Solde Positif' : 'Dépassement Période'}
             </span>
           </div>
         </div>
@@ -619,9 +621,9 @@ export function FinanceLaborSubcontractingSubTab({
         emptyMessage={`Aucune heure d'intervention enregistrée sur l'exercice ${synthesis.fiscalYear}.`}
       />
 
-      {/* External Services & Bobinage Ledger */}
+      {/* External Services & Bobinage Ledger (Filtered to Active Fiscal Year) */}
       <GmaoIndustrialDataGrid
-        title="Sous-traitance & Bobinage Moteurs"
+        title={`Sous-traitance & Bobinage Moteurs (${synthesis.fiscalYear})`}
         icon={<Wrench className="w-4 h-4 text-amber-600" />}
         excelMapping="organe (A) | prestataire (B) | statut (C) | cout (D)"
         bannerColor="amber"
@@ -630,10 +632,10 @@ export function FinanceLaborSubcontractingSubTab({
         showRowNumber={true}
         headerRight={
           <span className="rounded-md bg-white border border-slate-200 px-2.5 py-1 text-xs font-mono font-bold text-amber-900 shadow-2xs">
-            {sortiesExterne.length} dossier(s)
+            {sortiesExterne.length} dossier(s) · {formatCurrency(synthesis.spendExternal)}
           </span>
         }
-        emptyMessage="Aucun dossier de sortie externe en cours."
+        emptyMessage={`Aucun dossier de sortie externe validé sur l'exercice ${synthesis.fiscalYear}.`}
       />
     </div>
   );
@@ -940,12 +942,47 @@ export function FinanceDowntimeRoiSubTab({
 export interface FinanceCurrencyMatrixSubTabProps {
   exchangeRates: HistoricalExchangeRate[];
   symbol: string;
+  baseCurrencyCode?: string;
+  canManage?: boolean;
+  onAddExchangeRate?: (input: {
+    sourceCurrency: 'EUR' | 'USD';
+    rate: number;
+    date?: string;
+    note?: string;
+  }) => void;
+  onDeleteExchangeRate?: (rateId: string) => void;
 }
 
 export function FinanceCurrencyMatrixSubTab({
   exchangeRates,
   symbol,
+  baseCurrencyCode = 'MAD',
+  canManage = false,
+  onAddExchangeRate,
+  onDeleteExchangeRate,
 }: FinanceCurrencyMatrixSubTabProps): ReactNode {
+  const [newSourceCurrency, setNewSourceCurrency] = useState<'EUR' | 'USD'>('EUR');
+  const [newRateValue, setNewRateValue] = useState<string>(() =>
+    String(exchangeRates.find((r) => r.sourceCurrency === 'EUR')?.rate || 10.85)
+  );
+  const [newRateDate, setNewRateDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
+  const [newRateNote, setNewRateNote] = useState<string>('');
+
+  const eurCount = exchangeRates.filter((r) => r.sourceCurrency === 'EUR').length;
+  const usdCount = exchangeRates.filter((r) => r.sourceCurrency === 'USD').length;
+
+  const handleSubmitNewRate = () => {
+    const parsedRate = Number(newRateValue);
+    if (!canManage || !onAddExchangeRate || !Number.isFinite(parsedRate) || parsedRate <= 0) return;
+    onAddExchangeRate({
+      sourceCurrency: newSourceCurrency,
+      rate: parsedRate,
+      date: newRateDate,
+      note: newRateNote.trim() || `Cours officiel ${newSourceCurrency}/${baseCurrencyCode}`,
+    });
+    setNewRateNote('');
+  };
+
   const exchangeRatesColumns: GmaoColumn<HistoricalExchangeRate>[] = [
     {
       key: 'date',
@@ -983,10 +1020,52 @@ export function FinanceCurrencyMatrixSubTab({
       colLetter: 'D',
       icon: FileText,
       render: (rate: HistoricalExchangeRate) => (
-        <span className="text-slate-600">{rate.note || 'Taux standard'}</span>
+        <span className="text-slate-600">
+          {rate.note || 'Taux standard'}
+          {rate.updatedBy ? (
+            <span className="ml-1.5 text-[10px] text-slate-400">({rate.updatedBy})</span>
+          ) : null}
+        </span>
       ),
     },
+    ...(canManage && onDeleteExchangeRate
+      ? [
+          {
+            key: 'actions',
+            label: 'Action',
+            colLetter: 'E',
+            align: 'right' as const,
+            render: (rate: HistoricalExchangeRate) => {
+              const canRemove =
+                rate.sourceCurrency === 'EUR' ? eurCount > 1 : usdCount > 1;
+              if (!canRemove) {
+                return (
+                  <span className="text-[10px] font-semibold text-slate-400">Référence</span>
+                );
+              }
+              return (
+                <button
+                  type="button"
+                  onClick={() => onDeleteExchangeRate(rate.id)}
+                  title="Supprimer cette entrée historique"
+                  className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[10px] font-bold text-rose-700 hover:bg-rose-100 cursor-pointer"
+                >
+                  <Trash2 className="w-3 h-3" />
+                  <span>Supprimer</span>
+                </button>
+              );
+            },
+          },
+        ]
+      : []),
   ];
+
+  const baseLabel =
+    baseCurrencyCode === 'EUR'
+      ? 'EUR — Euro Européen'
+      : baseCurrencyCode === 'USD'
+      ? 'USD — Dollar Américain'
+      : 'MAD — Dirham Marocain';
 
   return (
     <div className="space-y-6">
@@ -998,33 +1077,112 @@ export function FinanceCurrencyMatrixSubTab({
               Matrice des Taux de Change &amp; Paramètres de Valorisation
             </h2>
             <p className="text-xs text-slate-500">
-              Configuration des cours de devises (Bank Al-Maghrib) et des taux horaires de valorisation industrielle.
+              Configuration des cours de devises (Bank Al-Maghrib / Factures fournisseurs) synchronisés avec la conversion globale et audités.
             </p>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-1">
               <span className="text-xs font-bold text-slate-700">Devise de Référence Usine</span>
-              <div className="text-lg font-black text-slate-900">MAD - الدرهم المغربي</div>
-              <p className="text-[11px] text-slate-500">Symbole officiel d&apos;affichage : {symbol}</p>
+              <div className="text-lg font-black text-slate-900">{baseLabel}</div>
+              <p className="text-[11px] text-slate-500">Symbole d&apos;affichage actif : {symbol}</p>
             </div>
 
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-1">
-              <span className="text-xs font-bold text-slate-700">Taux EUR / MAD Appliqué</span>
+              <span className="text-xs font-bold text-slate-700">Taux EUR / {baseCurrencyCode} Actif</span>
               <div className="text-lg font-black text-slate-900 font-mono">
-                1 EUR = {exchangeRates.find((r) => r.sourceCurrency === 'EUR')?.rate || 10.85} MAD
+                1 EUR = {exchangeRates.find((r) => r.sourceCurrency === 'EUR')?.rate || 10.85} {baseCurrencyCode}
               </div>
-              <p className="text-[11px] text-slate-500">Mise à jour pour valorisation PDR import</p>
+              <p className="text-[11px] text-slate-500">Synchronisé avec le simulateur et la devise globale</p>
             </div>
 
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-1">
-              <span className="text-xs font-bold text-slate-700">Taux USD / MAD Appliqué</span>
+              <span className="text-xs font-bold text-slate-700">Taux USD / {baseCurrencyCode} Actif</span>
               <div className="text-lg font-black text-slate-900 font-mono">
-                1 USD = {exchangeRates.find((r) => r.sourceCurrency === 'USD')?.rate || 9.95} MAD
+                1 USD = {exchangeRates.find((r) => r.sourceCurrency === 'USD')?.rate || 9.95} {baseCurrencyCode}
               </div>
-              <p className="text-[11px] text-slate-500">Mise à jour pour valorisation PDR import</p>
+              <p className="text-[11px] text-slate-500">Synchronisé avec le simulateur et la devise globale</p>
             </div>
           </div>
+
+          {/* Interactive Exchange Rate Update Form (Guarded by canManage) */}
+          {canManage && onAddExchangeRate && (
+            <div
+              data-testid="finance-exchange-rate-form"
+              className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-3"
+            >
+              <div className="text-xs font-black uppercase tracking-wider text-emerald-950">
+                Enregistrer un Nouveau Cours de Change
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 items-end">
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Devise</label>
+                  <select
+                    value={newSourceCurrency}
+                    onChange={(e) => {
+                      const nextCurr = e.target.value as 'EUR' | 'USD';
+                      setNewSourceCurrency(nextCurr);
+                      const latest = exchangeRates.find((r) => r.sourceCurrency === nextCurr);
+                      if (latest) setNewRateValue(String(latest.rate));
+                    }}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-bold text-slate-900"
+                  >
+                    <option value="EUR">EUR → {baseCurrencyCode}</option>
+                    <option value="USD">USD → {baseCurrencyCode}</option>
+                  </select>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Taux (1 {newSourceCurrency})
+                  </label>
+                  <input
+                    type="number"
+                    min="0.0001"
+                    step="0.001"
+                    value={newRateValue}
+                    onChange={(e) => setNewRateValue(e.target.value)}
+                    aria-label="Nouveau taux de change"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-mono font-bold text-slate-900"
+                  />
+                </div>
+
+                <div className="sm:col-span-3">
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Date</label>
+                  <input
+                    type="date"
+                    value={newRateDate}
+                    onChange={(e) => setNewRateDate(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-mono font-bold text-slate-900"
+                  />
+                </div>
+
+                <div className="sm:col-span-3">
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Source / Note</label>
+                  <input
+                    type="text"
+                    value={newRateNote}
+                    onChange={(e) => setNewRateNote(e.target.value)}
+                    placeholder="Ex: Bank Al-Maghrib / Facture..."
+                    className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-900"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <button
+                    type="button"
+                    data-testid="finance-save-exchange-rate-btn"
+                    onClick={handleSubmitNewRate}
+                    disabled={!Number.isFinite(Number(newRateValue)) || Number(newRateValue) <= 0}
+                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 px-3 py-2 text-xs font-black text-white shadow-xs transition cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Enregistrer</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Historical Rates Ledger */}
           <div className="mt-4 space-y-2">

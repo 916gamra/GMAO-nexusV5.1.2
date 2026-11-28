@@ -13,6 +13,7 @@ export interface FinanceBudgetEditModalProps {
   editBudgetDraft: FiscalBudgetConfig;
   setEditBudgetDraft: (next: FiscalBudgetConfig) => void;
   symbol?: string;
+  baseCurrencyCode?: string;
   onClose: () => void;
   onSave: (updated: FiscalBudgetConfig) => void;
 }
@@ -22,10 +23,12 @@ export function FinanceBudgetEditModal({
   canManage,
   editBudgetDraft,
   setEditBudgetDraft,
+  baseCurrencyCode = 'MAD',
   onClose,
   onSave,
 }: FinanceBudgetEditModalProps) {
   if (!open || !canManage) return null;
+  const canonicalBase = (baseCurrencyCode || 'MAD').toUpperCase();
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
@@ -40,7 +43,7 @@ export function FinanceBudgetEditModal({
                 Configurer les Plafonds &amp; le Suivi Budgétaire ({editBudgetDraft.fiscalYear})
               </h3>
               <p className="text-[11px] text-slate-500">
-                Tous les plafonds et taux sont saisis en devise de base (MAD) · Répartition mensuelle (1/12) ou trimestrielle (1/4) automatique.
+                Tous les plafonds et taux sont saisis en devise de base ({canonicalBase}) · Répartition mensuelle (1/12) ou trimestrielle (1/4) automatique.
               </p>
             </div>
           </div>
@@ -95,7 +98,7 @@ export function FinanceBudgetEditModal({
 
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">
-              Budget Maintenance Préventive (MAD)
+              Budget Maintenance Préventive ({canonicalBase})
             </label>
             <input
               type="number"
@@ -113,7 +116,7 @@ export function FinanceBudgetEditModal({
 
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">
-              Budget Correctif &amp; Pannes (MAD)
+              Budget Correctif &amp; Pannes ({canonicalBase})
             </label>
             <input
               type="number"
@@ -131,7 +134,7 @@ export function FinanceBudgetEditModal({
 
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">
-              Budget Sous-traitance &amp; Bobinage (MAD)
+              Budget Sous-traitance &amp; Bobinage ({canonicalBase})
             </label>
             <input
               type="number"
@@ -149,7 +152,7 @@ export function FinanceBudgetEditModal({
 
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">
-              Budget Achats &amp; Stock PDR (MAD)
+              Budget Achats &amp; Stock PDR ({canonicalBase})
             </label>
             <input
               type="number"
@@ -167,7 +170,7 @@ export function FinanceBudgetEditModal({
 
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">
-              Taux Horaire Technicien (MAD/h)
+              Taux Horaire Technicien ({canonicalBase}/h)
             </label>
             <input
               type="number"
@@ -185,7 +188,7 @@ export function FinanceBudgetEditModal({
 
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">
-              Coût Horaire Arrêt Usine (MAD/h)
+              Coût Horaire Arrêt Usine ({canonicalBase}/h)
             </label>
             <input
               type="number"

@@ -192,6 +192,62 @@ export default function ValidationCenterModals({
     setVcExecPdrSearch('');
   };
 
+  const [vcDemandPdrSearch, setVcDemandPdrSearch] = useState('');
+  const [vcDemandSelectedPdrRef, setVcDemandSelectedPdrRef] = useState('');
+  const [vcDemandSelectedPdrQty, setVcDemandSelectedPdrQty] = useState<number>(1);
+
+  const vcDemandFilteredStockOptions = useMemo(() => {
+    const q = vcDemandPdrSearch.trim().toLowerCase();
+    return (stockItems || [])
+      .filter((s) => {
+        const ref = String(s?.ref || s?.code_article || '').trim();
+        if (!ref) return false;
+        if (!q) return true;
+        const des = String(s?.designation || s?.nom || '').toLowerCase();
+        return ref.toLowerCase().includes(q) || des.includes(q);
+      })
+      .slice(0, 80);
+  }, [stockItems, vcDemandPdrSearch]);
+
+  const handleAddVcDemandMissingPdr = () => {
+    const cleanRef = String(vcDemandSelectedPdrRef || '').trim();
+    if (!cleanRef) return;
+    const matched = (stockItems || []).find(
+      (s) => String(s?.ref || s?.code_article || '').trim().toUpperCase() === cleanRef.toUpperCase()
+    );
+    const canonicalRef = String(matched?.ref || matched?.code_article || cleanRef).trim();
+    const designation = String(matched?.designation || matched?.nom || canonicalRef).trim();
+    const unitPrice = Number(matched?.prix_unitaire ?? matched?.pmp ?? matched?.prix ?? 0) || 0;
+    const qtyToAdd = Math.max(1, Math.round(Number(vcDemandSelectedPdrQty) || 1));
+
+    setDemandItems((prev) => {
+      const idx = prev.findIndex(
+        (it) => String(it.ref || '').trim().toUpperCase() === canonicalRef.toUpperCase()
+      );
+      if (idx >= 0) {
+        return prev.map((it, i) => {
+          if (i !== idx) return it;
+          const nextQty = Number(it.quantite ?? it.qty ?? 0) + qtyToAdd;
+          return { ...it, quantite: nextQty, qty: nextQty };
+        });
+      }
+      return [
+        ...prev,
+        {
+          ref: canonicalRef,
+          designation,
+          quantite: qtyToAdd,
+          qty: qtyToAdd,
+          prix_unitaire: unitPrice,
+        },
+      ];
+    });
+
+    setVcDemandSelectedPdrRef('');
+    setVcDemandSelectedPdrQty(1);
+    setVcDemandPdrSearch('');
+  };
+
   const handleAddVcMissingPdr = () => {
     const cleanRef = String(vcSelectedPdrRef || '').trim();
     if (!cleanRef) return;
@@ -562,7 +618,9 @@ export default function ValidationCenterModals({
                             onChange={(e) => {
                               const val = Math.max(1, Number(e.target.value) || 1);
                               setReviewExecSpares((prev) =>
-                                prev.map((item, i) => (i === idx ? { ...item, qty: val } : item))
+                                prev.map((item, i) =>
+                                  i === idx ? { ...item, qty: val, quantite: val } : item
+                                )
                               );
                             }}
                             className="w-16 rounded-lg border border-slate-300 px-2 py-1 text-xs font-mono text-center"
@@ -864,6 +922,59 @@ export default function ValidationCenterModals({
                     </div>
                   </div>
                 ))}
+                {stockItems.length > 0 && (
+                  <div
+                    data-testid="vc-demand-add-pdr-panel"
+                    className="pt-2 border-t border-slate-200/80 space-y-1.5"
+                  >
+                    <span className="text-[10.5px] font-black uppercase tracking-wider text-slate-700 block">
+                      + Ajouter une pièce manquante (Stock)
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={vcDemandPdrSearch}
+                        onChange={(e) => setVcDemandPdrSearch(e.target.value)}
+                        placeholder="Filtrer réf. / désignation..."
+                        className="w-36 sm:w-44 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs focus:outline-hidden focus:ring-2 focus:ring-teal-500/30"
+                      />
+                      <select
+                        aria-label="Sélectionner une pièce du stock pour la demande de sortie"
+                        value={vcDemandSelectedPdrRef}
+                        onChange={(e) => setVcDemandSelectedPdrRef(e.target.value)}
+                        className="flex-1 min-w-[160px] rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-mono"
+                      >
+                        <option value="">-- Choisir article stock --</option>
+                        {vcDemandFilteredStockOptions.map((s) => {
+                          const ref = String(s.ref || s.code_article || '');
+                          const stockAct = Number(s.stockActuel ?? s.stock ?? s.stockInitial ?? 0);
+                          return (
+                            <option key={ref} value={ref}>
+                              {ref} — {String(s.designation || s.nom || '').slice(0, 32)} (Dispo: {stockAct})
+                            </option>
+                          );
+                        })}
+                      </select>
+                      <input
+                        type="number"
+                        min="1"
+                        value={vcDemandSelectedPdrQty}
+                        onChange={(e) => setVcDemandSelectedPdrQty(Math.max(1, Number(e.target.value) || 1))}
+                        className="w-16 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-mono text-center"
+                      />
+                      <button
+                        type="button"
+                        data-testid="vc-demand-add-pdr-btn"
+                        disabled={!vcDemandSelectedPdrRef}
+                        onClick={handleAddVcDemandMissingPdr}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-500 disabled:opacity-40 text-white text-xs font-bold cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Ajouter</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div>

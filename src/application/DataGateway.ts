@@ -266,6 +266,9 @@ export const DataGateway = {
   // ==========================================
   getFinancialBudget: FinanceRepo.getFinancialBudget.bind(FinanceRepo),
   saveFinancialBudget: FinanceRepo.saveFinancialBudget.bind(FinanceRepo),
+  getExchangeRates: FinanceRepo.getExchangeRates.bind(FinanceRepo),
+  saveExchangeRate: FinanceRepo.saveExchangeRate.bind(FinanceRepo),
+  deleteExchangeRate: FinanceRepo.deleteExchangeRate.bind(FinanceRepo),
 
   // ==========================================
   // 7c. APPEND-ONLY ENTERPRISE AUDIT LEDGER (delegated to AuditRepo)

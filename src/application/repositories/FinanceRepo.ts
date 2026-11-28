@@ -4,12 +4,15 @@ import { sanitizeObject } from '../../utils/sanitize';
 import {
   DEMO_FISCAL_BUDGET,
   EMPTY_FISCAL_BUDGET,
+  INITIAL_EXCHANGE_RATES,
   type BudgetAuditEntry,
   type BudgetPeriodMode,
   type FiscalBudgetConfig,
+  type HistoricalExchangeRate,
 } from '../../domain/finance/entities/FinancialBudget';
 import { AuditRepo } from './AuditRepo';
 import { SecurityService } from '../../core/security/SecurityService';
+import { getCurrencyConfig, saveCurrencyConfig } from '../../utils/currencyService';
 
 export interface FinanceActorInput {
   id?: string;
@@ -57,25 +60,118 @@ function sanitizeSeries(arr: unknown, len: number): number[] {
   );
 }
 
+function normalizeBudgetRecord(
+  raw: Partial<FiscalBudgetConfig>,
+  fallbackYear?: number
+): FiscalBudgetConfig {
+  const fiscalYear =
+    Number.isFinite(Number(raw.fiscalYear)) && Number(raw.fiscalYear) >= 2000
+      ? Math.round(Number(raw.fiscalYear))
+      : fallbackYear ?? new Date().getFullYear();
+  return {
+    ...EMPTY_FISCAL_BUDGET,
+    ...raw,
+    fiscalYear,
+    periodMode:
+      raw.periodMode === 'MONTHLY' || raw.periodMode === 'QUARTERLY' ? raw.periodMode : 'ANNUAL',
+    burnWarningPercent: Math.max(50, Math.min(100, Number(raw.burnWarningPercent ?? 90))),
+    budgetChangeLog: Array.isArray(raw.budgetChangeLog) ? raw.budgetChangeLog.slice(0, 5) : [],
+  } as FiscalBudgetConfig;
+}
+
+function readBudgetsByYearMap(): Record<string, FiscalBudgetConfig> {
+  const raw = storageService.getItem(STORAGE_KEYS.FINANCIAL_BUDGETS_BY_YEAR);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  return raw as Record<string, FiscalBudgetConfig>;
+}
+
+function syncLatestExchangeRatesToCurrencyConfig(rates: HistoricalExchangeRate[]): void {
+  const latestEur = rates.find((r) => r.sourceCurrency === 'EUR' && Number(r.rate) > 0);
+  const latestUsd = rates.find((r) => r.sourceCurrency === 'USD' && Number(r.rate) > 0);
+  if (!latestEur && !latestUsd) return;
+  try {
+    const currentCfg = getCurrencyConfig();
+    const nextRates = { ...currentCfg.exchangeRates };
+    if (latestEur) {
+      nextRates.EUR = Number((1 / Number(latestEur.rate)).toFixed(6));
+    }
+    if (latestUsd) {
+      nextRates.USD = Number((1 / Number(latestUsd.rate)).toFixed(6));
+    }
+    saveCurrencyConfig({ exchangeRates: nextRates });
+  } catch {
+    // ignore storage errors in headless environments
+  }
+}
+
 /**
- * Domain repository owning fiscal budgets and costing parameters (`STORAGE_KEYS.FINANCIAL_BUDGETS`).
+ * Domain repository owning fiscal budgets (per fiscal year), historical exchange rates,
+ * and costing parameters (`STORAGE_KEYS.FINANCIAL_BUDGETS` / `FINANCIAL_BUDGETS_BY_YEAR` / `EXCHANGE_RATES`).
  */
 export const FinanceRepo = {
-  getFinancialBudget(): FiscalBudgetConfig {
+  getFinancialBudget(requestedFiscalYear?: number): FiscalBudgetConfig {
     const startMode = storageService.getItem(STORAGE_KEYS.START_MODE);
     const saved = storageService.getItem(STORAGE_KEYS.FINANCIAL_BUDGETS) as Partial<FiscalBudgetConfig> | null;
+    const byYear = readBudgetsByYearMap();
+
+    if (typeof requestedFiscalYear === 'number' && Number.isFinite(requestedFiscalYear)) {
+      const yrKey = String(Math.round(requestedFiscalYear));
+      const storedForYear = byYear[yrKey];
+      if (storedForYear && typeof storedForYear === 'object') {
+        if (startMode === 'empty' && storedForYear.updatedBy === 'DEMO_SEED') {
+          return { ...EMPTY_FISCAL_BUDGET, fiscalYear: Math.round(requestedFiscalYear) };
+        }
+        return normalizeBudgetRecord(storedForYear, Math.round(requestedFiscalYear));
+      }
+      if (saved && typeof saved === 'object' && Number(saved.fiscalYear) === Math.round(requestedFiscalYear)) {
+        if (startMode === 'empty' && saved.updatedBy === 'DEMO_SEED') {
+          return { ...EMPTY_FISCAL_BUDGET, fiscalYear: Math.round(requestedFiscalYear) };
+        }
+        return normalizeBudgetRecord(saved, Math.round(requestedFiscalYear));
+      }
+      // Return a zero-allocated budget for the unconfigured year, carrying over costing rates only
+      const baseRates =
+        saved && typeof saved === 'object' && !(startMode === 'empty' && saved.updatedBy === 'DEMO_SEED')
+          ? saved
+          : EMPTY_FISCAL_BUDGET;
+      return {
+        ...EMPTY_FISCAL_BUDGET,
+        fiscalYear: Math.round(requestedFiscalYear),
+        technicianHourlyRate: Math.max(
+          0,
+          Number(baseRates.technicianHourlyRate ?? EMPTY_FISCAL_BUDGET.technicianHourlyRate)
+        ),
+        productionDowntimeCostPerHour: Math.max(
+          0,
+          Number(
+            baseRates.productionDowntimeCostPerHour ?? EMPTY_FISCAL_BUDGET.productionDowntimeCostPerHour
+          )
+        ),
+        berThresholdPercent: Math.max(
+          10,
+          Math.min(200, Number(baseRates.berThresholdPercent ?? EMPTY_FISCAL_BUDGET.berThresholdPercent))
+        ),
+        defaultVatRate: Math.max(
+          0,
+          Math.min(100, Number(baseRates.defaultVatRate ?? EMPTY_FISCAL_BUDGET.defaultVatRate))
+        ),
+        periodMode:
+          baseRates.periodMode === 'MONTHLY' || baseRates.periodMode === 'QUARTERLY'
+            ? baseRates.periodMode
+            : 'ANNUAL',
+        burnWarningPercent: Math.max(
+          50,
+          Math.min(100, Number(baseRates.burnWarningPercent ?? EMPTY_FISCAL_BUDGET.burnWarningPercent ?? 90))
+        ),
+        budgetChangeLog: [],
+      };
+    }
+
     if (saved && typeof saved === 'object' && typeof saved.fiscalYear === 'number') {
       if (startMode === 'empty' && saved.updatedBy === 'DEMO_SEED') {
         return { ...EMPTY_FISCAL_BUDGET };
       }
-      return {
-        ...EMPTY_FISCAL_BUDGET,
-        ...saved,
-        periodMode:
-          saved.periodMode === 'MONTHLY' || saved.periodMode === 'QUARTERLY' ? saved.periodMode : 'ANNUAL',
-        burnWarningPercent: Math.max(50, Math.min(100, Number(saved.burnWarningPercent ?? 90))),
-        budgetChangeLog: Array.isArray(saved.budgetChangeLog) ? saved.budgetChangeLog.slice(0, 5) : [],
-      } as FiscalBudgetConfig;
+      return normalizeBudgetRecord(saved);
     }
     const isDemo = storageService.getItem(STORAGE_KEYS.DEMO_MODE) === true;
     return isDemo && startMode !== 'empty' ? { ...DEMO_FISCAL_BUDGET } : { ...EMPTY_FISCAL_BUDGET };
@@ -86,9 +182,12 @@ export const FinanceRepo = {
     actorInput?: string | FinanceActorInput
   ): FiscalBudgetConfig {
     const clean = sanitizeObject(budget || {}) as Partial<FiscalBudgetConfig>;
-    const prevSaved = storageService.getItem(STORAGE_KEYS.FINANCIAL_BUDGETS) as Partial<FiscalBudgetConfig> | null;
-
     const fiscalYear = Number(clean.fiscalYear) || new Date().getFullYear();
+    const byYear = readBudgetsByYearMap();
+    const prevSaved =
+      byYear[String(fiscalYear)] ||
+      (storageService.getItem(STORAGE_KEYS.FINANCIAL_BUDGETS) as Partial<FiscalBudgetConfig> | null);
+
     const allocatedPreventive = Math.max(0, Number(clean.allocatedPreventive) || 0);
     const allocatedCorrective = Math.max(0, Number(clean.allocatedCorrective) || 0);
     const allocatedExternal = Math.max(0, Number(clean.allocatedExternal) || 0);
@@ -99,6 +198,7 @@ export const FinanceRepo = {
     const updatedAt = clean.updatedAt || new Date().toISOString();
     const resolvedActor = resolveFinanceAuditActor(actorInput, clean.updatedBy);
     const updatedBy = resolvedActor.updatedBy;
+    const baseCurrencyCode = getCurrencyConfig().baseCurrencyCode || 'MAD';
 
     const monthlyAllocations = clean.monthlyAllocations
       ? {
@@ -137,7 +237,7 @@ export const FinanceRepo = {
         fiscalYear,
         periodMode,
         totalAllocated,
-        summary: `Ex. ${fiscalYear} (${periodMode}) — Plafond: ${totalAllocated.toLocaleString('fr-FR')} MAD (Seuil alerte: ${burnWarningPercent}%)`,
+        summary: `Ex. ${fiscalYear} (${periodMode}) — Plafond: ${totalAllocated.toLocaleString('fr-FR')} ${baseCurrencyCode} (Seuil alerte: ${burnWarningPercent}%)`,
       };
       budgetChangeLog = [auditEntry, ...budgetChangeLog].slice(0, 5);
     }
@@ -165,6 +265,16 @@ export const FinanceRepo = {
     };
 
     storageService.setItem(STORAGE_KEYS.FINANCIAL_BUDGETS, next);
+
+    if (updatedBy === 'FACTORY_RESET') {
+      storageService.setItem(STORAGE_KEYS.FINANCIAL_BUDGETS_BY_YEAR, {});
+    } else {
+      const nextByYear: Record<string, FiscalBudgetConfig> = {
+        ...byYear,
+        [String(fiscalYear)]: next,
+      };
+      storageService.setItem(STORAGE_KEYS.FINANCIAL_BUDGETS_BY_YEAR, nextByYear);
+    }
 
     if (updatedBy !== 'FACTORY_RESET' && updatedBy !== 'DEMO_SEED') {
       AuditRepo.appendAuditEvent({
@@ -194,7 +304,7 @@ export const FinanceRepo = {
           allocatedSparesStock,
         },
         meta: {
-          summary: `Budget Ex. ${fiscalYear} (${periodMode}) mis à jour: ${totalAllocated} MAD`,
+          summary: `Budget Ex. ${fiscalYear} (${periodMode}) mis à jour: ${totalAllocated} ${baseCurrencyCode}`,
         },
       });
     }
@@ -204,4 +314,128 @@ export const FinanceRepo = {
     }
     return next;
   },
+
+  getExchangeRates(): HistoricalExchangeRate[] {
+    const saved = storageService.getItem(STORAGE_KEYS.EXCHANGE_RATES);
+    if (Array.isArray(saved) && saved.length > 0) {
+      return saved.filter(
+        (r: any) =>
+          r &&
+          typeof r === 'object' &&
+          (r.sourceCurrency === 'EUR' || r.sourceCurrency === 'USD') &&
+          Number(r.rate) > 0
+      ) as HistoricalExchangeRate[];
+    }
+    return [...INITIAL_EXCHANGE_RATES];
+  },
+
+  saveExchangeRate(
+    input: {
+      sourceCurrency: 'EUR' | 'USD';
+      rate: number;
+      date?: string;
+      note?: string;
+    },
+    actorInput?: string | FinanceActorInput
+  ): HistoricalExchangeRate[] {
+    const clean = sanitizeObject(input || {}) as {
+      sourceCurrency?: string;
+      rate?: number;
+      date?: string;
+      note?: string;
+    };
+    const sourceCurrency: 'EUR' | 'USD' = clean.sourceCurrency === 'USD' ? 'USD' : 'EUR';
+    const numericRate = Number(clean.rate);
+    if (!Number.isFinite(numericRate) || numericRate <= 0) {
+      return this.getExchangeRates();
+    }
+    const roundedRate = Math.round(numericRate * 10000) / 10000;
+    const dateStr =
+      clean.date && /^\d{4}-\d{2}-\d{2}$/.test(String(clean.date).trim())
+        ? String(clean.date).trim()
+        : new Date().toISOString().split('T')[0];
+    const resolvedActor = resolveFinanceAuditActor(actorInput);
+    const current = this.getExchangeRates();
+    const prevLatest = current.find((r) => r.sourceCurrency === sourceCurrency);
+
+    const nextEntry: HistoricalExchangeRate = {
+      id: `rate-${sourceCurrency.toLowerCase()}-${Date.now()}`,
+      date: dateStr,
+      sourceCurrency,
+      targetCurrency: 'MAD',
+      rate: roundedRate,
+      note: String(clean.note || 'Mise à jour cours de change').trim(),
+      updatedBy: resolvedActor.updatedBy,
+    };
+
+    const nextList = [nextEntry, ...current].slice(0, 100);
+    storageService.setItem(STORAGE_KEYS.EXCHANGE_RATES, nextList);
+    syncLatestExchangeRatesToCurrencyConfig(nextList);
+
+    AuditRepo.appendAuditEvent({
+      actorId: resolvedActor.actorId,
+      actorName: resolvedActor.actorName,
+      actorRole: resolvedActor.actorRole,
+      actionType: 'EXCHANGE_RATE_UPDATED',
+      entityType: 'EXCHANGE_RATE',
+      entityId: nextEntry.id,
+      before: prevLatest ? { sourceCurrency: prevLatest.sourceCurrency, rate: prevLatest.rate } : null,
+      after: {
+        sourceCurrency: nextEntry.sourceCurrency,
+        targetCurrency: nextEntry.targetCurrency,
+        rate: nextEntry.rate,
+        date: nextEntry.date,
+        note: nextEntry.note,
+      },
+      meta: {
+        summary: `Taux ${sourceCurrency} → MAD mis à jour : ${roundedRate} (${dateStr})`,
+      },
+    });
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('gmao_exchange_rates_updated', { detail: nextList }));
+    }
+    return nextList;
+  },
+
+  deleteExchangeRate(
+    rateId: string,
+    actorInput?: string | FinanceActorInput
+  ): HistoricalExchangeRate[] {
+    const cleanId = String(rateId || '').trim();
+    const current = this.getExchangeRates();
+    const target = current.find((r) => r.id === cleanId);
+    if (!target) return current;
+
+    // Keep at least one rate per source currency so conversions never lose a reference rate
+    const remainingSameCurrency = current.filter(
+      (r) => r.sourceCurrency === target.sourceCurrency && r.id !== cleanId
+    );
+    if (remainingSameCurrency.length === 0) return current;
+
+    const nextList = current.filter((r) => r.id !== cleanId);
+    storageService.setItem(STORAGE_KEYS.EXCHANGE_RATES, nextList);
+    syncLatestExchangeRatesToCurrencyConfig(nextList);
+
+    const resolvedActor = resolveFinanceAuditActor(actorInput);
+    AuditRepo.appendAuditEvent({
+      actorId: resolvedActor.actorId,
+      actorName: resolvedActor.actorName,
+      actorRole: resolvedActor.actorRole,
+      actionType: 'EXCHANGE_RATE_DELETED',
+      entityType: 'EXCHANGE_RATE',
+      entityId: cleanId,
+      before: { sourceCurrency: target.sourceCurrency, rate: target.rate, date: target.date },
+      after: null,
+      meta: {
+        summary: `Taux historique ${target.sourceCurrency} → MAD (${target.rate}) supprimé`,
+      },
+    });
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('gmao_exchange_rates_updated', { detail: nextList }));
+    }
+    return nextList;
+  },
 };
+
