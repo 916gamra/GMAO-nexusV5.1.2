@@ -27,6 +27,7 @@ import GmaoIndustrialDataGrid from '../../../components/common/GmaoIndustrialDat
 import { confirmAction } from '../../../../utils/confirmAction';
 import { usePermission } from '../../../components/common/PermissionGate';
 import { filterActiveMachines } from '../../../../utils/activeMachines';
+import { useCurrency } from '../../../../utils/currencyService';
 
 export default function SortieExterneBobinageTab({
   sorties = [],
@@ -43,6 +44,7 @@ export default function SortieExterneBobinageTab({
   onAddMouvement = null, // Sync back to movement journal if desired
   showToast = null,
 }: any) {
+  const { symbol: currencySymbol } = useCurrency();
   const canCreateMovement = usePermission('movement.create');
   const canDeleteMovement = usePermission('movement.delete');
   const activeMachines = useMemo(() => filterActiveMachines(machines), [machines]);
@@ -573,13 +575,13 @@ export default function SortieExterneBobinageTab({
       },
       {
         key: 'cout_bobinage',
-        label: 'COÛT (DH)',
+        label: `COÛT (${currencySymbol})`,
         colLetter: 'Col F',
         icon: DollarSign,
         align: 'right',
         render: (item) => (
           <span className="font-mono font-bold text-xs text-slate-900">
-            {Number(item.cout_bobinage || 0).toLocaleString('fr-FR')} <span className="text-[10px] text-slate-400">DH</span>
+            {Number(item.cout_bobinage || 0).toLocaleString('fr-FR')} <span className="text-[10px] text-slate-400">{currencySymbol}</span>
           </span>
         ),
       },
@@ -653,7 +655,7 @@ export default function SortieExterneBobinageTab({
         ),
       },
     ],
-    []
+    [currencySymbol]
   );
 
   return (
@@ -719,7 +721,7 @@ export default function SortieExterneBobinageTab({
           <div>
             <div className="text-[11px] font-bold uppercase text-slate-500">Coût Total Réalisation</div>
             <div className="text-xl font-extrabold text-purple-900 font-mono mt-0.5">
-              {stats.totalCout.toLocaleString('fr-FR')} <span className="text-xs text-purple-600 font-normal">DH</span>
+              {stats.totalCout.toLocaleString('fr-FR')} <span className="text-xs text-purple-600 font-normal">{currencySymbol}</span>
             </div>
           </div>
           <div className="w-10 h-10 rounded-xl bg-purple-50 border border-purple-100 text-purple-600 flex items-center justify-center font-bold">
@@ -1223,7 +1225,7 @@ export default function SortieExterneBobinageTab({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[10.5px] font-bold text-slate-700 uppercase mb-1">
-                      Coût Estimé / Forfait Atelier (DH)
+                      Coût Estimé / Forfait Atelier ({currencySymbol})
                     </label>
                     <input
                       type="number"
@@ -1317,7 +1319,7 @@ export default function SortieExterneBobinageTab({
 
                 <div>
                   <label className="block text-[10.5px] font-bold text-slate-700 uppercase mb-1">
-                    Coût Final de Facturation (DH)
+                    Coût Final de Facturation ({currencySymbol})
                   </label>
                   <input
                     type="number"

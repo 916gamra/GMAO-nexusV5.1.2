@@ -4,10 +4,8 @@ import SequentialCodePicker from '../../components/common/SequentialCodePicker';
 import FormulasModalButton from '../../components/common/FormulasModalButton';
 import Action3DButton from '../../components/common/Action3DButton';
 import {
-  FileSpreadsheet, Check, AlertTriangle, RotateCcw, Package, Wrench, Clock, TrendingDown,
-  TrendingUp, Puzzle, MapPin, Users, Boxes, HelpCircle, X, ChevronDown, Crown, UserCheck,
-  ShoppingCart, Activity, Sparkles, ShieldAlert, Inbox, CornerDownRight, ShieldCheck,
-  Hammer, Truck, Gauge, Layers, Calculator, Receipt, Columns2, Maximize2, Search,
+  FileSpreadsheet, Check, AlertTriangle, RotateCcw, Boxes, HelpCircle, UserCheck,
+  ShoppingCart, Sparkles, ShieldCheck, Truck, Layers, Receipt, Columns2, Maximize2, Search,
 } from 'lucide-react';
 import MouvementsJournalTable from '../warehouse/MouvementsJournalTable';
 import SortieEntreeIcon from '../../components/common/SortieEntreeIcon';
@@ -20,11 +18,13 @@ import { STORAGE_KEYS } from '../../../infrastructure/persistence/storageKeys';
 import { applyReplacementMovementToLedger } from '../../../core/domain';
 import { useAuth } from '../../../context/AuthContext';
 import { usePermission } from '../../components/common/PermissionGate';
+import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
 import { useGmaoStore } from '../../../store/useGmaoStore';
+import { resolveActiveActorContext } from '../../../store/slices/storeBootstrapSlice';
 import { isTechnicianRole, matchesTechnicianRecord, getTechnicianBadgeLabel, getTechnicianDisplayName } from '../../../core/security/technicianScope';
 import { reconcileFieldClaim, computeReservedStockMap } from '../../../core/security/validationReconciliation';
 import { WizardShell, useWizardFeature, type WizardProfile } from '../../components/common/wizard';
-import { CustomSelect, FormContainerWrapper } from './components/MovementSelect';
+import { FormContainerWrapper } from './components/MovementSelect';
 import { SortieSuccessAlertModal, SortieValidationAlertModal, SortieDemandReviewModal, UnifiedArticleSearchModal, MovementFormulasPreviewModal } from './components/SortieModals';
 import { PendingOrdersSubTab, ValidationTerrainQueueSubTab, TechSortieDemandsPanel } from './components/SortieSubTabs';
 import { SortieInterneContextSection } from './components/SortieInterneContextSection';
@@ -60,7 +60,7 @@ export default function SortieRapideView({
   onAddMouvement,
   onUpdateMouvement,
   onDeleteMouvement,
-  onAddWarehouseItem,
+  onAddWarehouseItem: _onAddWarehouseItem,
   onUpdateWarehouseItem,
   onOpenAddArticle,
   onOpenAddMachine,
@@ -72,6 +72,9 @@ export default function SortieRapideView({
   showToast = null,
 }: any) {
   const { user } = useAuth();
+  const workspaceProfile = useWorkspaceProfile();
+  const hideStockBalances = !workspaceProfile.moduleVisibility.showStockInventory;
+  const isSoloDirect = workspaceProfile.governanceMode === 'SOLO_DIRECT';
   const canCreateMovement = usePermission('movement.create');
   const canEditMovement = usePermission('movement.edit');
   const isTechUser = isTechnicianRole(user);
@@ -90,14 +93,60 @@ export default function SortieRapideView({
     setModuleEnabled: setWizardModuleEnabled,
   } = useWizardFeature('stock_rapid_movement');
 
-  // V3 + V4 Store SortieDemands & Reconciliation Context
+  // V3 + V4 Store SortieDemands, Corrective BTs, Preventive Tasks & Audit Context
   const storeSortieDemands = useGmaoStore((s) => s.sortieDemands || []);
   const handleSubmitSortieDemand = useGmaoStore((s) => s.handleSubmitSortieDemand);
   const handleReviewSortieDemandValidation = useGmaoStore(
     (s) => s.handleReviewSortieDemandValidation
   );
   const storeCorrectiveInterventions = useGmaoStore((s) => s.correctiveInterventions || []);
+  const setCorrectiveInterventions = useGmaoStore((s) => s.setCorrectiveInterventions);
   const storePreventiveExecutions = useGmaoStore((s) => s.preventiveExecutions || []);
+  const storePreventiveTasks = useGmaoStore((s) => s.preventiveTasks || []);
+  const appendAuditEvent = useGmaoStore((s) => s.appendAuditEvent);
+
+  const openCorrectiveBts = useMemo(
+    () =>
+      (storeCorrectiveInterventions || [])
+        .filter((bt: any) => bt && bt.statut !== 'CLOTURE' && bt.action_fermee !== true)
+        .map((bt: any) => ({
+          id: String(bt.id || bt.num_bt || ''),
+          num_bt: String(bt.num_bt || bt.id || ''),
+          code_machine: String(bt.code_machine || bt.id_machine_registered || ''),
+          machine_nom: String(bt.machine_nom || ''),
+          zone: String(bt.zone || bt.id_zone || ''),
+          panne_symptome: String(bt.panne_symptome || bt.symptome || bt.description_panne || ''),
+          statut: String(bt.statut || 'EN_COURS'),
+          intervenant: String(bt.intervenant || ''),
+          date_ouverture: String(bt.date_ouverture || bt.date_declaration || ''),
+        }))
+        .filter((bt) => Boolean(bt.id)),
+    [storeCorrectiveInterventions]
+  );
+
+  const activePreventiveTasks = useMemo(
+    () =>
+      (storePreventiveTasks || [])
+        .filter(
+          (t: any) =>
+            t &&
+            t.is_active !== false &&
+            t.actif !== false &&
+            String(t.statut || '').toUpperCase() !== 'ARCHIVE'
+        )
+        .map((t: any) => ({
+          id: String(t.id || t.id_tache || t.code_tache || ''),
+          code_tache: String(t.code_tache || t.code || t.id_tache || t.id || ''),
+          designation: String(t.designation || t.titre || t.description || t.operation || ''),
+          id_machine_registered: String(
+            t.id_machine_registered || t.id_machine || t.code_machine || t.machine || ''
+          ),
+          id_zone: String(t.id_zone || t.zone || ''),
+          frequence: String(t.frequence || t.periodicite || ''),
+        }))
+        .filter((t) => Boolean(t.id)),
+    [storePreventiveTasks]
+  );
 
   // Technician editing an existing demand returned for clarification
   const [editingDemandId, setEditingDemandId] = useState<string | null>(null);
@@ -112,6 +161,13 @@ export default function SortieRapideView({
   // Phase C3: Shared-workstation (1-4 PCs) quick beneficiary & direct store validation
   const [beneficiarySearch, setBeneficiarySearch] = useState('');
   const [directStoreValidation, setDirectStoreValidation] = useState(true);
+
+  // Track active order or external repair being fulfilled via Entrée Externe so it closes cleanly upon submit
+  const [linkedFulfillment, setLinkedFulfillment] = useState<{
+    id: string;
+    code_bon?: string;
+    kind: 'ORDER' | 'REPAIR';
+  } | null>(null);
 
   // Scope movements & sortie demands to logged-in technician when TECHNICIEN
   const scopedMouvements = useMemo(() => {
@@ -273,7 +329,12 @@ export default function SortieRapideView({
   // Display Mode for Journal: 'SPLIT' (Vue Scindée) | 'JOURNAL' (Plein Écran Table)
   const [rawViewMode, setViewMode] = useState('SPLIT');
   const viewMode = rawViewMode;
-  const effectiveSubTab = isTechUser ? 'JOURNAL' : activeSubTab;
+  const effectiveSubTab = isTechUser
+    ? 'JOURNAL'
+    : (isSoloDirect && activeSubTab === 'VALIDATION_TERRAIN') ||
+        (hideStockBalances && activeSubTab === 'COMMANDES')
+      ? 'JOURNAL'
+      : activeSubTab;
   const [isFloatingFormOpen, setIsFloatingFormOpen] = useState(false);
   const [showFormulasModal, setShowFormulasModal] = useState(false);
 
@@ -367,6 +428,8 @@ export default function SortieRapideView({
     demande_mode: 'ACHAT', // 'ACHAT' (Demande d'Achat) | 'SORTIE_EXT' (Demande de Sortie pour réparation)
     id_zone: zones[0]?.id_zone || '',
     id_machine_registered: activeMachinesList[0]?.id_machine_registered || '',
+    linked_bt_id: '',
+    linked_pm_task_id: '',
     technicien: technicians[0]?.nom || '',
     id_technician: technicians[0]?.id_technician || '',
     operation: '',
@@ -380,6 +443,28 @@ export default function SortieRapideView({
     commentaire: '',
     pendingCmdId: null,
   });
+
+  // In SOLO_EXPERT (hideStockBalances), keep flow strictly on internal shopfloor movements and never INVENTAIRE
+  useEffect(() => {
+    if (!hideStockBalances) return;
+    setForm((prev: any) => {
+      const needsTypeReset =
+        prev.type === 'Bon de Sortie' ||
+        prev.type === 'Sortie Externe' ||
+        prev.type === 'Entrée Externe' ||
+        prev.type === 'COMMANDE';
+      const nextType = needsTypeReset ? 'Sortie Interne' : prev.type;
+      const needsActionReset = prev.action_id === 'INVENTAIRE' || needsTypeReset;
+      if (!needsTypeReset && !needsActionReset) return prev;
+      return {
+        ...prev,
+        type: nextType,
+        action_id: nextType === 'Entrée Interne' ? 'RETOUR' : 'CORRECTIVE',
+        item_source: 'STOCK_PDR',
+        destination_type: 'STOCK_PDR',
+      };
+    });
+  }, [hideStockBalances]);
 
   // Multi-articles list for the current Bon (up to 5 items)
   const [mouvementItems, setMouvementItems] = useState<any[]>([
@@ -511,7 +596,6 @@ export default function SortieRapideView({
   const isBonSortie = form.type === 'Bon de Sortie' || form.type === 'Sortie Externe';
   const isEntreeExterne = form.type === 'Entrée Externe';
   const isCommandeFlow = form.type === 'COMMANDE';
-  const isWarehouseDest = form.destination_type?.startsWith('WAREHOUSE_');
 
   // Dynamic Supplier Options
   const supplierOptions = useMemo(() => {
@@ -727,22 +811,60 @@ export default function SortieRapideView({
     [unifiedSearchCatalog, searchActiveTab, searchQuery]
   );
 
-  // Active Pending Orders (Commandes en attente de livraison)
+  // Active Pending Orders (Commandes en attente de livraison — exclude closed or already received orders)
   const pendingOrders = useMemo(() => {
-    return mouvements.filter((m) => m.type === 'COMMANDE' || m.action_id === 'COMMANDE_STOCK');
+    const closedStatuses = new Set(['LIVRE', 'LIVRÉ', 'RECU', 'REÇU', 'CLOTURE', 'CLÔTURÉ', 'ANNULE', 'ANNULÉ']);
+    return mouvements.filter((m) => {
+      if (m.type !== 'COMMANDE' && m.action_id !== 'COMMANDE_STOCK') return false;
+      const statusNorm = String(m.statut || '').trim().toUpperCase();
+      if (closedStatuses.has(statusNorm)) return false;
+      const orderRefNorm = String(m.ref || '').trim().toUpperCase();
+      const orderCodeNorm = String(m.num_commande || m.code_bon || '').trim().toUpperCase();
+      const alreadyReceived = mouvements.some((other) => {
+        if (other.id === m.id) return false;
+        const isReception =
+          other.type === 'Entrée Externe' ||
+          other.type === 'Bon de Réception' ||
+          other.action_id === 'REAPPRO';
+        if (!isReception) return false;
+        if (other.fulfilled_order_id && other.fulfilled_order_id === m.id) return true;
+        const otherCodeNorm = String(other.num_commande || '').trim().toUpperCase();
+        const otherRefNorm = String(other.ref || '').trim().toUpperCase();
+        return Boolean(orderCodeNorm && otherCodeNorm === orderCodeNorm && otherRefNorm === orderRefNorm);
+      });
+      return !alreadyReceived;
+    });
   }, [mouvements]);
 
-  // Active Items Out for External Repair (Bons de sortie en cours)
+  // Active Items Out for External Repair (Bons de sortie en cours — exclude returned/closed repairs)
   const activeExternalRepairs = useMemo(() => {
-    return mouvements.filter(
-      (m) =>
+    const closedStatuses = new Set(['RETOURNE OK', 'RETOURNÉ OK', 'RETOURNE', 'RETOURNÉ', 'CLOTURE', 'CLÔTURÉ', 'LIVRE', 'LIVRÉ', 'ANNULE', 'ANNULÉ']);
+    return mouvements.filter((m) => {
+      const isExternalOut =
         m.type === 'Bon de Sortie' ||
         m.type === 'Sortie Externe' ||
         m.action_id === 'REPARATION_EXTERNE' ||
         m.action_id === 'ETALONNAGE_CONTROLE' ||
         m.action_id === 'GARANTIE_ECHANGE' ||
-        m.action_id === 'SOUS_TRAITANCE'
-    );
+        m.action_id === 'SOUS_TRAITANCE';
+      if (!isExternalOut) return false;
+      const statusNorm = String(m.statut || '').trim().toUpperCase();
+      if (closedStatuses.has(statusNorm)) return false;
+      const repairRefNorm = String(m.ref || '').trim().toUpperCase();
+      const repairBonNorm = String(m.code_bon || '').trim().toUpperCase();
+      const alreadyReturned = mouvements.some((other) => {
+        if (other.id === m.id) return false;
+        const isReturnIn =
+          String(other.type || '').includes('Entrée') &&
+          (other.action_id === 'RETOUR' || other.action_id === 'RETOUR_REPARATION' || Boolean(other.returned_repair_id));
+        if (!isReturnIn) return false;
+        if (other.returned_repair_id && other.returned_repair_id === m.id) return true;
+        const otherCodeNorm = String(other.num_commande || '').trim().toUpperCase();
+        const otherRefNorm = String(other.ref || '').trim().toUpperCase();
+        return Boolean(repairBonNorm && otherCodeNorm === repairBonNorm && otherRefNorm === repairRefNorm);
+      });
+      return !alreadyReturned;
+    });
   }, [mouvements]);
 
   // Function to Highlight Search Matches
@@ -859,15 +981,34 @@ export default function SortieRapideView({
     const isEntreeEx = form.type === 'Bon de Réception' || form.type === 'Entrée Externe';
     const isSortieEx = form.type === 'Bon de Sortie' || form.type === 'Sortie Externe';
 
-    // Technicien validation
-    if (form.action_id !== 'INVENTAIRE' && form.action_id !== 'REAPPRO' && !isSortieEx && form.action_id !== 'USAGE') {
+    // Technicien validation (in SOLO_DIRECT, automatically falls back to current expert user if directory is empty)
+    if (
+      !isSoloDirect &&
+      form.action_id !== 'INVENTAIRE' &&
+      form.action_id !== 'REAPPRO' &&
+      !isSortieEx &&
+      form.action_id !== 'USAGE'
+    ) {
       if (!form.id_technician && !form.technicien) {
         errors.push('Veuillez sélectionner ou saisir un Technicien intervenant.');
       }
     }
 
-    // Sortie Validation
+    // Direct Corrective BT auto-creation requires a target machine
+    if (isSortie && form.action_id === 'CORRECTIVE' && form.linked_bt_id === '__CREATE_NEW_BT__') {
+      if (!form.id_machine_registered) {
+        errors.push(
+          'Veuillez sélectionner la Machine concernée pour créer et lier automatiquement un BT Correctif.'
+        );
+      }
+    }
+
+    // Sortie Validation (require Zone or Machine when plant referential is populated)
     if (isSortie && form.action_id !== 'USAGE') {
+      const hasPlantLocations = (zones || []).length > 0 || filterActiveMachines(machines || []).length > 0;
+      if (hasPlantLocations && !form.id_zone && !form.id_machine_registered) {
+        errors.push('Veuillez sélectionner la Zone ou la Machine de destination.');
+      }
       if (form.destination_type === 'MACHINE' && !form.id_machine_registered) {
         errors.push('Veuillez sélectionner la Machine de destination.');
       }
@@ -880,7 +1021,7 @@ export default function SortieRapideView({
     if (isSortie && form.action_id === 'USAGE') {
       const uType = form.usage_type || 'responsable';
       if (uType === 'technician') {
-        if (!form.technicien || String(form.technicien).trim() === '') {
+        if (!isSoloDirect && (!form.technicien || String(form.technicien).trim() === '')) {
           errors.push('Veuillez sélectionner le Technicien demandeur.');
         }
       } else if (uType === 'operation' || uType === 'operator') {
@@ -919,8 +1060,8 @@ export default function SortieRapideView({
       }
     }
 
-    // Collective stock deficit check (aggregated by ref across all lines in the bon)
-    if (isSortie || isSortieEx) {
+    // Collective stock deficit check (enforced in TEAM_FULL; bypassed in SOLO_EXPERT where stock balances are hidden)
+    if (!hideStockBalances && (isSortie || isSortieEx)) {
       const requestedByRef = new Map<string, { ref: string; totalQte: number }>();
       for (const item of mouvementItems) {
         const rawRef = String(item.ref || '').trim();
@@ -968,6 +1109,7 @@ export default function SortieRapideView({
 
   const resetForm = () => {
     if (setQuickSortiePreset) setQuickSortiePreset(null);
+    setLinkedFulfillment(null);
     setMouvementItems([{ source: form.item_source, ref: '', designation: '', quantite: 1, unit: 'pcs', emplacement: '' }]);
     setForm((prev) => ({
       ...prev,
@@ -977,6 +1119,8 @@ export default function SortieRapideView({
       heure: getCurrentTimeStr(),
       id_zone: '',
       id_machine_registered: '',
+      linked_bt_id: '',
+      linked_pm_task_id: '',
       id_operation: '',
       id_technician: '',
       technicien: '',
@@ -1037,7 +1181,7 @@ export default function SortieRapideView({
       });
 
       setEditingDemandId(null);
-      const nextCode = getNextBonCode(mouvements);
+      const nextCode = getNextBonCode([{ code_bon: form.code_bon }, ...mouvements]);
       resetForm();
       setForm((prev) => ({
         ...prev,
@@ -1053,34 +1197,93 @@ export default function SortieRapideView({
       return true;
     }
 
-    // Submit movement records for each item in the bon (Admin / Magasinier / Responsable)
+    // Resolve direct Corrective BT / Preventive Task linkage BEFORE emitting movements so source_bt_id / source_pm_task_id are stamped cleanly
+    const isDirectCorrectiveLink =
+      form.type === 'Sortie Interne' &&
+      form.action_id === 'CORRECTIVE' &&
+      Boolean(form.linked_bt_id);
+    const isCreateNewBt = isDirectCorrectiveLink && form.linked_bt_id === '__CREATE_NEW_BT__';
+    const existingLinkedBt =
+      isDirectCorrectiveLink && !isCreateNewBt
+        ? (storeCorrectiveInterventions || []).find(
+            (bt: any) => String(bt?.id || '') === String(form.linked_bt_id)
+          ) || null
+        : null;
+
+    let resolvedLinkedBtId = '';
+    let resolvedLinkedBtNum = '';
+    if (isCreateNewBt) {
+      resolvedLinkedBtId = safeId('CORR');
+      const year = new Date().getFullYear();
+      const prefix = `BT-${year}-`;
+      let maxSeq = 0;
+      for (const bt of storeCorrectiveInterventions || []) {
+        const code = String((bt as any)?.num_bt || '').trim().toUpperCase();
+        if (!code.startsWith(prefix)) continue;
+        const m = code.match(/^BT-\d{4}-(\d+)$/);
+        if (m) {
+          const seq = Number(m[1]);
+          if (Number.isFinite(seq) && seq > maxSeq) maxSeq = seq;
+        }
+      }
+      resolvedLinkedBtNum = `${prefix}${String(maxSeq + 1).padStart(3, '0')}`;
+    } else if (existingLinkedBt) {
+      resolvedLinkedBtId = String(existingLinkedBt.id);
+      resolvedLinkedBtNum = String(existingLinkedBt.num_bt || existingLinkedBt.id);
+    }
+
+    const linkedPmTask =
+      form.type === 'Sortie Interne' &&
+      form.action_id === 'PREVENTIVE' &&
+      form.linked_pm_task_id
+        ? activePreventiveTasks.find((t) => t.id === form.linked_pm_task_id) || null
+        : null;
+
+    // Track cumulative stock per ref across multi-line bons so repeated refs record accurate sequential balances
+    const runningStockByRef = new Map<string, number>();
+    const emittedRecords: any[] = [];
+    const fallbackSoloTechName = user?.name || 'Expert Maintenance';
+
+    // Submit movement records for each item in the bon (Admin / Magasinier / Responsable / Solo Expert)
     mouvementItems.forEach((item) => {
       const resolvedActionId = String(form.action_id || '').trim();
       const rawOt = form.num_commande ? form.num_commande.trim() : '';
-      const finalNumCommande = rawOt !== '' ? rawOt : 'INCONNU';
+      const finalNumCommande =
+        rawOt !== ''
+          ? rawOt
+          : resolvedLinkedBtNum ||
+            (linkedPmTask ? linkedPmTask.code_tache || linkedPmTask.id : '') ||
+            'INCONNU';
 
-      const match = unifiedSearchCatalog.find((c) => c.ref === item.ref) || stockItems.find((s) => s.ref === item.ref);
-      const stockAvant = match ? (match.stockActuel ?? match.raw?.stockActuel ?? match.raw?.stockInitial ?? 0) : 0;
+      const refKey = String(item.ref || '').trim().toUpperCase();
+      const match =
+        unifiedSearchCatalog.find((c) => String(c.ref || '').trim().toUpperCase() === refKey) ||
+        stockItems.find((s) => String(s.ref || '').trim().toUpperCase() === refKey);
+      const baseStock = match
+        ? (match.stockActuel ?? match.raw?.stockActuel ?? match.raw?.stockInitial ?? 0)
+        : 0;
+      const stockAvant = runningStockByRef.has(refKey) ? (runningStockByRef.get(refKey) as number) : baseStock;
       const seuilMin = match?.raw?.seuil ?? match?.seuil ?? 5;
       const qteNum = Number(item.quantite) || 1;
       const isSortie = form.type.includes('Sortie') || form.type === 'Bon de Sortie';
       const stockApres = isSortie ? stockAvant - qteNum : stockAvant + qteNum;
+      runningStockByRef.set(refKey, stockApres);
 
-      let mvtTech = form.technicien;
-      let mvtIdTech = form.id_technician;
+      let mvtTech = form.technicien || (isSoloDirect ? fallbackSoloTechName : '');
+      let mvtIdTech = form.id_technician || (isSoloDirect ? user?.id || '' : '');
       let mvtOp = form.operation;
       let mvtIdOp = form.id_operation;
-      let mvtDemandeur = form.demandeur || form.operation || form.technicien || '';
+      let mvtDemandeur = form.demandeur || form.operation || mvtTech || '';
       let mvtZone = form.type.includes('Entrée') ? '' : form.id_zone;
       let mvtUsageType = form.usage_type || 'responsable';
 
       if (form.action_id === 'USAGE') {
         if (form.usage_type === 'technician') {
-          mvtTech = form.technicien;
-          mvtIdTech = form.id_technician;
+          mvtTech = form.technicien || (isSoloDirect ? fallbackSoloTechName : '');
+          mvtIdTech = form.id_technician || (isSoloDirect ? user?.id || '' : '');
           mvtOp = '';
-          mvtIdOp = form.id_technician;
-          mvtDemandeur = form.technicien;
+          mvtIdOp = mvtIdTech;
+          mvtDemandeur = mvtTech;
           mvtZone = form.id_zone || maintenanceZone.id_zone;
           mvtUsageType = 'technician';
         } else if (form.usage_type === 'operation' || form.usage_type === 'operator') {
@@ -1150,8 +1353,23 @@ export default function SortieRapideView({
         commentaire: form.commentaire,
         date_retour_prevue: form.date_retour_prevue,
         entrepot_etat: form.entrepot_etat,
+        ...(resolvedLinkedBtId ? { source_bt_id: resolvedLinkedBtId } : {}),
+        ...(linkedPmTask
+          ? {
+              source_pm_task_id: linkedPmTask.id,
+              pm_task_label: linkedPmTask.designation || linkedPmTask.code_tache || '',
+            }
+          : {}),
+        ...(isSoloDirect ? { execution_mode: 'SOLO_DIRECT' } : {}),
+        ...(linkedFulfillment?.kind === 'ORDER' && form.type === 'Entrée Externe'
+          ? { fulfilled_order_id: linkedFulfillment.id }
+          : {}),
+        ...(linkedFulfillment?.kind === 'REPAIR' && form.type === 'Entrée Externe'
+          ? { returned_repair_id: linkedFulfillment.id }
+          : {}),
       };
 
+      emittedRecords.push(mvtRecord);
       if (onAddMouvement) {
         onAddMouvement(mvtRecord);
       }
@@ -1255,8 +1473,212 @@ export default function SortieRapideView({
       }
     });
 
-    // Reset Form to Next Bon
-    const nextCode = getNextBonCode(mouvements);
+    // Direct Corrective BT linkage: create new EN_COURS BT or attach consumed parts to existing open BT (zero double deduction)
+    if (resolvedLinkedBtId && typeof setCorrectiveInterventions === 'function') {
+      const actor = resolveActiveActorContext();
+      const nowIso = new Date().toISOString();
+      const emittedMvtIds = emittedRecords.map((r) => String(r.id)).filter(Boolean);
+      const withdrawnPieces = mouvementItems.map((it) => {
+        const refKey = String(it.ref || '').trim().toUpperCase();
+        const stockMatch = (stockItems || []).find(
+          (s: any) => String(s?.ref || '').trim().toUpperCase() === refKey
+        );
+        const unitPrice =
+          Number(stockMatch?.prixUnitaire) ||
+          Number(stockMatch?.prix_unitaire) ||
+          Number(stockMatch?.prix_achat_ht) ||
+          Number(stockMatch?.prix) ||
+          0;
+        return {
+          ref: String(it.ref || '').trim(),
+          designation: String(it.designation || it.ref || '').trim(),
+          quantite: Number(it.quantite) || 1,
+          prix_unitaire: unitPrice,
+          code_bon: form.code_bon,
+        };
+      });
+
+      if (isCreateNewBt) {
+        const machineObj = (machines || []).find(
+          (m: any) => m.id_machine_registered === form.id_machine_registered
+        );
+        const totalQty = withdrawnPieces.reduce((sum, p) => sum + p.quantite, 0);
+        const totalPdrCost = withdrawnPieces.reduce(
+          (sum, p) => sum + p.quantite * (Number(p.prix_unitaire) || 0),
+          0
+        );
+        const piecesLabel = withdrawnPieces
+          .map((p) => `${p.ref} (x${p.quantite})`)
+          .join(', ');
+        const techName = form.technicien || (isSoloDirect ? fallbackSoloTechName : actor.actorName);
+
+        const newBt: any = {
+          id: resolvedLinkedBtId,
+          num_bt: resolvedLinkedBtNum,
+          code_machine: form.id_machine_registered,
+          id_machine_registered: form.id_machine_registered,
+          machine_nom: machineObj?.designation || machineObj?.nom || form.id_machine_registered,
+          zone: form.id_zone || machineObj?.id_zone_default || '',
+          id_zone: form.id_zone || machineObj?.id_zone_default || '',
+          panne_symptome:
+            form.commentaire?.trim() ||
+            `Sortie PDR directe (${form.code_bon}) : ${piecesLabel}`,
+          description_panne: form.commentaire?.trim() || '',
+          type_panne: 'MECANIQUE',
+          priorite: 'HAUTE',
+          statut: 'EN_COURS',
+          action_fermee: false,
+          date_ouverture: form.date,
+          date_declaration: form.date,
+          heure_ouverture: currentTime,
+          intervenant: techName,
+          id_technician: form.id_technician || (isSoloDirect ? user?.id || '' : ''),
+          demandeur: form.operation || techName,
+          pieces_utilisees: withdrawnPieces,
+          pdr_utilisees: piecesLabel,
+          pdr_quantite: totalQty,
+          cout_pdr: totalPdrCost,
+          cout_total: totalPdrCost,
+          num_bon_saisi_par_tech: form.code_bon,
+          emitted_movement_ids: emittedMvtIds,
+          stock_deducted: true,
+          stock_effect: 'ALREADY_DEDUCTED_BY_STORE',
+          source_mode: isSoloDirect ? 'SOLO_DIRECT' : 'DIRECT_SORTIE',
+          created_at: nowIso,
+          updated_at: nowIso,
+        };
+
+        setCorrectiveInterventions((prev: any[]) => [newBt, ...(prev || [])]);
+
+        if (typeof appendAuditEvent === 'function') {
+          appendAuditEvent({
+            actorId: actor.actorId,
+            actorName: actor.actorName,
+            actorRole: actor.actorRole,
+            actionType: 'BT_CREATED_FROM_SORTIE',
+            entityType: 'CORRECTIVE_BT',
+            entityId: resolvedLinkedBtId,
+            before: null,
+            after: {
+              num_bt: resolvedLinkedBtNum,
+              code_bon: form.code_bon,
+              code_machine: form.id_machine_registered,
+              pieces_count: withdrawnPieces.length,
+              emitted_movement_ids: emittedMvtIds,
+              ...(isSoloDirect ? { executionMode: 'SOLO_DIRECT' } : {}),
+            },
+          });
+        }
+        if (showToast) {
+          showToast(
+            `Sortie ${form.code_bon} enregistrée et BT Correctif ${resolvedLinkedBtNum} ouvert automatiquement.`,
+            'success'
+          );
+        }
+      } else if (existingLinkedBt) {
+        const mergedPiecesMap = new Map<string, any>();
+        const prevPieces = Array.isArray(existingLinkedBt.pieces_utilisees)
+          ? existingLinkedBt.pieces_utilisees
+          : [];
+        for (const p of prevPieces) {
+          const key = String(p?.ref || '').trim().toUpperCase();
+          if (!key) continue;
+          mergedPiecesMap.set(key, { ...p, quantite: Number(p.quantite) || 1 });
+        }
+        for (const p of withdrawnPieces) {
+          const key = String(p.ref || '').trim().toUpperCase();
+          if (!key) continue;
+          const prev = mergedPiecesMap.get(key);
+          if (prev) {
+            mergedPiecesMap.set(key, {
+              ...prev,
+              quantite: (Number(prev.quantite) || 0) + p.quantite,
+              prix_unitaire: Number(prev.prix_unitaire) || p.prix_unitaire,
+              code_bon: prev.code_bon || p.code_bon,
+            });
+          } else {
+            mergedPiecesMap.set(key, p);
+          }
+        }
+        const mergedPieces = Array.from(mergedPiecesMap.values());
+        const totalQty = mergedPieces.reduce((sum, p) => sum + (Number(p.quantite) || 0), 0);
+        const totalPdrCost = mergedPieces.reduce(
+          (sum, p) => sum + (Number(p.quantite) || 0) * (Number(p.prix_unitaire) || 0),
+          0
+        );
+        const piecesLabel = mergedPieces
+          .map((p) => `${p.ref} (x${p.quantite})`)
+          .join(', ');
+        const mergedEmittedIds = Array.from(
+          new Set([...(existingLinkedBt.emitted_movement_ids || []), ...emittedMvtIds])
+        );
+
+        setCorrectiveInterventions((prev: any[]) =>
+          (prev || []).map((bt: any) =>
+            String(bt?.id || '') === resolvedLinkedBtId
+              ? {
+                  ...bt,
+                  pieces_utilisees: mergedPieces,
+                  pdr_utilisees: piecesLabel,
+                  pdr_quantite: totalQty,
+                  cout_pdr: totalPdrCost,
+                  cout_total:
+                    totalPdrCost +
+                    (Number(bt.cout_mo) || 0) +
+                    (Number(bt.cout_atelier) || 0) +
+                    (Number(bt.cout_sous_traitance) || 0),
+                  num_bon_saisi_par_tech: bt.num_bon_saisi_par_tech || form.code_bon,
+                  emitted_movement_ids: mergedEmittedIds,
+                  stock_deducted: true,
+                  stock_effect: 'ALREADY_DEDUCTED_BY_STORE',
+                  updated_at: nowIso,
+                }
+              : bt
+          )
+        );
+
+        if (typeof appendAuditEvent === 'function') {
+          appendAuditEvent({
+            actorId: actor.actorId,
+            actorName: actor.actorName,
+            actorRole: actor.actorRole,
+            actionType: 'SORTIE_LINKED_TO_BT',
+            entityType: 'CORRECTIVE_BT',
+            entityId: resolvedLinkedBtId,
+            before: {
+              pdr_quantite: existingLinkedBt.pdr_quantite || 0,
+              emitted_movement_ids: existingLinkedBt.emitted_movement_ids || [],
+            },
+            after: {
+              num_bt: resolvedLinkedBtNum,
+              code_bon: form.code_bon,
+              pdr_quantite: totalQty,
+              emitted_movement_ids: mergedEmittedIds,
+              ...(isSoloDirect ? { executionMode: 'SOLO_DIRECT' } : {}),
+            },
+          });
+        }
+        if (showToast) {
+          showToast(
+            `Sortie ${form.code_bon} rattachée au BT ${resolvedLinkedBtNum} (zéro double déduction).`,
+            'success'
+          );
+        }
+      }
+    }
+
+    // Close linked pending order or external repair when receiving Entrée Externe
+    if (linkedFulfillment && form.type === 'Entrée Externe' && onUpdateMouvement) {
+      const nextStatus = linkedFulfillment.kind === 'ORDER' ? 'Livré' : 'Retourné OK';
+      onUpdateMouvement(linkedFulfillment.id, {
+        statut: nextStatus,
+        date_cloture: form.date,
+        closed_by_bon: form.code_bon,
+      });
+    }
+
+    // Reset Form to Next Sequential Bon (including freshly emitted records)
+    const nextCode = getNextBonCode([...emittedRecords, ...mouvements]);
     resetForm();
     setForm((prev) => ({
       ...prev,
@@ -1277,6 +1699,7 @@ export default function SortieRapideView({
   // Convert Pending Commande / Demande to Entrée Externe in 1 click
   const handleFulfillOrder = (order) => {
     if (!canCreateMovement) return;
+    setLinkedFulfillment({ id: order.id, code_bon: order.code_bon, kind: 'ORDER' });
     setForm((prev) => ({
       ...prev,
       type: 'Entrée Externe',
@@ -1305,6 +1728,7 @@ export default function SortieRapideView({
   // Convert External Repair Return to Entrée Externe in 1 click
   const handleReceiveRepairReturn = (repairMvt) => {
     if (!canCreateMovement) return;
+    setLinkedFulfillment({ id: repairMvt.id, code_bon: repairMvt.code_bon, kind: 'REPAIR' });
     setForm((prev) => ({
       ...prev,
       type: 'Entrée Externe',
@@ -1353,7 +1777,9 @@ export default function SortieRapideView({
               <h2 className="text-xl font-black text-slate-900 tracking-tight">
                 {isTechUser
                   ? 'Mes Mouvements & Sorties PDR Validées'
-                  : 'Gestion des Mouvements & Bons Industriels (3 Catégories & 5 Flux)'}
+                  : hideStockBalances
+                    ? 'Sortie & Entrée Rapide — Registre Atelier & Interventions'
+                    : 'Gestion des Mouvements & Bons Industriels (3 Catégories & 5 Flux)'}
               </h2>
               {isTechUser && (
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 shadow-2xs">
@@ -1366,9 +1792,13 @@ export default function SortieRapideView({
                 <span>
                   Consultation des bons de sortie validés à votre nom ({scopedMouvements.length} bon(s)). Les déclarations de pièces PDR s&apos;effectuent directement dans vos <b>Bons de Travail (Correctif)</b> ou <b>Exécutions Préventives</b>.
                 </span>
+              ) : hideStockBalances ? (
+                <>
+                  <b>Sorties &amp; Retours Atelier</b> (PDR, Parties, Composants) • Liaison directe <b>Correctif (BT)</b> &amp; <b>Préventif</b> • Historique complet sans gestion de solde magasin
+                </>
               ) : (
                 <>
-                  <b>Interne</b> (PDR + Parties + Composants) • <b>Bon de Sortie</b> (Réparation Externe) • <b>Externe</b> (Achats & Réappro)
+                  <b>Interne</b> (PDR + Parties + Composants) • <b>Bon de Sortie</b> (Réparation Externe) • <b>Externe</b> (Achats &amp; Réappro)
                 </>
               )}
             </p>
@@ -1456,35 +1886,39 @@ export default function SortieRapideView({
                 <span>Mouvements</span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => setActiveSubTab('VALIDATION_TERRAIN')}
-                className={`py-1.5 px-3.5 rounded-xl text-xs font-bold transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                  activeSubTab === 'VALIDATION_TERRAIN'
-                    ? 'bg-purple-700 text-white shadow-sm border border-purple-900'
-                    : 'text-purple-800 hover:bg-purple-100/70 border border-transparent'
-                }`}
-              >
-                <ShieldCheck
-                  className={`w-3.5 h-3.5 shrink-0 ${
-                    activeSubTab === 'VALIDATION_TERRAIN' ? 'text-purple-100' : 'text-purple-600'
+              {!isSoloDirect && (
+                <button
+                  type="button"
+                  onClick={() => setActiveSubTab('VALIDATION_TERRAIN')}
+                  className={`py-1.5 px-3.5 rounded-xl text-xs font-bold transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                    activeSubTab === 'VALIDATION_TERRAIN'
+                      ? 'bg-purple-700 text-white shadow-sm border border-purple-900'
+                      : 'text-purple-800 hover:bg-purple-100/70 border border-transparent'
                   }`}
-                />
-                <span>À Valider Terrain ({pendingSortieDemands.length})</span>
-              </button>
+                >
+                  <ShieldCheck
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      activeSubTab === 'VALIDATION_TERRAIN' ? 'text-purple-100' : 'text-purple-600'
+                    }`}
+                  />
+                  <span>À Valider Terrain ({pendingSortieDemands.length})</span>
+                </button>
+              )}
 
-              <button
-                type="button"
-                onClick={() => setActiveSubTab('COMMANDES')}
-                className={`py-1.5 px-3.5 rounded-xl text-xs font-bold transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                  activeSubTab === 'COMMANDES'
-                    ? 'bg-white text-amber-950 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-slate-200/60'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 border border-transparent'
-                }`}
-              >
-                <ShoppingCart className={`w-3.5 h-3.5 shrink-0 ${activeSubTab === 'COMMANDES' ? 'text-amber-600' : 'text-slate-500'}`} />
-                <span>Commandes ({pendingOrders.length})</span>
-              </button>
+              {!hideStockBalances && (
+                <button
+                  type="button"
+                  onClick={() => setActiveSubTab('COMMANDES')}
+                  className={`py-1.5 px-3.5 rounded-xl text-xs font-bold transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                    activeSubTab === 'COMMANDES'
+                      ? 'bg-white text-amber-950 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-slate-200/60'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 border border-transparent'
+                  }`}
+                >
+                  <ShoppingCart className={`w-3.5 h-3.5 shrink-0 ${activeSubTab === 'COMMANDES' ? 'text-amber-600' : 'text-slate-500'}`} />
+                  <span>Commandes ({pendingOrders.length})</span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -1505,7 +1939,7 @@ export default function SortieRapideView({
       </div>
 
       {/* V3+V4 Admin Alert Banner when Technician Sortie Demands are waiting for approval */}
-      {!isTechUser && pendingSortieDemands.length > 0 && effectiveSubTab !== 'VALIDATION_TERRAIN' && (
+      {!isTechUser && !isSoloDirect && pendingSortieDemands.length > 0 && effectiveSubTab !== 'VALIDATION_TERRAIN' && (
         <div
           data-testid="admin-sortie-demands-banner"
           className="mt-4 bg-purple-50/90 border border-purple-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-purple-950 shadow-2xs"
@@ -1702,7 +2136,7 @@ export default function SortieRapideView({
                   </div>
 
                   {/* Phase C3: Shared-Workstation Quick Beneficiary Picker & Direct Store Validation Bar */}
-                  {!isTechUser && canCreateMovement && (isSortieInterne || isEntreeInterne || isBonSortie) && (
+                  {!isTechUser && !isSoloDirect && canCreateMovement && (isSortieInterne || isEntreeInterne || isBonSortie) && (
                     <div
                       data-testid="shared-pc-beneficiary-bar"
                       className="rounded-xl border border-indigo-200/80 bg-indigo-50/50 p-3 space-y-2.5"
@@ -1835,6 +2269,7 @@ export default function SortieRapideView({
                 pendingOrders={pendingOrders}
                 handleReceiveRepairReturn={handleReceiveRepairReturn}
                 handleFulfillOrder={handleFulfillOrder}
+                internalFlowsOnly={hideStockBalances}
               />
             );
 
@@ -1847,6 +2282,7 @@ export default function SortieRapideView({
                 handleAddItem={handleAddItem}
                 handleRemoveItem={handleRemoveItem}
                 handleUpdateItem={handleUpdateItem}
+                hideStockBalances={hideStockBalances}
                 onOpenItemCatalog={(idx, source) => {
                   setTargetItemIndex(idx);
                   setSearchActiveTab(source || 'ALL');
@@ -1884,6 +2320,10 @@ export default function SortieRapideView({
                 onOpenAddTech={onOpenAddTech}
                 onOpenAddChef={onOpenAddChef}
                 onOpenAddOperator={onOpenAddOperator}
+                hideInventoryMode={hideStockBalances}
+                isSoloDirect={isSoloDirect}
+                openCorrectiveBts={openCorrectiveBts}
+                activePreventiveTasks={activePreventiveTasks}
               />
             )}
 
@@ -1898,6 +2338,7 @@ export default function SortieRapideView({
                 technicians={technicians}
                 availableTechs={availableTechs}
                 onOpenAddTech={onOpenAddTech}
+                hideInventoryMode={hideStockBalances}
               />
             )}
 
@@ -2002,7 +2443,7 @@ export default function SortieRapideView({
                         form.type === 'Sortie Interne' ||
                         form.type === 'Bon de Sortie' ||
                         form.type === 'Sortie Externe';
-                      if (isSortie) {
+                      if (!hideStockBalances && isSortie) {
                         const requestedByRef = new Map<string, { ref: string; totalQte: number }>();
                         for (const item of mouvementItems) {
                           const rawRef = String(item.ref || '').trim();
@@ -2235,6 +2676,7 @@ export default function SortieRapideView({
         filteredCatalogResults={filteredCatalogResults} highlightMatch={highlightMatch}
         onSelectCatalogItem={handleSelectCatalogItem} onClose={() => setIsArticleSearchOpen(false)}
         onOpenAddArticle={onOpenAddArticle} onOpenAddMachine={onOpenAddMachine}
+        hideStockBalances={hideStockBalances}
       />
       <MovementFormulasPreviewModal open={showFormulasModal} onClose={() => setShowFormulasModal(false)} />
     </AnimatedPage>

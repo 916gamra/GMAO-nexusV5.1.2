@@ -213,29 +213,49 @@ class ReactiveCalculationEngine {
       return this._kpiCache.get(stockItems);
     }
 
+    let totalArticles = 0;
+    let archivedCount = 0;
     let totalEntrees = 0;
     let totalSorties = 0;
     let totalStockActuel = 0;
     let ruptures = 0;
     let alertes = 0;
+    let ok = 0;
 
     for (let i = 0; i < stockItems.length; i++) {
       const s = stockItems[i];
       if (!s) continue;
+      const statusUpper = String(s.statut || s.status || '').trim().toUpperCase();
+      const isArchived =
+        s.is_active === false ||
+        s.actif === false ||
+        s.archived === true ||
+        statusUpper === 'ARCHIVE' ||
+        statusUpper === 'ARCHIVEE' ||
+        statusUpper === 'ARCHIVED';
+      if (isArchived) {
+        archivedCount++;
+        continue;
+      }
+      totalArticles++;
       totalEntrees += s.entrees || 0;
       totalSorties += s.sorties || 0;
       totalStockActuel += s.stockActuel || 0;
       if (s.alerte === 'RUPTURE') ruptures++;
       else if (s.alerte === 'ALERTE') alertes++;
+      else ok++;
     }
 
     const result = {
-      totalArticles: stockItems.length,
+      total: totalArticles,
+      totalArticles,
+      archivedCount,
       totalEntrees,
       totalSorties,
       totalStockActuel,
       ruptures,
       alertes,
+      ok,
     };
 
     if (Array.isArray(stockItems)) {

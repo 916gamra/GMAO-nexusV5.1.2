@@ -370,6 +370,7 @@ export interface UnifiedArticleSearchModalProps {
   onClose: () => void;
   onOpenAddArticle?: (() => void) | null;
   onOpenAddMachine?: (() => void) | null;
+  hideStockBalances?: boolean;
 }
 
 export function UnifiedArticleSearchModal({
@@ -385,6 +386,7 @@ export function UnifiedArticleSearchModal({
   onClose,
   onOpenAddArticle,
   onOpenAddMachine,
+  hideStockBalances = false,
 }: UnifiedArticleSearchModalProps) {
   if (!open) return null;
 
@@ -497,9 +499,9 @@ export function UnifiedArticleSearchModal({
                       {highlightMatch(art.ref, searchQuery)}
                     </span>
                     <span className={`text-[10px] px-2 py-0.5 rounded-md font-bold ${art.badgeColor}`}>
-                      {art.badge}
+                      {hideStockBalances && art.source === 'STOCK_PDR' ? 'Catalogue PDR' : art.badge}
                     </span>
-                    {art.stockActuel <= 0 && (
+                    {!hideStockBalances && art.stockActuel <= 0 && (
                       <span className="text-[10px] px-1.5 py-0.2 rounded bg-rose-50 text-rose-700 font-bold border border-rose-200">
                         Rupture
                       </span>
@@ -515,14 +517,18 @@ export function UnifiedArticleSearchModal({
                 </div>
 
                 <div className="text-right shrink-0">
-                  <div className="text-[10px] text-slate-400">Disponible</div>
-                  <div
-                    className={`font-mono font-bold text-sm ${
-                      art.stockActuel <= 0 ? 'text-rose-600' : 'text-emerald-700'
-                    }`}
-                  >
-                    {art.stockActuel} {art.unit}
-                  </div>
+                  {!hideStockBalances && (
+                    <>
+                      <div className="text-[10px] text-slate-400">Disponible</div>
+                      <div
+                        className={`font-mono font-bold text-sm ${
+                          art.stockActuel <= 0 ? 'text-rose-600' : 'text-emerald-700'
+                        }`}
+                      >
+                        {art.stockActuel} {art.unit}
+                      </div>
+                    </>
+                  )}
                   <button
                     type="button"
                     className="mt-1 text-[10px] font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 px-2 py-0.5 rounded cursor-pointer"

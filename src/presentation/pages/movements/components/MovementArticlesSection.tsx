@@ -47,11 +47,13 @@ export interface MovementArticlesSectionProps {
   handleRemoveItem: (idx: number) => void;
   handleUpdateItem: (idx: number, field: keyof MovementArticleLine | string, value: string | number) => void;
   onOpenItemCatalog: (idx: number, source?: string) => void;
+  hideStockBalances?: boolean;
 }
 
 /**
  * Multi-article selector and Soft-Lock net balance preview (`netDispo = stockActuel - externalReserved`).
  * Prevents blind over-allocation against pending Maker-Checker claims without mutating `rawStock`.
+ * In `SOLO_EXPERT` (`hideStockBalances: true`), surfaces withdrawn/reintegrated quantities cleanly without warehouse balance alerts.
  */
 export const MovementArticlesSection: React.FC<MovementArticlesSectionProps> = ({
   form,
@@ -62,6 +64,7 @@ export const MovementArticlesSection: React.FC<MovementArticlesSectionProps> = (
   handleRemoveItem,
   handleUpdateItem,
   onOpenItemCatalog,
+  hideStockBalances = false,
 }) => {
   const isSortie = form.type.includes('Sortie') || form.type === 'Bon de Sortie';
   const isEntree = form.type.includes('Entrée');
@@ -121,10 +124,10 @@ export const MovementArticlesSection: React.FC<MovementArticlesSectionProps> = (
                 ? stockDispo + qteVal
                 : stockDispo;
 
-            const isDeficit = isSortie && (qteVal > stockDispo || qteVal > netDispo);
+            const isDeficit = !hideStockBalances && isSortie && (qteVal > stockDispo || qteVal > netDispo);
             const deficitAmount = isDeficit ? qteVal - Math.max(0, netDispo) : 0;
-            const isSeuilAlert = isSortie && !isDeficit && nouveauSolde <= seuilMin && nouveauSolde >= 0;
-            const isStockOk = isSortie && !isDeficit && nouveauSolde > seuilMin;
+            const isSeuilAlert = !hideStockBalances && isSortie && !isDeficit && nouveauSolde <= seuilMin && nouveauSolde >= 0;
+            const isStockOk = !hideStockBalances && isSortie && !isDeficit && nouveauSolde > seuilMin;
             const isZeroQte = qteVal <= 0;
 
             return (
@@ -203,7 +206,7 @@ export const MovementArticlesSection: React.FC<MovementArticlesSectionProps> = (
                       <label className="text-[10px] font-bold text-slate-600 uppercase tracking-wide">
                         Quantité ({item.unit || 'pcs'})
                       </label>
-                      {isSortie && stockDispo > 0 && (
+                      {!hideStockBalances && isSortie && stockDispo > 0 && (
                         <span className="text-[9.5px] text-slate-500 font-mono">
                           Dispo: <b className="text-slate-800">{stockDispo}</b>
                         </span>
@@ -257,7 +260,7 @@ export const MovementArticlesSection: React.FC<MovementArticlesSectionProps> = (
                     >
                       +5
                     </button>
-                    {isSortie && stockDispo > 0 && (
+                    {!hideStockBalances && isSortie && stockDispo > 0 && (
                       <button
                         type="button"
                         onClick={() => handleUpdateItem(idx, 'quantite', stockDispo)}
@@ -287,116 +290,139 @@ export const MovementArticlesSection: React.FC<MovementArticlesSectionProps> = (
                   )}
                 </div>
 
-                {/* Real-time Excel Formula & Stock Simulation Bar */}
+                {/* Real-time Excel Formula & Stock Simulation Bar (or clean consumption summary in Solo Expert) */}
                 {match && (
                   <div className="pt-1.5 border-t border-slate-100">
-                    <div className="flex flex-wrap items-center justify-between gap-2 p-2 rounded-lg bg-slate-50/80 border border-slate-200 text-xs">
-                      {isSortie ? (
-                        <div className="flex items-center gap-1.5 font-mono text-[11px] flex-wrap">
+                    {hideStockBalances ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2 p-2 rounded-lg bg-slate-50/80 border border-slate-200 text-xs">
+                        <div className="flex items-center gap-2 font-mono text-[11px]">
                           <span className="text-slate-500 text-[10px] uppercase font-sans font-bold">
-                            Stock Actuel:
-                          </span>
-                          <span className="font-bold text-slate-800 bg-white px-1.5 py-0.5 rounded border border-slate-200">
-                            {stockDispo}
-                          </span>
-                          {externalReserved > 0 && (
-                            <>
-                              <span className="font-bold text-amber-600">−</span>
-                              <span className="text-amber-700 text-[10px] uppercase font-sans font-bold">
-                                Réservé:
-                              </span>
-                              <span
-                                data-testid={`soft-lock-reserved-${item.ref}`}
-                                className="font-bold text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200"
-                              >
-                                {externalReserved}
-                              </span>
-                            </>
-                          )}
-                          <span className="font-bold text-rose-600">−</span>
-                          <span className="text-slate-500 text-[10px] uppercase font-sans font-bold">
-                            Sortie:
-                          </span>
-                          <span className="font-bold text-rose-700 bg-white px-1.5 py-0.5 rounded border border-rose-200">
-                            {qteVal}
-                          </span>
-                          <span className="font-bold text-slate-400">=</span>
-                          <span className="text-slate-500 text-[10px] uppercase font-sans font-bold">
-                            Solde Prévu:
+                            {isSortie ? 'Quantité prélevée :' : 'Quantité réintégrée :'}
                           </span>
                           <span
                             className={`font-bold px-2 py-0.5 rounded border ${
-                              isDeficit
+                              isSortie
                                 ? 'bg-rose-50 text-rose-800 border-rose-200'
-                                : isSeuilAlert
-                                  ? 'bg-amber-50 text-amber-900 border-amber-200'
-                                  : 'bg-emerald-50 text-emerald-900 border-emerald-200'
+                                : 'bg-cyan-50 text-cyan-800 border-cyan-200'
                             }`}
                           >
-                            {nouveauSolde} {item.unit || 'pcs'}
+                            {isSortie ? `-${qteVal}` : `+${qteVal}`} {item.unit || 'pcs'}
                           </span>
                         </div>
-                      ) : (
-                        <div className="flex items-center gap-1.5 font-mono text-[11px] flex-wrap">
-                          <span className="text-slate-500 text-[10px] uppercase font-sans font-bold">
-                            Stock Actuel:
-                          </span>
-                          <span className="font-bold text-slate-800 bg-white px-1.5 py-0.5 rounded border border-slate-200">
-                            {stockDispo}
-                          </span>
-                          <span className="font-bold text-emerald-600">+</span>
-                          <span className="text-slate-500 text-[10px] uppercase font-sans font-bold">
-                            Entrée:
-                          </span>
-                          <span className="font-bold text-emerald-700 bg-white px-1.5 py-0.5 rounded border border-emerald-200">
-                            {qteVal}
-                          </span>
-                          <span className="font-bold text-slate-400">=</span>
-                          <span className="text-slate-500 text-[10px] uppercase font-sans font-bold">
-                            Nouveau Stock:
-                          </span>
-                          <span className="font-bold px-2 py-0.5 rounded border border-emerald-200 bg-emerald-50 text-emerald-900">
-                            {nouveauSolde} {item.unit || 'pcs'}
-                          </span>
-                        </div>
-                      )}
-
-                      {/* Status Badge */}
-                      <div>
-                        {isDeficit && (
-                          <span className="inline-flex items-center gap-1 text-[10.5px] font-bold px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 border border-rose-200">
-                            <AlertCircle className="w-3 h-3 shrink-0 text-rose-600" />
-                            <span>
-                              Déficit: -{deficitAmount} {item.unit || 'pcs'}
-                            </span>
-                          </span>
-                        )}
-                        {isSeuilAlert && (
-                          <span className="inline-flex items-center gap-1 text-[10.5px] font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-200">
-                            <AlertTriangle className="w-3 h-3 shrink-0 text-amber-600" />
-                            <span>Alerte Seuil (≤ {seuilMin})</span>
-                          </span>
-                        )}
-                        {isStockOk && (
-                          <span className="inline-flex items-center gap-1 text-[10.5px] font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-200">
-                            <CheckCircle2 className="w-3 h-3 shrink-0 text-emerald-600" />
-                            <span>Stock Conforme</span>
-                          </span>
-                        )}
-                        {isEntree && (
-                          <span className="inline-flex items-center gap-1 text-[10.5px] font-bold px-2 py-0.5 rounded-md bg-blue-100 text-blue-900 border border-blue-200">
-                            <TrendingUp className="w-3 h-3 shrink-0 text-blue-600" />
-                            <span>Réappro (+{qteVal})</span>
-                          </span>
-                        )}
-                        {isCmd && (
-                          <span className="inline-flex items-center gap-1 text-[10.5px] font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-200">
-                            <ShoppingCart className="w-3 h-3 shrink-0 text-amber-600" />
-                            <span>Commande ({qteVal} pcs)</span>
-                          </span>
-                        )}
+                        <span className="inline-flex items-center gap-1 text-[10.5px] font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-200">
+                          <CheckCircle2 className="w-3 h-3 shrink-0 text-emerald-600" />
+                          <span>Traçabilité Atelier</span>
+                        </span>
                       </div>
-                    </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center justify-between gap-2 p-2 rounded-lg bg-slate-50/80 border border-slate-200 text-xs">
+                        {isSortie ? (
+                          <div className="flex items-center gap-1.5 font-mono text-[11px] flex-wrap">
+                            <span className="text-slate-500 text-[10px] uppercase font-sans font-bold">
+                              Stock Actuel:
+                            </span>
+                            <span className="font-bold text-slate-800 bg-white px-1.5 py-0.5 rounded border border-slate-200">
+                              {stockDispo}
+                            </span>
+                            {externalReserved > 0 && (
+                              <>
+                                <span className="font-bold text-amber-600">−</span>
+                                <span className="text-amber-700 text-[10px] uppercase font-sans font-bold">
+                                  Réservé:
+                                </span>
+                                <span
+                                  data-testid={`soft-lock-reserved-${item.ref}`}
+                                  className="font-bold text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200"
+                                >
+                                  {externalReserved}
+                                </span>
+                              </>
+                            )}
+                            <span className="font-bold text-rose-600">−</span>
+                            <span className="text-slate-500 text-[10px] uppercase font-sans font-bold">
+                              Sortie:
+                            </span>
+                            <span className="font-bold text-rose-700 bg-white px-1.5 py-0.5 rounded border border-rose-200">
+                              {qteVal}
+                            </span>
+                            <span className="font-bold text-slate-400">=</span>
+                            <span className="text-slate-500 text-[10px] uppercase font-sans font-bold">
+                              Solde Prévu:
+                            </span>
+                            <span
+                              className={`font-bold px-2 py-0.5 rounded border ${
+                                isDeficit
+                                  ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                  : isSeuilAlert
+                                    ? 'bg-amber-50 text-amber-900 border-amber-200'
+                                    : 'bg-emerald-50 text-emerald-900 border-emerald-200'
+                              }`}
+                            >
+                              {nouveauSolde} {item.unit || 'pcs'}
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1.5 font-mono text-[11px] flex-wrap">
+                            <span className="text-slate-500 text-[10px] uppercase font-sans font-bold">
+                              Stock Actuel:
+                            </span>
+                            <span className="font-bold text-slate-800 bg-white px-1.5 py-0.5 rounded border border-slate-200">
+                              {stockDispo}
+                            </span>
+                            <span className="font-bold text-emerald-600">+</span>
+                            <span className="text-slate-500 text-[10px] uppercase font-sans font-bold">
+                              Entrée:
+                            </span>
+                            <span className="font-bold text-emerald-700 bg-white px-1.5 py-0.5 rounded border border-emerald-200">
+                              {qteVal}
+                            </span>
+                            <span className="font-bold text-slate-400">=</span>
+                            <span className="text-slate-500 text-[10px] uppercase font-sans font-bold">
+                              Nouveau Stock:
+                            </span>
+                            <span className="font-bold px-2 py-0.5 rounded border border-emerald-200 bg-emerald-50 text-emerald-900">
+                              {nouveauSolde} {item.unit || 'pcs'}
+                            </span>
+                          </div>
+                        )}
+
+                        {/* Status Badge */}
+                        <div>
+                          {isDeficit && (
+                            <span className="inline-flex items-center gap-1 text-[10.5px] font-bold px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 border border-rose-200">
+                              <AlertCircle className="w-3 h-3 shrink-0 text-rose-600" />
+                              <span>
+                                Déficit: -{deficitAmount} {item.unit || 'pcs'}
+                              </span>
+                            </span>
+                          )}
+                          {isSeuilAlert && (
+                            <span className="inline-flex items-center gap-1 text-[10.5px] font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-200">
+                              <AlertTriangle className="w-3 h-3 shrink-0 text-amber-600" />
+                              <span>Alerte Seuil (≤ {seuilMin})</span>
+                            </span>
+                          )}
+                          {isStockOk && (
+                            <span className="inline-flex items-center gap-1 text-[10.5px] font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-200">
+                              <CheckCircle2 className="w-3 h-3 shrink-0 text-emerald-600" />
+                              <span>Stock Conforme</span>
+                            </span>
+                          )}
+                          {isEntree && (
+                            <span className="inline-flex items-center gap-1 text-[10.5px] font-bold px-2 py-0.5 rounded-md bg-blue-100 text-blue-900 border border-blue-200">
+                              <TrendingUp className="w-3 h-3 shrink-0 text-blue-600" />
+                              <span>Réappro (+{qteVal})</span>
+                            </span>
+                          )}
+                          {isCmd && (
+                            <span className="inline-flex items-center gap-1 text-[10.5px] font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-200">
+                              <ShoppingCart className="w-3 h-3 shrink-0 text-amber-600" />
+                              <span>Commande ({qteVal} pcs)</span>
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -431,15 +457,16 @@ export const MovementArticlesSection: React.FC<MovementArticlesSectionProps> = (
           {(() => {
             const invalidQte = mouvementItems.some((i) => !i.quantite || parseFloat(String(i.quantite)) <= 0);
             const emptyRef = mouvementItems.some((i) => !i.ref || String(i.ref).trim() === '');
-            const deficitItems = isSortie
-              ? mouvementItems.filter((i) => {
-                  const m = unifiedSearchCatalog.find((c) => c.ref === i.ref);
-                  const st = m ? (m.stockActuel ?? m.raw?.stockActuel ?? m.raw?.stockInitial ?? 0) : 0;
-                  const net = st - getExternalReservedQtyForRef(i.ref);
-                  const qte = parseFloat(String(i.quantite)) || 0;
-                  return qte > st || qte > net;
-                })
-              : [];
+            const deficitItems =
+              !hideStockBalances && isSortie
+                ? mouvementItems.filter((i) => {
+                    const m = unifiedSearchCatalog.find((c) => c.ref === i.ref);
+                    const st = m ? (m.stockActuel ?? m.raw?.stockActuel ?? m.raw?.stockInitial ?? 0) : 0;
+                    const net = st - getExternalReservedQtyForRef(i.ref);
+                    const qte = parseFloat(String(i.quantite)) || 0;
+                    return qte > st || qte > net;
+                  })
+                : [];
 
             if (emptyRef) {
               return (

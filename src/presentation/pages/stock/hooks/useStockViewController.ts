@@ -11,6 +11,7 @@ import { StockItem } from '../../../../core/domain';
 import { multiTokenSearch } from '../../../../utils/searchUtils';
 import { usePermission } from '../../../components/common/PermissionGate';
 import { useI18n } from '../../../../i18n/I18nContext';
+import { useCurrency } from '../../../../utils/currencyService';
 import { contextMenu, type ContextMenuItem } from '../../../../services/ContextMenuService';
 import { Logger } from '../../../../core/logger/LoggerService';
 import { useGmaoStore } from '../../../../store/useGmaoStore';
@@ -132,6 +133,7 @@ export function useStockViewController({
   showToast,
 }: StockViewProps) {
   const { t } = useI18n();
+  const { symbol: currencySymbol } = useCurrency();
   const stockItems = useMemo(() => propStockItems || [], [propStockItems]);
   const storePdrGroups = useGmaoStore((s) => s.pdrGroups);
   const setStorePdrGroups = useGmaoStore((s) => s.setPdrGroups);
@@ -195,7 +197,19 @@ export function useStockViewController({
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [stockSearch, stockTypeFilter, stockAlertOnly, activeKpiFilter, sortField, sortOrder]);
+  }, [
+    stockSearch,
+    stockGroupFilter,
+    stockTypeFilter,
+    stockEmplacementFilter,
+    stockCriticiteFilter,
+    stockDomaineFilter,
+    stockAlertOnly,
+    activeKpiFilter,
+    sortField,
+    sortOrder,
+    pageSize,
+  ]);
 
   useEffect(() => {
     function handleClickOutside(event: globalThis.MouseEvent) {
@@ -381,12 +395,12 @@ export function useStockViewController({
       return;
     }
     showToast?.(
-      `Inventaire validé : ${res.adjustedCount} article(s) régularisé(s) (Impact: ${res.netEcartValueMad >= 0 ? '+' : ''}${res.netEcartValueMad} DH).`,
+      `Inventaire validé : ${res.adjustedCount} article(s) régularisé(s) (Impact: ${res.netEcartValueMad >= 0 ? '+' : ''}${res.netEcartValueMad} ${currencySymbol}).`,
       'success'
     );
     setInventoryCounts({});
     setIsInventoryMode(false);
-  }, [inventorySummary.entries, inventoryReason, showToast]);
+  }, [inventorySummary.entries, inventoryReason, showToast, currencySymbol]);
 
   const emplacements = useMemo(() => {
     const set = new Set<string>();

@@ -15,6 +15,8 @@ import {
 } from '../utils/activeMachines';
 import { evaluateParentArchivePolicy } from '../utils/assetHierarchy';
 import { AuthService } from '../core/security/AuthService';
+import { AuthorizationService } from '../core/security/AuthorizationService';
+import { safeId } from '../utils/safeId';
 import { reconcileTechnicianReassignment } from '../application/services/ZoneEquipmentPhaseCService';
 import { isArchivedPersonnel } from '../application/services/ZoneOperationalAnalyticsService';
 
@@ -24,9 +26,9 @@ export function useAppComplexHandlers({
   technicians, setTechnicians,
   machines, _machines, setMachines,
   mouvements, setMouvements,
-  setTypes,
+  types = [], setTypes,
   rawStock, setRawStock,
-  setDesignations,
+  designations = [], setDesignations,
   setFamilies,
   templates = [],
   setTemplates,
@@ -49,6 +51,7 @@ export function useAppComplexHandlers({
   setSortiesExterne,
   sortieDemands = [],
   setSortieDemands,
+  replenishmentOrders = [],
   preventiveTasks = [],
   setPreventiveTasks,
   preventiveExecutions = [],
@@ -64,6 +67,79 @@ export function useAppComplexHandlers({
   setCurrentTab,
 }: Record<string, any>) {
   const activeMachines = machines || _machines || [];
+
+  const assertPdrPermission = (permission: string, actionLabel: string): boolean => {
+    const currentUser = new AuthService().getCurrentUser();
+    if (currentUser && !AuthorizationService.hasPermission(currentUser, permission as any)) {
+      showToast?.(`Accès refusé : autorisation requise pour ${actionLabel}.`, 'error');
+      return false;
+    }
+    return true;
+  };
+
+  const findPdrReferenceDependencies = (refNorm: string): { hasAny: boolean; reasons: string[] } => {
+    if (!refNorm) return { hasAny: false, reasons: [] };
+    const reasons: string[] = [];
+
+    const hasMovements = (mouvements || []).some(
+      (m: any) => String(m?.ref || m?.code_article || '').trim().toUpperCase() === refNorm
+    );
+    if (hasMovements) reasons.push('mouvements de stock');
+
+    const hasSortieDemands = (sortieDemands || []).some(
+      (sd: any) =>
+        String(sd?.ref || '').trim().toUpperCase() === refNorm ||
+        (Array.isArray(sd?.items) &&
+          sd.items.some((it: any) => String(it?.ref || '').trim().toUpperCase() === refNorm))
+    );
+    if (hasSortieDemands) reasons.push('demandes de sortie');
+
+    const hasCorrective = (correctiveInterventions || []).some((ci: any) => {
+      if (String(ci?.ref_pdr || ci?.ref || '').trim().toUpperCase() === refNorm) return true;
+      const parts = [
+        ...(Array.isArray(ci?.pieces_consommees) ? ci.pieces_consommees : []),
+        ...(Array.isArray(ci?.pieces_utilisees) ? ci.pieces_utilisees : []),
+      ];
+      if (parts.some((p: any) => String(p?.ref || p?.code || p?.code_pdr || '').trim().toUpperCase() === refNorm)) {
+        return true;
+      }
+      if (Array.isArray(ci?.pdr_refs) && ci.pdr_refs.some((r: any) => String(r || '').trim().toUpperCase() === refNorm)) {
+        return true;
+      }
+      return false;
+    });
+    if (hasCorrective) reasons.push('interventions correctives');
+
+    const hasPreventiveExecs = (preventiveExecutions || []).some((pe: any) => {
+      const parts = [
+        ...(Array.isArray(pe?.pieces_consommees) ? pe.pieces_consommees : []),
+        ...(Array.isArray(pe?.pieces_utilisees) ? pe.pieces_utilisees : []),
+        ...(Array.isArray(pe?.pdr_consommees) ? pe.pdr_consommees : []),
+      ];
+      return parts.some((p: any) => String(p?.ref || p?.code || p?.code_pdr || '').trim().toUpperCase() === refNorm);
+    });
+    if (hasPreventiveExecs) reasons.push('exécutions préventives');
+
+    const hasReplenishment = (replenishmentOrders || []).some((po: any) => {
+      if (String(po?.ref || po?.code_article || '').trim().toUpperCase() === refNorm) return true;
+      if (
+        Array.isArray(po?.items) &&
+        po.items.some((it: any) => String(it?.ref || it?.code_article || '').trim().toUpperCase() === refNorm)
+      ) {
+        return true;
+      }
+      return false;
+    });
+    if (hasReplenishment) reasons.push('commandes de réapprovisionnement');
+
+    const hasMachineBom = (machineElementsLedger || []).some((el: any) => {
+      const candidates = [el?.ref, el?.id_pdr, el?.code_pdr, el?.pdr_ref];
+      return candidates.some((c) => String(c || '').trim().toUpperCase() === refNorm);
+    });
+    if (hasMachineBom) reasons.push('nomenclatures machines (BOM)');
+
+    return { hasAny: reasons.length > 0, reasons };
+  };
   const handleUpdateZone = (id, updatedZone) => {
     const targetIdNorm = String(id || '').trim().toUpperCase();
     const oldZone = (zones || []).find(
@@ -818,74 +894,182 @@ export function useAppComplexHandlers({
   };
 
   const handleUpdateType = (id, updatedType) => {
-    setTypes((prev) => prev.map((t) => (t.id_type === id ? updatedType : t)));
-    if (id !== updatedType.id_type) {
-      const typeUpdater = (s) =>
-        s.type === id || s.id_type === id
-          ? { ...s, type: updatedType.id_type, id_type: updatedType.id_type }
+    if (!assertPdrPermission('stock.edit', 'modifier un type PDR')) return false;
+    const oldNorm = String(id || '').trim().toUpperCase();
+    const nextIdNorm = String(updatedType?.id_type || id || '').trim().toUpperCase();
+    const nextLibelle = String(updatedType?.libelle || '').trim();
+    if (!nextIdNorm || !nextLibelle) {
+      showToast?.('Le code et le libellé du type PDR sont obligatoires.', 'warning');
+      return false;
+    }
+    const oldType = (types || []).find(
+      (t: any) => String(t?.id_type || '').trim().toUpperCase() === oldNorm
+    );
+    if (nextIdNorm !== oldNorm) {
+      const hasCollision = (types || []).some(
+        (t: any) => String(t?.id_type || '').trim().toUpperCase() === nextIdNorm
+      );
+      if (hasCollision) {
+        showToast?.(`Erreur : Le type PDR "${nextIdNorm}" existe déjà.`, 'error');
+        return false;
+      }
+    }
+    const normalizedType = {
+      ...(oldType || {}),
+      ...updatedType,
+      id_type: nextIdNorm,
+      libelle: nextLibelle,
+    };
+    setTypes((prev) =>
+      prev.map((t) =>
+        String(t?.id_type || '').trim().toUpperCase() === oldNorm ? normalizedType : t
+      )
+    );
+    if (oldNorm !== nextIdNorm) {
+      const typeUpdater = (s: any) =>
+        String(s?.type || '').trim().toUpperCase() === oldNorm ||
+        String(s?.id_type || '').trim().toUpperCase() === oldNorm
+          ? { ...s, type: nextIdNorm, id_type: nextIdNorm }
           : s;
       setRawStock((prev) => prev.map(typeUpdater));
       setDesignations?.((prev) => (prev || []).map(typeUpdater));
     }
+    appendAuditEvent?.({
+      actionType: 'PDR_TYPE_UPDATED',
+      entityType: 'PDR_TYPE',
+      entityId: nextIdNorm,
+      before: oldType || { id_type: id },
+      after: normalizedType,
+    });
+    return true;
   };
   const handleDeleteType = (id) => {
-    const linkedStockCount = (rawStock || []).filter(
-      (s) => s.type === id || s.id_type === id
-    ).length;
-    if (linkedStockCount > 0) {
+    if (!assertPdrPermission('stock.delete', 'supprimer un type PDR')) return false;
+    const targetNorm = String(id || '').trim().toUpperCase();
+    const linkedRefs = new Set<string>();
+    [...(rawStock || []), ...(designations || [])].forEach((s: any) => {
+      if (
+        String(s?.type || '').trim().toUpperCase() === targetNorm ||
+        String(s?.id_type || '').trim().toUpperCase() === targetNorm
+      ) {
+        linkedRefs.add(String(s?.ref || s?.id_designation || s?.id || '').trim().toUpperCase());
+      }
+    });
+    if (linkedRefs.size > 0) {
       showToast?.(
-        `Suppression refusée : le type "${id}" est lié à ${linkedStockCount} article(s) PDR en stock.`,
+        `Suppression refusée : le type "${id}" est lié à ${linkedRefs.size} article(s) PDR dans le catalogue.`,
         'warning'
       );
-      return;
+      return false;
     }
-    setTypes((prev) => prev.filter((t) => t.id_type !== id));
+    const oldType = (types || []).find(
+      (t: any) => String(t?.id_type || '').trim().toUpperCase() === targetNorm
+    );
+    setTypes((prev) =>
+      prev.filter((t) => String(t?.id_type || '').trim().toUpperCase() !== targetNorm)
+    );
+    appendAuditEvent?.({
+      actionType: 'PDR_TYPE_DELETED',
+      entityType: 'PDR_TYPE',
+      entityId: targetNorm,
+      before: oldType || { id_type: id },
+      after: null,
+    });
     showToast?.(`Type "${id}" supprimé avec succès.`, 'info');
+    return true;
   };
 
   const handleUpdateDesignation = (id, updatedDesig) => {
-    const existingItem = (rawStock || []).find(
-      (s) => s.ref === id || s.id_designation === id || s.id === id
-    );
+    if (!assertPdrPermission('stock.edit', 'modifier une désignation PDR')) return false;
+    const targetNorm = String(id || '').trim().toUpperCase();
+    const existingItem =
+      (rawStock || []).find(
+        (s: any) =>
+          s.id === id ||
+          String(s?.ref || '').trim().toUpperCase() === targetNorm ||
+          String(s?.id_designation || '').trim().toUpperCase() === targetNorm
+      ) ||
+      (designations || []).find(
+        (d: any) =>
+          d.id === id ||
+          String(d?.ref || '').trim().toUpperCase() === targetNorm ||
+          String(d?.id_designation || '').trim().toUpperCase() === targetNorm
+      );
     const oldRef = String(existingItem?.ref || id || '').trim();
-    const newRef = String(updatedDesig?.ref || oldRef).trim();
+    const oldRefNorm = oldRef.toUpperCase();
+    const newRef = String(updatedDesig?.ref || oldRef).trim().toUpperCase();
+    const newDesigLabel = String(updatedDesig?.designation ?? existingItem?.designation ?? '').trim();
 
-    const updater = (s) =>
-      s.ref === id || s.id_designation === id || s.id === id
+    if (!newRef || !newDesigLabel) {
+      showToast?.('La référence et la désignation PDR sont obligatoires.', 'warning');
+      return false;
+    }
+
+    if (newRef !== oldRefNorm) {
+      const collision = [...(rawStock || []), ...(designations || [])].some((item: any) => {
+        const itemRefNorm = String(item?.ref || item?.id_designation || '').trim().toUpperCase();
+        const isSelf =
+          item.id === id ||
+          (existingItem?.id && item.id === existingItem.id) ||
+          itemRefNorm === oldRefNorm;
+        return !isSelf && itemRefNorm === newRef;
+      });
+      if (collision) {
+        showToast?.(`Erreur : La référence PDR "${newRef}" existe déjà.`, 'error');
+        return false;
+      }
+    }
+
+    const nextType = String(
+      updatedDesig?.id_type ?? updatedDesig?.type ?? existingItem?.id_type ?? existingItem?.type ?? ''
+    ).trim();
+
+    const updater = (s: any) =>
+      s.id === id ||
+      (existingItem?.id && s.id === existingItem.id) ||
+      String(s?.ref || '').trim().toUpperCase() === oldRefNorm ||
+      String(s?.id_designation || '').trim().toUpperCase() === oldRefNorm
         ? {
             ...s,
-            ref: updatedDesig.ref,
-            designation: updatedDesig.designation,
-            type: updatedDesig.id_type,
-            id_type: updatedDesig.id_type,
-            stockInitial: Number(updatedDesig.stockInitial),
-            seuil: Number(updatedDesig.seuil),
-            emplacement: updatedDesig.emplacement,
+            ...updatedDesig,
+            ref: newRef,
+            id_designation: newRef,
+            designation: newDesigLabel,
+            type: nextType,
+            id_type: nextType,
+            stockInitial:
+              updatedDesig?.stockInitial !== undefined
+                ? Math.max(0, Number(updatedDesig.stockInitial) || 0)
+                : Number(s?.stockInitial || 0),
+            seuil:
+              updatedDesig?.seuil !== undefined
+                ? Math.max(0, Number(updatedDesig.seuil) || 0)
+                : Number(s?.seuil ?? 3),
+            emplacement: updatedDesig?.emplacement ?? s?.emplacement ?? 'A1-R1',
           }
         : s;
     setRawStock((prev) => prev.map(updater));
-    setDesignations((prev) => (prev || []).map(updater));
+    setDesignations?.((prev) => (prev || []).map(updater));
 
-    if (oldRef && newRef && oldRef.toUpperCase() !== newRef.toUpperCase()) {
-      const oldUpper = oldRef.toUpperCase();
+    if (oldRefNorm && newRef && oldRefNorm !== newRef) {
       setMouvements?.((prev) =>
         (prev || []).map((m) =>
-          String(m?.ref || m?.code_article || '').trim().toUpperCase() === oldUpper
+          String(m?.ref || m?.code_article || '').trim().toUpperCase() === oldRefNorm
             ? {
                 ...m,
                 ref: newRef,
                 ...(m?.code_article !== undefined ? { code_article: newRef } : {}),
-                ...(updatedDesig?.designation ? { designation: updatedDesig.designation } : {}),
+                ...(newDesigLabel ? { designation: newDesigLabel } : {}),
               }
             : m
         )
       );
       setSortieDemands?.((prev) =>
         (prev || []).map((sd) => {
-          const topMatch = String(sd?.ref || '').trim().toUpperCase() === oldUpper;
+          const topMatch = String(sd?.ref || '').trim().toUpperCase() === oldRefNorm;
           const hasItemMatch =
             Array.isArray(sd?.items) &&
-            sd.items.some((it: any) => String(it?.ref || '').trim().toUpperCase() === oldUpper);
+            sd.items.some((it: any) => String(it?.ref || '').trim().toUpperCase() === oldRefNorm);
           if (!topMatch && !hasItemMatch) return sd;
           return {
             ...sd,
@@ -893,7 +1077,7 @@ export function useAppComplexHandlers({
             ...(Array.isArray(sd?.items)
               ? {
                   items: sd.items.map((it: any) =>
-                    String(it?.ref || '').trim().toUpperCase() === oldUpper
+                    String(it?.ref || '').trim().toUpperCase() === oldRefNorm
                       ? { ...it, ref: newRef }
                       : it
                   ),
@@ -903,28 +1087,43 @@ export function useAppComplexHandlers({
         })
       );
     }
+
+    appendAuditEvent?.({
+      actionType: 'PDR_DESIGNATION_UPDATED',
+      entityType: 'PDR_DESIGNATION',
+      entityId: newRef,
+      before: existingItem || { ref: oldRef },
+      after: { ...(existingItem || {}), ...updatedDesig, ref: newRef, designation: newDesigLabel, id_type: nextType },
+    });
+    return true;
   };
 
   const handleDeleteDesignation = (id) => {
-    const targetItem = (rawStock || []).find(
-      (s) => s.ref === id || s.id_designation === id || s.id === id
-    );
-    const refNorm = String(targetItem?.ref || id || '').trim().toUpperCase();
+    if (!assertPdrPermission('stock.delete', 'supprimer une désignation PDR')) return false;
+    const idNorm = String(id || '').trim().toUpperCase();
+    const targetItem =
+      (rawStock || []).find(
+        (s: any) =>
+          s.id === id ||
+          String(s?.ref || '').trim().toUpperCase() === idNorm ||
+          String(s?.id_designation || '').trim().toUpperCase() === idNorm
+      ) ||
+      (designations || []).find(
+        (d: any) =>
+          d.id === id ||
+          String(d?.ref || '').trim().toUpperCase() === idNorm ||
+          String(d?.id_designation || '').trim().toUpperCase() === idNorm
+      );
+    const refNorm = String(targetItem?.ref || targetItem?.id_designation || id || '').trim().toUpperCase();
+    const deps = findPdrReferenceDependencies(refNorm);
 
-    const hasMovements = (mouvements || []).some(
-      (m) => String(m?.ref || m?.code_article || '').trim().toUpperCase() === refNorm
-    );
-    const hasSortieDemands = (sortieDemands || []).some(
-      (sd) =>
-        String(sd?.ref || '').trim().toUpperCase() === refNorm ||
-        (Array.isArray(sd?.items) &&
-          sd.items.some((it: any) => String(it?.ref || '').trim().toUpperCase() === refNorm))
-    );
-
-    if (hasMovements || hasSortieDemands) {
+    if (deps.hasAny) {
       const archiveTimestamp = new Date().toISOString();
       const archiveUpdater = (item: any) =>
-        item.ref === id || item.id_designation === id || item.id === id || String(item.ref || '').trim().toUpperCase() === refNorm
+        item.id === id ||
+        (targetItem?.id && item.id === targetItem.id) ||
+        String(item?.ref || '').trim().toUpperCase() === refNorm ||
+        String(item?.id_designation || '').trim().toUpperCase() === refNorm
           ? {
               ...item,
               is_active: false,
@@ -934,20 +1133,38 @@ export function useAppComplexHandlers({
             }
           : item;
       setRawStock((prev) => prev.map(archiveUpdater));
-      setDesignations((prev) => (prev || []).map(archiveUpdater));
+      setDesignations?.((prev) => (prev || []).map(archiveUpdater));
+      appendAuditEvent?.({
+        actionType: 'PDR_DESIGNATION_ARCHIVED',
+        entityType: 'PDR_DESIGNATION',
+        entityId: refNorm,
+        before: targetItem || { ref: refNorm },
+        after: { is_active: false, statut: 'ARCHIVE', date_archivage: archiveTimestamp, dependencies: deps.reasons },
+      });
       showToast?.(
-        `Article ${targetItem?.ref || id} archivé (non supprimé) pour préserver l'historique des mouvements de stock.`,
+        `Article ${targetItem?.ref || id} archivé (non supprimé) pour préserver l'historique (${deps.reasons.join(', ')}).`,
         'info'
       );
-      return;
+      return true;
     }
 
-    setRawStock((prev) =>
-      prev.filter((s) => s.ref !== id && s.id_designation !== id && s.id !== id)
-    );
-    setDesignations((prev) =>
-      (prev || []).filter((d) => d.ref !== id && d.id_designation !== id && d.id !== id)
-    );
+    const matchesTarget = (item: any) =>
+      item.id === id ||
+      (targetItem?.id && item.id === targetItem.id) ||
+      String(item?.ref || '').trim().toUpperCase() === refNorm ||
+      String(item?.id_designation || '').trim().toUpperCase() === refNorm;
+
+    setRawStock((prev) => prev.filter((s) => !matchesTarget(s)));
+    setDesignations?.((prev) => (prev || []).filter((d) => !matchesTarget(d)));
+    appendAuditEvent?.({
+      actionType: 'PDR_DESIGNATION_DELETED',
+      entityType: 'PDR_DESIGNATION',
+      entityId: refNorm,
+      before: targetItem || { ref: refNorm },
+      after: null,
+    });
+    showToast?.(`Désignation ${targetItem?.ref || id} supprimée définitivement.`, 'success');
+    return true;
   };
   const handleUpdateDiagnostic = handleUpdateDesignation;
   const handleDeleteDiagnostic = handleDeleteDesignation;
@@ -1677,21 +1894,41 @@ export function useAppComplexHandlers({
   };
 
   const handleAddArticle = async (newArt) => {
-    if (rawStock.some((s) => String(s.ref).toLowerCase() === String(newArt.ref).toLowerCase())) {
-      showToast('Erreur: La référence existe déjà.', 'error');
-      return;
+    if (!assertPdrPermission('stock.create', 'ajouter un article au stock PDR')) return false;
+    const refNorm = String(newArt?.ref || '').trim().toUpperCase();
+    const desigClean = String(newArt?.designation || '').trim();
+    if (!refNorm || !desigClean) {
+      showToast?.('Veuillez renseigner la référence et la désignation de l’article.', 'warning');
+      return false;
+    }
+    const existsInStock = (rawStock || []).some(
+      (s: any) => String(s?.ref || s?.id_designation || '').trim().toUpperCase() === refNorm
+    );
+    const existsInDesignations = (designations || []).some(
+      (d: any) => String(d?.ref || d?.id_designation || '').trim().toUpperCase() === refNorm
+    );
+    if (existsInStock || existsInDesignations) {
+      showToast?.(`Erreur : La référence "${refNorm}" existe déjà.`, 'error');
+      return false;
     }
     const service = new SparePartApplicationService();
+    const typeNorm = String(newArt?.id_type || newArt?.type || '').trim();
     const payload = {
-      id: crypto.randomUUID(),
+      id: newArt?.id || (crypto.randomUUID ? crypto.randomUUID() : safeId('ART')),
       ...newArt,
-      type: newArt.id_type || newArt.type || '',
-      id_type: newArt.id_type || newArt.type || '',
+      ref: refNorm,
+      designation: desigClean,
+      type: typeNorm,
+      id_type: typeNorm,
+      stockInitial: Math.max(0, Number(newArt?.stockInitial) || 0),
+      seuil: Math.max(0, Number(newArt?.seuil ?? 3) || 0),
     };
     const savedFromService = await service.createSparePart(payload);
     const saved = {
       ...payload,
       ...savedFromService,
+      ref: refNorm,
+      designation: desigClean,
     };
     setRawStock((prev) => [saved, ...prev]);
     setDesignations?.((prev) => [
@@ -1702,12 +1939,21 @@ export function useAppComplexHandlers({
         id_type: saved.id_type || saved.type || '',
       },
       ...(prev || []).filter(
-        (d) => String(d.ref || d.id_designation || '').toLowerCase() !== String(saved.ref || '').toLowerCase()
+        (d: any) => String(d?.ref || d?.id_designation || '').trim().toUpperCase() !== refNorm
       ),
     ]);
+    appendAuditEvent?.({
+      actionType: 'STOCK_ARTICLE_CREATED',
+      entityType: 'STOCK_ARTICLE',
+      entityId: refNorm,
+      before: null,
+      after: saved,
+    });
+    return saved;
   };
 
   const handleAddMouvement = async (newMvtOrArray) => {
+    if (!assertPdrPermission('movement.create', 'enregistrer un mouvement de stock')) return false;
     const service = new TaskApplicationService();
     if (Array.isArray(newMvtOrArray)) {
       const saved = await Promise.all(newMvtOrArray.map((m) => service.createTask(m)));
@@ -1715,61 +1961,169 @@ export function useAppComplexHandlers({
         movementRepository.add(m);
       }
       setMouvements((prev) => [...saved, ...prev]);
+      appendAuditEvent?.({
+        actionType: 'MOVEMENT_CREATED',
+        entityType: 'MOVEMENT',
+        entityId: String(saved[0]?.code_bon || saved[0]?.id || 'BATCH'),
+        before: null,
+        after: {
+          count: saved.length,
+          refs: saved.map((m: any) => m?.ref).filter(Boolean),
+          type: saved[0]?.type,
+          action_id: saved[0]?.action_id,
+        },
+      });
+      return saved;
     } else {
       const saved = await service.createTask(newMvtOrArray);
       movementRepository.add(saved);
       setMouvements((prev) => [saved, ...prev]);
+      appendAuditEvent?.({
+        actionType: 'MOVEMENT_CREATED',
+        entityType: 'MOVEMENT',
+        entityId: String(saved?.id || saved?.code_bon || ''),
+        before: null,
+        after: {
+          id: saved?.id,
+          code_bon: saved?.code_bon,
+          ref: saved?.ref,
+          quantite: saved?.quantite,
+          type: saved?.type,
+          action_id: saved?.action_id,
+        },
+      });
+      return saved;
     }
   };
 
   const handleUpdateArticle = async (id, updatedArt) => {
+    if (!assertPdrPermission('stock.edit', 'modifier un article du stock PDR')) return false;
+    const idNorm = String(id || '').trim().toUpperCase();
+    const beforeItem = (rawStock || []).find(
+      (a: any) =>
+        a.id === id ||
+        String(a?.ref || '').trim().toUpperCase() === idNorm ||
+        String(a?.id_designation || '').trim().toUpperCase() === idNorm
+    );
+    const oldRefNorm = String(beforeItem?.ref || id || '').trim().toUpperCase();
+    const nextRefNorm = String(updatedArt?.ref || beforeItem?.ref || id || '').trim().toUpperCase();
+
+    if (nextRefNorm && nextRefNorm !== oldRefNorm) {
+      const collision = (rawStock || []).some((a: any) => {
+        const isSelf =
+          a.id === id ||
+          (beforeItem?.id && a.id === beforeItem.id) ||
+          String(a?.ref || '').trim().toUpperCase() === oldRefNorm;
+        return !isSelf && String(a?.ref || '').trim().toUpperCase() === nextRefNorm;
+      });
+      if (collision) {
+        showToast?.(`Erreur : La référence "${nextRefNorm}" existe déjà.`, 'error');
+        return false;
+      }
+    }
+
     const service = new SparePartApplicationService();
     try {
       await service.updateSparePart(id, updatedArt);
     } catch (err) {
       Logger.warn('[useAppComplexHandlers] SparePart update warning:', err);
     }
-    const articleUpdater = (a) =>
+    const articleUpdater = (a: any) =>
       a.id === id ||
-      a.ref === id ||
-      a.id_designation === id ||
-      (updatedArt && updatedArt.ref && (a.ref === updatedArt.ref || a.id_designation === updatedArt.ref))
+      (beforeItem?.id && a.id === beforeItem.id) ||
+      String(a?.ref || '').trim().toUpperCase() === oldRefNorm ||
+      String(a?.id_designation || '').trim().toUpperCase() === oldRefNorm
         ? {
             ...a,
             ...updatedArt,
-            type: updatedArt.id_type || updatedArt.type || a.type,
-            id_type: updatedArt.id_type || updatedArt.type || a.id_type,
+            ref: nextRefNorm || a.ref,
+            id_designation: nextRefNorm || a.id_designation || a.ref,
+            type: updatedArt?.id_type || updatedArt?.type || a.type,
+            id_type: updatedArt?.id_type || updatedArt?.type || a.id_type,
           }
         : a;
     setRawStock((prev) => prev.map(articleUpdater));
     setDesignations?.((prev) => (prev || []).map(articleUpdater));
+    appendAuditEvent?.({
+      actionType: 'STOCK_ARTICLE_UPDATED',
+      entityType: 'STOCK_ARTICLE',
+      entityId: nextRefNorm || String(id),
+      before: beforeItem || { id },
+      after: { ...(beforeItem || {}), ...updatedArt, ref: nextRefNorm || beforeItem?.ref },
+    });
+    return true;
   };
+
   const handleDeleteArticle = async (id) => {
-    const hasMovements = (mouvements || []).some((m) => m.ref === id || m.code_article === id);
-    if (hasMovements) {
+    if (!assertPdrPermission('stock.delete', 'supprimer un article du stock PDR')) return false;
+    const idNorm = String(id || '').trim().toUpperCase();
+    const targetItem =
+      (rawStock || []).find(
+        (a: any) =>
+          a.id === id ||
+          String(a?.ref || '').trim().toUpperCase() === idNorm ||
+          String(a?.id_designation || '').trim().toUpperCase() === idNorm
+      ) ||
+      (designations || []).find(
+        (d: any) =>
+          d.id === id ||
+          String(d?.ref || '').trim().toUpperCase() === idNorm ||
+          String(d?.id_designation || '').trim().toUpperCase() === idNorm
+      );
+    const refNorm = String(targetItem?.ref || targetItem?.id_designation || id || '').trim().toUpperCase();
+    const deps = findPdrReferenceDependencies(refNorm);
+
+    if (deps.hasAny) {
       const archiveStamp = new Date().toISOString();
-      const archiveUpdater = (a) =>
-        a.id === id || a.ref === id || a.id_designation === id
+      const archiveUpdater = (a: any) =>
+        a.id === id ||
+        (targetItem?.id && a.id === targetItem.id) ||
+        String(a?.ref || '').trim().toUpperCase() === refNorm ||
+        String(a?.id_designation || '').trim().toUpperCase() === refNorm
           ? { ...a, is_active: false, actif: false, statut: 'ARCHIVE', date_archivage: archiveStamp }
           : a;
       setRawStock((prev) => prev.map(archiveUpdater));
       setDesignations?.((prev) => (prev || []).map(archiveUpdater));
-      showToast?.(`Article ${id} archivé (désactivé) pour préserver l'historique des sorties et mouvements.`, 'info');
-      return;
+      appendAuditEvent?.({
+        actionType: 'STOCK_ARTICLE_ARCHIVED',
+        entityType: 'STOCK_ARTICLE',
+        entityId: refNorm,
+        before: targetItem || { id, ref: refNorm },
+        after: { is_active: false, statut: 'ARCHIVE', date_archivage: archiveStamp, dependencies: deps.reasons },
+      });
+      showToast?.(
+        `Article ${targetItem?.ref || id} archivé (désactivé) pour préserver l'historique (${deps.reasons.join(', ')}).`,
+        'info'
+      );
+      return true;
     }
 
     const service = new SparePartApplicationService();
     try {
-      await service.deleteSparePart(id);
+      await service.deleteSparePart(targetItem?.id || id);
     } catch (err) {
       Logger.warn('[useAppComplexHandlers] SparePart delete warning:', err);
     }
-    setRawStock((prev) => prev.filter((a) => a.id !== id && a.ref !== id));
-    setDesignations?.((prev) => (prev || []).filter((d) => d.id !== id && d.ref !== id && d.id_designation !== id));
-    showToast?.(`Article ${id} supprimé définitivement.`, 'success');
+    const matchesTarget = (a: any) =>
+      a.id === id ||
+      (targetItem?.id && a.id === targetItem.id) ||
+      String(a?.ref || '').trim().toUpperCase() === refNorm ||
+      String(a?.id_designation || '').trim().toUpperCase() === refNorm;
+    setRawStock((prev) => prev.filter((a) => !matchesTarget(a)));
+    setDesignations?.((prev) => (prev || []).filter((d) => !matchesTarget(d)));
+    appendAuditEvent?.({
+      actionType: 'STOCK_ARTICLE_DELETED',
+      entityType: 'STOCK_ARTICLE',
+      entityId: refNorm,
+      before: targetItem || { id, ref: refNorm },
+      after: null,
+    });
+    showToast?.(`Article ${targetItem?.ref || id} supprimé définitivement.`, 'success');
+    return true;
   };
 
   const handleUpdateMouvement = async (id, updatedMvt) => {
+    if (!assertPdrPermission('movement.edit', 'modifier un mouvement de stock')) return false;
     const oldMvt = (mouvements || []).find(
       (m) => m.id === id || m.code_bon === id || (updatedMvt && updatedMvt.code_bon && m.code_bon === updatedMvt.code_bon)
     );
@@ -1814,8 +2168,17 @@ export function useAppComplexHandlers({
           : m
       )
     );
+    appendAuditEvent?.({
+      actionType: 'MOVEMENT_UPDATED',
+      entityType: 'MOVEMENT',
+      entityId: String(oldMvt?.id || id || ''),
+      before: oldMvt ? { id: oldMvt.id, code_bon: oldMvt.code_bon, ref: oldMvt.ref, quantite: oldMvt.quantite, statut: oldMvt.statut } : null,
+      after: { ...(oldMvt || {}), ...updatedMvt },
+    });
+    return true;
   };
   const handleDeleteMouvement = async (id) => {
+    if (!assertPdrPermission('movement.delete', 'supprimer un mouvement de stock')) return false;
     const oldMvt = (mouvements || []).find((m) => m.id === id || m.code_bon === id);
     const service = new TaskApplicationService();
     try {
@@ -1848,6 +2211,14 @@ export function useAppComplexHandlers({
       }
     }
     setMouvements((prev) => prev.filter((m) => m.id !== id && m.code_bon !== id));
+    appendAuditEvent?.({
+      actionType: 'MOVEMENT_DELETED',
+      entityType: 'MOVEMENT',
+      entityId: String(oldMvt?.id || id || ''),
+      before: oldMvt || { id },
+      after: null,
+    });
+    return true;
   };
 
   const handleAddWarehouseItem = (newItem) => {
@@ -2008,18 +2379,82 @@ export function useAppComplexHandlers({
     showToast?.(`Élément "${idOrCode}" supprimé définitivement.`, 'success');
   };
 
-  const handleDirectAdjustStock = (article, newTargetStock) => {
+  const handleDirectAdjustStock = async (article, newTargetStock) => {
+    if (
+      !assertPdrPermission('stock.edit', 'ajuster un solde d’inventaire') ||
+      !assertPdrPermission('movement.create', 'émettre un mouvement d’inventaire')
+    ) {
+      return false;
+    }
+    if (!article?.ref) return false;
+
+    const clampedTarget = Math.max(0, Number(newTargetStock));
+    if (!Number.isFinite(clampedTarget)) {
+      showToast?.('Quantité cible d’inventaire invalide.', 'warning');
+      return false;
+    }
+
     const entrees = Number(article.entrees || 0);
     const sorties = Number(article.sorties || 0);
-    const newStockInitial = Math.max(0, Number(newTargetStock) - entrees + sorties);
+    const currentStock =
+      article.stockActuel !== undefined && article.stockActuel !== null
+        ? Number(article.stockActuel)
+        : Number(article.stockInitial || 0) + entrees - sorties;
+    const diff = clampedTarget - currentStock;
+    if (diff === 0) return true;
 
-    setRawStock((prev) =>
-      prev.map((item) =>
-        item.id === article.id || item.ref === article.ref
-          ? { ...item, stockInitial: newStockInitial }
-          : item
-      )
+    const now = new Date();
+    const dateStr = now.toISOString().split('T')[0];
+    const heureStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const currentUser = new AuthService().getCurrentUser();
+    const mvtId = safeId('MVT_INV');
+    const codeBon = `INV-${dateStr.replace(/-/g, '')}-${String(now.getTime()).slice(-4)}`;
+
+    // AGENTS.md §1.3: Never mutate stockInitial to force a target balance — always emit an official INVENTAIRE movement
+    const adjustmentMvt = {
+      id: mvtId,
+      code_bon: codeBon,
+      num_commande: codeBon,
+      date: dateStr,
+      heure: heureStr,
+      timestamp: now.toISOString(),
+      ref: article.ref,
+      designation: article.designation || article.ref,
+      quantite: Math.abs(diff),
+      stock_avant: currentStock,
+      stock_apres: clampedTarget,
+      seuil_min: Number(article.seuil ?? 3),
+      unit: article.unite || article.unite_mesure || 'pcs',
+      source_category: 'STOCK_PDR',
+      type: diff > 0 ? 'Entrée Interne' : 'Sortie Interne',
+      action_id: 'INVENTAIRE',
+      technicien: currentUser?.name || 'Inventaire Magasin',
+      id_technician: currentUser?.personnelId || currentUser?.id || '',
+      validated_by_id: currentUser?.id || 'system',
+      validated_by_name: currentUser?.name || 'Inventaire Magasin',
+      commentaire: `Régularisation directe d'inventaire (${currentStock} → ${clampedTarget})`,
+      statut: 'Effectué',
+    };
+
+    await handleAddMouvement(adjustmentMvt);
+    appendAuditEvent?.({
+      actionType: 'STOCK_INVENTORY_ADJUSTED',
+      entityType: 'STOCK_ARTICLE',
+      entityId: String(article.ref).trim().toUpperCase(),
+      before: { ref: article.ref, stockActuel: currentStock },
+      after: {
+        ref: article.ref,
+        stockActuel: clampedTarget,
+        diff,
+        movementId: mvtId,
+        codeBon,
+      },
+    });
+    showToast?.(
+      `Inventaire régularisé pour ${article.ref} : ${currentStock} → ${clampedTarget} (${diff > 0 ? '+' : ''}${diff}).`,
+      'success'
     );
+    return true;
   };
 
   const handleQuickSortie = () => {

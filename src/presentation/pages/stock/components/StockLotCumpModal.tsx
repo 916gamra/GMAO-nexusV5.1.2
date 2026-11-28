@@ -2,7 +2,6 @@ import React, { useState, useMemo } from 'react';
 import {
   Boxes,
   Calculator,
-  Calendar,
   MapPin,
   AlertTriangle,
   CheckCircle2,
@@ -18,6 +17,7 @@ import {
   buildItemLotsAndBins,
   allocateStockSortieFifoFefo,
 } from '../../../../domain/stock/stockLotValuationService';
+import { usePermission } from '../../../components/common/PermissionGate';
 
 interface StockLotCumpModalProps {
   stockItems: IStockItem[];
@@ -34,6 +34,9 @@ export default function StockLotCumpModal({
   onAddMouvement,
   onClose,
 }: StockLotCumpModalProps) {
+  const canCreateMovement = usePermission('movement.create');
+  const canEditStock = usePermission('stock.edit');
+  const canReceiveLot = canCreateMovement && canEditStock;
   const [selectedRef, setSelectedRef] = useState<string>(
     initialRef || String(stockItems[0]?.ref || '')
   );
@@ -109,7 +112,7 @@ export default function StockLotCumpModal({
 
   const handleReceiveNewLot = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedItem || !onAddMouvement) return;
+    if (!canReceiveLot || !selectedItem || !onAddMouvement) return;
     const qty = Math.max(1, Number(newLotQty) || 1);
     const price = Math.max(0, Number(newLotPrice) || 0);
     const today = new Date().toISOString().slice(0, 10);
@@ -427,7 +430,7 @@ export default function StockLotCumpModal({
               </div>
 
               {/* Add Reception with Lot, Bin & Expiry */}
-              {onAddMouvement && (
+              {onAddMouvement && canReceiveLot && (
                 <form
                   onSubmit={handleReceiveNewLot}
                   className="p-4 rounded-2xl bg-indigo-50/60 border border-indigo-200 space-y-3"

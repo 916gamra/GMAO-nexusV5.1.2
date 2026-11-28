@@ -1,4 +1,5 @@
 import { AlertOctagon, Archive, ClipboardCheck, ShoppingBag } from 'lucide-react';
+import { useCurrency } from '../../../../utils/currencyService';
 import type { StockCockpitMetrics } from '../../../../domain/stock/stockCockpitService';
 
 interface StockCockpitBarProps {
@@ -20,6 +21,7 @@ export function StockCockpitBar({
   onNavigatePendingDemands,
   onOpenActivePOs,
 }: StockCockpitBarProps) {
+  const { symbol: currencySymbol } = useCurrency();
   const isClasseAActive = activeKpiFilter === 'RUPTURE_CLASS_A';
   const isDeadActive = activeKpiFilter === 'DEAD_STOCK_90D';
 
@@ -117,7 +119,7 @@ export function StockCockpitBar({
                   minimumFractionDigits: 0,
                   maximumFractionDigits: 0,
                 })}{' '}
-                DH
+                {currencySymbol}
               </span>
               <span
                 className={`text-[10.5px] font-mono font-bold ${

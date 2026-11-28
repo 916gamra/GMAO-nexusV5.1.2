@@ -35,11 +35,13 @@ import { StockCockpitBar } from './components/StockCockpitBar';
 import { StockFilterPanel } from './components/StockFilterPanel';
 import { StockDataGridRow } from './components/StockDataGridRow';
 import { useStockViewController, type StockViewProps } from './hooks/useStockViewController';
+import { useCurrency } from '../../../utils/currencyService';
 import type { IStockItem, StockType } from '../../../types/domain';
 
 export type { StockViewProps };
 
 export default function StockView(props: StockViewProps) {
+  const { symbol: currencySymbol } = useCurrency();
   const {
     setStockSearch = () => {},
     stockTypeFilter = 'ALL',
@@ -431,7 +433,7 @@ export default function StockView(props: StockViewProps) {
                         minimumFractionDigits: 2,
                         maximumFractionDigits: 2,
                       })}{' '}
-                      DH ({inventorySummary.netUnitsDelta >= 0 ? '+' : ''}
+                      {currencySymbol} ({inventorySummary.netUnitsDelta >= 0 ? '+' : ''}
                       {inventorySummary.netUnitsDelta} u.)
                     </span>
                   )}

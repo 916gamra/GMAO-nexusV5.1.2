@@ -1,5 +1,7 @@
 import { useAppComplexHandlers } from './useAppComplexHandlers';
 import { applyBlueprintPlanToActiveMachines } from '../core/domain/Blueprint';
+import { AuthService } from '../core/security/AuthService';
+import { AuthorizationService } from '../core/security/AuthorizationService';
 
 /**
  * Custom hook consolidating all GMAO entity handlers (Add, Update, Delete, Adjust).
@@ -240,23 +242,92 @@ export function useAppEntityActions({ gmaoState, showToast, setCurrentTab }) {
     return true;
   };
 
+  const canPerformPdrAction = (permission: string, actionLabel: string): boolean => {
+    const currentUser = new AuthService().getCurrentUser();
+    if (currentUser && !AuthorizationService.hasPermission(currentUser, permission as any)) {
+      showToast?.(`Accès refusé : autorisation requise pour ${actionLabel}.`, 'error');
+      return false;
+    }
+    return true;
+  };
+
   const handleAddType = (newType) => {
-    setTypes((prev) => [...prev, newType]);
+    if (!canPerformPdrAction('stock.create', 'créer un type PDR')) return false;
+    const idNorm = String(newType?.id_type || '').trim().toUpperCase();
+    const libelleClean = String(newType?.libelle || '').trim();
+    if (!idNorm || !libelleClean) {
+      showToast?.('Veuillez renseigner le code et le libellé du type PDR.', 'warning');
+      return false;
+    }
+    const exists = (types || []).some(
+      (t) => String(t?.id_type || '').trim().toUpperCase() === idNorm
+    );
+    if (exists) {
+      showToast?.(`Erreur : Le type PDR "${idNorm}" existe déjà.`, 'error');
+      return false;
+    }
+    const normalized = {
+      ...newType,
+      id_type: idNorm,
+      libelle: libelleClean,
+    };
+    setTypes((prev) => [...prev, normalized]);
+    appendAuditEvent?.({
+      actionType: 'PDR_TYPE_CREATED',
+      entityType: 'PDR_TYPE',
+      entityId: idNorm,
+      before: null,
+      after: normalized,
+    });
+    showToast?.(`Type PDR "${idNorm}" ajouté avec succès !`, 'success');
+    return true;
   };
 
   const handleAddDesignation = (newDesig) => {
+    if (!canPerformPdrAction('stock.create', 'créer une désignation PDR')) return false;
+    const refNorm = String(newDesig?.ref || newDesig?.id_designation || '').trim().toUpperCase();
+    const desigClean = String(newDesig?.designation || '').trim();
+    if (!refNorm || !desigClean) {
+      showToast?.('Veuillez renseigner la référence et la désignation de la pièce PDR.', 'warning');
+      return false;
+    }
+    const duplicateInStock = (rawStock || []).some(
+      (s) => String(s?.ref || s?.id_designation || '').trim().toUpperCase() === refNorm
+    );
+    const duplicateInDesigs = (designations || []).some(
+      (d) => String(d?.ref || d?.id_designation || '').trim().toUpperCase() === refNorm
+    );
+    if (duplicateInStock || duplicateInDesigs) {
+      showToast?.(`Erreur : La référence PDR "${refNorm}" existe déjà dans le catalogue.`, 'error');
+      return false;
+    }
+    const typeNorm = String(newDesig?.id_type || newDesig?.type || '').trim();
     const newItem = {
-      id: crypto.randomUUID ? crypto.randomUUID() : `desig_${Date.now()}`,
-      ref: newDesig.ref,
-      designation: newDesig.designation,
-      type: newDesig.id_type,
-      id_type: newDesig.id_type,
-      stockInitial: Number(newDesig.stockInitial) || 0,
-      seuil: Number(newDesig.seuil) || 3,
-      emplacement: newDesig.emplacement || 'A1-R1',
+      ...newDesig,
+      id: newDesig?.id || (crypto.randomUUID ? crypto.randomUUID() : `desig_${Date.now()}`),
+      id_designation: refNorm,
+      ref: refNorm,
+      designation: desigClean,
+      type: typeNorm,
+      id_type: typeNorm,
+      stockInitial: Math.max(0, Number(newDesig?.stockInitial) || 0),
+      seuil: Math.max(0, Number(newDesig?.seuil ?? 3) || 0),
+      emplacement: String(newDesig?.emplacement || 'A1-R1').trim() || 'A1-R1',
+      unite: newDesig?.unite || newDesig?.unite_mesure || 'pcs',
+      unite_mesure: newDesig?.unite_mesure || newDesig?.unite || 'pcs',
+      is_active: newDesig?.is_active !== false,
     };
     setRawStock((prev) => [newItem, ...prev]);
     setDesignations((prev) => [newItem, ...(prev || [])]);
+    appendAuditEvent?.({
+      actionType: 'PDR_DESIGNATION_CREATED',
+      entityType: 'PDR_DESIGNATION',
+      entityId: refNorm,
+      before: null,
+      after: newItem,
+    });
+    showToast?.(`Désignation PDR "${refNorm}" ajoutée au catalogue.`, 'success');
+    return true;
   };
 
   const handleAddFamily = (newFam) => {
@@ -533,6 +604,7 @@ export function useAppEntityActions({ gmaoState, showToast, setCurrentTab }) {
     setSortiesExterne: gmaoState.setSortiesExterne,
     sortieDemands: gmaoState.sortieDemands || [],
     setSortieDemands: gmaoState.setSortieDemands,
+    replenishmentOrders: gmaoState.replenishmentOrders || [],
     preventiveTasks,
     setPreventiveTasks: gmaoState.setPreventiveTasks,
     preventiveExecutions: gmaoState.preventiveExecutions || [],

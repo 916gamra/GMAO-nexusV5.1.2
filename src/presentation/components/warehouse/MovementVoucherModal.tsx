@@ -29,14 +29,21 @@ export default function MovementVoucherModal({
   articleInfo = {},
   destinationInfo = {},
   intervenantInfo = {},
-  equationInfo = {}
+  equationInfo = {},
+  hideStockBalances = false,
 }: any) {
   const printRef = useRef<HTMLDivElement>(null);
 
   if (!isOpen || !movement) return null;
 
   const isSortie = String(movement.type || '').toLowerCase().includes('sortie');
-  const voucherTitle = isSortie ? 'BON DE SORTIE DE STOCK (PDR)' : "BON D'ENTRÉE / RÉCEPTION";
+  const voucherTitle = hideStockBalances
+    ? isSortie
+      ? 'BON DE SORTIE ATELIER (PDR)'
+      : 'BON DE RÉINTÉGRATION ATELIER'
+    : isSortie
+      ? 'BON DE SORTIE DE STOCK (PDR)'
+      : "BON D'ENTRÉE / RÉCEPTION";
 
   const handlePrint = () => {
     window.print();
@@ -232,7 +239,9 @@ export default function MovementVoucherModal({
                       <th className="py-2.5 px-3">Désignation & Type</th>
                       <th className="py-2.5 px-3 text-center">Emplacement</th>
                       <th className="py-2.5 px-3 text-right">Quantité</th>
-                      <th className="py-2.5 px-3 text-right">Équation Stock</th>
+                      {!hideStockBalances && (
+                        <th className="py-2.5 px-3 text-right">Équation Stock</th>
+                      )}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 bg-white">
@@ -255,11 +264,13 @@ export default function MovementVoucherModal({
                         </span>{' '}
                         <span className="text-[10px] text-slate-500 font-bold uppercase">U</span>
                       </td>
-                      <td className="py-3 px-3 text-right font-mono font-bold text-xs text-slate-700">
-                        {equationInfo.stockAvant != null
-                          ? `${equationInfo.stockAvant} ${isSortie ? '-' : '+'} ${movement.quantite || 1} = ${equationInfo.stockApres}`
-                          : 'Validé'}
-                      </td>
+                      {!hideStockBalances && (
+                        <td className="py-3 px-3 text-right font-mono font-bold text-xs text-slate-700">
+                          {equationInfo?.hasBalance !== false && equationInfo?.stockAvant != null && equationInfo?.stockApres != null
+                            ? `${equationInfo.stockAvant} ${isSortie ? '-' : '+'} ${movement.quantite || 1} = ${equationInfo.stockApres}`
+                            : `${isSortie ? '-' : '+'}${movement.quantite || 1} (Solde N/D)`}
+                        </td>
+                      )}
                     </tr>
                   </tbody>
                 </table>

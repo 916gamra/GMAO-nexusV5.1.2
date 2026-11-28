@@ -32,11 +32,35 @@ export interface MovementOperationPersonOption {
   type_profil?: string;
 }
 
+export interface MovementCorrectiveBtOption {
+  id: string;
+  num_bt?: string;
+  code_machine?: string;
+  machine_nom?: string;
+  zone?: string;
+  panne_symptome?: string;
+  statut?: string;
+  intervenant?: string;
+  date_ouverture?: string;
+}
+
+export interface MovementPreventiveTaskOption {
+  id: string;
+  code_tache?: string;
+  designation?: string;
+  id_machine_registered?: string;
+  id_zone?: string;
+  frequence?: string;
+}
+
 export interface InternalMovementFormState {
   action_id?: string;
   usage_type?: string;
   id_zone?: string;
   id_machine_registered?: string;
+  linked_bt_id?: string;
+  linked_pm_task_id?: string;
+  num_commande?: string;
   technicien?: string;
   id_technician?: string;
   demandeur?: string;

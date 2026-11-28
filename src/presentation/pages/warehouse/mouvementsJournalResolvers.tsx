@@ -639,6 +639,7 @@ export const resolveStockEquation = (
     seuilMin = Number(matchedStock?.seuil ?? matchedWarehouse?.seuil ?? 5);
   }
 
+  let hasBalance = true;
   if (stockAvant === null || isNaN(stockAvant)) {
     if (matchedStock) {
       const current = Number(matchedStock.stockActuel ?? matchedStock.stockInitial ?? 0);
@@ -647,24 +648,30 @@ export const resolveStockEquation = (
       const current = Number(matchedWarehouse.quantite ?? 1);
       stockAvant = isOutflow ? Math.max(0, current + qte) : Math.max(0, current - qte);
     } else {
-      stockAvant = isOutflow ? qte + 5 : 0;
+      hasBalance = false;
+      stockAvant = null;
     }
   }
 
-  if (stockApres === null || isNaN(stockApres)) {
-    stockApres = isOutflow ? stockAvant - qte : stockAvant + qte;
+  if (hasBalance && (stockApres === null || isNaN(stockApres))) {
+    stockApres = isOutflow ? (stockAvant as number) - qte : (stockAvant as number) + qte;
+  } else if (!hasBalance) {
+    stockApres = null;
   }
 
-  let apresClass;
-  if (stockApres <= 0) {
-    apresClass = 'text-rose-600 font-extrabold';
-  } else if (stockApres < seuilMin) {
-    apresClass = 'text-amber-600 font-extrabold';
-  } else {
-    apresClass = 'text-slate-900 font-bold';
+  let apresClass = 'text-slate-900 font-bold';
+  if (hasBalance && stockApres !== null) {
+    if (stockApres <= 0) {
+      apresClass = 'text-rose-600 font-extrabold';
+    } else if (stockApres < seuilMin) {
+      apresClass = 'text-amber-600 font-extrabold';
+    } else {
+      apresClass = 'text-slate-900 font-bold';
+    }
   }
 
   return {
+    hasBalance,
     isOutflow,
     qte,
     stockAvant,

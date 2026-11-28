@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { Package, Plus, X, Sparkles } from 'lucide-react';
 import CustomSelect from '../../components/common/CustomSelect';
 import { getGroupId } from '../../../domain/stock/pdrHierarchyService';
+import { useCurrency } from '../../../utils/currencyService';
 
 export default function AddArticleModal({
   isOpen,
@@ -11,6 +12,7 @@ export default function AddArticleModal({
   onAddArticle,
   onOpenAddTypeModal,
 }) {
+  const { symbol: currencySymbol } = useCurrency();
   const [selectedType, setSelectedType] = useState('');
   const [ref, setRef] = useState('');
   const [designation, setDesignation] = useState('');
@@ -338,7 +340,7 @@ export default function AddArticleModal({
 
             <div>
               <label className="text-[11px] font-bold text-slate-700 block mb-1">
-                Prix Unitaire (MAD)
+                Prix Unitaire ({currencySymbol})
               </label>
               <input
                 type="number"

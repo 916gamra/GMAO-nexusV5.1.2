@@ -10,12 +10,15 @@ import {
   UserCheck,
   MapPin,
   ShieldCheck,
+  Link2,
 } from 'lucide-react';
 import { CustomSelect } from './MovementSelect';
 import type {
   InternalMovementFormState,
+  MovementCorrectiveBtOption,
   MovementMachineOption,
   MovementOperationPersonOption,
+  MovementPreventiveTaskOption,
   MovementTechnicianOption,
   MovementZoneOption,
 } from './movementContextTypes';
@@ -44,11 +47,16 @@ export interface SortieInterneContextSectionProps {
   onOpenAddTech?: () => void;
   onOpenAddChef?: () => void;
   onOpenAddOperator?: () => void;
+  hideInventoryMode?: boolean;
+  isSoloDirect?: boolean;
+  openCorrectiveBts?: MovementCorrectiveBtOption[];
+  activePreventiveTasks?: MovementPreventiveTaskOption[];
 }
 
 /**
  * Case A — Internal Stock Issue Context (`CORRECTIVE`, `PREVENTIVE`, `AMELIORATIVE`, `USAGE`, `INVENTAIRE`).
- * Dynamically scopes zones, active machines (`filterActiveMachines`), and supervising `RESP` referents.
+ * Dynamically scopes zones, active machines (`filterActiveMachines`), supervising `RESP` referents,
+ * and direct Corrective BT / Preventive Task linkage.
  */
 export const SortieInterneContextSection: React.FC<SortieInterneContextSectionProps> = ({
   form,
@@ -74,61 +82,103 @@ export const SortieInterneContextSection: React.FC<SortieInterneContextSectionPr
   onOpenAddTech,
   onOpenAddChef,
   onOpenAddOperator,
+  hideInventoryMode = false,
+  isSoloDirect = false,
+  openCorrectiveBts = [],
+  activePreventiveTasks = [],
 }) => {
+  const actionCards = [
+    {
+      id: 'CORRECTIVE',
+      label: 'Corrective',
+      icon: Wrench,
+      desc: 'Dépannage & Panne Machine',
+      color: 'border-blue-400 bg-blue-50 text-blue-950',
+      activeRing: 'ring-2 ring-blue-500/20 shadow-2xs',
+    },
+    {
+      id: 'PREVENTIVE',
+      label: 'Préventive',
+      icon: ShieldAlert,
+      desc: 'Entretien Planifié / Gamme',
+      color: 'border-emerald-400 bg-emerald-50 text-emerald-950',
+      activeRing: 'ring-2 ring-emerald-500/20 shadow-2xs',
+    },
+    {
+      id: 'AMELIORATIVE',
+      label: 'Amélioration',
+      icon: Sparkles,
+      desc: 'Projet & Travaux Neufs',
+      color: 'border-purple-400 bg-purple-50 text-purple-950',
+      activeRing: 'ring-2 ring-purple-500/20 shadow-2xs',
+    },
+    {
+      id: 'USAGE',
+      label: 'Usage Perso',
+      icon: Users,
+      desc: 'Dotation / Profil Utilisateur',
+      color: 'border-amber-400 bg-amber-50 text-amber-950',
+      activeRing: 'ring-2 ring-amber-500/20 shadow-2xs',
+    },
+    {
+      id: 'INVENTAIRE',
+      label: 'Inventaire',
+      icon: ClipboardList,
+      desc: 'Ajustement Écart / Rebut',
+      color: 'border-rose-400 bg-rose-50 text-rose-950',
+      activeRing: 'ring-2 ring-rose-500/20 shadow-2xs',
+    },
+  ].filter((act) => !hideInventoryMode || act.id !== 'INVENTAIRE');
+
+  const prioritizedBts = [
+    ...openCorrectiveBts.filter(
+      (bt) =>
+        form.id_machine_registered &&
+        String(bt.code_machine || '').trim().toUpperCase() ===
+          String(form.id_machine_registered).trim().toUpperCase()
+    ),
+    ...openCorrectiveBts.filter(
+      (bt) =>
+        !form.id_machine_registered ||
+        String(bt.code_machine || '').trim().toUpperCase() !==
+          String(form.id_machine_registered).trim().toUpperCase()
+    ),
+  ];
+
+  const prioritizedPmTasks = [
+    ...activePreventiveTasks.filter(
+      (t) =>
+        form.id_machine_registered &&
+        String(t.id_machine_registered || '').trim().toUpperCase() ===
+          String(form.id_machine_registered).trim().toUpperCase()
+    ),
+    ...activePreventiveTasks.filter(
+      (t) =>
+        !form.id_machine_registered ||
+        String(t.id_machine_registered || '').trim().toUpperCase() !==
+          String(form.id_machine_registered).trim().toUpperCase()
+    ),
+  ];
+
   return (
     <div className="space-y-3 pt-2 border-t border-slate-100">
-      {/* 5 Action Cards for Sortie Interne */}
+      {/* Action Cards for Sortie Interne */}
       <div>
         <label className="text-[10.5px] font-bold text-slate-700 uppercase tracking-wider block mb-1.5 flex items-center justify-between">
           <span className="flex items-center gap-1.5">
             <Activity className="w-3.5 h-3.5 text-rose-600" />
             <span>Type d'Intervention / Motif de Sortie (Action) :</span>
           </span>
-          <span className="text-[9.5px] font-mono text-slate-400 font-normal">5 modes d'intervention</span>
+          <span className="text-[9.5px] font-mono text-slate-400 font-normal">
+            {actionCards.length} modes d&apos;intervention
+          </span>
         </label>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1.5">
-          {[
-            {
-              id: 'CORRECTIVE',
-              label: 'Corrective',
-              icon: Wrench,
-              desc: 'Dépannage & Panne Machine',
-              color: 'border-blue-400 bg-blue-50 text-blue-950',
-              activeRing: 'ring-2 ring-blue-500/20 shadow-2xs',
-            },
-            {
-              id: 'PREVENTIVE',
-              label: 'Préventive',
-              icon: ShieldAlert,
-              desc: 'Entretien Planifié / Gamme',
-              color: 'border-emerald-400 bg-emerald-50 text-emerald-950',
-              activeRing: 'ring-2 ring-emerald-500/20 shadow-2xs',
-            },
-            {
-              id: 'AMELIORATIVE',
-              label: 'Amélioration',
-              icon: Sparkles,
-              desc: 'Projet & Travaux Neufs',
-              color: 'border-purple-400 bg-purple-50 text-purple-950',
-              activeRing: 'ring-2 ring-purple-500/20 shadow-2xs',
-            },
-            {
-              id: 'USAGE',
-              label: 'Usage Perso',
-              icon: Users,
-              desc: 'Dotation / Profil Utilisateur',
-              color: 'border-amber-400 bg-amber-50 text-amber-950',
-              activeRing: 'ring-2 ring-amber-500/20 shadow-2xs',
-            },
-            {
-              id: 'INVENTAIRE',
-              label: 'Inventaire',
-              icon: ClipboardList,
-              desc: 'Ajustement Écart / Rebut',
-              color: 'border-rose-400 bg-rose-50 text-rose-950',
-              activeRing: 'ring-2 ring-rose-500/20 shadow-2xs',
-            },
-          ].map((act) => {
+        <div
+          className={`grid grid-cols-2 sm:grid-cols-3 ${
+            hideInventoryMode ? 'lg:grid-cols-4' : 'lg:grid-cols-5'
+          } gap-1.5`}
+        >
+          {actionCards.map((act) => {
             const IconComp = act.icon;
             const isActive = form.action_id === act.id;
             return (
@@ -748,6 +798,71 @@ export const SortieInterneContextSection: React.FC<SortieInterneContextSectionPr
                 />
               </div>
             </div>
+
+            {/* Direct Corrective BT Linkage */}
+            <div className="pt-2 border-t border-blue-200/70">
+              <label className="text-[10.5px] font-bold text-blue-950 uppercase tracking-wider block mb-1 flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5">
+                  <Link2 className="w-3.5 h-3.5 text-blue-700" />
+                  <span>Lier directement au Correctif (BT)</span>
+                </span>
+                <span className="text-[9px] font-mono font-bold text-blue-800 bg-blue-100 px-1.5 py-0.5 rounded border border-blue-200">
+                  Zéro double déduction
+                </span>
+              </label>
+              <select
+                data-testid="sortie-link-bt-select"
+                value={form.linked_bt_id || ''}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (!val || val === '__CREATE_NEW_BT__') {
+                    setForm((prev) => ({
+                      ...prev,
+                      linked_bt_id: val,
+                    }));
+                    return;
+                  }
+                  const bt = openCorrectiveBts.find((item) => item.id === val);
+                  if (bt) {
+                    const matchedMachine = machines.find(
+                      (m) => m.id_machine_registered === bt.code_machine
+                    );
+                    const nextZone = matchedMachine?.id_zone_default || bt.zone || form.id_zone;
+                    setForm((prev) => ({
+                      ...prev,
+                      linked_bt_id: val,
+                      id_machine_registered: bt.code_machine || prev.id_machine_registered,
+                      id_zone: nextZone,
+                      num_commande: bt.num_bt || prev.num_commande,
+                      technicien: bt.intervenant || prev.technicien,
+                    }));
+                  } else {
+                    setForm((prev) => ({ ...prev, linked_bt_id: val }));
+                  }
+                }}
+                className="w-full h-9 px-2.5 rounded-xl border border-blue-300 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-blue-500"
+              >
+                <option value="">— Aucun BT lié (Sortie atelier libre) —</option>
+                <option value="__CREATE_NEW_BT__">
+                  + Créer et lier automatiquement un nouveau BT Correctif (EN_COURS)
+                </option>
+                {prioritizedBts.map((bt) => (
+                  <option key={bt.id} value={bt.id}>
+                    {bt.num_bt || bt.id} • {bt.code_machine || 'Machine'} ({bt.statut || 'EN_COURS'})
+                    {bt.panne_symptome ? ` — ${bt.panne_symptome.slice(0, 48)}` : ''}
+                  </option>
+                ))}
+              </select>
+              {form.linked_bt_id && (
+                <p className="text-[10px] text-blue-800 mt-1">
+                  {form.linked_bt_id === '__CREATE_NEW_BT__'
+                    ? isSoloDirect
+                      ? 'Un Bon de Travail Correctif (EN_COURS) sera ouvert automatiquement avec les pièces prélevées déjà imputées.'
+                      : 'Un nouveau BT Correctif (EN_COURS) sera ouvert avec ces pièces déjà déduites du magasin (aucune double déduction à la clôture).'
+                    : 'Les pièces prélevées seront ajoutées au BT sélectionné avec marquage magasin (aucune double déduction à la clôture).'}
+                </p>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -889,6 +1004,55 @@ export const SortieInterneContextSection: React.FC<SortieInterneContextSectionPr
                   onAddNew={onOpenAddChef}
                 />
               </div>
+            </div>
+
+            {/* Direct Preventive Task Linkage */}
+            <div className="pt-2 border-t border-emerald-200/70">
+              <label className="text-[10.5px] font-bold text-emerald-950 uppercase tracking-wider block mb-1 flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5">
+                  <Link2 className="w-3.5 h-3.5 text-emerald-700" />
+                  <span>Lier à une Tâche Préventive (Optionnel)</span>
+                </span>
+                <span className="text-[9px] font-mono font-semibold text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded border border-emerald-200">
+                  {prioritizedPmTasks.length} gamme(s) active(s)
+                </span>
+              </label>
+              <select
+                data-testid="sortie-link-pm-select"
+                value={form.linked_pm_task_id || ''}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (!val) {
+                    setForm((prev) => ({ ...prev, linked_pm_task_id: '' }));
+                    return;
+                  }
+                  const task = activePreventiveTasks.find((t) => t.id === val);
+                  if (task) {
+                    const matchedMachine = machines.find(
+                      (m) => m.id_machine_registered === task.id_machine_registered
+                    );
+                    const nextZone = matchedMachine?.id_zone_default || task.id_zone || form.id_zone;
+                    setForm((prev) => ({
+                      ...prev,
+                      linked_pm_task_id: val,
+                      id_machine_registered: task.id_machine_registered || prev.id_machine_registered,
+                      id_zone: nextZone,
+                      num_commande: task.code_tache || task.id || prev.num_commande,
+                    }));
+                  } else {
+                    setForm((prev) => ({ ...prev, linked_pm_task_id: val }));
+                  }
+                }}
+                className="w-full h-9 px-2.5 rounded-xl border border-emerald-300 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-500"
+              >
+                <option value="">— Aucune tâche préventive liée —</option>
+                {prioritizedPmTasks.map((task) => (
+                  <option key={task.id} value={task.id}>
+                    {task.code_tache || task.id} • {task.id_machine_registered || 'Parc'} —{' '}
+                    {(task.designation || 'Entretien préventif').slice(0, 56)}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
         </div>
@@ -1037,7 +1201,7 @@ export const SortieInterneContextSection: React.FC<SortieInterneContextSectionPr
       )}
 
       {/* Sub-fields for INVENTAIRE action */}
-      {form.action_id === 'INVENTAIRE' && (
+      {!hideInventoryMode && form.action_id === 'INVENTAIRE' && (
         <div className="p-3 bg-rose-50/70 rounded-xl border border-rose-200/90 space-y-3">
           <div className="flex items-center justify-between">
             <label className="text-[10.5px] font-bold text-rose-950 uppercase tracking-wider flex items-center gap-1.5">

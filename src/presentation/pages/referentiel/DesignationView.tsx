@@ -8,6 +8,7 @@ import CustomSelect from '../../components/common/CustomSelect';
 import SequentialCodePicker from '../../components/common/SequentialCodePicker';
 import { usePermission } from '../../components/common/PermissionGate';
 import { useI18n } from '../../../i18n/I18nContext';
+import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
 import {
   BadgeCheck,
   Layers,
@@ -32,6 +33,7 @@ import {
   MoreVertical,
   Warehouse,
   FileSpreadsheet,
+  TrendingDown,
 } from 'lucide-react';
 
 const TYPE_STYLES = {
@@ -68,12 +70,15 @@ export default function DesignationView({
   onDeleteDesignation,
   onOpenAddTypeModal,
   onNavigateToStockFilteredByRef,
-  _onNavigateToQuickSortie,
+  onNavigateToQuickSortie,
 }) {
   const { t } = useI18n();
+  const workspaceProfile = useWorkspaceProfile();
+  const hideStockBalances = !workspaceProfile.moduleVisibility.showStockInventory;
   const canCreateStock = usePermission('stock.create');
   const canEditStock = usePermission('stock.edit');
   const canDeleteStock = usePermission('stock.delete');
+  const canCreateMovement = usePermission('movement.create');
   const [localSearch, setLocalSearch] = useState('');
   const [search, setSearch] = useState('');
 
@@ -224,12 +229,18 @@ export default function DesignationView({
 
   const sortMenuRef = useRef(null);
 
-  const [prevFilterKey, setPrevFilterKey] = useState(() => `${search}_${desigTypeFilter}_${sortField}_${sortOrder}`);
-  const currentFilterKey = `${search}_${desigTypeFilter}_${sortField}_${sortOrder}`;
+  const [prevFilterKey, setPrevFilterKey] = useState(() => `${search}_${desigTypeFilter}_${sortField}_${sortOrder}_${pageSize}`);
+  const currentFilterKey = `${search}_${desigTypeFilter}_${sortField}_${sortOrder}_${pageSize}`;
   if (prevFilterKey !== currentFilterKey) {
     setPrevFilterKey(currentFilterKey);
     setCurrentPage(1);
   }
+
+  useEffect(() => {
+    if (hideStockBalances && (sortField === 'stockActuel' || sortField === 'alerte')) {
+      setSortField('ref');
+    }
+  }, [hideStockBalances, sortField]);
 
   useEffect(() => {
     function handleClickOutside(event) {
@@ -343,7 +354,16 @@ export default function DesignationView({
   const displayedData = rawDisplayedData;
 
   const handleExportExcel = () => {
-    const headers = ['Référence', 'Désignation PDR', 'Type Parent', 'Unité Mesure', 'Criticité', 'Réf Constructeur', 'Stock Actuel', 'Seuil Alerte', 'Emplacement'];
+    const headers = [
+      'Référence',
+      'Désignation PDR',
+      'Type Parent',
+      'Unité Mesure',
+      'Criticité',
+      'Réf Constructeur',
+      ...(!hideStockBalances ? ['Stock Actuel', 'Seuil Alerte'] : []),
+      'Emplacement',
+    ];
     const rows = filtered.map((d) => {
       const data = getItemDerivedData(d);
       return [
@@ -353,8 +373,9 @@ export default function DesignationView({
         data.uniteMesure || 'PCS',
         data.criticite || 'B',
         data.refConstructeur || '',
-        data.currentStock != null ? data.currentStock : '',
-        data.threshold != null ? data.threshold : '',
+        ...(!hideStockBalances
+          ? [data.currentStock != null ? data.currentStock : '', data.threshold != null ? data.threshold : '']
+          : []),
         data.location || '',
       ];
     });
@@ -383,7 +404,11 @@ export default function DesignationView({
     if (!canCreateStock) return;
     if (!form.id_type || !form.designation) return;
 
-    onAddDesignation(form);
+    onAddDesignation(
+      hideStockBalances
+        ? { ...form, stockInitial: 0, seuil: 0 }
+        : form
+    );
     setForm({
       id_type: '',
       ref: '',
@@ -391,8 +416,8 @@ export default function DesignationView({
       unite_mesure: 'PCS',
       criticite: 'B',
       ref_constructeur: '',
-      stockInitial: 5,
-      seuil: 3,
+      stockInitial: hideStockBalances ? 0 : 5,
+      seuil: hideStockBalances ? 0 : 3,
       emplacement: '',
     });
     setShowAddModal(false);
@@ -472,76 +497,80 @@ export default function DesignationView({
           );
         },
       },
-      {
-        key: 'stockActuel',
-        label: t('designation_articles.col_stock', 'STOCK ACTUEL'),
-        colLetter: 'D',
-        icon: Boxes,
-        sortable: true,
-        align: 'right',
-        render: (item) => {
-          const data = getItemDerivedData(item);
-          return (
-            <div className="inline-flex items-center gap-1 justify-end">
-              <span className="font-mono font-bold text-slate-800 text-[13px]">{data.currentStock}</span>
-              <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[9.5px] font-mono font-bold text-slate-600">
-                {data.uniteMesure}
-              </span>
-            </div>
-          );
-        },
-      },
-      {
-        key: 'alerte',
-        label: t('designation_articles.col_status', 'ÉTAT'),
-        colLetter: 'E',
-        icon: AlertTriangle,
-        sortable: true,
-        align: 'center',
-        render: (item) => {
-          const itemRefKey = String(item.ref || item.id_designation || item.id_diag || '').trim().toLowerCase();
-          const itemDesigKey = String(item.designation || item.libelle || item.nom || '').trim().toLowerCase();
-          const stockMatch = stockItems.find((s) => {
-            const sRef = String(s.ref || '').trim().toLowerCase();
-            const sDesig = String(s.designation || '').trim().toLowerCase();
-            if (itemRefKey && sRef === itemRefKey) return true;
-            if (itemDesigKey && sDesig === itemDesigKey) return true;
-            return false;
-          });
-          const currentStock = stockMatch ? stockMatch.stockActuel : (item.stockActuel != null ? item.stockActuel : item.stockInitial || 0);
-          const threshold = stockMatch ? stockMatch.seuil : item.seuil || 3;
-          const alertStatus = stockMatch
-            ? stockMatch.alerte
-            : currentStock <= 0
-              ? 'RUPTURE'
-              : currentStock <= threshold
-                ? 'ALERTE'
-                : 'OK';
+      ...(!hideStockBalances
+        ? [
+            {
+              key: 'stockActuel',
+              label: t('designation_articles.col_stock', 'STOCK ACTUEL'),
+              colLetter: 'D',
+              icon: Boxes,
+              sortable: true,
+              align: 'right',
+              render: (item) => {
+                const data = getItemDerivedData(item);
+                return (
+                  <div className="inline-flex items-center gap-1 justify-end">
+                    <span className="font-mono font-bold text-slate-800 text-[13px]">{data.currentStock}</span>
+                    <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[9.5px] font-mono font-bold text-slate-600">
+                      {data.uniteMesure}
+                    </span>
+                  </div>
+                );
+              },
+            },
+            {
+              key: 'alerte',
+              label: t('designation_articles.col_status', 'ÉTAT'),
+              colLetter: 'E',
+              icon: AlertTriangle,
+              sortable: true,
+              align: 'center',
+              render: (item) => {
+                const itemRefKey = String(item.ref || item.id_designation || item.id_diag || '').trim().toLowerCase();
+                const itemDesigKey = String(item.designation || item.libelle || item.nom || '').trim().toLowerCase();
+                const stockMatch = stockItems.find((s) => {
+                  const sRef = String(s.ref || '').trim().toLowerCase();
+                  const sDesig = String(s.designation || '').trim().toLowerCase();
+                  if (itemRefKey && sRef === itemRefKey) return true;
+                  if (itemDesigKey && sDesig === itemDesigKey) return true;
+                  return false;
+                });
+                const currentStock = stockMatch ? stockMatch.stockActuel : (item.stockActuel != null ? item.stockActuel : item.stockInitial || 0);
+                const threshold = stockMatch ? stockMatch.seuil : item.seuil || 3;
+                const alertStatus = stockMatch
+                  ? stockMatch.alerte
+                  : currentStock <= 0
+                    ? 'RUPTURE'
+                    : currentStock <= threshold
+                      ? 'ALERTE'
+                      : 'OK';
 
-          return (
-            <>
-              {alertStatus === 'RUPTURE' && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                  <XCircle className="w-3 h-3" />
-                  <span>{t('designation_articles.status_rupture', 'RUPTURE')}</span>
-                </span>
-              )}
-              {alertStatus === 'ALERTE' && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                  <AlertTriangle className="w-3 h-3" />
-                  <span>{t('designation_articles.status_alert', 'ALERTE')}</span>
-                </span>
-              )}
-              {alertStatus === 'OK' && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  <CheckCircle2 className="w-3 h-3" />
-                  <span>{t('designation_articles.status_ok', 'OK')}</span>
-                </span>
-              )}
-            </>
-          );
-        },
-      },
+                return (
+                  <>
+                    {alertStatus === 'RUPTURE' && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                        <XCircle className="w-3 h-3" />
+                        <span>{t('designation_articles.status_rupture', 'RUPTURE')}</span>
+                      </span>
+                    )}
+                    {alertStatus === 'ALERTE' && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                        <AlertTriangle className="w-3 h-3" />
+                        <span>{t('designation_articles.status_alert', 'ALERTE')}</span>
+                      </span>
+                    )}
+                    {alertStatus === 'OK' && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        <CheckCircle2 className="w-3 h-3" />
+                        <span>{t('designation_articles.status_ok', 'OK')}</span>
+                      </span>
+                    )}
+                  </>
+                );
+              },
+            },
+          ]
+        : []),
       {
         key: 'emplacement',
         label: t('designation_articles.col_location', 'EMPLACEMENT'),
@@ -585,18 +614,32 @@ export default function DesignationView({
           return (
             <div className="relative inline-flex items-center justify-center action-menu-container">
               <div className="inline-flex rounded-xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (onNavigateToStockFilteredByRef) {
-                      onNavigateToStockFilteredByRef(refDisplay || desigDisplay);
-                    }
-                  }}
-                  className="p-1.5 bg-white hover:bg-slate-100/80 text-slate-800 hover:text-black transition flex items-center justify-center cursor-pointer border-r border-slate-200"
-                  title={t('designation_articles.filter_stock_title', 'Filtrer le Stock Actuel sur cet article')}
-                >
-                  <Warehouse className="w-3.5 h-3.5 text-slate-900" />
-                </button>
+                {hideStockBalances ? (
+                  onNavigateToQuickSortie && canCreateMovement && (
+                    <button
+                      type="button"
+                      data-testid="desig-quick-sortie-btn"
+                      onClick={() => onNavigateToQuickSortie(item)}
+                      className="p-1.5 bg-white hover:bg-rose-50 text-rose-700 hover:text-rose-900 transition flex items-center justify-center cursor-pointer border-r border-slate-200"
+                      title={t('designation_articles.quick_sortie_title', 'Sortie / Entrée Rapide Atelier pour cette pièce')}
+                    >
+                      <TrendingDown className="w-3.5 h-3.5" />
+                    </button>
+                  )
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onNavigateToStockFilteredByRef) {
+                        onNavigateToStockFilteredByRef(refDisplay || desigDisplay);
+                      }
+                    }}
+                    className="p-1.5 bg-white hover:bg-slate-100/80 text-slate-800 hover:text-black transition flex items-center justify-center cursor-pointer border-r border-slate-200"
+                    title={t('designation_articles.filter_stock_title', 'Filtrer le Stock Actuel sur cet article')}
+                  >
+                    <Warehouse className="w-3.5 h-3.5 text-slate-900" />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -624,19 +667,34 @@ export default function DesignationView({
                     </div>
                   </div>
                   <div className="space-y-0.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveActionMenuId(null);
-                        if (onNavigateToStockFilteredByRef) {
-                          onNavigateToStockFilteredByRef(refDisplay || desigDisplay);
-                        }
-                      }}
-                      className="w-full px-2.5 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:text-cyan-700 hover:bg-cyan-50 flex items-center gap-2 transition cursor-pointer group"
-                    >
-                      <Warehouse className="w-3.5 h-3.5 text-cyan-600 group-hover:scale-110 transition-transform" />
-                      <span>{t('designation_articles.filter_stock_action', 'Filtrer le Stock Actuel ({{count}})', { count: currentStock })}</span>
-                    </button>
+                    {onNavigateToQuickSortie && canCreateMovement && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveActionMenuId(null);
+                          onNavigateToQuickSortie(item);
+                        }}
+                        className="w-full px-2.5 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:text-rose-700 hover:bg-rose-50 flex items-center gap-2 transition cursor-pointer group"
+                      >
+                        <TrendingDown className="w-3.5 h-3.5 text-rose-600 group-hover:scale-110 transition-transform" />
+                        <span>{t('designation_articles.quick_sortie_action', 'Sortie / Entrée Rapide Atelier')}</span>
+                      </button>
+                    )}
+                    {!hideStockBalances && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveActionMenuId(null);
+                          if (onNavigateToStockFilteredByRef) {
+                            onNavigateToStockFilteredByRef(refDisplay || desigDisplay);
+                          }
+                        }}
+                        className="w-full px-2.5 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:text-cyan-700 hover:bg-cyan-50 flex items-center gap-2 transition cursor-pointer group"
+                      >
+                        <Warehouse className="w-3.5 h-3.5 text-cyan-600 group-hover:scale-110 transition-transform" />
+                        <span>{t('designation_articles.filter_stock_action', 'Filtrer le Stock Actuel ({{count}})', { count: currentStock })}</span>
+                      </button>
+                    )}
                     {canEditStock && (
                       <button
                         type="button"
@@ -679,7 +737,7 @@ export default function DesignationView({
         },
       },
     ],
-    [stockItems, activeActionMenuId, canEditStock, canDeleteStock, onNavigateToStockFilteredByRef, t]
+    [stockItems, activeActionMenuId, canEditStock, canDeleteStock, canCreateMovement, hideStockBalances, onNavigateToStockFilteredByRef, onNavigateToQuickSortie, t]
   );
 
   return (
@@ -702,10 +760,12 @@ export default function DesignationView({
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0 relative">
-          <FormulasModalButton
-            onClick={() => setShowFormulasModal(true)}
-            title={t('designation_articles.formulas_button', "Formules Excel (Désignations Articles)")}
-          />
+          {!hideStockBalances && (
+            <FormulasModalButton
+              onClick={() => setShowFormulasModal(true)}
+              title={t('designation_articles.formulas_button', "Formules Excel (Désignations Articles)")}
+            />
+          )}
 
           {canCreateStock && (
             <Action3DButton
@@ -948,39 +1008,43 @@ export default function DesignationView({
                       ))}
                   </button>
 
-                  <button
-                    onClick={() => handleTableSort('stockActuel')}
-                    className={`flex items-center justify-between px-3 py-2 rounded-lg font-medium transition cursor-pointer ${
-                      sortField === 'stockActuel'
-                        ? 'bg-amber-50 text-amber-800 font-bold'
-                        : 'hover:bg-slate-50 text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    <span>{t('designation_articles.sort_stock', 'Stock Actuel (D)')}</span>
-                    {sortField === 'stockActuel' &&
-                      (sortOrder === 'asc' ? (
-                        <ArrowUp className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                      ) : (
-                        <ArrowDown className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                      ))}
-                  </button>
+                  {!hideStockBalances && (
+                    <>
+                      <button
+                        onClick={() => handleTableSort('stockActuel')}
+                        className={`flex items-center justify-between px-3 py-2 rounded-lg font-medium transition cursor-pointer ${
+                          sortField === 'stockActuel'
+                            ? 'bg-amber-50 text-amber-800 font-bold'
+                            : 'hover:bg-slate-50 text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        <span>{t('designation_articles.sort_stock', 'Stock Actuel (D)')}</span>
+                        {sortField === 'stockActuel' &&
+                          (sortOrder === 'asc' ? (
+                            <ArrowUp className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                          ) : (
+                            <ArrowDown className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                          ))}
+                      </button>
 
-                  <button
-                    onClick={() => handleTableSort('alerte')}
-                    className={`flex items-center justify-between px-3 py-2 rounded-lg font-medium transition cursor-pointer ${
-                      sortField === 'alerte'
-                        ? 'bg-amber-50 text-amber-800 font-bold'
-                        : 'hover:bg-slate-50 text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    <span>{t('designation_articles.sort_alert', 'État & Alerte (E)')}</span>
-                    {sortField === 'alerte' &&
-                      (sortOrder === 'asc' ? (
-                        <ArrowUp className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                      ) : (
-                        <ArrowDown className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                      ))}
-                  </button>
+                      <button
+                        onClick={() => handleTableSort('alerte')}
+                        className={`flex items-center justify-between px-3 py-2 rounded-lg font-medium transition cursor-pointer ${
+                          sortField === 'alerte'
+                            ? 'bg-amber-50 text-amber-800 font-bold'
+                            : 'hover:bg-slate-50 text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        <span>{t('designation_articles.sort_alert', 'État & Alerte (E)')}</span>
+                        {sortField === 'alerte' &&
+                          (sortOrder === 'asc' ? (
+                            <ArrowUp className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                          ) : (
+                            <ArrowDown className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                          ))}
+                      </button>
+                    </>
+                  )}
 
                   <button
                     onClick={() => handleTableSort('emplacement')}
@@ -1187,31 +1251,35 @@ export default function DesignationView({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                    {t('designation_articles.stock_initial_label', 'Stock Initial')}
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={form.stockInitial}
-                    onChange={(e) => setForm({ ...form, stockInitial: Number(e.target.value) })}
-                    className="mt-1 w-full h-9 px-2 rounded-xl border border-slate-200 bg-slate-50 text-xs text-center font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                    {t('designation_articles.threshold_label', 'Seuil')}
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={form.seuil}
-                    onChange={(e) => setForm({ ...form, seuil: Number(e.target.value) })}
-                    className="mt-1 w-full h-9 px-2 rounded-xl border border-slate-200 bg-slate-50 text-xs text-center font-bold"
-                  />
-                </div>
+              <div className={hideStockBalances ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-3 gap-2'}>
+                {!hideStockBalances && (
+                  <>
+                    <div>
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        {t('designation_articles.stock_initial_label', 'Stock Initial')}
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={form.stockInitial}
+                        onChange={(e) => setForm({ ...form, stockInitial: Number(e.target.value) })}
+                        className="mt-1 w-full h-9 px-2 rounded-xl border border-slate-200 bg-slate-50 text-xs text-center font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        {t('designation_articles.threshold_label', 'Seuil')}
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={form.seuil}
+                        onChange={(e) => setForm({ ...form, seuil: Number(e.target.value) })}
+                        className="mt-1 w-full h-9 px-2 rounded-xl border border-slate-200 bg-slate-50 text-xs text-center font-bold"
+                      />
+                    </div>
+                  </>
+                )}
                 <div>
                   <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
                     {t('designation_articles.location_label', 'Emplacement')}
@@ -1299,28 +1367,30 @@ export default function DesignationView({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[11px] font-bold text-slate-500">
-                    {t('designation_articles.stock_initial_label', 'Stock Initial (Opt)')}
-                  </label>
-                  <input
-                    type="number"
-                    value={toEdit.stockInitial || 0}
-                    onChange={(e) => setToEdit({ ...toEdit, stockInitial: e.target.value })}
-                    className="mt-1 w-full h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs"
-                  />
+              {!hideStockBalances && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-500">
+                      {t('designation_articles.stock_initial_label', 'Stock Initial (Opt)')}
+                    </label>
+                    <input
+                      type="number"
+                      value={toEdit.stockInitial || 0}
+                      onChange={(e) => setToEdit({ ...toEdit, stockInitial: e.target.value })}
+                      className="mt-1 w-full h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-500">{t('designation_articles.threshold_label', 'Seuil Alerte')}</label>
+                    <input
+                      type="number"
+                      value={toEdit.seuil || 0}
+                      onChange={(e) => setToEdit({ ...toEdit, seuil: e.target.value })}
+                      className="mt-1 w-full h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label className="text-[11px] font-bold text-slate-500">{t('designation_articles.threshold_label', 'Seuil Alerte')}</label>
-                  <input
-                    type="number"
-                    value={toEdit.seuil || 0}
-                    onChange={(e) => setToEdit({ ...toEdit, seuil: e.target.value })}
-                    className="mt-1 w-full h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs"
-                  />
-                </div>
-              </div>
+              )}
 
               <div>
                 <label className="text-[11px] font-bold text-slate-500">{t('designation_articles.location_label', 'Emplacement')}</label>

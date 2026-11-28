@@ -155,6 +155,10 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
     designations: initialStock.designations as IPartDesignation[],
 
     setPdrGroups: (updater: StateUpdater<PdrGroup[]>) => {
+      if (!canManageStockSession()) {
+        Logger.warn('[StockSlice] RBAC blocked setPdrGroups');
+        return;
+      }
       const prev = get().pdrGroups || [];
       const next = resolveUpdate(updater, prev);
       trackRemovedEntityIds('pdrGroups', prev, next);
@@ -163,6 +167,10 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
     },
 
     setTypes: (updater: StateUpdater<IType[]>) => {
+      if (!canManageStockSession()) {
+        Logger.warn('[StockSlice] RBAC blocked setTypes');
+        return;
+      }
       const prev = get().types || [];
       const next = resolveUpdate(updater, prev);
       trackRemovedEntityIds('types', prev, next);
@@ -171,6 +179,10 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
     },
 
     setRawStock: (updater: StateUpdater<IStockItem[]>) => {
+      if (!canManageStockSession()) {
+        Logger.warn('[StockSlice] RBAC blocked setRawStock');
+        return;
+      }
       const prev = get().rawStock || [];
       const next = resolveUpdate(updater, prev);
       trackRemovedEntityIds('rawStock', prev, next);
@@ -224,6 +236,10 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
     },
 
     setDesignations: (updater: StateUpdater<IPartDesignation[]>) => {
+      if (!canManageStockSession()) {
+        Logger.warn('[StockSlice] RBAC blocked setDesignations');
+        return;
+      }
       const prev = get().designations || [];
       const next = resolveUpdate(updater, prev);
       trackRemovedEntityIds('designations', prev, next);
@@ -236,6 +252,10 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
     replenishmentOrders: initialMovements.replenishmentOrders as IReplenishmentOrder[],
 
     setMouvements: (updater: StateUpdater<IMouvement[]>) => {
+      if (!canManageStockSession()) {
+        Logger.warn('[StockSlice] RBAC blocked setMouvements');
+        return;
+      }
       const prev = get().mouvements || [];
       const rawNext = resolveUpdate(updater, prev);
       const seenIds = new Set<string>();
@@ -256,6 +276,10 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
     },
 
     setSortieDemands: (updater: StateUpdater<ISortieDemand[]>) => {
+      if (!canSubmitSortieDemandSession()) {
+        Logger.warn('[StockSlice] RBAC blocked setSortieDemands');
+        return;
+      }
       const prev = get().sortieDemands || [];
       const next = resolveUpdate(updater, prev);
       trackRemovedEntityIds('sortieDemands', prev, next);
@@ -264,6 +288,10 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
     },
 
     setReplenishmentOrders: (updater: StateUpdater<IReplenishmentOrder[]>) => {
+      if (!canManageStockSession()) {
+        Logger.warn('[StockSlice] RBAC blocked setReplenishmentOrders');
+        return;
+      }
       const prev = get().replenishmentOrders || [];
       const next = resolveUpdate(updater, prev);
       trackRemovedEntityIds('replenishmentOrders', prev, next);
@@ -913,9 +941,10 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
         emplacement_reception?: string;
       }[],
       numBonReception?: string,
-      recepteur?: string
+      recepteur?: string,
+      actorRole?: string
     ) => {
-      if (!canManageStockSession()) {
+      if (!canManageStockSession(actorRole)) {
         Logger.warn('[StockSlice] RBAC blocked handleReceiveReplenishmentOrder');
         return;
       }

@@ -14,6 +14,7 @@ import { useAuth } from '../../../../context/AuthContext';
 import { usePermission } from '../../../components/common/PermissionGate';
 import { IReplenishmentOrder } from '../../../../types/replenishment';
 import { APP_VERSION } from '../../../../config/appVersion';
+import { useCurrency } from '../../../../utils/currencyService';
 
 interface StockReplenishmentModalProps {
   onClose: () => void;
@@ -37,6 +38,7 @@ export default function StockReplenishmentModal({
   showToast,
 }: StockReplenishmentModalProps) {
   const { user } = useAuth();
+  const { symbol: currencySymbol } = useCurrency();
   const canManageReplenishment = usePermission('stock.edit');
   const rawStock = useGmaoStore((s) => s.rawStock) || [];
   const replenishmentOrders: IReplenishmentOrder[] = useGmaoStore((s) => s.replenishmentOrders) || [];
@@ -321,7 +323,7 @@ export default function StockReplenishmentModal({
                   <div className="flex flex-col sm:items-end">
                     <span className="text-[10px] uppercase font-bold text-slate-400">Total Estimé</span>
                     <span className="font-mono text-base font-black text-amber-700">
-                      {estimatedOrderCost.toLocaleString('fr-FR')} DH
+                      {estimatedOrderCost.toLocaleString('fr-FR')} {currencySymbol}
                     </span>
                   </div>
                   <button
@@ -457,10 +459,10 @@ export default function StockReplenishmentModal({
 
                         <div className="col-span-3 text-right">
                           <span className="font-mono font-bold text-slate-800 block">
-                            {lineTotal.toLocaleString('fr-FR')} DH
+                            {lineTotal.toLocaleString('fr-FR')} {currencySymbol}
                           </span>
                           <span className="text-[10px] text-slate-400">
-                            {price > 0 ? `${price} DH/u` : 'Prix n.d.'}
+                            {price > 0 ? `${price} ${currencySymbol}/u` : 'Prix n.d.'}
                           </span>
                         </div>
                       </div>
@@ -540,7 +542,7 @@ export default function StockReplenishmentModal({
                             <span className="font-mono text-emerald-700 font-bold">BR : {order.numero_bon_reception}</span>
                           )}
                           <span className="font-mono font-bold text-slate-900 ml-auto">
-                            Total : {order.montant_total_estime?.toLocaleString('fr-FR')} DH
+                            Total : {order.montant_total_estime?.toLocaleString('fr-FR')} {currencySymbol}
                           </span>
                         </div>
 

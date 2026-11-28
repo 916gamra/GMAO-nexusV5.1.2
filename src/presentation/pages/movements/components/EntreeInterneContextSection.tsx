@@ -24,6 +24,7 @@ export interface EntreeInterneContextSectionProps {
   technicians: MovementTechnicianOption[];
   availableTechs: MovementTechnicianOption[];
   onOpenAddTech?: () => void;
+  hideInventoryMode?: boolean;
 }
 
 /**
@@ -39,69 +40,78 @@ export const EntreeInterneContextSection: React.FC<EntreeInterneContextSectionPr
   technicians,
   availableTechs,
   onOpenAddTech,
+  hideInventoryMode = false,
 }) => {
+  const entreeActions = [
+    {
+      id: 'RETOUR',
+      label: 'Retour Atelier',
+      icon: RotateCcw,
+      desc: 'Non utilisé / Restant intervention',
+      color: 'border-cyan-400 bg-cyan-50 text-cyan-950',
+      activeRing: 'ring-2 ring-cyan-500/20 shadow-2xs',
+    },
+    {
+      id: 'FABRICATION_INTERNE',
+      label: 'Fabrication / Tournage',
+      icon: Hammer,
+      desc: 'Usinage & confection interne',
+      color: 'border-indigo-400 bg-indigo-50 text-indigo-950',
+      activeRing: 'ring-2 ring-indigo-500/20 shadow-2xs',
+    },
+    {
+      id: 'DEMONTAGE',
+      label: 'Démontage Machine',
+      icon: Wrench,
+      desc: 'Pièce déposée / récupérée',
+      color: 'border-purple-400 bg-purple-50 text-purple-950',
+      activeRing: 'ring-2 ring-purple-500/20 shadow-2xs',
+    },
+    {
+      id: 'REPARATION_INTERNE',
+      label: 'Réparation Interne',
+      icon: RefreshCw,
+      desc: 'Rénovation atelier terminée',
+      color: 'border-blue-400 bg-blue-50 text-blue-950',
+      activeRing: 'ring-2 ring-blue-500/20 shadow-2xs',
+    },
+    {
+      id: 'INVENTAIRE',
+      label: 'Ajustement +',
+      icon: ClipboardList,
+      desc: 'Surplus constaté en inventaire',
+      color: 'border-emerald-400 bg-emerald-50 text-emerald-950',
+      activeRing: 'ring-2 ring-emerald-500/20 shadow-2xs',
+    },
+    {
+      id: 'TRANSFERT',
+      label: 'Transfert Interne',
+      icon: CornerDownRight,
+      desc: 'Transfert inter-ateliers / magasin',
+      color: 'border-amber-400 bg-amber-50 text-amber-950',
+      activeRing: 'ring-2 ring-amber-500/20 shadow-2xs',
+    },
+  ].filter((act) => !hideInventoryMode || act.id !== 'INVENTAIRE');
+
   return (
     <div className="space-y-3 pt-2 border-t border-slate-100">
-      {/* 6 Action Cards for Entrée Interne */}
+      {/* Action Cards for Entrée Interne */}
       <div>
         <label className="text-[10.5px] font-bold text-cyan-950 uppercase tracking-wider block mb-1.5 flex items-center justify-between">
           <span className="flex items-center gap-1.5">
             <RotateCcw className="w-3.5 h-3.5 text-cyan-700" />
             <span>Motif de l'Entrée Interne (Action) :</span>
           </span>
-          <span className="text-[9.5px] font-mono text-cyan-600 font-normal">6 modes de réintégration</span>
+          <span className="text-[9.5px] font-mono text-cyan-600 font-normal">
+            {entreeActions.length} modes de réintégration
+          </span>
         </label>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5">
-          {[
-            {
-              id: 'RETOUR',
-              label: 'Retour Atelier',
-              icon: RotateCcw,
-              desc: 'Non utilisé / Restant intervention',
-              color: 'border-cyan-400 bg-cyan-50 text-cyan-950',
-              activeRing: 'ring-2 ring-cyan-500/20 shadow-2xs',
-            },
-            {
-              id: 'FABRICATION_INTERNE',
-              label: 'Fabrication / Tournage',
-              icon: Hammer,
-              desc: 'Usinage & confection interne',
-              color: 'border-indigo-400 bg-indigo-50 text-indigo-950',
-              activeRing: 'ring-2 ring-indigo-500/20 shadow-2xs',
-            },
-            {
-              id: 'DEMONTAGE',
-              label: 'Démontage Machine',
-              icon: Wrench,
-              desc: 'Pièce déposée / récupérée',
-              color: 'border-purple-400 bg-purple-50 text-purple-950',
-              activeRing: 'ring-2 ring-purple-500/20 shadow-2xs',
-            },
-            {
-              id: 'REPARATION_INTERNE',
-              label: 'Réparation Interne',
-              icon: RefreshCw,
-              desc: 'Rénovation atelier terminée',
-              color: 'border-blue-400 bg-blue-50 text-blue-950',
-              activeRing: 'ring-2 ring-blue-500/20 shadow-2xs',
-            },
-            {
-              id: 'INVENTAIRE',
-              label: 'Ajustement +',
-              icon: ClipboardList,
-              desc: 'Surplus constaté en inventaire',
-              color: 'border-emerald-400 bg-emerald-50 text-emerald-950',
-              activeRing: 'ring-2 ring-emerald-500/20 shadow-2xs',
-            },
-            {
-              id: 'TRANSFERT',
-              label: 'Transfert Interne',
-              icon: CornerDownRight,
-              desc: 'Transfert inter-ateliers / magasin',
-              color: 'border-amber-400 bg-amber-50 text-amber-950',
-              activeRing: 'ring-2 ring-amber-500/20 shadow-2xs',
-            },
-          ].map((act) => {
+        <div
+          className={`grid grid-cols-2 sm:grid-cols-3 ${
+            hideInventoryMode ? 'lg:grid-cols-5' : 'lg:grid-cols-6'
+          } gap-1.5`}
+        >
+          {entreeActions.map((act) => {
             const IconComp = act.icon;
             const isActive = form.action_id === act.id;
             return (
@@ -508,7 +518,7 @@ export const EntreeInterneContextSection: React.FC<EntreeInterneContextSectionPr
       )}
 
       {/* 5. AJUSTEMENT + (INVENTAIRE) CARD */}
-      {form.action_id === 'INVENTAIRE' && (
+      {!hideInventoryMode && form.action_id === 'INVENTAIRE' && (
         <div className="p-3 bg-emerald-50/70 rounded-xl border border-emerald-200/90 space-y-3">
           <div className="flex items-center justify-between">
             <label className="text-[10.5px] font-bold text-emerald-950 uppercase tracking-wider flex items-center gap-1.5">

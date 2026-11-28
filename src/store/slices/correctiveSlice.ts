@@ -378,7 +378,8 @@ function validateStockSufficiencyForDeduction(
   stockMap: Map<string, any>,
   currentMovements: IMouvement[],
   numBonSaisi: unknown,
-  skipAllDeduction: boolean
+  skipAllDeduction: boolean,
+  sourceBtId?: unknown
 ): { valid: boolean; reason?: string } {
   if (skipAllDeduction || pieces.length === 0) return { valid: true };
   const pendingQtyByRef = new Map<string, { ref: string; qty: number }>();
@@ -386,7 +387,7 @@ function validateStockSufficiencyForDeduction(
   for (const piece of pieces) {
     const refKey = String(piece.ref || '').trim().toUpperCase();
     if (!refKey || piece.quantite <= 0) continue;
-    if (isPartAlreadyDeductedByStoreBon(currentMovements, numBonSaisi, piece.ref)) continue;
+    if (isPartAlreadyDeductedByStoreBon(currentMovements, numBonSaisi, piece.ref, sourceBtId)) continue;
     const prev = pendingQtyByRef.get(refKey);
     if (prev) {
       prev.qty += piece.quantite;
@@ -1077,13 +1078,15 @@ export function createCorrectiveSlice(set: StoreSet, get: StoreGet): CorrectiveS
         if (refKey) stockMap.set(refKey, s);
       }
 
+      const targetBtId = String(existing.id || id);
       const skipDeduction = Boolean(decisionData?.skipStockDeduction);
       const stockSufficiency = validateStockSufficiencyForDeduction(
         approvedPieces,
         stockMap,
         currentMovements,
         existing.num_bon_saisi_par_tech,
-        skipDeduction
+        skipDeduction,
+        targetBtId
       );
       if (!stockSufficiency.valid) return null;
 
@@ -1108,7 +1111,8 @@ export function createCorrectiveSlice(set: StoreSet, get: StoreGet): CorrectiveS
           isPartAlreadyDeductedByStoreBon(
             currentMovements,
             existing.num_bon_saisi_par_tech,
-            piece.ref
+            piece.ref,
+            targetBtId
           );
         if (!alreadyDeducted) {
           const mvtId = safeId('MVT');
@@ -1260,14 +1264,19 @@ export function createCorrectiveSlice(set: StoreSet, get: StoreGet): CorrectiveS
         cout_arret_production: tcoBreakdown.coutArretProduction,
         cout_total: coutTotal,
         cout_total_tco: tcoBreakdown.coutTotalTco,
-        stock_deducted: emittedIds.length > 0 || (skipDeduction && approvedPieces.length > 0),
+        stock_deducted:
+          emittedIds.length > 0 ||
+          Boolean(existing.emitted_movement_ids?.length) ||
+          (skipDeduction && approvedPieces.length > 0),
         stock_effect:
           emittedIds.length > 0
             ? 'APPLIED'
-            : skipDeduction && approvedPieces.length > 0
+            : (skipDeduction || Boolean(existing.emitted_movement_ids?.length)) && approvedPieces.length > 0
             ? 'ALREADY_DEDUCTED_BY_STORE'
             : 'NONE',
-        emitted_movement_ids: emittedIds,
+        emitted_movement_ids: Array.from(
+          new Set([...(existing.emitted_movement_ids || []), ...emittedIds])
+        ),
         updated_at: nowIso,
       };
 
@@ -1409,13 +1418,15 @@ export function createCorrectiveSlice(set: StoreSet, get: StoreGet): CorrectiveS
         if (refKey) stockMap.set(refKey, s);
       }
 
+      const targetBtId = String(existing.id || id);
       const skipDeduction = Boolean(clotureData?.skipStockDeduction);
       const stockSufficiency = validateStockSufficiencyForDeduction(
         pieces,
         stockMap,
         currentMovements,
         clotureData?.num_bon_saisi_par_tech ?? existing.num_bon_saisi_par_tech,
-        skipDeduction
+        skipDeduction,
+        targetBtId
       );
       if (!stockSufficiency.valid) {
         return null;
@@ -1450,7 +1461,8 @@ export function createCorrectiveSlice(set: StoreSet, get: StoreGet): CorrectiveS
           isPartAlreadyDeductedByStoreBon(
             currentMovements,
             clotureData?.num_bon_saisi_par_tech ?? existing.num_bon_saisi_par_tech,
-            piece.ref
+            piece.ref,
+            targetBtId
           );
         if (!alreadyDeducted) {
           const mvtId = safeId('MVT');
@@ -1610,14 +1622,19 @@ export function createCorrectiveSlice(set: StoreSet, get: StoreGet): CorrectiveS
         cout_arret_production: tcoBreakdown.coutArretProduction,
         cout_total: coutTotal,
         cout_total_tco: tcoBreakdown.coutTotalTco,
-        stock_deducted: emittedIds.length > 0 || (skipDeduction && pieces.length > 0),
+        stock_deducted:
+          emittedIds.length > 0 ||
+          Boolean(existing.emitted_movement_ids?.length) ||
+          (skipDeduction && pieces.length > 0),
         stock_effect:
           emittedIds.length > 0
             ? 'APPLIED'
-            : skipDeduction && pieces.length > 0
+            : (skipDeduction || Boolean(existing.emitted_movement_ids?.length)) && pieces.length > 0
             ? 'ALREADY_DEDUCTED_BY_STORE'
             : 'NONE',
-        emitted_movement_ids: emittedIds,
+        emitted_movement_ids: Array.from(
+          new Set([...(existing.emitted_movement_ids || []), ...emittedIds])
+        ),
         updated_at: nowIso,
       };
 

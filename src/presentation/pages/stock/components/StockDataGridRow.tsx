@@ -15,6 +15,7 @@ import {
 import { StockItem } from '../../../../core/domain';
 import { resolvePdrHierarchy } from '../../../../domain/stock/pdrHierarchyService';
 import { resolveStockUnitPrice } from '../../../../domain/stock/stockCockpitService';
+import { useCurrency } from '../../../../utils/currencyService';
 import type { IStockItem, IType, PdrGroup } from '../../../../types/domain';
 import type { ReservedStockEntry } from '../../../../core/security/validationReconciliation';
 
@@ -79,6 +80,7 @@ export function StockDataGridRow({
   inventoryCountStr,
   onChangeInventoryCount,
 }: StockDataGridRowProps) {
+  const { symbol: currencySymbol } = useCurrency();
   const domainItem = new StockItem(item);
   const typeObj = types.find((typeItem) => typeItem.id_type === item.id_type || typeItem.libelle === item.type);
   const hierarchy = resolvePdrHierarchy(item, effectivePdrGroups, types);
@@ -345,7 +347,7 @@ export function StockDataGridRow({
                       }`}
                     >
                       {ecartValue > 0 ? '+' : ''}
-                      {ecartValue.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} DH
+                      {ecartValue.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {currencySymbol}
                     </span>
                   )}
                 </div>

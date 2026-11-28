@@ -21,6 +21,7 @@ import {
 import CustomSelect from '../../components/common/CustomSelect';
 import SequentialCodePicker from '../../components/common/SequentialCodePicker';
 import { filterActiveMachines } from '../../../utils/activeMachines';
+import { applyReplacementMovementToLedger } from '../../../core/domain';
 import { useGmaoStore } from '../../../store/useGmaoStore';
 import { resolveActiveActorContext } from '../../../store/slices/storeBootstrapSlice';
 import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
@@ -39,6 +40,7 @@ export default function QuickMovementModal({
 }: any) {
   const workspaceProfile = useWorkspaceProfile();
   const showTeamUi = workspaceProfile.moduleVisibility.showTeamManagement;
+  const hideStockBalances = !workspaceProfile.moduleVisibility.showStockInventory;
   const activeMachines = useMemo(() => filterActiveMachines(machines), [machines]);
   const activeTechnicians = useMemo(
     () =>
@@ -49,13 +51,20 @@ export default function QuickMovementModal({
   );
 
   const normalizeFlow = (flow: string) => {
-    if (flow === 'Ajustement & Recalibrage' || flow === 'Ajustement') return 'Ajustement';
-    if (flow === 'Sortie') return 'Sortie Interne';
-    if (flow === 'Entrée') return 'Entrée Externe';
-    return flow || 'Sortie Interne';
+    let normalized = flow || 'Sortie Interne';
+    if (flow === 'Ajustement & Recalibrage' || flow === 'Ajustement') normalized = 'Ajustement';
+    else if (flow === 'Sortie') normalized = 'Sortie Interne';
+    else if (flow === 'Entrée') normalized = hideStockBalances ? 'Entrée Interne' : 'Entrée Externe';
+    if (hideStockBalances && (normalized === 'Entrée Externe' || normalized === 'Ajustement')) {
+      return normalized === 'Entrée Externe' ? 'Entrée Interne' : 'Sortie Interne';
+    }
+    return normalized;
   };
   const normalizeAction = (action: string, flow?: string) => {
     if (action === 'RETOUR_ATELIER') return 'RETOUR';
+    if (hideStockBalances && action === 'INVENTAIRE') {
+      return flow === 'Entrée Interne' ? 'RETOUR' : 'CORRECTIVE';
+    }
     if (flow === 'Ajustement' && (!action || action === 'INVENTAIRE')) return 'AJUSTEMENT_ENTREE';
     return action || 'CORRECTIVE';
   };
@@ -186,7 +195,10 @@ export default function QuickMovementModal({
   }
 
   const hasStockDeficit =
-    (flowType !== 'Ajustement' || adjustMode === 'DELTA') && isDeltaOut && qteNum > currentStock;
+    !hideStockBalances &&
+    (flowType !== 'Ajustement' || adjustMode === 'DELTA') &&
+    isDeltaOut &&
+    qteNum > currentStock;
 
   const handleSubmit = (e: any) => {
     e.preventDefault();
@@ -328,6 +340,25 @@ export default function QuickMovementModal({
         onAddMouvement(mvtRecord);
       }
 
+      // N4: Auto-update Machine BOM Ledger (reset hours, installation date, status) on Sortie Interne
+      if (flowType === 'Sortie Interne' && idMachine) {
+        const storeState = useGmaoStore.getState();
+        const ledger = storeState.machineElementsLedger || [];
+        if (ledger.length > 0 && typeof storeState.setMachineElementsLedger === 'function') {
+          const { updatedElement } = applyReplacementMovementToLedger(ledger, {
+            id_machine_registered: idMachine,
+            ref: articleRef,
+            date: dateStr,
+            technicien: resolvedTechnician || 'Technicien Intervenant',
+          });
+          if (updatedElement) {
+            storeState.setMachineElementsLedger((prev) =>
+              (prev || []).map((el) => (el.id === updatedElement.id ? updatedElement : el))
+            );
+          }
+        }
+      }
+
       if (flowType === 'Ajustement') {
         const store = useGmaoStore.getState();
         if (typeof store.appendAuditEvent === 'function') {
@@ -403,7 +434,7 @@ export default function QuickMovementModal({
               <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-600" />
               <span>Type de Flux (Opération PDR)</span>
             </label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className={`grid grid-cols-2 ${hideStockBalances ? 'sm:grid-cols-2' : 'sm:grid-cols-4'} gap-2`}>
               {[
                 {
                   id: 'Sortie Interne',
@@ -421,22 +452,26 @@ export default function QuickMovementModal({
                   color: 'border-cyan-300 text-cyan-950 bg-cyan-50',
                   activeColor: 'ring-2 ring-cyan-500 bg-cyan-100/70 border-cyan-500 font-bold',
                 },
-                {
-                  id: 'Entrée Externe',
-                  label: 'Entrée Externe',
-                  desc: 'Réappro / Fournisseur',
-                  icon: <Inbox className="w-3.5 h-3.5" />,
-                  color: 'border-emerald-300 text-emerald-950 bg-emerald-50',
-                  activeColor: 'ring-2 ring-emerald-500 bg-emerald-100/70 border-emerald-500 font-bold',
-                },
-                {
-                  id: 'Ajustement',
-                  label: 'Ajustement',
-                  desc: 'Inventaire & Recalibrage',
-                  icon: <SlidersHorizontal className="w-3.5 h-3.5" />,
-                  color: 'border-amber-300 text-amber-950 bg-amber-50',
-                  activeColor: 'ring-2 ring-amber-500 bg-amber-100/70 border-amber-500 font-bold',
-                },
+                ...(!hideStockBalances
+                  ? [
+                      {
+                        id: 'Entrée Externe',
+                        label: 'Entrée Externe',
+                        desc: 'Réappro / Fournisseur',
+                        icon: <Inbox className="w-3.5 h-3.5" />,
+                        color: 'border-emerald-300 text-emerald-950 bg-emerald-50',
+                        activeColor: 'ring-2 ring-emerald-500 bg-emerald-100/70 border-emerald-500 font-bold',
+                      },
+                      {
+                        id: 'Ajustement',
+                        label: 'Ajustement',
+                        desc: 'Inventaire & Recalibrage',
+                        icon: <SlidersHorizontal className="w-3.5 h-3.5" />,
+                        color: 'border-amber-300 text-amber-950 bg-amber-50',
+                        activeColor: 'ring-2 ring-amber-500 bg-amber-100/70 border-amber-500 font-bold',
+                      },
+                    ]
+                  : []),
               ].map((f) => (
                 <button
                   key={f.id}
@@ -491,11 +526,13 @@ export default function QuickMovementModal({
             )}
 
             {flowType === 'Entrée Interne' && (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <div className={`grid grid-cols-2 ${hideStockBalances ? 'sm:grid-cols-2' : 'sm:grid-cols-3'} gap-2`}>
                 {[
                   { id: 'RETOUR', label: 'Retour Atelier', desc: 'Pièce non utilisée', icon: <RotateCcw className="w-3 h-3 text-cyan-600" /> },
                   { id: 'RECUPERATION', label: 'Récupération', desc: 'Démontage machine', icon: <Boxes className="w-3 h-3 text-blue-600" /> },
-                  { id: 'INVENTAIRE', label: 'Surplus Inventaire', desc: 'Écart positif', icon: <CheckCircle2 className="w-3 h-3 text-emerald-600" /> },
+                  ...(!hideStockBalances
+                    ? [{ id: 'INVENTAIRE', label: 'Surplus Inventaire', desc: 'Écart positif', icon: <CheckCircle2 className="w-3 h-3 text-emerald-600" /> }]
+                    : []),
                 ].map((act) => (
                   <button
                     key={act.id}
@@ -622,35 +659,37 @@ export default function QuickMovementModal({
 
           {/* 3. Quantité & Calcul du Nouveau Stock */}
           <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80 space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                  Stock Actuel Avant Opération
-                </span>
-                <span className="font-mono text-base font-black text-slate-900">
-                  {currentStock} <span className="text-xs font-normal text-slate-500">pcs</span>
-                </span>
-              </div>
+            {!hideStockBalances && (
+              <div className="flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
+                    Stock Actuel Avant Opération
+                  </span>
+                  <span className="font-mono text-base font-black text-slate-900">
+                    {currentStock} <span className="text-xs font-normal text-slate-500">pcs</span>
+                  </span>
+                </div>
 
-              <div className="text-center font-black text-slate-400">→</div>
+                <div className="text-center font-black text-slate-400">→</div>
 
-              <div className="text-right">
-                <span
-                  className={`text-[10px] font-bold uppercase tracking-wider block ${
-                    hasStockDeficit ? 'text-rose-600' : 'text-emerald-600'
-                  }`}
-                >
-                  Nouveau Solde Estimé
-                </span>
-                <span
-                  className={`font-mono text-base font-black ${
-                    hasStockDeficit ? 'text-rose-700' : 'text-emerald-700'
-                  }`}
-                >
-                  {previewStock} <span className="text-xs font-normal text-slate-500">pcs</span>
-                </span>
+                <div className="text-right">
+                  <span
+                    className={`text-[10px] font-bold uppercase tracking-wider block ${
+                      hasStockDeficit ? 'text-rose-600' : 'text-emerald-600'
+                    }`}
+                  >
+                    Nouveau Solde Estimé
+                  </span>
+                  <span
+                    className={`font-mono text-base font-black ${
+                      hasStockDeficit ? 'text-rose-700' : 'text-emerald-700'
+                    }`}
+                  >
+                    {previewStock} <span className="text-xs font-normal text-slate-500">pcs</span>
+                  </span>
+                </div>
               </div>
-            </div>
+            )}
 
             {flowType === 'Ajustement' && adjustMode === 'DIRECT' ? (
               <div>

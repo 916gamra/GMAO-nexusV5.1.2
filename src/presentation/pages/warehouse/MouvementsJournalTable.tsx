@@ -20,7 +20,6 @@ import {
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
-  CalendarRange,
   ArrowUpAZ,
   ArrowDownAZ,
   Factory,
@@ -50,6 +49,7 @@ import {
 } from 'lucide-react';
 import MovementVoucherModal from '../../components/warehouse/MovementVoucherModal';
 import { usePermission } from '../../components/common/PermissionGate';
+import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
 import GmaoIndustrialDataGrid from '../../components/common/GmaoIndustrialDataGrid';
 import PeriodFilterBar from '../../components/common/PeriodFilterBar';
 import { type PeriodFilterState, isDateInPeriod } from '../../../utils/datePeriodUtils';
@@ -91,9 +91,6 @@ export default function MouvementsJournalTable({
   const [tableFilterSource, setTableFilterSource] = useState('ALL');
   const [tableFilterAction, setTableFilterAction] = useState('ALL');
   const [periodFilter, setPeriodFilter] = useState<PeriodFilterState>({ preset: 'ALL' });
-  const [tableDatePreset, setTableDatePreset] = useState('ALL');
-  const [tableDateFrom, setTableDateFrom] = useState('');
-  const [tableDateTo, setTableDateTo] = useState('');
   const [localTableSearchText, setLocalTableSearchText] = useState('');
 
   const availableMovementDates = useMemo(() => {
@@ -113,7 +110,9 @@ export default function MouvementsJournalTable({
   // Voucher Modal State
   const [voucherModalMvt, setVoucherModalMvt] = useState<any>(null);
 
-  // RBAC Permission checks
+  // Workspace Profile & RBAC Permission checks
+  const workspaceProfile = useWorkspaceProfile();
+  const hideStockBalances = !workspaceProfile.moduleVisibility.showStockInventory;
   const canDeleteMovement = usePermission('movement.delete');
   const canEditMovement = usePermission('movement.edit');
 
@@ -289,9 +288,7 @@ export default function MouvementsJournalTable({
     tableFilterType,
     tableFilterSource,
     tableFilterAction,
-    tableDatePreset,
-    tableDateFrom,
-    tableDateTo,
+    periodFilter,
     localTableSearchText,
     tableSortField,
     tableSortOrder,
@@ -484,7 +481,13 @@ export default function MouvementsJournalTable({
         'Désignation (D)': artInfo.designation,
         'Référence (D)': artInfo.ref,
         'Quantité (E)': m.quantite || 0,
-        'Équation Stock (E)': `${eq.stockAvant} ${eq.operator} ${eq.qte} = ${eq.stockApres}`,
+        ...(hideStockBalances
+          ? { 'Quantité Mouvement (E)': `${eq.operator}${eq.qte} ${eq.unit}` }
+          : {
+              'Équation Stock (E)': eq.hasBalance
+                ? `${eq.stockAvant} ${eq.operator} ${eq.qte} = ${eq.stockApres}`
+                : `${eq.operator}${eq.qte} ${eq.unit} (Solde N/D)`,
+            }),
         'Type Intervention (F)': m.action_id || '',
         'Destination Catégorie (G)': destInfo.category,
         'Destination Titre (G)': destInfo.title,
@@ -583,18 +586,22 @@ export default function MouvementsJournalTable({
                   badge: 'Externe',
                   icon: <Truck className="w-3.5 h-3.5 text-purple-600" />,
                 },
-                {
-                  value: 'Entrée Externe',
-                  label: '[B] Entrée Externe (Réappro)',
-                  badge: 'Externe',
-                  icon: <Inbox className="w-3.5 h-3.5 text-emerald-600" />,
-                },
-                {
-                  value: 'COMMANDE',
-                  label: '[B] Commandes en Attente',
-                  badge: 'Achat',
-                  icon: <ShoppingCart className="w-3.5 h-3.5 text-amber-600" />,
-                },
+                ...(!hideStockBalances
+                  ? [
+                      {
+                        value: 'Entrée Externe',
+                        label: '[B] Entrée Externe (Réappro)',
+                        badge: 'Externe',
+                        icon: <Inbox className="w-3.5 h-3.5 text-emerald-600" />,
+                      },
+                      {
+                        value: 'COMMANDE',
+                        label: '[B] Commandes en Attente',
+                        badge: 'Achat',
+                        icon: <ShoppingCart className="w-3.5 h-3.5 text-amber-600" />,
+                      },
+                    ]
+                  : []),
               ]}
             />
           </div>
@@ -965,6 +972,22 @@ export default function MouvementsJournalTable({
                       <td className="py-2 px-2.5 whitespace-nowrap text-right min-w-[130px]">
                         {(() => {
                           const eq = resolveStockEquation(m, { stockItems, warehouseItems });
+                          if (hideStockBalances || !eq.hasBalance || eq.stockAvant === null || eq.stockApres === null) {
+                            return (
+                              <div
+                                className="inline-flex items-center justify-end font-mono text-[11.5px] leading-none select-text gap-1 bg-slate-50/90 px-2 py-1 rounded-md border border-slate-200/90 shadow-2xs"
+                                title={
+                                  hideStockBalances
+                                    ? `Quantité du mouvement : ${eq.operator}${eq.qte} ${eq.unit}`
+                                    : `Mouvement : ${eq.operator}${eq.qte} ${eq.unit} (Article hors stock référencé — solde non suivi)`
+                                }
+                              >
+                                <span className={eq.operatorClass}>{eq.operator}</span>
+                                <span className={`font-bold ${eq.qteClass}`}>{eq.qte}</span>
+                                <span className="text-[10px] text-slate-400 font-normal">{eq.unit}</span>
+                              </div>
+                            );
+                          }
                           return (
                             <div
                               className="inline-flex items-center justify-end font-mono text-[11.5px] leading-none select-text gap-0.5 bg-slate-50/90 px-2 py-1 rounded-md border border-slate-200/90 shadow-2xs group-hover:border-slate-300 transition"
@@ -1598,6 +1621,7 @@ export default function MouvementsJournalTable({
           destinationInfo={resolveDestinationInfo(voucherModalMvt, { machines, zones, technicians, operations })}
           intervenantInfo={resolveIntervenantInfo(voucherModalMvt, { technicians, operations })}
           equationInfo={resolveStockEquation(voucherModalMvt, { stockItems, warehouseItems })}
+          hideStockBalances={hideStockBalances}
         />
       )}
     </div>

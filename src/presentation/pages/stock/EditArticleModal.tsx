@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Package, CheckCircle2, X, MapPin, Boxes } from 'lucide-react';
 import CustomSelect from '../../components/common/CustomSelect';
 import { getGroupId } from '../../../domain/stock/pdrHierarchyService';
+import { useCurrency } from '../../../utils/currencyService';
 
 export default function EditArticleModal({
   isOpen,
@@ -11,6 +12,7 @@ export default function EditArticleModal({
   pdrGroups = [],
   onUpdateArticle,
 }: any) {
+  const { symbol: currencySymbol } = useCurrency();
   const [form, setForm] = useState({
     ref: article?.ref || '',
     designation: article?.designation || '',
@@ -334,7 +336,7 @@ export default function EditArticleModal({
 
             <div>
               <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block mb-1.5">
-                Prix Unitaire (MAD)
+                Prix Unitaire ({currencySymbol})
               </label>
               <input
                 type="number"

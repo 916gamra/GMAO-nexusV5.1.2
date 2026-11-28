@@ -7,6 +7,7 @@ import CustomSelect from '../../components/common/CustomSelect';
 import { usePermission } from '../../components/common/PermissionGate';
 import { useI18n } from '../../../i18n/I18nContext';
 import { useGmaoStore } from '../../../store/useGmaoStore';
+import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
 import { PdrGroup, MaterialPolicyTag } from '../../../types/domain';
 import {
   computePdrGroupStats,
@@ -65,6 +66,8 @@ export default function PdrGroupView({
   showToast,
 }: PdrGroupViewProps) {
   const { t } = useI18n();
+  const workspaceProfile = useWorkspaceProfile();
+  const hideStockBalances = !workspaceProfile.moduleVisibility.showStockInventory;
   const canCreateStock = usePermission('stock.create');
   const canEditStock = usePermission('stock.edit');
   const canDeleteStock = usePermission('stock.delete');
@@ -118,6 +121,16 @@ export default function PdrGroupView({
     const timer = setTimeout(() => setSearch(localSearch), 180);
     return () => clearTimeout(timer);
   }, [localSearch]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, statusFilter, sortField, sortOrder, pageSize]);
+
+  useEffect(() => {
+    if (hideStockBalances && sortField === 'itemsCount') {
+      setSortField('sort_order');
+    }
+  }, [hideStockBalances, sortField]);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -327,7 +340,7 @@ export default function PdrGroupView({
       'Ordre',
       'Statut',
       'Nb Types Liés',
-      'Nb Articles Stock',
+      ...(!hideStockBalances ? ['Nb Articles Stock'] : []),
     ];
     const rows = sortedData.map((g) => {
       const stats = groupStatsMap[g.id] || { typesCount: 0, itemsCount: 0 };
@@ -340,7 +353,7 @@ export default function PdrGroupView({
         g.sort_order ?? 1,
         g.is_active !== false ? 'ACTIF' : 'INACTIF',
         stats.typesCount,
-        stats.itemsCount,
+        ...(!hideStockBalances ? [stats.itemsCount] : []),
       ];
     });
     const csvContent =
@@ -460,29 +473,33 @@ export default function PdrGroupView({
           );
         },
       },
-      {
-        key: 'itemsCount',
-        label: 'ARTICLES STOCK (SKU)',
-        colLetter: 'F',
-        icon: Package,
-        sortable: true,
-        align: 'center',
-        render: (group: PdrGroup) => {
-          const stats = groupStatsMap[group.id] || { typesCount: 0, itemsCount: 0 };
-          return (
-            <button
-              type="button"
-              onClick={() => onNavigateToStockByGroup?.(group.id)}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-cyan-50 text-cyan-800 hover:bg-cyan-100 border border-cyan-200 text-xs font-semibold transition group/btn shadow-2xs cursor-pointer"
-              title="Voir les articles du stock rattachés à ce groupe"
-            >
-              <Package className="w-3.5 h-3.5 text-cyan-700" />
-              <span>{stats.itemsCount} SKU</span>
-              <ArrowRight className="w-3 h-3 text-cyan-700 group-hover/btn:translate-x-0.5 transition-transform" />
-            </button>
-          );
-        },
-      },
+      ...(!hideStockBalances
+        ? [
+            {
+              key: 'itemsCount',
+              label: 'ARTICLES STOCK (SKU)',
+              colLetter: 'F',
+              icon: Package,
+              sortable: true,
+              align: 'center' as const,
+              render: (group: PdrGroup) => {
+                const stats = groupStatsMap[group.id] || { typesCount: 0, itemsCount: 0 };
+                return (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateToStockByGroup?.(group.id)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-cyan-50 text-cyan-800 hover:bg-cyan-100 border border-cyan-200 text-xs font-semibold transition group/btn shadow-2xs cursor-pointer"
+                    title="Voir les articles du stock rattachés à ce groupe"
+                  >
+                    <Package className="w-3.5 h-3.5 text-cyan-700" />
+                    <span>{stats.itemsCount} SKU</span>
+                    <ArrowRight className="w-3 h-3 text-cyan-700 group-hover/btn:translate-x-0.5 transition-transform" />
+                  </button>
+                );
+              },
+            },
+          ]
+        : []),
       {
         key: 'sort_order',
         label: 'ORDRE',
@@ -579,22 +596,24 @@ export default function PdrGroupView({
                     </span>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveActionMenuId(null);
-                      onNavigateToStockByGroup?.(group.id);
-                    }}
-                    className="w-full px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-cyan-50 hover:text-cyan-800 rounded-xl transition flex items-center justify-between cursor-pointer"
-                  >
-                    <div className="flex items-center gap-2">
-                      <Package className="w-3.5 h-3.5 text-cyan-600" />
-                      <span>Voir Articles Stock (SKU)</span>
-                    </div>
-                    <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-cyan-50 text-cyan-800 border border-cyan-200">
-                      {stats.itemsCount}
-                    </span>
-                  </button>
+                  {!hideStockBalances && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveActionMenuId(null);
+                        onNavigateToStockByGroup?.(group.id);
+                      }}
+                      className="w-full px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-cyan-50 hover:text-cyan-800 rounded-xl transition flex items-center justify-between cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2">
+                        <Package className="w-3.5 h-3.5 text-cyan-600" />
+                        <span>Voir Articles Stock (SKU)</span>
+                      </div>
+                      <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-cyan-50 text-cyan-800 border border-cyan-200">
+                        {stats.itemsCount}
+                      </span>
+                    </button>
+                  )}
 
                   {(canEditStock || canDeleteStock) && (
                     <div className="border-t border-slate-100 my-1" />
@@ -657,6 +676,7 @@ export default function PdrGroupView({
       activeActionMenuId,
       canEditStock,
       canDeleteStock,
+      hideStockBalances,
       onNavigateToTypesByGroup,
       onNavigateToStockByGroup,
     ]
@@ -719,7 +739,9 @@ export default function PdrGroupView({
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 font-medium">
-                Classification Magasin PDR (`gmao_pdr_groups_v1`) • Colonnes A → H
+                {hideStockBalances
+                  ? 'Classification Catalogue PDR (Niveau 1) • Mode Atelier'
+                  : 'Classification Magasin PDR (Niveau 1) • Colonnes A → H'}
               </p>
             </div>
           </div>
@@ -852,7 +874,7 @@ export default function PdrGroupView({
                   { key: 'code', label: 'Code Groupe (A)' },
                   { key: 'libelle', label: 'Libellé du Groupe (B)' },
                   { key: 'typesCount', label: 'Nb Types PDR liés (E)' },
-                  { key: 'itemsCount', label: 'Nb Articles Stock (F)' },
+                  ...(!hideStockBalances ? [{ key: 'itemsCount', label: 'Nb Articles Stock (F)' }] : []),
                 ].map((opt) => (
                   <button
                     key={opt.key}
@@ -1047,7 +1069,7 @@ export default function PdrGroupView({
 
               <div>
                 <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 block mb-1.5">
-                  Politique Matière par Défaut (`default_policy_tags`)
+                  Politique Matière par Défaut
                 </label>
                 <div className="flex flex-wrap gap-2">
                   {AVAILABLE_POLICY_TAGS.map((tagOpt) => {
@@ -1110,10 +1132,15 @@ export default function PdrGroupView({
               {groupStatsMap[deletingGroup.id]?.hasChildren ? (
                 <>
                   Ce groupe est rattaché à{' '}
-                  <b>{groupStatsMap[deletingGroup.id]?.typesCount || 0} type(s)</b> et{' '}
-                  <b>{groupStatsMap[deletingGroup.id]?.itemsCount || 0} article(s)</b>. Conformément
-                  à la politique <b>Safe-Archive</b>, il sera <b>désactivé (`is_active = false`)</b>{' '}
-                  sans supprimer les types ni les articles liés.
+                  <b>{groupStatsMap[deletingGroup.id]?.typesCount || 0} type(s)</b>
+                  {!hideStockBalances && (
+                    <>
+                      {' '}
+                      et <b>{groupStatsMap[deletingGroup.id]?.itemsCount || 0} article(s)</b>
+                    </>
+                  )}
+                  . Conformément à la politique <b>Safe-Archive</b>, il sera{' '}
+                  <b>désactivé (archive sécurisée)</b> sans supprimer les éléments liés.
                 </>
               ) : (
                 <>

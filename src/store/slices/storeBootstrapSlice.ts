@@ -287,18 +287,23 @@ export function trackRemovedEntityIds<T>(entity: string, prevList: T[], nextList
 export function isPartAlreadyDeductedByStoreBon(
   mouvements: Array<Partial<IMouvement>>,
   numBonSaisi: unknown,
-  ref: unknown
+  ref: unknown,
+  sourceBtId?: unknown
 ): boolean {
   const cleanBon = String(numBonSaisi || '').trim().toUpperCase();
+  const cleanBtId = String(sourceBtId || '').trim();
   const cleanRef = String(ref || '').trim().toUpperCase();
-  if (!cleanBon || !cleanRef) return false;
+  if ((!cleanBon && !cleanBtId) || !cleanRef) return false;
   return (mouvements || []).some((m) => {
     if (!m) return false;
     const mType = String(m.type || '').trim().toLowerCase();
     if (!mType.includes('sortie') && mType !== 'out') return false;
     const mBon = String(m.code_bon || '').trim().toUpperCase();
     const mTechBon = String(m.num_bon_saisi_par_tech || '').trim().toUpperCase();
-    if (mBon !== cleanBon && mTechBon !== cleanBon) return false;
+    const mBtId = String(m.source_bt_id || '').trim();
+    const bonMatches = Boolean(cleanBon && (mBon === cleanBon || mTechBon === cleanBon));
+    const btMatches = Boolean(cleanBtId && mBtId === cleanBtId);
+    if (!bonMatches && !btMatches) return false;
     const mRef = String(m.ref || m.code_article || m.reference || '').trim().toUpperCase();
     return mRef === cleanRef;
   });

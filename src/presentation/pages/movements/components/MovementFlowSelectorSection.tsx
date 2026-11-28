@@ -49,6 +49,7 @@ export interface MovementFlowSelectorSectionProps {
   pendingOrders: IMouvement[];
   handleReceiveRepairReturn: (rep: IMouvement) => void;
   handleFulfillOrder: (ord: IMouvement) => void;
+  internalFlowsOnly?: boolean;
 }
 
 export function MovementFlowSelectorSection({
@@ -66,13 +67,16 @@ export function MovementFlowSelectorSection({
   pendingOrders,
   handleReceiveRepairReturn,
   handleFulfillOrder,
+  internalFlowsOnly = false,
 }: MovementFlowSelectorSectionProps) {
   return (
     <div className="space-y-4">
-      {/* 1. FLOW TYPE SELECTOR (5 Operational Flows categorized under 3 Philosophies) */}
+      {/* 1. FLOW TYPE SELECTOR (5 Operational Flows in Full Team, 2 Internal Shopfloor Flows in Solo Expert) */}
       <div className="space-y-1.5">
         <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
-          Type de Flux Industriel (5 Types)
+          {internalFlowsOnly
+            ? 'Type de Flux Interne (Atelier)'
+            : 'Type de Flux Industriel (5 Types)'}
         </label>
 
         <div className="grid grid-cols-2 gap-1.5">
@@ -117,80 +121,86 @@ export function MovementFlowSelectorSection({
                 INTERNE
               </span>
             </div>
-            <div className="text-[10px] text-slate-500 mt-0.5">Machine/Atelier → Stock/Entrepôt</div>
-          </button>
-
-          {/* 3. Bon de Sortie (Réparation Externe) */}
-          <button
-            type="button"
-            onClick={() => handleTypeChange('Bon de Sortie')}
-            className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
-              isBonSortie
-                ? 'bg-purple-50 border-purple-400 text-purple-950 font-bold ring-2 ring-purple-500/20 shadow-2xs'
-                : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold flex items-center gap-1.5">
-                <Truck className="w-3.5 h-3.5 text-purple-600" />
-                <span>Bon de Sortie</span>
-              </span>
-              <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-purple-200 text-purple-800 font-bold">
-                EXTERNE
-              </span>
-            </div>
             <div className="text-[10px] text-slate-500 mt-0.5">
-              Entrepôt → Réparation Externe (Truck)
+              {internalFlowsOnly ? 'Machine/Atelier → Retour Atelier' : 'Machine/Atelier → Stock/Entrepôt'}
             </div>
           </button>
 
-          {/* 4. Entrée Externe */}
-          <button
-            type="button"
-            onClick={() => handleTypeChange('Entrée Externe')}
-            className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
-              isEntreeExterne
-                ? 'bg-emerald-50 border-emerald-400 text-emerald-950 font-bold ring-2 ring-emerald-500/20 shadow-2xs'
-                : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold flex items-center gap-1.5">
-                <Inbox className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Entrée Externe</span>
-              </span>
-              <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-200 text-emerald-800 font-bold">
-                EXTERNE
-              </span>
-            </div>
-            <div className="text-[10px] text-slate-500 mt-0.5">
-              Fournisseur/Retour Réparation → Stock
-            </div>
-          </button>
+          {!internalFlowsOnly && (
+            <>
+              {/* 3. Bon de Sortie (Réparation Externe) */}
+              <button
+                type="button"
+                onClick={() => handleTypeChange('Bon de Sortie')}
+                className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
+                  isBonSortie
+                    ? 'bg-purple-50 border-purple-400 text-purple-950 font-bold ring-2 ring-purple-500/20 shadow-2xs'
+                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold flex items-center gap-1.5">
+                    <Truck className="w-3.5 h-3.5 text-purple-600" />
+                    <span>Bon de Sortie</span>
+                  </span>
+                  <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-purple-200 text-purple-800 font-bold">
+                    EXTERNE
+                  </span>
+                </div>
+                <div className="text-[10px] text-slate-500 mt-0.5">
+                  Entrepôt → Réparation Externe (Truck)
+                </div>
+              </button>
 
-          {/* 5. COMMANDE / Demandes d'Achat */}
-          <button
-            type="button"
-            onClick={() => handleTypeChange('COMMANDE')}
-            className={`p-2.5 rounded-xl border text-left transition cursor-pointer col-span-2 ${
-              isCommandeFlow
-                ? 'bg-amber-50 border-amber-400 text-amber-950 font-bold ring-2 ring-amber-500/20 shadow-2xs'
-                : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold flex items-center gap-1.5">
-                <ShoppingCart className="w-3.5 h-3.5 text-amber-600" />
-                <span>Demande d&apos;Achat & Approvisionnement (COMMANDE)</span>
-              </span>
-              <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-amber-200 text-amber-800 font-bold">
-                ACHAT
-              </span>
-            </div>
-            <div className="text-[10px] text-slate-500 mt-0.5">
-              Demande d&apos;achat de PDR, Composants ou Parties en attente
-            </div>
-          </button>
+              {/* 4. Entrée Externe */}
+              <button
+                type="button"
+                onClick={() => handleTypeChange('Entrée Externe')}
+                className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
+                  isEntreeExterne
+                    ? 'bg-emerald-50 border-emerald-400 text-emerald-950 font-bold ring-2 ring-emerald-500/20 shadow-2xs'
+                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold flex items-center gap-1.5">
+                    <Inbox className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Entrée Externe</span>
+                  </span>
+                  <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-200 text-emerald-800 font-bold">
+                    EXTERNE
+                  </span>
+                </div>
+                <div className="text-[10px] text-slate-500 mt-0.5">
+                  Fournisseur/Retour Réparation → Stock
+                </div>
+              </button>
+
+              {/* 5. COMMANDE / Demandes d'Achat */}
+              <button
+                type="button"
+                onClick={() => handleTypeChange('COMMANDE')}
+                className={`p-2.5 rounded-xl border text-left transition cursor-pointer col-span-2 ${
+                  isCommandeFlow
+                    ? 'bg-amber-50 border-amber-400 text-amber-950 font-bold ring-2 ring-amber-500/20 shadow-2xs'
+                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold flex items-center gap-1.5">
+                    <ShoppingCart className="w-3.5 h-3.5 text-amber-600" />
+                    <span>Demande d&apos;Achat & Approvisionnement (COMMANDE)</span>
+                  </span>
+                  <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-amber-200 text-amber-800 font-bold">
+                    ACHAT
+                  </span>
+                </div>
+                <div className="text-[10px] text-slate-500 mt-0.5">
+                  Demande d&apos;achat de PDR, Composants ou Parties en attente
+                </div>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -215,7 +225,7 @@ export function MovementFlowSelectorSection({
               }`}
             >
               <Package className={`w-3.5 h-3.5 ${form.item_source === 'STOCK_PDR' ? 'text-emerald-600' : 'text-emerald-600/80'}`} />
-              <span>PDR (Stock)</span>
+              <span>{internalFlowsOnly ? 'Catalogue PDR' : 'PDR (Stock)'}</span>
             </button>
 
             <button
@@ -274,7 +284,7 @@ export function MovementFlowSelectorSection({
               }`}
             >
               <Package className={`w-3.5 h-3.5 ${form.destination_type === 'STOCK_PDR' ? 'text-cyan-600' : 'text-cyan-600/80'}`} />
-              <span>Magasin PDR</span>
+              <span>{internalFlowsOnly ? 'Catalogue PDR' : 'Magasin PDR'}</span>
             </button>
 
             <button

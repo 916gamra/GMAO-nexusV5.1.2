@@ -9,6 +9,7 @@ import SequentialCodePicker from '../../components/common/SequentialCodePicker';
 import { usePermission } from '../../components/common/PermissionGate';
 import { useI18n } from '../../../i18n/I18nContext';
 import { useGmaoStore } from '../../../store/useGmaoStore';
+import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
 import { listPdrGroups, listPdrTypesByGroup } from '../../../domain/stock/pdrHierarchyService';
 import {
   Tag,
@@ -50,6 +51,8 @@ export default function TypeView({
   onQuickCreateDesignation,
 }: any) {
   const { t } = useI18n();
+  const workspaceProfile = useWorkspaceProfile();
+  const hideStockBalances = !workspaceProfile.moduleVisibility.showStockInventory;
   const canCreateStock = usePermission('stock.create');
   const canEditStock = usePermission('stock.edit');
   const canDeleteStock = usePermission('stock.delete');
@@ -157,7 +160,13 @@ export default function TypeView({
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, sortField, sortOrder]);
+  }, [search, effectiveGroupFilter, sortField, sortOrder, pageSize]);
+
+  useEffect(() => {
+    if (hideStockBalances && sortField === 'article_count') {
+      setSortField('id_type');
+    }
+  }, [hideStockBalances, sortField]);
 
   useEffect(() => {
     function handleClickOutside(event) {
@@ -242,7 +251,13 @@ export default function TypeView({
   const displayedData = rawDisplayedData;
 
   const handleExportExcel = () => {
-    const headers = ['ID Type', 'Libellé Type PDR', 'Groupe PDR', 'Nb Désignations', 'Nb Articles Stock'];
+    const headers = [
+      'ID Type',
+      'Libellé Type PDR',
+      'Groupe PDR',
+      'Nb Désignations',
+      ...(!hideStockBalances ? ['Nb Articles Stock'] : []),
+    ];
     const rows = filtered.map((tItem) => {
       const grp = resolveTypeGroup(tItem);
       return [
@@ -250,7 +265,9 @@ export default function TypeView({
         tItem.libelle || '',
         grp ? `${grp.code} - ${grp.libelle}` : 'Non classé',
         designations.filter((d) => (d.id_type || d.type) === (tItem.id_type || tItem.type)).length,
-        stockItems.filter((s) => (s.id_type || s.type) === (tItem.id_type || tItem.type)).length,
+        ...(!hideStockBalances
+          ? [stockItems.filter((s) => (s.id_type || s.type) === (tItem.id_type || tItem.type)).length]
+          : []),
       ];
     });
     const csvContent =
@@ -362,32 +379,36 @@ export default function TypeView({
           );
         },
       },
-      {
-        key: 'article_count',
-        label: t('article_types.col_article_count', 'ARTICLES EN STOCK'),
-        colLetter: 'E',
-        icon: Package,
-        sortable: true,
-        render: (item) => {
-          const typeVal = String(item.id_type || item.libelle || '');
-          const articleCount = stockItems.filter((s) => {
-            const sIdType = String(s?.id_type || '').toLowerCase();
-            const sType = String(s?.type || '').toLowerCase();
-            const typeValLower = typeVal.toLowerCase();
-            return Boolean(typeValLower && (sIdType === typeValLower || sType === typeValLower));
-          }).length;
-          return (
-            <button
-              onClick={() => onNavigateToStockFiltered && onNavigateToStockFiltered(typeVal)}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-cyan-50 text-cyan-800 hover:bg-cyan-100 border border-cyan-200 text-xs font-semibold transition group shadow-2xs cursor-pointer"
-            >
-              <Package className="w-3.5 h-3.5 text-cyan-600" />
-              <span>{articleCount} {t('article_types.article_unit', 'articles')}</span>
-              <ArrowRight className="w-3 h-3 text-cyan-600 group-hover:translate-x-0.5 transition-transform" />
-            </button>
-          );
-        },
-      },
+      ...(!hideStockBalances
+        ? [
+            {
+              key: 'article_count',
+              label: t('article_types.col_article_count', 'ARTICLES EN STOCK'),
+              colLetter: 'E',
+              icon: Package,
+              sortable: true,
+              render: (item) => {
+                const typeVal = String(item.id_type || item.libelle || '');
+                const articleCount = stockItems.filter((s) => {
+                  const sIdType = String(s?.id_type || '').toLowerCase();
+                  const sType = String(s?.type || '').toLowerCase();
+                  const typeValLower = typeVal.toLowerCase();
+                  return Boolean(typeValLower && (sIdType === typeValLower || sType === typeValLower));
+                }).length;
+                return (
+                  <button
+                    onClick={() => onNavigateToStockFiltered && onNavigateToStockFiltered(typeVal)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-cyan-50 text-cyan-800 hover:bg-cyan-100 border border-cyan-200 text-xs font-semibold transition group shadow-2xs cursor-pointer"
+                  >
+                    <Package className="w-3.5 h-3.5 text-cyan-600" />
+                    <span>{articleCount} {t('article_types.article_unit', 'articles')}</span>
+                    <ArrowRight className="w-3 h-3 text-cyan-600 group-hover:translate-x-0.5 transition-transform" />
+                  </button>
+                );
+              },
+            },
+          ]
+        : []),
       {
         key: 'actions',
         label: '•••',
@@ -495,24 +516,26 @@ export default function TypeView({
                         {desigCount}
                       </span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveActionMenuId(null);
-                        if (onNavigateToStockFiltered) {
-                          onNavigateToStockFiltered(typeVal);
-                        }
-                      }}
-                      className="w-full px-2.5 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:text-cyan-700 hover:bg-cyan-50 flex items-center justify-between transition cursor-pointer group"
-                    >
-                      <div className="flex items-center gap-2">
-                        <Package className="w-3.5 h-3.5 text-cyan-600 group-hover:scale-110 transition-transform" />
-                        <span>{t('article_types.view_articles', 'Voir Articles du Stock')}</span>
-                      </div>
-                      <span className="text-[10px] font-mono text-cyan-700 bg-cyan-50 px-1.5 py-0.2 rounded font-bold border border-emerald-200/60">
-                        {articleCount}
-                      </span>
-                    </button>
+                    {!hideStockBalances && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveActionMenuId(null);
+                          if (onNavigateToStockFiltered) {
+                            onNavigateToStockFiltered(typeVal);
+                          }
+                        }}
+                        className="w-full px-2.5 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:text-cyan-700 hover:bg-cyan-50 flex items-center justify-between transition cursor-pointer group"
+                      >
+                        <div className="flex items-center gap-2">
+                          <Package className="w-3.5 h-3.5 text-cyan-600 group-hover:scale-110 transition-transform" />
+                          <span>{t('article_types.view_articles', 'Voir Articles du Stock')}</span>
+                        </div>
+                        <span className="text-[10px] font-mono text-cyan-700 bg-cyan-50 px-1.5 py-0.2 rounded font-bold border border-emerald-200/60">
+                          {articleCount}
+                        </span>
+                      </button>
+                    )}
                     {canEditStock && (
                       <button
                         type="button"
@@ -547,7 +570,7 @@ export default function TypeView({
         },
       },
     ],
-    [designations, stockItems, activeActionMenuId, canCreateStock, canEditStock, canDeleteStock, t, resolveTypeGroup, setEffectiveGroupFilter]
+    [designations, stockItems, activeActionMenuId, canCreateStock, canEditStock, canDeleteStock, hideStockBalances, t, resolveTypeGroup, setEffectiveGroupFilter]
   );
 
   return (
@@ -570,10 +593,24 @@ export default function TypeView({
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0 relative">
-          <FormulasModalButton
-            onClick={() => setShowFormulasModal(true)}
-            title={t('article_types.formulas_button', "Formules Excel (Types d'Articles)")}
-          />
+          {onNavigateToPdrGroups && (
+            <button
+              type="button"
+              onClick={() => onNavigateToPdrGroups()}
+              className="h-9 px-3 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
+              title="Accéder aux Groupes PDR (Niveau 1)"
+            >
+              <Boxes className="w-3.5 h-3.5 text-indigo-600" />
+              <span>Groupes PDR</span>
+            </button>
+          )}
+
+          {!hideStockBalances && (
+            <FormulasModalButton
+              onClick={() => setShowFormulasModal(true)}
+              title={t('article_types.formulas_button', "Formules Excel (Types d'Articles)")}
+            />
+          )}
 
           {canCreateStock && (
             <Action3DButton
@@ -690,7 +727,7 @@ export default function TypeView({
               onChange={(val) => setEffectiveGroupFilter(val || 'ALL')}
               options={[
                 { value: 'ALL', label: `Tous les groupes PDR (${types.length})` },
-                { value: 'UNASSIGNED', label: 'Non classés (Sans Groupe)' },
+                { value: 'UNCLASSIFIED', label: 'Non classés (Sans Groupe)' },
                 ...activePdrGroups.map((g) => ({
                   value: g.id,
                   label: `${g.code} — ${g.libelle}`,
@@ -809,22 +846,24 @@ export default function TypeView({
                       ))}
                   </button>
 
-                  <button
-                    onClick={() => handleTableSort('article_count')}
-                    className={`flex items-center justify-between px-3 py-2 rounded-lg font-medium transition cursor-pointer ${
-                      sortField === 'article_count'
-                        ? 'bg-amber-50 text-amber-800 font-bold'
-                        : 'hover:bg-slate-50 text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    <span>{t('article_types.sort_article_count', 'Nb Articles en Stock (E)')}</span>
-                    {sortField === 'article_count' &&
-                      (sortOrder === 'asc' ? (
-                        <ArrowUp className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                      ) : (
-                        <ArrowDown className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                      ))}
-                  </button>
+                  {!hideStockBalances && (
+                    <button
+                      onClick={() => handleTableSort('article_count')}
+                      className={`flex items-center justify-between px-3 py-2 rounded-lg font-medium transition cursor-pointer ${
+                        sortField === 'article_count'
+                          ? 'bg-amber-50 text-amber-800 font-bold'
+                          : 'hover:bg-slate-50 text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <span>{t('article_types.sort_article_count', 'Nb Articles en Stock (E)')}</span>
+                      {sortField === 'article_count' &&
+                        (sortOrder === 'asc' ? (
+                          <ArrowUp className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                        ) : (
+                          <ArrowDown className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                        ))}
+                    </button>
+                  )}
                 </div>
               </div>
             )}
