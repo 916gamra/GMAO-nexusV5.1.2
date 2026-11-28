@@ -5,77 +5,88 @@ groupTitle: Stock PDR, Mouvements & Commandes (PO)
 docType: page
 audience: user
 tabId: sortie
-title: Sortie & Entrée Rapide (Guichet Magasin)
-subtitle: Saisie des 5 flux magasin, Demandes de Sortie Terrain, Bons de Sortie Externes et Mode Assistant
-summary: Guide opérationnel du guichet magasin pour enregistrer les sorties machines, entrées fournisseurs, retours chantier, démontages et traiter les demandes des techniciens.
+title: Sortie & Entrée Rapide (Guichet Magasin & Atelier)
+subtitle: Saisie des 5 flux magasin (TEAM_FULL), formulaires internes & liaison directe Correctif/Préventif (SOLO_EXPERT), Demandes Terrain et Journal des Mouvements
+summary: Guide opérationnel complet en mode TEAM_FULL et SOLO_EXPERT pour enregistrer les prélèvements machines, les retours atelier, lier directement un retrait à un BT Correctif ou une tâche Préventive, suivre le journal des mouvements et imprimer les bons officiels.
 relatedTabs:
   - stock
-  - machines
+  - pdr_groups
+  - types
+  - designations
+  - corrective_bt
+  - preventive
   - validation_center
 ---
 
-# Sortie & Entrée Rapide (`Guichet Magasin & Flux PDR`)
+# Sortie & Entrée Rapide (`Guichet Magasin & Retraits Atelier PDR`)
 
-## 1. Rôle de cet Écran
+## 1. Rôle de cet Écran (`TEAM_FULL` vs `SOLO_EXPERT`)
 
-L'écran **Sortie & Entrée Rapide** est le guichet quotidien du magasinier et des équipes de maintenance. Il centralise en un seul espace :
-1. **La Saisie Directe des 5 Flux de Magasin** (`Sortie`, `Consommation`, `Entrée`, `Retour`, `Démontage`).
-2. **Les Demandes de Sortie Terrain (`Demandes PDR`)** émises par les techniciens ou opérateurs avant le retrait physique des pièces.
-3. **Les Bons de Sortie Externes (`Réparation / Usinage Externe`)** pour suivre les organes ou pièces envoyés chez un sous-traitant externe avec date de retour prévue.
-4. **Le Journal Complet & Filtrable des Mouvements** avec impression de bons et export Excel.
+L'écran **Sortie & Entrée Rapide (`#sortie`)** est le point central de traçabilité des pièces de rechange (**PDR**) utilisées dans l'usine. Il s'adapte automatiquement au profil d'exploitation actif :
 
----
-
-## 2. Choisir votre Mode d'Affichage (Barre Supérieure)
-
-Selon votre poste de travail (écran PC du magasin ou tablette en atelier), vous disposez de 3 modes d'affichage commutables en 1 clic :
-- **Vue Scindée (`Split View`)** : Affiche le formulaire de saisie à gauche et le journal des mouvements en direct à droite (idéal sur grand écran).
-- **Mode Plein Écran (`Formulaire` ou `Journal`)** : Déploie toute la largeur pour consulter confortablement de grands tableaux d'historique.
-- **Mode Assistant (`Wizard Pas-à-Pas`)** : Guide l'utilisateur étape par étape (1. Nature du flux $\rightarrow$ 2. Choix de l'article $\rightarrow$ 3. Machine & Technicien $\rightarrow$ 4. Validation) avec contrôle visuel immédiat du stock restant.
+- **En mode `TEAM_FULL` (Équipe Complète) :** Guichet magasin complet gérant les **5 flux de stock**, le contrôle anti-déficit, les **Demandes de Sortie Terrain (`Maker-Checker`)**, les **Commandes & Livraisons**, les **Bons de Sortie Externes (`Réparation / Bobinage`)** et les équations de solde (`Stock Avant → Stock Après`).
+- **En mode `SOLO_EXPERT` (Expert Maintenance Autonome) :** Guichet atelier épuré centré sur les **formulaires internes de l'entreprise** — l'expert enregistre ses sorties vers les machines (`Corrective`, `Préventive`, `Amélioration`, `Usage`) et ses retours atelier (`Entrée Interne`), consulte l'historique complet des quantités prélevées et **lie directement un prélèvement à un Bon de Travail Correctif ou une tâche Préventive**, sans avoir à gérer les soldes d'étagère, les inventaires ou les achats fournisseurs.
 
 ---
 
-## 3. Les 5 Flux de Stock Expliqués Simplement
+## 2. Modes d'Affichage (Barre Supérieure)
 
-| Flux | Effet sur le Stock | Quand l'utiliser ? | Champs Requis |
-| :--- | :---: | :--- | :--- |
-| **1. `Sortie` (Pièce Machine)** | **$-$ Diminue** | Remplacement d'une pièce détachée sur une machine identifiée lors d'un dépannage ou entretien. | Article, Quantité, **Machine Active**, Zone, Technicien. |
-| **2. `Consommation` (Atelier)** | **$-$ Diminue** | Produits consommables généraux (graisse, chiffons, disques à meuler, visserie standard) non liés à une seule machine. | Article, Quantité, Zone / Atelier, Demandeur. |
-| **3. `Entrée` (Réception Neuve)** | **$+$ Augmente** | Arrivage fournisseur hors commande PO ou réajustement positif sur bon de livraison. | Article, Quantité, Motif / N° BL. |
-| **4. `Retour` (Pièce Non Utilisée)** | **$+$ Augmente** | Un technicien avait sorti 2 roulements pour une panne mais n'en a monté qu'un seul et rapporte le second neuf au magasin. | Article, Quantité, Machine d'origine, Technicien rapporteur. |
-| **5. `Démontage` (Récupération)** | **$+$ Augmente** | Une pièce ou un sous-ensemble récupéré en bon état sur une machine est remis en stock magasin. | Article, Quantité, Machine déposée, Technicien démonteur. |
+Selon votre poste de travail (PC magasin ou tablette en atelier), vous disposez de 3 vues commutables en 1 clic :
+- **Vue Scindée (`Split View`) :** Formulaire de saisie à gauche et journal des mouvements en direct à droite.
+- **Vue Plein Écran (`Journal`) :** Déploie toute la largeur pour filtrer, qualifier et exporter l'historique complet.
+- **Mode Assistant (`Wizard Pas-à-Pas`) :** Guide la saisie étape par étape jusqu'à la validation du bon.
 
 ---
 
-## 4. Circuit « Demandeur Terrain » vs « Magasinier Intervenant »
+## 3. Les Flux Opérationnels
 
-Pour éviter que les techniciens ne prélèvent des pièces sans trace ou lorsque le magasin est fermé :
+### A. Les 5 Flux Complets (`TEAM_FULL`)
 
-### A. Côté Technicien (`Créer une Demande de Sortie Terrain`)
-1. Basculez sur l'onglet **« Demandes de Sortie Terrain »** ou sélectionnez le profil **Demandeur**.
-2. Choisissez la **Machine**, l'**Urgence** (`Normale`, `Haute`, `Critique`) et ajoutez la liste des articles PDR souhaités.
-3. Dès l'enregistrement :
-   - La demande reçoit un numéro **`DEM-XXXX`** au statut **`En attente`**.
-   - Les quantités demandées sont immédiatement **réservées** dans le stock (visibles sous le badge *Réservé Maker-Checker*), sans débiter le stock physique tant que les pièces n'ont pas été remises.
-
-### B. Côté Magasinier / Responsable (`Servir & Valider la Demande`)
-1. Dans la file des **Demandes de Sortie Terrain**, repérez la demande en attente.
-2. Cliquez sur **« Servir / Valider »** :
-   - Le système vérifie automatiquement que le stock physique est suffisant pour chaque ligne.
-   - Il génère en une seule opération tous les mouvements de **`Sortie`** rattachés à la machine et clôture la demande au statut **`Servie / Approuvée`**.
+| Flux | Effet sur le Stock | Usage Industriel | Disponible en `SOLO_EXPERT` ? |
+| :--- | :---: | :--- | :---: |
+| **1. `Sortie Interne`** | **$-$ Diminue** | Prélèvement de pièces vers une machine ou une zone selon 5 motifs : **`CORRECTIVE`**, **`PREVENTIVE`**, **`AMELIORATIVE`**, **`USAGE`** et **`INVENTAIRE`** (écart/rebut). | ✅ **Oui** (`CORRECTIVE`, `PREVENTIVE`, `AMELIORATIVE`, `USAGE` uniquement — `INVENTAIRE` masqué). |
+| **2. `Entrée Interne`** | **$+$ Augmente** | Retour en magasin/atelier d'une pièce non utilisée ou réintégrée après démontage (`RETOUR`). | ✅ **Oui** (traçabilité des retours internes). |
+| **3. `Bon de Sortie` / `Sortie Externe`** | **$-$ / Statut Externe** | Envoi d'un organe (moteur, pompe, variateur) vers un prestataire externe (bobinage, révision) avec date de retour prévue. | Masqué par défaut (flux externe magasin). |
+| **4. `Entrée Externe`** | **$+$ Augmente** | Réception d'un arrivage fournisseur (`REAPPRO`) ou retour de réparation externe soldant le bon correspondant. | Masqué par défaut (flux achats/fournisseurs). |
+| **5. `COMMANDE`** | **Suivi En Attente** | Enregistrement d'une commande en attente de livraison, convertible en `Entrée Externe` en 1 clic à réception. | Masqué par défaut (flux achats). |
 
 ---
 
-## 5. Bons de Sortie Externes (Sous-Traitance & Réparation)
+## 4. Liaison Directe avec la Maintenance Corrective (`BT`) et Préventive (`PM`)
 
-Lorsqu'un moteur, une pompe ou un vérin quitte l'usine pour être rebobiné ou usiné chez un prestataire externe :
-1. Ouvrez l'onglet **« Bons de Sortie Externes »**.
-2. Renseignez le **Prestataire / Atelier Externe**, la **Machine d'origine**, la **Date de Retour Estimée** et la désignation de l'organe envoyé.
-3. Suivez les bons en retard (badge rouge) et validez le **Retour Usine** dès que le sous-traitant restitue l'équipement.
+Lors d'une **`Sortie Interne`** (en `SOLO_EXPERT` comme en `TEAM_FULL`), vous pouvez rattacher instantanément le prélèvement à son intervention :
+
+### A. Liaison Directe Correctif (`Action = CORRECTIVE`)
+Dans le champ **« Lier directement au Correctif (BT) »** :
+1. **`+ Créer et lier automatiquement un nouveau BT Correctif (EN_COURS)` :**
+   - Dès la validation du bon de sortie, le système crée automatiquement un **Bon de Travail `BT-YYYY-NNN`** au statut **`EN_COURS`** sur la machine sélectionnée, y inscrit les pièces prélevées et trace l'événement **`BT_CREATED_FROM_SORTIE`** dans `AUDIT_EVENTS`.
+2. **Sélectionner un BT ouvert existant :**
+   - Les pièces prélevées s'ajoutent au BT choisi (audit **`SORTIE_LINKED_TO_BT`**).
+3. **Garantie Zéro Double Déduction :**
+   - Chaque mouvement reçoit l'identifiant `source_bt_id` et le BT est marqué **`ALREADY_DEDUCTED_BY_STORE`**. À la clôture du BT, même après plusieurs bons de sortie successifs, les pièces déjà sorties ne sont **jamais déduites une seconde fois**.
+
+### B. Liaison Directe Préventif (`Action = PREVENTIVE`)
+- Sélectionnez la **Tâche Préventive active** concernée dans la liste **« Lier à une Tâche Préventive »** (priorisée sur la machine choisie) : la sortie enregistre `source_pm_task_id` et le libellé de la gamme, et pré-remplit le N° OT.
+
+### C. Boucle Fermée BOM Machine (`Tier 2`)
+- Toute sortie interne destinée à une machine active synchronise automatiquement son **registre BOM physique (`machineElementsLedger`)** (date d'installation, remise à zéro des heures d'usure et compteur de remplacements).
 
 ---
 
-## 6. Points de Vigilance & Sécurité Opérationnelle
+## 5. Circuit `TEAM_FULL` (`Maker-Checker`) vs Expérience `SOLO_EXPERT` (`SOLO_DIRECT`)
 
-- **Protection Anti-Stock Négatif** : Le système bloque toute **`Sortie`** ou **`Consommation`** dont la quantité dépasse le **Stock Actuel** en magasin. Si un article affiche `0`, enregistrez d'abord la réception (`Entrée`) avant de saisir la sortie.
-- **Machines Archivées Filtrées** : Seules les machines **actives** du parc apparaissent dans les listes de saisie afin d'empêcher toute imputation de coût sur un équipement réformé ou archivé.
+| Fonctionnalité | Mode `TEAM_FULL` (Équipe Complète) | Mode `SOLO_EXPERT` (Expert Autonome) |
+| :--- | :--- | :--- |
+| **Qui saisit ?** | Le **Technicien** crée une **Demande de Sortie Terrain** (`PENDING_VALIDATION`, stock réservé). Le **Magasinier / Responsable** sert et valide (`APPROVED`), ou saisit directement sur poste magasin. | L'Expert (`@admin`) enregistre directement ses sorties/retours internes (**`SOLO_DIRECT`**) sans file d'attente `Validation Terrain`. |
+| **Contrôle de Stock & Stock `0`** | **Blocage strict anti-stock négatif** + vérification du stock net réservé (`Maker-Checker`). | **Zéro blocage de déficit :** l'expert peut retirer une pièce vers une machine même si son solde magasin est à `0` (il ne gère pas les quantités en rayon). |
+| **Affichage du Journal (`MouvementsJournalTable`)** | Affiche la quantité (`−3 pcs`) **et** l'équation de stock (`10 → 7`). | Affiche strictement la **quantité mouvementée (`−3 pcs`)** et le contexte (Machine, Zone, Action, BT/PM) ; **masque** `Stock Avant → Stock Après`. |
+| **Bon Imprimable (`MovementVoucherModal`)** | Titre **`BON DE SORTIE DE STOCK (PDR)`** avec bloc **Équation Stock**. | Titre **`BON DE SORTIE ATELIER (PDR)`** / **`BON DE RÉINTÉGRATION ATELIER`** sans bloc **Équation Stock**. |
+| **Sous-onglets Externes & Achats** | `Validation Terrain`, `Commandes & Livraisons`, `Réparation Externe` tous actifs. | `Validation Terrain` et `Commandes & Livraisons` masqués automatiquement pour un poste atelier sans bruit administratif. |
+
+---
+
+## 6. Sécurité & Hygiène Opérationnelle
+
+- **Machines Archivées Exclues :** Seules les machines **actives** (`filterActiveMachines`) sont proposées dans les listes de destination.
+- **Qualification des Anciennes Histoires :** Les mouvements anciens marqués `INCONNU` peuvent être requalifiés en 1 clic directement depuis le journal.
+- **Zéro Perte lors du Changement de Mode :** Tous les mouvements enregistrés en `SOLO_EXPERT` restent 100 % valides et exploitables si l'usine bascule ultérieurement en `TEAM_FULL`.

@@ -74,14 +74,16 @@ Lorsqu'un `BT` comporte l'exigence **`LOTO Requis`** (`requires_loto: true`) :
 
 1. **Sélection & Contrôle Temps Réel des Pièces de Rechange (`PDR`) :**
    - Le sélecteur d'articles met en tête les pièces appartenant à la nomenclature de la machine (**`★ BOM`**).
-   - **Solde Temps Réel Garanti :** pour chaque article, le solde disponible est calculé dynamiquement selon l'invariant $\text{Stock Actuel} = \text{Stock Initial} + \text{Entrées} - \text{Sorties}$.
-   - **Garde Anti-Surconsommation :** le contrôleur additionne les quantités déjà présentes dans la liste du `BT` et bloque immédiatement toute tentative d'ajouter une quantité supérieure au stock disponible réel (ou de clôturer si le stock a été consommé entre-temps).
-2. **Émission d'un Bon Atelier Mécanique (`BR / RECT`) en 1 Clic :**
+   - **Solde Temps Réel (`TEAM_FULL`) vs Retrait Libre Atelier (`SOLO_EXPERT`) :** en `TEAM_FULL`, le solde disponible est calculé en temps réel (`StockCalculationService`) et bloque tout dépassement cumulé ; en `SOLO_EXPERT` (`showStockInventory: false`), l'expert peut consommer ses pièces en mode **Express Stock** même à solde `0` sans blocage magasin.
+   - **Pont Direct depuis `Sortie & Entrée Rapide` (`#sortie`) :** si des pièces ont déjà été sorties depuis `#sortie` en créant ou en ciblant ce `BT` (`source_bt_id`, statut **`ALREADY_DEDUCTED_BY_STORE`**), elles apparaissent déjà dans le dossier et ne sont **jamais déduites une seconde fois** à la clôture (même après plusieurs bons de sortie successifs).
+2. **Protection `PENDING_VALIDATION` dans Live (`TEAM_FULL`) :**
+   - Dès qu'un technicien soumet son `BT` pour validation Maker-Checker, la console Live verrouille l'édition de ce `BT` afin d'empêcher toute altération avant la revue superviseur.
+3. **Émission d'un Bon Atelier Mécanique (`BR / RECT`) en 1 Clic :**
    - Cliquez sur **« Bon atelier mécanique (BR / RECT) »**, choisissez `REALISATION` (`BR`) ou `RECTIFICATION` (`RECT`), la quantité et la description d'usinage.
    - Le bon est émis sans impacter le stock PDR et le `BT` passe automatiquement en **`ATTENTE ATELIER`**. Dès que l'atelier marque la pièce **`PRET_LIVRAISON`**, le bouton **« Réceptionner Montage »** apparaît directement dans la console Live pour passer à `RECEPTIONNE_MONTAGE` et déverrouiller la clôture.
-3. **Expression de Besoin Corrective (`BES-YYYY-NNN` — `NeedRequestsModal`) :**
-   - Si une pièce est absente ou nécessite un arbitrage (Magasin `STOCK`, Commande `ACHAT`, Usinage `ATELIER` ou `EXTERNE`), cliquez sur **« Exprimer un Besoin »**.
-   - Le moteur `policyTagsService` suggère les canaux valides (en interdisant par exemple le canal `ATELIER` pour un consommable `PDR` standard) et verrouille la clôture du `BT` tant que le besoin bloquant n'est pas servi et posé (`POSE_ESSAI_OK`).
+4. **Expression de Besoin Corrective (`BES-YYYY-NNN` — `NeedRequestsModal`) :**
+   - Si une pièce est absente ou nécessite un arbitrage (`STOCK`, `ACHAT`, `ATELIER` ou `EXTERNE`), cliquez sur **« Exprimer un Besoin »**.
+   - Le moteur `policyTagsService` suggère les canaux valides (en interdisant par exemple `ATELIER` pour un consommable `PDR` standard) et verrouille la clôture du `BT` tant que le besoin bloquant n'est pas servi et posé (`POSE_ESSAI_OK`).
 
 ---
 
@@ -89,8 +91,9 @@ Lorsqu'un `BT` comporte l'exigence **`LOTO Requis`** (`requires_loto: true`) :
 
 | Fonctionnalité | Mode `TEAM_FULL` (Équipe Complète) | Mode `SOLO_EXPERT` (Ingénieur Terrain + Équipe) |
 | :--- | :--- | :--- |
-| **Démarrage depuis une DI** | Conversion en `BT_PLANIFIE` puis lancement par le technicien. | Bouton 1-clic **`Créer BT & Démarrer Live ⚡`** qui ouvre directement la console Live sur le nouveau `BT`. |
-| **Fin d'intervention & Stock PDR** | Le **Technicien** clique sur **« Soumettre pour Validation »** (`PENDING_VALIDATION`, stock réservé mais non déduit). Le **Superviseur** valide dans `#corrective_bt` ou `#validation_center` ➔ déduction unique `1×`. | L'Ingénieur (`@admin`) clique sur **« Clôturer le BT »** : clôture directe en **1 seule étape** (`SOLO_DIRECT`), déduction immédiate et unique (`1×`) du stock PDR, et événement `CORRECTIVE_BT_CLOSED` avec `executionMode: 'SOLO_DIRECT'`. |
-| **Traitement d'un Besoin (`BES`)** | Workflow multi-acteurs (Soumission ➔ Revue Superviseur ➔ Approvisionnement ➔ Pose & Essai). | Bouton **`Fast-Track ⚡`** (`handleFastTrackNeedRequest`) permettant de valider et réceptionner un besoin terrain en circuit court sans étapes bureaucratiques. |
-| **Gestion de l'Équipe de Techniciens** | Chaque technicien se connecte avec son compte (isolation `R4` : ne voit et n'édite que ses `BT`). | Vous gérez toute votre équipe depuis votre session `@admin` : assignez le technicien réel sur chaque `BT`, filtrez par intervenant et suivez son temps de réparation (`MTTR`) et ses interventions réalisées. |
+| **Démarrage depuis une DI ou Sortie Rapide** | Conversion en `BT_PLANIFIE` puis lancement par le technicien. | Bouton 1-clic **`Créer BT & Démarrer Live ⚡`** **OU** création automatique d'un `BT` (`EN_COURS`) directement lors d'une **`Sortie Interne`** sur `#sortie`. |
+| **Fin d'intervention & Stock PDR** | Le **Technicien** clique sur **« Soumettre pour Validation »** (`PENDING_VALIDATION`, stock réservé, verrouillé dans Live). Le **Superviseur** valide dans `#corrective_bt` ou `#validation_center` ➔ déduction unique `1×`. | L'Ingénieur (`@admin`) clique sur **« Clôturer le BT »** : clôture directe en **1 seule étape** (`SOLO_DIRECT`), mode Express Stock sans blocage de solde `0`, garantie zéro double déduction si déjà sorti via `#sortie`, et audit `executionMode: 'SOLO_DIRECT'`. |
+| **Assignation / Correction du Technicien Exécutant** | Technicien assigné lors de la planification (techniciens archivés exclus des recommandations). | Possibilité d'**assigner ou modifier le technicien exécutant directement à la clôture** du `BT` afin de fiabiliser le `MTTR` et la charge individuelle sans multi-comptes. |
+| **Traitement d'un Besoin (`BES`)** | Workflow multi-acteurs complet (Soumission ➔ Revue Superviseur ➔ Approvisionnement ➔ Pose & Essai). | Bouton **`Fast-Track ⚡`** (`handleFastTrackNeedRequest`) permettant de valider et réceptionner un besoin terrain en circuit court. |
+| **Affichage Financier (`showFinance`)** | Coûts PDR & Atelier affichés dans la devise configurée (`useCurrency()`). | Coûts financiers masqués par défaut (`showFinance: false`) dans les panneaux Live/Handoff pour rester centré sur le technique. |
 | **Gardes de Sécurité & Vérité Terrain** | Bloque la clôture si `LOTO` non déconsigné, `BR/RECT` actif ou `BES` ouvert. | **Strictement identiques :** même en `SOLO_EXPERT`, aucun `BT` ne peut être clôturé par erreur si un cadenas `LOTO` est encore posé ou si une pièce est encore à l'atelier d'usinage. |

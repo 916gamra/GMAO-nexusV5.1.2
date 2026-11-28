@@ -6,78 +6,77 @@ docType: page
 audience: user
 tabId: stock
 title: Stock Articles & Centre de Commandes (PO)
-subtitle: Pilotage du magasin PDR, seuils d'alerte, réservations Maker-Checker et bons de commande fournisseurs
-summary: Guide opérationnel complet pour gérer le catalogue des articles en stock, surveiller les ruptures et piloter le cycle de réapprovisionnement (Commandes PO).
+subtitle: Pilotage du magasin PDR, seuils d'alerte, réservations Maker-Checker, valorisation multi-devises et bons de commande fournisseurs (TEAM_FULL)
+summary: Guide opérationnel complet pour gérer le catalogue des articles en stock, surveiller les ruptures, valoriser le magasin selon la devise active et piloter le cycle de réapprovisionnement (Commandes PO) en mode TEAM_FULL (et comprendre sa projection en SOLO_EXPERT).
 relatedTabs:
   - sortie
+  - pdr_groups
   - types
   - designations
 ---
 
 # Stock Articles & Centre de Commandes (`Stock PDR`)
 
-## 1. Rôle de cet Écran
+## 1. Rôle de cet Écran (`TEAM_FULL` vs `SOLO_EXPERT`)
 
-L'écran **Stock Articles** est le tableau de bord central du magasin de pièces de rechange (**PDR**) et des consommables. Il vous permet à tout instant de :
-- Connaître la quantité exacte présente sur les étagères (**Stock Actuel**) ainsi que la quantité déjà engagée sur des interventions en attente de validation (**Stock Réservé**).
-- Identifier immédiatement les pièces en **Rupture (`0`)** ou sous le **Seuil Minimum**.
-- Valoriser les achats et lancer des **Commandes de Réapprovisionnement (`PO`)** auprès des fournisseurs jusqu'à leur réception physique en magasin.
+L'écran **Stock Articles (`#stock`)** est le tableau de bord central du magasin de pièces de rechange (**PDR**) en mode **Équipe Complète (`TEAM_FULL`)**. Il vous permet à tout instant de :
+- Connaître la quantité exacte présente sur les étagères (**Stock Actuel**) ainsi que la quantité engagée sur des interventions en attente de validation (**Stock Réservé Maker-Checker**).
+- Identifier immédiatement les pièces en **Rupture (`0`)** ou sous le **Seuil Minimum** (les articles soft-archivés sont automatiquement exclus des KPIs via `computeStockKPIs`).
+- Valoriser les articles dans la **devise configurée de l'usine (`useCurrency()`)** et piloter les **Commandes de Réapprovisionnement (`PO`)** jusqu'à leur réception physique.
+
+> **Comportement en mode `SOLO_EXPERT` :**  
+> Par philosophie terrain, un expert maintenance autonome n'a pas à gérer les quantités en rayon ni les achats fournisseurs. En mode **`SOLO_EXPERT`**, l'écran **`#stock`** est **masqué par défaut** (`showStockInventory: false`) sans aucune perte de données : l'expert utilise librement **`Groupes PDR`**, **`Types PDR`**, **`Désignations PDR`** et **`Sortie & Entrée Rapide`** pour structurer ses références et enregistrer ses retraits machines. Si besoin, l'écran `#stock` peut être réaffiché à tout moment depuis *Paramètres ➔ Modes d'Exploitation* via l'interrupteur *Inventaire Stock*.
 
 ---
 
 ## 2. Comprendre les Cartes KPI & Filtres Intelligents (En haut de page)
 
-En cliquant sur l'une des cartes situées en haut de l'écran, le tableau se filtre instantanément :
+En cliquant sur l'une des cartes situées en haut de l'écran, le tableau se filtre instantanément (avec réinitialisation automatique de la pagination sur la page 1) :
 
-1. **Total Articles** : Affiche l'intégralité du catalogue magasin actif.
-2. **Stock Disponible (`OK`)** : Filtre uniquement les articles dont le stock est supérieur au seuil de sécurité.
-3. **Sous Seuil (`Alerte`)** : Isoler les articles dont la quantité atteint ou passe sous le **Seuil Minimum** défini sur la fiche article (badge orange).
-4. **Rupture de Stock (`0`)** : Affiche en priorité absolue les articles totalement épuisés (`Stock = 0`, badge rouge) nécessitant une commande urgente.
-5. **Réservé (Maker-Checker)** : Filtre les articles ayant des quantités réservées par des techniciens sur le terrain (via une demande de sortie ou un bon de travail en attente de validation).
-6. **Commandes PO Actives** : Indique le nombre de bons de commande fournisseurs en cours (`DEMANDE`, `COMMANDE` ou `RECU_PARTIEL`). Cliquez sur le bouton **« Réapprovisionnement / PO »** pour ouvrir le centre d'achats.
+1. **Total Articles :** Affiche l'intégralité du catalogue magasin actif (hors articles archivés).
+2. **Stock Disponible (`OK`) :** Filtre les articles dont le stock est supérieur au seuil de sécurité.
+3. **Sous Seuil (`Alerte`) :** Isole les articles dont la quantité atteint ou passe sous le **Seuil Minimum** (badge orange).
+4. **Rupture de Stock (`0`) :** Affiche en priorité les articles épuisés (`Stock = 0`, badge rouge) ainsi que les ruptures **Classe A** dans la barre Cockpit.
+5. **Réservé (`Maker-Checker`) :** Filtre les articles engagés dans des demandes de sortie terrain ou des `BT` en attente de validation.
+6. **Commandes `PO` Actives & Stock Mort 90j :** Ouvre directement le centre d'achats ou isole la valeur immobilisée (exprimée dynamiquement dans votre devise active).
 
 ---
 
 ## 3. Opérations Courantes Pas-à-Pas
 
-### A. Filtrer par Hiérarchie `Groupe ➔ Type` & Gérer les Groupes PDR (`Groupes PDR`)
-1. Dans la barre de filtres supérieure, sélectionnez un **Groupe PDR** (ex. `GRP-PDR-01 — Roulements & Paliers`, `GRP-PDR-02 — Transmission`, etc.) ou l'option **`Non classé`** pour isoler les articles sans groupe.
-2. La liste déroulante **Type PDR** se filtre automatiquement pour n'afficher que les types appartenant au groupe sélectionné.
-3. Cliquez sur le bouton **« Groupes PDR »** pour ouvrir la fenêtre `PdrGroupsModal` : vous pouvez créer ou modifier un groupe, définir ses **Tags de Politique par défaut** (`PDR_MAGASIN`, `FABRICABLE_ATELIER`, `REPARABLE_ATELIER`, `SOUS_TRAITABLE`, `CONSOMMABLE_CRITIQUE`) ou désactiver en toute sécurité un groupe existant sans créer d'orphelins.
-4. Utilisez les boutons **Export / Import Catalogue Excel 3 Feuilles** (`PDR_GROUPS`, `PDR_TYPES`, `PDR_ITEMS`) pour exporter ou importer la hiérarchie complète en mode **Fusion (`MERGE`)** ou **Remplacement (`REPLACE_CATALOG`)**.
+### A. Filtrer par Hiérarchie `Groupe ➔ Type` & Gérer les Groupes PDR
+1. Dans la barre de filtres supérieure, sélectionnez un **Groupe PDR** (ex. `GRP-PDR-01 — Roulements & Paliers`) ou **`Non classé`** pour isoler les articles sans groupe.
+2. La liste déroulante **Type PDR** se filtre automatiquement sur le groupe choisi.
+3. Cliquez sur **« Groupes PDR »** pour ouvrir `PdrGroupsModal` (création, `default_policy_tags`, désactivation sécurisée sans orphelins).
+4. Utilisez **Export / Import Catalogue Excel 3 Feuilles** (`PDR_GROUPS`, `PDR_TYPES`, `PDR_ITEMS`) en mode **Fusion (`MERGE`)** ou **Remplacement (`REPLACE_CATALOG`)**.
 
 ### B. Créer un Nouvel Article de Stock (`+ Nouvel Article`)
-1. Cliquez sur le bouton vert **« + Nouvel Article »** en haut à droite.
-2. Sélectionnez le **Groupe PDR** puis le **Type PDR** (ex. `Roulements`) et la **Désignation PDR** (ex. `Roulement Rigide à Billes`).
-   - *Astuce :* Si le Type ou la Désignation n'existe pas encore, utilisez le bouton rapide **`+`** directement à côté de la liste déroulante sans quitter votre fenêtre.
-3. Le **Code / Référence SKU (`ref`)** est vérifié contre les doublons, et l'article hérite automatiquement des **Policy Tags** de son groupe (sauf personnalisation explicite).
+1. Cliquez sur **« + Nouvel Article »** en haut à droite.
+2. Sélectionnez le **Groupe PDR**, le **Type PDR** et la **Désignation PDR** (avec boutons rapides **`+`** intégrés).
+3. Le **Code / Référence SKU (`ref`)** est vérifié contre les doublons et hérite automatiquement des **Policy Tags** du groupe.
 4. Renseignez :
-   - **Stock Initial** : Quantité comptée lors de l'inventaire de départ.
-   - **Seuil Minimum** : Niveau d'alerte déclenchant une recommandation d'achat.
-   - **Prix Unitaire (MAD)** : Coût unitaire servant au calcul automatique du budget d'achat (`PO`) et du coût de maintenance des machines (`TCO`).
-   - **Emplacement Magasin** : Allée / Rayon / Casier (ex. `RAYON-A-12`) pour retrouver la pièce en quelques secondes.
-5. *(Optionnel)* Dans l'encadré **Affectation Technique**, liez l'article à une **Machine**, un **Organe** ou une **Pièce** spécifique afin qu'il apparaisse automatiquement dans le passeport technique de la machine.
+   - **Stock Initial** & **Seuil Minimum**
+   - **Prix Unitaire** (dans la devise active de l'usine — aucun symbole figé)
+   - **Unité de mesure (`PCS`, `M`, `L`, `KG`…)**, **Criticité (`A / B / C`)**, **Réf. Constructeur**, **Délai d'approvisionnement** et **Emplacement Magasin**.
+5. *(Optionnel)* Liez l'article à une **Machine**, un **Organe** ou une **Pièce** pour l'afficher dans le passeport technique 360°.
 
 ### C. Enregistrer une Entrée ou une Sortie Rapide depuis une Ligne Article
 Sur chaque ligne du tableau :
-- Cliquez sur **`+ Entrée`** (bouton vert) pour ouvrir directement une réception de stock pré-remplie sur cet article.
-- Cliquez sur **`- Sortie`** (bouton orange/rouge) pour enregistrer immédiatement un prélèvement de pièce vers une machine.
-- Cliquez sur l'icône **Historique (Horloge)** pour consulter la fiche complète des mouvements (`Entrées`, `Sorties`, `Retours`, technicien, machine et date) de cet article uniquement.
+- **`+ Entrée`** / **`- Sortie`** : Ouvre `QuickMovementModal` pré-rempli sur cet article (avec synchronisation automatique du registre BOM Tier 2 lors d'une sortie vers une machine).
+- **Historique (Horloge)** : Consulte la fiche complète des mouvements de cet article.
 
-### C. Lancer et Réceptionner une Commande Fournisseur (`Centre de Réapprovisionnement PO`)
-1. Cliquez sur le bouton **« Réapprovisionnement / PO »** dans la barre d'outils supérieure.
-2. **Onglet 1 — Alertes & Création PO** :
-   - Le système liste automatiquement tous les articles en rupture ou sous seuil en tenant compte du **Stock Réservé**.
-   - Cochez les articles à commander, ajustez si besoin la **Quantité à commander** (pré-calculée à $2 \times \text{Seuil Min} - \text{Disponible}$), indiquez le **Fournisseur** et cliquez sur **« Créer la Commande (PO) »**.
-3. **Onglet 2 — Suivi & Réception des Commandes** :
-   - Passez une demande du statut **`DEMANDE`** à **`COMMANDE`** une fois envoyée au fournisseur.
-   - Lorsque le camion livre les pièces au magasin, cliquez sur **« Réceptionner »** : saisissez les quantités réellement livrées.
-   - Si la livraison est incomplète, la commande passe automatiquement en **`RECU_PARTIEL`** ; si tout est livré, elle passe en **`RECU_CONFORME`**.
-   - **Automatisme clé :** La validation de réception crée **automatiquement** les mouvements d'**`Entrée`** correspondants et met à jour votre stock physique sans aucune double saisie.
+### D. Lancer et Réceptionner une Commande Fournisseur (`Centre de Réapprovisionnement PO`)
+1. Cliquez sur **« Réapprovisionnement / PO »** dans la barre d'outils.
+2. **Onglet 1 — Alertes & Création `PO` :**
+   - Liste automatiquement tous les articles en rupture ou sous seuil en tenant compte du **Stock Réservé**.
+   - Quantité suggérée : $\max(1,\ 2 \times \text{Seuil Min} - \text{Stock Disponible})$.
+3. **Onglet 2 — Suivi & Réception :**
+   - Cycle : **`DEMANDE` ➔ `COMMANDE` ➔ `RECU_PARTIEL` ➔ `RECU_CONFORME`** (ou **`ANNULE`**).
+   - La validation de réception plafonne strictement le reliquat livrable et génère **automatiquement** les mouvements d'**`Entrée`** correspondants.
 
 ---
 
 ## 4. Points de Vigilance & Bonnes Pratiques
 
-- **Modification du Stock Initial vs Mouvement d'Entrée** : Ne modifiez jamais le **Stock Initial** d'un article pour enregistrer un achat courant (toute modification du stock initial ou du prix unitaire est tracée dans le **Journal d'Audit Institutionnel** de la direction). Utilisez toujours un mouvement **`Entrée`** ou une **Réception de Commande `PO`**.
-- **Suppression Protégée** : Un article ayant déjà un historique de mouvements est protégé afin de préserver l'exactitude des coûts historiques du parc machines.
+- **Modification du Stock Initial vs Mouvement d'Entrée :** Ne modifiez jamais le **Stock Initial** pour enregistrer un achat courant (toute modification du stock initial ou du prix unitaire est tracée dans **`AUDIT_EVENTS`**). Utilisez toujours un mouvement **`Entrée`** ou une réception **`PO`**.
+- **Archivage Sécurisé :** Un article possédant un historique de mouvements est soft-archivé plutôt que détruit afin de préserver les coûts historiques et le journal des sorties.

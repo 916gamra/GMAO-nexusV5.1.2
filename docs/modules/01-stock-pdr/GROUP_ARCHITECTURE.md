@@ -4,8 +4,8 @@ groupId: 01-stock-pdr
 groupTitle: Stock PDR, Mouvements & Commandes (PO)
 docType: architecture
 audience: developer
-title: Architecture & Logique Métier — Groupe Stock PDR, Mouvements & Commandes (PO)
-summary: Référence d'ingénierie (SSOT, moteur O(1) IncrementalStockIndex, réservations Maker-Checker, cycle d'achat PO, pistes d'audit et RBAC) pour le groupe Stock & Mouvements.
+title: Architecture & Logique Métier — Groupe 01 : Stock PDR, Mouvements & Commandes (v5.1.2)
+summary: Référence d'ingénierie TEAM_FULL & SOLO_EXPERT (hiérarchie 3 niveaux Groupes ➔ Types ➔ Désignations/SKU, moteur O(1) IncrementalStockIndex, liaison directe Sortie ➔ BT Correctif / Préventif sans double déduction, projection hideStockBalances, réservations Maker-Checker, cycle d'achat PO, devises ISO et pistes d'audit).
 relatedTabs:
   - stock
   - sortie
@@ -14,136 +14,114 @@ relatedTabs:
   - designations
 ---
 
-# Architecture & Logique Métier — Groupe 01 : Stock PDR, Mouvements & Commandes (PO)
+# Architecture & Logique Métier — Groupe 01 : Stock PDR, Mouvements & Commandes (`v5.1.2`)
 
 ## 1. Périmètre & Philosophie du Groupe (`PDR-GROUP-PAGE-P0`, `CATALOG-GROUP-P1` & `POLICY-TAGS-P1`)
 
-Ce groupe constitue le cœur transactionnel et financier des **Pièces de Rechange (PDR)** et consommables industriels de **CIOB GMAO Nexus v5.0.2**. Il fédère les écrans du magasin autour d'une **hiérarchie canonique à 3 niveaux (`Group ➔ Type ➔ Designation/SKU`)** :
+Ce groupe constitue le cœur transactionnel et catalogue des **Pièces de Rechange (PDR)** et consommables industriels de **CIOB GMAO Nexus v5.1.2**. Il fédère les écrans PDR autour d'une **hiérarchie canonique à 3 niveaux (`Group ➔ Type ➔ Designation/SKU`)**, projetée sans perte de données selon le profil d'espace de travail actif (**`TEAM_FULL`** vs **`SOLO_EXPERT`**) :
 
-1. **Niveau 1 — `Groupes PDR` (`pdrGroups` / `STORAGE_KEYS.PDR_GROUPS = 'gmao_pdr_groups_v1'`)** : Domaines technologiques supérieurs (`GRP-PDR-01` Roulements & Paliers, `GRP-PDR-02` Transmission & Courroies, `GRP-PDR-03` Étanchéité & Joints, `GRP-PDR-04` Électrotechnique, `GRP-PDR-05` Hydraulique & Pneumatique, `GRP-PDR-06` Lubrifiants & Fluides, `GRP-PDR-07` Visserie & Fixation) dotés d'un `domaine_technique` (`MECANIQUE`, `ELECTRIQUE`, `HYDRAULIQUE`, `PNEUMATIQUE`, `FLUIDES_LUBRIFIANTS`, `AUTOMATISME`, `GENERAL`) et de `default_policy_tags`. Ils sont gérés via la **page de référence dédiée `PdrGroupView.tsx` (`#pdr_groups`)** ainsi que via le raccourci modal `PdrGroupsModal.tsx` depuis `StockView`, avec désactivation sécurisée (`is_active: false` via `safeDeleteOrDeactivatePdrGroup`).
-2. **Niveau 2 — `Types PDR` (`stockTypes` / `STORAGE_KEYS.STOCK_TYPES = 'gmao_types_v5'`)** : Familles techniques rattachées au groupe parent via le champ canonique `id_group` (`TYP-01`..`TYP-21`), lues de manière unifiée via `getGroupId(record)` (`src/domain/stock/pdrHierarchyService.ts`) avec prise en charge du filtre `Non classé` (`UNCATEGORIZED_GROUP_FILTER`).
-3. **Niveau 3 — `Articles & Désignations SKU` (`rawStock` / `STORAGE_KEYS.RAW_STOCK = 'gmao_raw_stock_v8'` & `STORAGE_KEYS.DESIGNATIONS`)** : Articles physiques identifiés par `ref` (`id`), rattachés à `id_type` et `id_group`, enrichis des attributs terrain `P2/P3` :
-   - **`unite_mesure`** (`PCS`, `M`, `L`, `KG`, `JEU`, `ROULEAU`, `BOITE`)
-   - **`criticite`** (`A` Vital, `B` Important, `C` Standard)
-   - **`ref_constructeur`** (Part Number OEM / SKF / FAG / Schneider) & **`code_equivalents`** (références croisées multi-fournisseurs)
-   - **`delai_appro_jours`** (Lead-Time d'approvisionnement en jours) & **`domaine_technique`**
-   - **`policy_tags`** (`MaterialPolicyTag` : `REPLACING`, `PDR_MAGASIN`, `FABRICABLE_ATELIER`, `REPARABLE_ATELIER`, `SOUS_TRAITABLE`, `CONSOMMABLE_CRITIQUE` via `pdrHierarchyService.ts` et `policyTagsService.ts`). **Les soldes et mouvements demeurent exclusivement au niveau du SKU (`ref`).**
-4. **Flux Transactionnels — `Sortie & Entrée Rapide` (`sortie` / `STORAGE_KEYS.MOUVEMENTS`, `SORTIE_DEMANDS`, `REPLENISHMENT_ORDERS`, `SORTIE_EXTERNE`)** : Journal immuable des mouvements de magasin, demandes terrain soumises au contrôle Maker-Checker, bons de sortie externes et commandes d'approvisionnement fournisseurs (`PO`).
+1. **Niveau 1 — `Groupes PDR` (`pdrGroups` / `STORAGE_KEYS.PDR_GROUPS = 'gmao_pdr_groups_v1'`)** : Domaines technologiques supérieurs (`GRP-PDR-01` Roulements & Paliers, `GRP-PDR-02` Transmission & Courroies, `GRP-PDR-03` Étanchéité & Joints, `GRP-PDR-04` Électrotechnique, `GRP-PDR-05` Hydraulique & Pneumatique, `GRP-PDR-06` Lubrifiants & Fluides, `GRP-PDR-07` Visserie & Fixation) dotés d'un `domaine_technique` et de `default_policy_tags`. Gérés via **`PdrGroupView.tsx` (`#pdr_groups`)** (accessible en `TEAM_FULL` et `SOLO_EXPERT`) ainsi que le raccourci modal `PdrGroupsModal.tsx` depuis `StockView`, avec désactivation sécurisée (`is_active: false` via `safeDeleteOrDeactivatePdrGroup`).
+2. **Niveau 2 — `Types PDR` (`stockTypes` / `STORAGE_KEYS.STOCK_TYPES = 'gmao_types_v5'`)** : Familles techniques rattachées au groupe parent via `id_group` (`TYP-01`..`TYP-21`), lues de manière unifiée via `getGroupId(record)` (`src/domain/stock/pdrHierarchyService.ts`) avec filtre canonique `Non classé` (`UNCLASSIFIED` / `UNCATEGORIZED_GROUP_FILTER`) et navigation directe vers `#pdr_groups`.
+3. **Niveau 3 — `Désignations & Articles SKU` (`STORAGE_KEYS.DESIGNATIONS` & `STORAGE_KEYS.RAW_STOCK = 'gmao_raw_stock_v8'`)** : Articles identifiés par `ref`, rattachés à `id_type` et `id_group`, enrichis des attributs terrain `P2/P3` (`unite_mesure`, `criticite`, `ref_constructeur`, `code_equivalents`, `delai_appro_jours`, `domaine_technique`, `policy_tags`). **Les soldes et mouvements demeurent exclusivement au niveau du SKU (`ref`).**
+4. **Flux Transactionnels — `Sortie & Entrée Rapide` (`SortieRapideView.tsx` / `STORAGE_KEYS.MOUVEMENTS`, `SORTIE_DEMANDS`, `REPLENISHMENT_ORDERS`, `SORTIE_EXTERNE`)** :
+   - **5 Flux Opérationnels (`TEAM_FULL`)** :
+     1. `Sortie Interne` (Actions : `CORRECTIVE`, `PREVENTIVE`, `AMELIORATIVE`, `USAGE`, `INVENTAIRE`)
+     2. `Entrée Interne` (`RETOUR` / réintégration atelier)
+     3. `Bon de Sortie` / `Sortie Externe` (Envoi organes vers réparation/bobinage externe)
+     4. `Entrée Externe` (`REAPPRO` fournisseur ou retour réparation externe)
+     5. `COMMANDE` (Demande d'achat / suivi commande stock)
+   - **Flux Interne Atelier (`SOLO_EXPERT`)** : `Sortie Interne` (`CORRECTIVE`, `PREVENTIVE`, `AMELIORATIVE`, `USAGE` — sans `INVENTAIRE`) et `Entrée Interne` (`RETOUR`), avec liaison directe **BT Correctif** et **Tâche Préventive**, sans exposition de soldes magasin ni achats.
 
 ### 1.2 Philosophie Comparative : Pourquoi `PDR`, `Components` et `Parts` ont 3 Bases de Groupes Séparées
-
-Dans une usine industrielle, fusionner les groupes de **PDR**, d'**Organes (`Components`)** et de **Pièces d'atelier (`Parts`)** dans une table unique détruirait la sémantique métier. Le système maintient volontairement **trois clés SSOT distinctes** :
 
 | Dimension | 1. Magasin `PDR` (`Stock PDR`) | 2. Organes Rotatifs (`Components`) | 3. Pièces Structurelles (`Parts`) |
 | :--- | :--- | :--- | :--- |
 | **Clé SSOT du Groupe (Niv. 1)** | `STORAGE_KEYS.PDR_GROUPS` (`gmao_pdr_groups_v1`) | `STORAGE_KEYS.COMP_GROUPS` (`gmao_comp_groups_v2`) | `STORAGE_KEYS.PART_GROUPS` (`gmao_part_groups_v1`) |
 | **Page Référentielle (Niv. 1)** | `PdrGroupView.tsx` (`#pdr_groups`) | `CompGroupView.tsx` (`#comp_groups`) | `PartGroupView.tsx` (`#part_groups`) |
-| **Hiérarchie Complète** | **3 Niveaux :** `PdrGroup ➔ StockType ➔ StockItem (SKU)` | **4 Niveaux :** `CompGroup ➔ CompFamily ➔ CompTemplate ➔ Entrepôt` | **4 Niveaux :** `PartGroup ➔ PartType ➔ PartDesignation ➔ Entrepôt` |
-| **Nature Physique** | Articles fongibles & consommables achetés sur catalogue (roulements, joints, courroies, filtres, huiles, contacteurs). | Sous-ensembles électromécaniques complets et rotatifs ayant une identité propre (moteurs, pompes, réducteurs, variateurs). | Pièces mécaniques, d'usure ou d'usinage localisées sur la machine (arbres, flasques, engrenages, carters, bagues). |
-| **Mode de Gestion** | **Quantitatif pur ($O(1)$) :** `stockActuel = stockInitial + entrées − sorties` sur `ref`. | **Cycle de vie d'état :** `Actif (Monté)` ➔ `En réparation / Bobinage` ➔ `En réserve` ➔ `Réformé`. | **Localisation & Usinage Atelier :** Suivi par plan (`ref_plan`), nuance matière (`matiere_nuance`), brut et traitement thermique. |
-| **Politique & Canal Maintenance** | `REPLACING` (Remplacement standard par sortie magasin `Sortie Interne` + réapprovisionnement `PO`). | `REPAIRABLE` / `REPLACING` (Échange standard, rebobinage externe `SORT-EXT`, révision). | `REPAIRABLE` / `MODIFYING` / `REPLACING` (Fabrication `BR` ou rectification `RECT` à l'Atelier Mécanique `#corrective_atelier`). |
+| **Hiérarchie Complète** | **3 Niveaux :** `PdrGroup ➔ StockType ➔ Designation / SKU` | **4 Niveaux :** `CompGroup ➔ CompFamily ➔ CompTemplate ➔ Entrepôt` | **4 Niveaux :** `PartGroup ➔ PartType ➔ PartDesignation ➔ Entrepôt` |
+| **Nature Physique** | Articles fongibles & consommables catalogue (roulements, joints, courroies, filtres, huiles, contacteurs). | Sous-ensembles électromécaniques complets rotatifs (moteurs, pompes, réducteurs, variateurs). | Pièces mécaniques d'usure ou d'usinage (arbres, flasques, engrenages, carters, bagues). |
+| **Mode de Gestion** | **Quantitatif pur ($O(1)$) :** `stockActuel = stockInitial + entrées − sorties` sur `ref`. | **Cycle de vie d'état :** `Actif (Monté)` ➔ `En réparation / Bobinage` ➔ `En réserve` ➔ `Réformé`. | **Localisation & Usinage Atelier :** Plan (`ref_plan`), nuance matière, brut, traitement thermique (`BR / RECT`). |
 
 ---
 
-## 2. Invariant Mathématique de Stock & Moteur $O(1)$ (`IncrementalStockIndex`)
+## 2. Gouvernance & Projection Duale : `TEAM_FULL` vs `SOLO_EXPERT`
 
-### 2.1 Règle d'Or Non-Négociable
-Le stock physique actuel (`stockActuel` / `quantite`) d'un article **n'est jamais muté arbitrairement** sans trace. Il découle de l'équation fondamentale :
+Le groupe PDR lit `useWorkspaceProfile()` (`src/core/workspace/workspaceProfile.ts`) via deux drapeaux orthogonaux :
+- `hideStockBalances = !profile.moduleVisibility.showStockInventory`
+- `isSoloDirect = profile.governanceMode === 'SOLO_DIRECT'`
 
+| Capacité / Écran | Mode `TEAM_FULL` (Magasin & Achats Complets) | Mode `SOLO_EXPERT` (Expert Maintenance Autonome) |
+| :--- | :--- | :--- |
+| **`#stock` (`StockView` & Commandes `PO`)** | **Actif :** soldes temps réel, alertes `RUPTURE / ALERTE`, réservations Maker-Checker, valorisation multi-devises (`useCurrency()`), centre de réapprovisionnement `PO`. | **Masqué par défaut** (`showStockInventory: false`) sans aucune suppression de données (réactivable à tout moment). |
+| **`#pdr_groups`, `#types`, `#designations`** | **Actifs** avec compteurs `ARTICLES STOCK (SKU)`, colonnes `STOCK ACTUEL` / `ÉTAT` et champs `Stock Initial` / `Seuil`. | **100 % actifs pour la structuration catalogue par l'expert** ; masquent automatiquement les soldes/statuts de stock et les champs `Stock Initial` / `Seuil` (tout en préservant les valeurs stockées lors d'une édition). Bouton direct **`Sortie Rapide`** dans `DesignationView` (`desig-quick-sortie-btn`). |
+| **`#sortie` (`SortieRapideView`)** | **5 flux complets** + sous-onglets `Validation Terrain`, `Commandes & Livraisons` et `Réparation Externe` + blocage strict anti-stock négatif + soft-lock Maker-Checker. | **Formulaires internes uniquement** (`Sortie Interne` / `Entrée Interne`) ; sous-onglets `Commandes & Livraisons` et `Validation Terrain`, flux `Entrée Externe`, `Bon de Sortie` et mode `INVENTAIRE` masqués ; retrait autorisé même à stock `0` (zéro blocage de déficit magasin). |
+| **Liaison Directe Correctif (`BT`) & Préventif (`PM`)** | Optionnelle dans `SortieRapideView` (`source_bt_id` / `source_pm_task_id`), avec garantie zéro double déduction à la clôture du BT. | **Point central du workflow :** ouverture automatique d'un BT Correctif (`EN_COURS`, `__CREATE_NEW_BT__`) ou rattachement à un BT ouvert + liaison tâche préventive (`source_pm_task_id`), avec marquage `ALREADY_DEDUCTED_BY_STORE` et `execution_mode: 'SOLO_DIRECT'`. |
+| **Journal (`MouvementsJournalTable`) & Bons (`MovementVoucherModal`)** | Affiche les quantités (`−N` / `+N`), les équations de solde (`stock_avant → stock_apres`) et l'en-tête **`BON DE SORTIE DE STOCK (PDR)`**. | Affiche les **quantités retirées/réintégrées (`−N` / `+N`)** et la traçabilité machine/intervention ; **masque** `stock_avant → stock_apres` et `Équation Stock`, et génère le bon **`BON DE SORTIE ATELIER (PDR)`**. |
+| **`QuickMovementModal`** | Affiche `Stock Actuel`, `Nouveau Solde`, `Entrée Externe`, `Ajustement` et bloque le déficit de stock. | Masque soldes & flux externes/ajustement, autorise le retrait sans déficit et met à jour le registre **Tier 2 BOM** (`machineElementsLedger`). |
+
+---
+
+## 3. Invariant Mathématique de Stock, Liaison `BT / PM` & Anti-Double Déduction
+
+### 3.1 Équation Canonique & Moteur $O(1)$
 $$\text{Stock Actuel} = \text{Stock Initial} + \sum \text{Entrées Validées} - \sum \text{Sorties Validées}$$
 
-- **Calculateur SSOT** : `src/application/IncrementalStockIndex.ts` et `src/application/services/StockCalculationService.ts`.
-- **Complexité $O(1)$ en lecture** : `IncrementalStockIndex` maintient en mémoire une table de hachage indexée par `id_article` (`stockActuel`, `totalEntrees`, `totalSorties`, `lastEntry`, `lastExit`, `status`). Lors de l'ajout d'un mouvement via `onAddMouvement`, seul le compteur de l'article impacté est mis à jour en temps constant $O(1)$.
-- **Classification des natures de mouvements** :
-  - **Flux Positifs (`+ Entrée`)** : `Entrée`, `Retour` (retour magasin d'une pièce neuve non utilisée sur chantier), `Démontage` (réintégration en magasin après dépose contrôlée).
-  - **Flux Négatifs (`- Sortie`)** : `Sortie` (affectée à une machine/zone/technicien), `Consommation` (consommable d'atelier sans affectation machine obligatoire).
+- **Calculateurs SSOT :** `src/application/IncrementalStockIndex.ts` et `src/domain/pdr/services/StockCalculationService.ts` (ré-exporté par `src/core/domain/services/StockCalculationService.ts`).
+- **Exclusion des articles archivés (`computeStockKPIs`) :** `reactiveCalculationEngine.computeStockKPIs(stockItems)` (`src/services/reactiveCalculationEngine.ts`) exclut systématiquement les articles désactivés ou archivés (`is_active === false`, `actif === false`, `archived === true`, `statut === 'ARCHIVE' / 'ARCHIVEE'`) des compteurs `total`, `ok`, `alertes` et `ruptures`.
+- **Devises Dynamiques (`useCurrency`) :** L'ensemble des vues PDR (`StockView`, `StockCockpitBar`, `StockDataGridRow`, `StockReplenishmentModal`, `AddArticleModal`, `EditArticleModal`, `SortieExterneBobinageTab`, `useStockViewController`) utilise `useCurrency().symbol` — zéro devise codée en dur (`DH` / `MAD`).
 
-### 2.2 Stock Disponible vs Stock Réservé (Maker-Checker `VAL-1..VAL-5`)
-Lorsqu'un intervenant terrain (`OPERATOR` ou `TECHNICIAN`) enregistre une consommation PDR dans un Bon de Travail (`BT`), une exécution préventive ou une **Demande de Sortie Terrain** (`SortieDemand` au statut `PENDING_VALIDATION`), le stock physique (`stockActuel`) **n'est pas immédiatement débité**.
+### 3.2 Liaison Directe `SortieRapideView` ➔ Correctif (`BT`) & Préventif (`PM`)
+1. **Correctif (`action_id === 'CORRECTIVE'`) :**
+   - Sélecteur `sortie-link-bt-select` proposant `__CREATE_NEW_BT__` (crée immédiatement un BT `EN_COURS` séquentiel `BT-YYYY-NNN` dans `correctiveInterventions` + audit `BT_CREATED_FROM_SORTIE`) ou un BT ouvert existant (fusionne les pièces + audit `SORTIE_LINKED_TO_BT`).
+   - Chaque mouvement émis reçoit `source_bt_id`, et le BT est estampillé `stock_deducted: true`, `stock_effect: 'ALREADY_DEDUCTED_BY_STORE'` et `emitted_movement_ids`.
+   - **Garantie Multi-Bons (`isPartAlreadyDeductedByStoreBon` dans `storeBootstrapSlice.ts`) :** À la clôture du BT (`handleClotureIntervention`), la vérification croise le numéro de bon **et** `source_bt_id === btId`, garantissant **zéro double déduction** même lorsque plusieurs bons successifs ont été rattachés au même BT.
+2. **Préventif (`action_id === 'PREVENTIVE'`) :**
+   - Sélecteur `sortie-link-pm-select` alimenté par `activePreventiveTasks` (supporte les clés canoniques `id`, `id_tache`, `code_tache`, `id_machine_registered`, `id_machine`, `frequence`, `periodicite`).
+   - Chaque mouvement émis porte `source_pm_task_id` et `pm_task_label`, assurant la traçabilité directe des pièces consommées sur une gamme préventive.
+3. **Boucle Fermée Tier 2 BOM (`applyReplacementMovementToLedger`) :**
+   - Toute sortie ciblant une machine enregistrée (`SortieRapideView` ou `QuickMovementModal`) réinitialise les compteurs d'usure et incrémente le compteur de remplacement dans `STORAGE_KEYS.MACHINE_BOM` (`machineElementsLedger`).
 
-Pour éviter les doubles réservations ou les ruptures silencieuses avant validation par le Responsable Maintenance, le service `src/utils/stockReplenishmentUtils.ts` calcule :
-
-1. **`computeReservedStockMap(workOrders, preventiveExecutions, sortieDemands)`** : Agrège toutes les quantités engagées dans des dossiers `PENDING_VALIDATION` (hors demandes déjà réconciliées via `reconciledMovementIds`).
-2. **`stockDisponible = Math.max(0, stockActuel - stockReserve)`** : C'est ce **Stock Disponible net** qui déclenche les alertes de réapprovisionnement dès que $\text{stockDisponible} \le \text{seuil\_minimum}$.
-
----
-
-## 3. Cycle d'Achat & Réapprovisionnement (`ReplenishmentOrder` / `PO`)
-
-### 3.1 Formule de Quantité Suggérée
-Dans `computeStockReorderAlerts(stock, reservedMap)` (`src/utils/stockReplenishmentUtils.ts`), tout article vérifiant `stockDisponible <= seuilMin` génère une alerte classée en :
-- **`RUPTURE`** si `stockDisponible <= 0`
-- **`SEUIL_ATTEINT`** si `0 < stockDisponible <= seuilMin`
-
-La quantité recommandée à commander est :
-
-$$\text{suggestedOrderQty} = \max\left(1,\ (\text{seuilMin} \times 2) - \text{stockDisponible}\right)$$
-
-### 3.2 Machine à États Finis (FSM) des Commandes `PO`
-Les commandes d'achat (`STORAGE_KEYS.REPLENISHMENT_ORDERS`) suivent le cycle strict :
-
-```text
-DEMANDE ➔ COMMANDE ➔ RECU_PARTIEL ➔ RECU_CONFORME
-   │          │
-   └──────────┴────➔ ANNULE
-```
-
-### 3.3 Garde-Fous de Réception (`handleReceiveReplenishmentOrder` dans `useGmaoStore.ts`)
-- **Idempotence & Blocage de Double Réception** : Toute tentative de réception sur une commande déjà au statut `RECU_CONFORME` ou `ANNULE` est rejetée immédiatement.
-- **Plafonnement Strict (`Clamping`)** : Pour chaque ligne `line`, la quantité reçue à cet arrivage est bornée par le reliquat restant à livrer :
-  $$\text{acceptedNow} = \min\left(\text{receivedNow},\ \max(0,\ \text{requestedQty} - \text{alreadyReceivedQty})\right)$$
-- **Génération Automatique de Mouvements `Entrée`** : Chaque ligne où `acceptedNow > 0` génère automatiquement un mouvement magasin `type_mouvement: 'Entrée'` avec motif `[PO ${orderNumber}] Réception commande (${supplierName})`, incrémentant instantanément `IncrementalStockIndex`.
+### 3.3 Stock Disponible vs Réservé (`Maker-Checker VAL-1..VAL-5` — `TEAM_FULL`)
+- **`computeReservedStockMap(...)`** (`src/core/security/validationReconciliation.ts`) agrège toutes les quantités engagées dans des dossiers `PENDING_VALIDATION` (`correctiveInterventions`, `preventiveExecutions`, `sortieDemands`) non encore réconciliés.
+- **`stockDisponible = Math.max(0, stockActuel - stockReserve)`** contrôle la suffisance nette avant toute validation ou émission de sortie en `TEAM_FULL`.
 
 ---
 
-## 4. Réconciliation Maker-Checker des Demandes de Sortie Terrain (`SortieDemand`)
+## 4. Cycle d'Achat & Réapprovisionnement (`ReplenishmentOrder` / `PO` — `TEAM_FULL`)
 
-Dans `SortieRapideView.tsx`, l'atelier fonctionne selon deux profils opérationnels :
-- **Mode Magasinier / Superviseur (`Intervenant`)** : Enregistre directement un mouvement `Sortie` / `Entrée` définitif ou traite une demande terrain existante.
-- **Mode Terrain (`Demandeur`)** : Crée une `SortieDemand` (`DEM-XXXX`) qui attend validation.
-
-Lorsque le magasinier clique sur **« Traiter / Servir »** sur une demande terrain ou lorsqu'un responsable valide la demande dans le **Centre de Validation** (`src/utils/validationReconciliation.ts`) :
-1. Le système vérifie la suffisance du stock article par article avant d'écrire quoi que ce soit (**validation transactionnelle tout-ou-rien**).
-2. Les mouvements `Sortie` correspondants sont créés avec la référence de traçabilité `reconciledMovementIds`.
-3. La demande passe à `APPROVED` sans aucun risque de double déduction.
+- **Quantité Suggérée (`computeStockReorderAlerts` dans `src/utils/stockReplenishmentUtils.ts`) :**
+  $$\text{suggestedOrderQty} = \max\left(1,\ (\text{seuilMin} \times 2) - \text{stockDisponible}\right)$$
+- **FSM des Commandes `PO` (`STORAGE_KEYS.REPLENISHMENT_ORDERS`) :**
+  `DEMANDE ➔ COMMANDE ➔ RECU_PARTIEL ➔ RECU_CONFORME` (ou `ANNULE`).
+- **Garde-Fous de Réception (`handleReceiveReplenishmentOrder`) :** blocage idempotent sur commande déjà `RECU_CONFORME` ou `ANNULE`, plafonnement `acceptedNow = min(receivedNow, max(0, requestedQty - alreadyReceivedQty))`, et génération automatique des mouvements d'`Entrée`.
 
 ---
 
-## 5. Sécurité RBAC & Journal d'Audit Immuable (`AUDIT_EVENTS`)
+## 5. Sécurité RBAC, Audit Immuable (`AUDIT_EVENTS`) & Vérification Automatisée
 
 ### 5.1 Matrice des Permissions (`AuthorizationService.tsx` & `serverRbacPolicy.ts`)
 
-| Action / Ressource | `OPERATOR` | `TECHNICIAN` | `MANAGER` | `ADMIN` |
-| :--- | :---: | :---: | :---: | :---: |
-| Consultation du Stock (`stock.view`) | Non (sauf saisie terrain) | Oui | Oui | Oui |
-| Création / Édition d'Article (`stock.edit`) | Non | Non | **Oui** | **Oui** |
-| Suppression d'Article (`stock.delete`) | Non | Non | **Oui** | **Oui** |
-| Saisie de Demande / Mouvement (`movement.create`) | **Oui** (Demande) | **Oui** | **Oui** | **Oui** |
-| Approbation PO & Réception (`validation.approve`) | Non | Non | **Oui** | **Oui** |
+| Action / Ressource | `OPERATEUR` | `TECHNICIEN` | `RESPONSABLE_MAGASIN` | `RESPONSABLE_MAINT` | `ADMIN` (`TEAM` & `SOLO`) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| Consultation du Stock (`stock.view`) | ❌ | ✅ | ✅ | ✅ | ✅ |
+| Création / Édition d'Article (`stock.edit`) | ❌ | ❌ | ✅ | ✅ | ✅ |
+| Suppression / Archivage (`stock.delete`) | ❌ | ❌ | ❌ | ✅ | ✅ |
+| Mouvement / Demande (`movement.create`) | ✅ (Demande) | ✅ (Demande) | ✅ (Direct) | ✅ (Direct) | ✅ (Direct / `SOLO_DIRECT`) |
+| Validation Sorties & Réception `PO` (`movement.edit` / `validation.approve`) | ❌ | ❌ | ✅ | ✅ | ✅ |
 
-### 5.2 Événements Tracés dans `STORAGE_KEYS.AUDIT_EVENTS` (`AuditService.recordEvent`)
-Toutes les mutations critiques de ce groupe inscrivent un événement horodaté Append-Only avec l'état `before` et `after` :
-- **`STOCK_INITIAL_CHANGED`** : Modification du stock initial (`stock_initial`) d'un article dans `EditArticleModal`.
-- **`STOCK_PRICE_CHANGED`** : Modification du prix unitaire (`prix_unitaire` MAD) d'un article.
-- **`PO_CREATED`** : Création d'une demande d'approvisionnement (`DA` / `PO`).
-- **`PO_STATUS_CHANGED`** : Passage en commandé, réception partielle, réception conforme ou annulation.
-- **`VALIDATION_APPROVED` / `VALIDATION_REJECTED`** : Décision Maker-Checker sur une `SortieDemand`.
+### 5.2 Événements Tracés dans `STORAGE_KEYS.AUDIT_EVENTS`
+- `STOCK_INITIAL_CHANGED`, `STOCK_PRICE_CHANGED`, `PO_CREATED`, `PO_STATUS_CHANGED`
+- `VALIDATION_APPROVED` / `VALIDATION_REJECTED` (avec `executionMode: 'SOLO_DIRECT'` si applicable)
+- `BT_CREATED_FROM_SORTIE` et `SORTIE_LINKED_TO_BT` (traçabilité complète des liaisons Sortie Rapide ➔ Correctif)
 
----
-
-## 6. Cartographie des Fichiers Sources du Groupe
+### 5.3 Cartographie des Fichiers & Couverture Tests
 
 | Fichier | Rôle Architectural |
 | :--- | :--- |
-| `src/presentation/pages/stock/StockView.tsx` | Vue principale du magasin PDR, filtres cascadés `Group ➔ Type ➔ SKU` (+ `Non classé`), colonnes terrain `P2/P3` (`unite_mesure`, `criticite`, `ref_constructeur`, `delai_appro_jours`, `code_equivalents`), import/export Excel 3 feuilles, KPIs de valorisation et modales associées. |
-| `src/presentation/pages/referentiel/PdrGroupView.tsx` | **Page dédiée de Niveau 1 (`#pdr_groups`)** : gestion complète du référentiel `Groupes PDR` (`GRP-PDR-XX`), filtre `domaine_technique`, affectation des `default_policy_tags`, compteurs croisés (`Types`, `Articles`) et désactivation sécurisée via `safeDeleteOrDeactivatePdrGroup`. |
-| `src/presentation/pages/stock/components/PdrGroupsModal.tsx` | Raccourci modal depuis `StockView` partageant la même logique métier (`safeDeleteOrDeactivatePdrGroup`) que `PdrGroupView.tsx`. |
-| `src/domain/stock/pdrHierarchyService.ts` | Résolution hiérarchique (`resolvePdrHierarchy`), lecteurs unifiés `getGroupId` / `getGroupRecordId`, héritage des `policy_tags` (`getEffectivePdrPolicyTags`) et gardes de suppression/désactivation (`safeDeleteOrDeactivatePdrGroup`). |
-| `src/services/pdrHierarchyExcelService.ts` & `src/services/pdr/types/pdrExcelTypes.ts` | Moteur d'import/export Excel 3 feuilles (`PDR_GROUPS`, `PDR_TYPES`, `PDR_ITEMS`) prenant en charge tous les champs `P2/P3` avec modes `MERGE` et `REPLACE_CATALOG` et validation stricte sans perte silencieuse. |
-| `src/presentation/pages/stock/components/StockReplenishmentModal.tsx` | Centre de réapprovisionnement & commandes `PO` (sélection d'alertes, création de PO, réception partielle/totale, impression BC). |
-| `src/presentation/pages/stock/AddArticleModal.tsx` & `EditArticleModal.tsx` | Création et édition d'article avec sélection cascadée `Group ➔ Type`, champs `P2/P3` (`unite_mesure`, `criticite`, `ref_constructeur`, `code_equivalents`, `delai_appro_jours`, `domaine_technique`), tags `MaterialPolicyTag`, contrôle de doublon `ref` et `prix_unitaire` (MAD). |
-| `src/presentation/pages/movements/SortieRapideView.tsx` | Guichet opérationnel des 5 flux magasin, Demandes de Sortie Terrain, Bons de Sortie Externes, Vue Scindée et Assistant Wizard. |
-| `src/presentation/pages/referentiel/TypeView.tsx` | Gestion du référentiel `Types PDR` (`TYP-XX`) rattachés à `id_group` (+ filtre `Non classé`) avec compteurs croisés Désignations/Articles. |
-| `src/presentation/pages/referentiel/DesignationView.tsx` | Gestion du référentiel `Désignations PDR` avec filtre par Groupe/Type, préfixes intelligents et raccourcis vers Stock & Mouvements. |
-| `src/application/IncrementalStockIndex.ts` | Moteur de calcul incrémental $O(1)$ des quantités en stock et derniers mouvements par `ref`. |
-| `src/utils/stockReplenishmentUtils.ts` | Calcul pur des réservations Maker-Checker (`computeReservedStockMap`) et des alertes de réapprovisionnement (`computeStockReorderAlerts`). |
+| `src/presentation/pages/stock/StockView.tsx` & `hooks/useStockViewController.ts` | Vue magasin PDR (`TEAM_FULL`), filtres cascadés `Group ➔ Type ➔ SKU`, reset de pagination complet, `useCurrency()`, centre `PO`. |
+| `src/presentation/pages/movements/SortieRapideView.tsx` & `components/SortieInterneContextSection.tsx` | Guichet opérationnel 5 flux (`TEAM_FULL`) / flux atelier interne (`SOLO_EXPERT`), liaison directe `BT` & `PM`, `Maker-Checker` vs `SOLO_DIRECT`. |
+| `src/presentation/pages/warehouse/QuickMovementModal.tsx`, `MouvementsJournalTable.tsx`, `MovementVoucherModal.tsx` | Modale rapide, journal filtrable et bons imprimables adaptés à `hideStockBalances` + synchronisation BOM Tier 2. |
+| `src/presentation/pages/referentiel/PdrGroupView.tsx`, `TypeView.tsx`, `DesignationView.tsx` | Référentiel 3 niveaux (`#pdr_groups`, `#types`, `#designations`) autonome en `SOLO_EXPERT` et complet avec soldes en `TEAM_FULL`. |
+| `src/application/IncrementalStockIndex.ts` & `src/domain/pdr/services/StockCalculationService.ts` | Moteur mathématique $O(1)$ du stock. |
+| `src/services/reactiveCalculationEngine.ts` | Calcul réactif et `computeStockKPIs` avec exclusion des articles archivés. |
+| `src/tests/unit/PdrGroupSoloAndTeamHardening.test.tsx` | Suite de non-régression couvrant `SOLO_EXPERT` & `TEAM_FULL` (retrait stock 0, création BT auto, multi-bons zéro double déduction, liaison PM, journal/bon atelier, référentiels, devise ISO et exclusion archivés). |

@@ -26,7 +26,7 @@ relatedTabs:
 
 ## 1. Philosophie Industrielle : Les 4 Issues d'une Défaillance Corrective
 
-Dans une usine industrielle, une intervention corrective ne se résume pas toujours à « sortir une pièce de rechange (PDR) du magasin et clôturer le BT ». **CIOB GMAO Nexus v5.0.2** distingue strictement **4 issues opérationnelles** :
+Dans une usine industrielle, une intervention corrective ne se résume pas toujours à « sortir une pièce de rechange (PDR) du magasin et clôturer le BT ». **CIOB GMAO Nexus v5.1.2** distingue strictement **4 issues opérationnelles** :
 
 1. **Issue A — Dépannage direct / Remplacement PDR magasin :** Sortie d'une pièce standard du magasin (`IncrementalStockIndex`) et clôture du `BT` après validation `Maker-Checker`.
 2. **Issue B — Réparation externe d'un organe (`Sortie Externe`) :** Envoi d'un moteur en bobinage ou d'un variateur chez un sous-traitant externe (`SORT-EXT-xxx` dans `SortieExterneService`).
@@ -120,3 +120,14 @@ L'écran `#corrective_atelier` offre une vue industrielle complète :
    - **Filtrage par Tags de Politique Matérielle (`POLICY-TAGS-P1`) :** Lors de la sélection d'une cible dans le catalogue, le sélecteur met en évidence les éléments porteurs des tags `FABRICABLE_ATELIER` (pour `REALISATION`) et `REPARABLE_ATELIER` (pour `RECTIFICATION`) via `policyTagsService.ts`.
    - **Impression de la Fiche Officielle (`AtelierFabOrderPrintModal.tsx`) :** Cliquez sur l'icône **Imprimer (🖨️)** d'un bon pour générer l'ordre officiel d'usinage / rectification avec cartouche normalisé, spécifications techniques et cadres de visa (Émetteur Maintenance, Chef d'Atelier Mécanique, Contrôle Réception).
    - Un clic sur le badge du **`BT Lié`** bascule directement vers l'onglet **Bons de Travail (`#corrective_bt`)**.
+
+---
+
+## 5. Utilisation en Mode `TEAM_FULL` vs Mode `SOLO_EXPERT`
+
+| Aspect Opérationnel | Mode `TEAM_FULL` (Équipe Complète) | Mode `SOLO_EXPERT` (Ingénieur Terrain Autonome) |
+| :--- | :--- | :--- |
+| **Émission `BR / RECT` & Impression** | Émis par le technicien ou le responsable (`SM`), suivi par l'atelier mécanique puis validé au montage. | **100 % actif :** l'expert émet ses bons d'usinage/rectification (liés à un `BT` ou autonomes) et imprime l'ordre officiel `A4` pour l'usineur. |
+| **Réception & Montage** | Transition coordonnée entre l'atelier (`PRET_LIVRAISON`) et l'équipe maintenance (`RECEPTIONNE_MONTAGE`). | Bouton rapide **`Réceptionner Montage`** directement depuis la console **Intervention Live (`#corrective_live`)** ou `#corrective_atelier`. |
+| **Garde Anti-Clôture Fictive & Zéro Impact Stock PDR** | Clôture du `BT` bloquée tant que le bon atelier est actif ; zéro déduction sur `rawStock`. | **Strictement identique :** garantit la vérité des délais d'usinage même en exécution directe `SOLO_DIRECT`. |
+| **Coûts Atelier (`showFinance`)** | Valorisés dans la devise active (`useCurrency()`) et consolidés dans `cout_total`. | Masqués de l'affichage lorsque `showFinance: false` tout en conservant le suivi technique et les délais réels. |

@@ -52,11 +52,11 @@ La projection agit **uniquement sur la couche de présentation** (`FloatingSideb
 
 | Drapeau | Onglets / contrôles projetés ou masqués |
 | :--- | :--- |
-| `moduleVisibility.showFinance === false` | Masque `finance` dans la navigation + masque coûts/TCO/pertes horaires dans `ZonesView`, `EquipmentView`, `MachinesRegisteredView`, `MachinePassport360Modal` et `Entrepôt` (`requireHourlyCost: false`). |
-| `moduleVisibility.showStockInventory === false` | Masque `stock` (`sortie` et les catalogues `pdr_groups`, `types`, `designations` restent accessibles). |
+| `moduleVisibility.showFinance === false` | Masque `finance` dans la navigation + masque coûts/TCO/pertes horaires dans `ZonesView`, `EquipmentView`, `MachinesRegisteredView`, `MachinePassport360Modal`, `Entrepôt`, et le groupe Correctif (`AnalyseCorrectiveTab`, `InterventionLiveHandoffPanels`, `CorrectivePiecesTab`, `InterventionReportModal`). |
+| `moduleVisibility.showStockInventory === false` | Masque `stock` (`#stock` & `PO`), active `hideStockBalances` dans le groupe PDR (`PdrGroupView`, `TypeView`, `DesignationView`, `SortieRapideView`, `QuickMovementModal`, `MouvementsJournalTable`, `MovementVoucherModal`) : masque soldes/statuts/`Équation Stock`/flux externes/`INVENTAIRE`/`Commandes`, autorise les retraits internes à stock `0`, active le bon **`BON DE SORTIE ATELIER (PDR)`** et conserve la liaison directe `BT` Correctif (`source_bt_id`) & `PM` (`source_pm_task_id`). |
 | `moduleVisibility.showBlueprintsInPrimaryNav === false` | Masque `blueprints` uniquement (`families`, `templates`, `machines` et `nexus` restent **toujours** visibles dans le même ordre hiérarchique). |
 | `moduleVisibility.showTeamManagement === false` | **Ne masque PAS `#utilisateurs`** (`isTabVisibleInWorkspace('utilisateurs') === true`) : bascule `UtilisateursView` en mode **Équipe Terrain & Techniciens** (masque la colonne `Accès GMAO`, la modale mot de passe/RBAC, l'onboarding auth et les filtres `NO_ACCOUNT`/`NO_PASSWORD`/`DISABLED`) et rend le champ `Technicien` optionnel dans les alertes `Fiches Incomplètes` (`requireTechnician: false`). |
-| `governanceMode === 'SOLO_DIRECT'` | Masque `validation_center` + `canViewMakerCheckerValidation()` retourne `false`. |
+| `governanceMode === 'SOLO_DIRECT'` | Masque `validation_center` + `Validation Terrain` dans `SortieRapideView` + `canViewMakerCheckerValidation()` retourne `false`. |
 
 Lorsque le parent `Stock PDR` est cliqué dans `FloatingSidebar.tsx` en mode `SOLO_EXPERT`, `handleSelectParent` sélectionne le premier enfant autorisé **et** visible dans le profil actif (`sortie`) au lieu de forcer `stock`. Les écrans `zones`, `utilisateurs` et `equipment` demeurent toujours visibles dans la navigation.
 
@@ -100,3 +100,5 @@ Dans `src/presentation/pages/machines/components/MachinePassport360Modal.tsx` (o
   - Sérialisation/hydratation bidirectionnelle `config/system_flags.json` (29 fichiers canoniques préservés).
   - Ajout direct Tier 2 BOM dans `MachinePassport360Modal` sans Blueprint + blocage `SYSTEM_GENERAL`.
   - UI `WorkspaceModeSelectorCard` (`SOLO_LIGHT` verrouillé) & route Guide `settings_workspace_modes`.
+- `src/tests/unit/CorrectivePhaseAHardening.test.ts` : Gouvernance `SOLO_DIRECT` vs `TEAM_MAKER_CHECKER`, `LOTO`, `Fast-Track` et zéro double déduction dans le groupe Correctif.
+- `src/tests/unit/PdrGroupSoloAndTeamHardening.test.tsx` : Retrait `0`-stock en `SOLO_EXPERT`, création/liaison automatique `BT` (`BT_CREATED_FROM_SORTIE` / `source_bt_id`) & `PM` (`source_pm_task_id`), masquage des soldes/équations dans le journal, le bon atelier et les référentiels `PdrGroupView` / `TypeView` / `DesignationView`.

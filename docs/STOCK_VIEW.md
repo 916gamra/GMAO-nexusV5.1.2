@@ -8,7 +8,7 @@
 
 1. **معادلة الرصيد الوحيدة غير القابلة للالتفاف:**
    $$\text{stockActuel} = \text{stockInitial} + \text{entrées} - \text{sorties}$$
-   تُحسب حصرياً على مستوى مرجع الصنف (`ref`) عبر `src/application/IncrementalStockIndex.ts` ($O(1)$) و`src/application/services/StockCalculationService.ts`.
+   تُحسب حصرياً على مستوى مرجع الصنف (`ref`) عبر `src/application/IncrementalStockIndex.ts` ($O(1)$) و`src/domain/pdr/services/StockCalculationService.ts` (المُعاد تصديره عبر `src/core/domain/services/StockCalculationService.ts`).
 2. **عزل قطع الغيار الاستهلاكية (`PDR` vs `Entrepôt`):**
    - جدول `rawStock` (`gmao_raw_stock_v8`) مخصص حصرياً لقطع الغيار الاستهلاكية (`PDR`) التي تُخصم بالكمية.
    - المكونات الدوارة والأجزاء المركبة (`COMPONENT / PART` في `warehouseItems`) تُدار بدورة حياة الحالة في المستودع (`Entrepôt`) ولا تختلط بحسابات `rawStock`.
@@ -66,3 +66,16 @@
    - يفرض سقف الكمية المستلمة $\min(\text{quantiteRecueNow}, \text{remainingNeeded})$ لمنع تجاوز الكمية المطلوبة.
    - يولد تلقائياً حركة إدخال مخزني (`type: 'Entrée'`, `action_id: 'reapprovisionnement'`) ويعيد بناء فهرس المخزون عبر `movementRepository.bulkReplace` دون لمس كود محرك الحساب الأساسي.
    - يسجل أحداث `PO_CREATED`، `PO_RECEIVED`، و`PO_CANCELLED` في سجل التدقيق المؤسسي (`auditEvents`).
+
+---
+
+## 🧭 5. التوافق مع `TEAM_FULL` مقابل `SOLO_EXPERT`، العملة الديناميكية، واستبعاد المؤرشف
+
+1. **الإسقاط في وضع `SOLO_EXPERT` (`showStockInventory: false`) :**
+   - تُخفى شاشة **`#stock`** ومركز أوامر الشراء **`PO`** افتراضياً دون أي حذف للبيانات المخزنة (وقابلة لإعادة التفعيل فوراً من الإعدادات).
+   - يحتفظ الخبير بالتحكم المستقل الكامل في **المراجع الثلاثة للكتالوج (`#pdr_groups`، `#types`، `#designations`)** وفي شاشة **`Sortie & Entrée Rapide` (`#sortie`)** مع إخفاء أعمدة الأرصدة والحالات وحقول `Stock Initial / Seuil` (مع حفظ قيمها المخزنة دون مساس عند التعديل).
+2. **العملة الديناميكية (`useCurrency`) :**
+   - تستخدم جميع شاشات المخزون (`StockView`, `StockCockpitBar`, `StockDataGridRow`, `StockReplenishmentModal`, `AddArticleModal`, `EditArticleModal`, `useStockViewController`) رمز العملة الفعّال ديناميكياً دون أي رمز ثابت (`DH` / `MAD`).
+3. **استبعاد الأصناف المؤرشفة من المؤشرات (`computeStockKPIs`) :**
+   - يستبعد `reactiveCalculationEngine.computeStockKPIs` تلقائياً كل صنف مؤرشف أو معطّل (`is_active === false` / `statut === 'ARCHIVE'`) من عدادات `total`, `ok`, `alertes`, و`ruptures`.
+4. **الاختبار الآلي المعتمد :** `src/tests/unit/PdrGroupSoloAndTeamHardening.test.tsx`.

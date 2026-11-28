@@ -33,17 +33,22 @@ La maintenance corrective dans **CIOB GMAO Nexus v5.1.2** est un **moteur transa
 2. **Protection des Machines Archivées & Intégrité Référentielle :**
    - `handleAddDemandeIntervention` et `handleConvertToBt` rejettent toute création ou conversion ciblant une machine archivée (`status: 'ARCHIVEE'` ou `is_active === false` via `filterActiveMachines`).
    - `handleDeleteCorrectiveIntervention` interdit la suppression d'un `BT` possédant un Bon d'Atelier Mécanique actif (`EMIS`, `EN_COURS_FABRICATION`, `PRET_LIVRAISON`) ou une Expression de Besoin ouverte (`!isTerminalNeedStatus`), empêchant tout orphelin transactionnel.
-3. **Invariant de Déduction Unique du Stock PDR (`C1` — Zéro Double Déduction) :**
-   - Lors de la clôture directe (`handleClotureIntervention`) ou de l'approbation superviseur (`handleReviewInterventionValidation`), les mouvements de sortie PDR (`type: 'SORTIE'`, `id: MVT-COR-...`) sont émis **une seule fois** dans `store.mouvements` via `handleAddMouvement` (sans double écriture dans `useAppRouterProps.ts` et avec déduplication par `id` dans `stockSlice.ts`).
-   - Dans la console Live (`useInterventionLiveController.ts`), le solde disponible de chaque article `rawStock` est enrichi en temps réel via `StockCalculationService.calculateStockActuel(item, mouvements)` et tout dépassement cumulé du stock disponible est bloqué avant soumission ou clôture.
+3. **Invariant de Déduction Unique du Stock PDR (`C1` — Zéro Double Déduction & Liaison Multi-Bons) :**
+   - Lors de la clôture directe (`handleClotureIntervention`) ou de l'approbation superviseur (`handleReviewInterventionValidation`), les mouvements de sortie PDR sont émis **une seule fois** dans `store.mouvements` (sans double écriture dans `useAppRouterProps.ts` et avec déduplication par `id` dans `stockSlice.ts`).
+   - **Pont Direct `Sortie Rapide` ➔ `BT` (`source_bt_id` & `ALREADY_DEDUCTED_BY_STORE`) :** Toute sortie émise depuis `#sortie` avec création automatique de `BT` (`BT_CREATED_FROM_SORTIE`) ou rattachement à un `BT` ouvert (`SORTIE_LINKED_TO_BT`) estampille `source_bt_id` sur chaque mouvement. À la clôture, `isPartAlreadyDeductedByStoreBon(mouvements, bon, ref, btId)` croise le code bon **et** `source_bt_id`, garantissant zéro double déduction même en cas de bons multiples successifs.
+   - Dans la console Live (`useInterventionLiveController.ts`), le solde disponible de chaque article `rawStock` est enrichi en temps réel via `StockCalculationService.calculateStockActuel(item, mouvements)` en `TEAM_FULL` (bloquant tout dépassement cumulé) ; en `SOLO_EXPERT` (`!showStockInventory`), le retrait atelier est autorisé même à stock `0` sans blocage de déficit magasin.
+   - Protection **`PENDING_VALIDATION` dans Live** : un `BT` déjà soumis pour validation Maker-Checker est verrouillé en modification dans `InterventionLiveTab` tant que la décision superviseur n'est pas rendue.
 4. **Consignation Énergétique `LOTO` (`Lockout / Tagout` — `lotoService.ts`) :**
    - Tout `BT` marqué `requires_loto: true` démarre en `loto_status: 'ATTENTE_CONSIGNATION'`.
    - `canStartWorkWithLoto` bloque le passage effectif du `BT` en `EN_COURS` tant que la consignation (`handleConsignInterventionLoto` : pose cadenas, types d'énergie, vérification d'absence de tension `VAT`) n'est pas validée (`CONSIGNE`).
-   - `canCloseWorkWithLoto` bloque la clôture définitive (`CLOTURE`) tant que la déconsignation (`handleDeconsignInterventionLoto` : retrait cadenas par le consignateur ou override tracé `LOTO_BREAK_LOCK_OVERRIDE`) n'est pas finalisée (`DECONSIGNE`).
+   - `canCloseWorkWithLoto` bloque la clôture définitive (`CLOTURE`) tant que la déconsignation (`handleDeconsignInterventionLoto` : retrait cadenas par le consignateur ou override tracé `LOTO_BREAK_LOCK_OVERRIDE` autorisé aux `RESPONSABLE_MAINTENANCE` et `ADMIN` dans `LotoPermitPanel`) n'est pas finalisée (`DECONSIGNE`).
 5. **Vérité Industrielle des Délais d'Atelier (`COR-ATELIER-P0`) & Besoins (`COR-HANDOFF-P0`) :**
    - Tant qu'un Bon d'Atelier Mécanique interne (`BR-YYYY-NNN` / `RECT-YYYY-NNN`), une Sortie Externe (`SORT-EXT-xxx`) ou une Expression de Besoin bloquante (`BES-YYYY-NNN`) rattaché au `BT` est actif, le `BT` demeure en `EN_ATTENTE_PDR` (affiché sémantiquement **`ATTENTE ATELIER`** lorsqu'un ordre d'atelier est actif) et sa clôture est verrouillée.
 6. **Persistance SSOT du Rapport Technique `RCA` (`handleSaveInterventionReport`) :**
    - Les rapports techniques A4 et analyses de cause racine (`ICorrectiveTechnicalReport` : synthèse, tableau d'expertise composant/observation/impact, `extraRcaRows`, `root_cause_detail`, actions préventives proposées et visas) sont persistés directement dans `intervention.technical_report`, synchronisent `cause_racine` et `rapport_redige = 'OUI'`, et émettent un événement immuable `CORRECTIVE_RCA_SAVED` dans `STORAGE_KEYS.AUDIT_EVENTS`.
+7. **Projection Financière & Devise Dynamique (`useWorkspaceProfile` & `useCurrency`) :**
+   - Tous les montants et exports Excel utilisent la devise active configurée via `useCurrency()` (zéro `DH` / `MAD` codé en dur).
+   - Lorsque `moduleVisibility.showFinance === false` (par défaut en `SOLO_EXPERT`), les cartes/colonnes de valorisation financière (`cout_pdr`, `cout_atelier`, `cout_total`) sont masquées proprement dans `AnalyseCorrectiveTab`, `InterventionLiveHandoffPanels`, `CorrectivePiecesTab` et `InterventionReportModal` sans jamais altérer les calculs stockés en SSOT.
 
 ---
 
@@ -111,11 +116,12 @@ Le fichier `src/domain/corrective/services/WorkOrderStateMachine.ts` gouverne to
 
 | Dimension | Mode `TEAM_FULL` (`TEAM_MAKER_CHECKER`) | Mode `SOLO_EXPERT` (`SOLO_DIRECT` — Ingénieur Terrain + Équipe) |
 | :--- | :--- | :--- |
-| **Création DI & Conversion BT** | Opérateur crée la `DI` ➔ Superviseur convertit en `BT` et assigne un technicien. | Création `DI` + bouton 1-clic **`Créer BT & Démarrer Live ⚡`** (`handleConvertAndStartLive`) qui convertit la `DI` en `BT` (`EN_COURS`) et ouvre immédiatement le chronomètre Live. |
-| **Clôture & Déstockage PDR** | Le `TECHNICIEN` soumet (`PENDING_VALIDATION`, `stock_deducted: false`). Le superviseur réconcilie via `MakerCheckerReviewModal` (`VALIDATION_APPROVED`). | Clôture directe en 1 étape par `@admin` (`isSoloDirectAllowedForActor('ADMIN') === true`), déduction immédiate `1×` du stock PDR et traçabilité `executionMode: 'SOLO_DIRECT'` dans `AUDIT_EVENTS`. |
-| **Besoins (`BES`) & Atelier (`BR/RECT`)** | Circuit multi-acteurs complet (Technicien ➔ Superviseur ➔ Magasin / Atelier / Achats). | Circuit accéléré disponible via **`Fast-Track`** (`handleFastTrackNeedRequest`) et réception montage en 1 clic directement depuis la console Live. |
-| **Gestion des Techniciens Terrain** | Comptes individuels RBAC (`isTechnicianRole` / `matchesTechnicianRecord`) + assignation et suivi. | **100 % active sans multi-comptes :** répertoire des techniciens (`EquipeIntervenantsTab` avec préservation intégrale des métadonnées `...tech` et ID `TECH-XX` anti-collision), assignation sur `DI`/`BT`/`BR`, filtrage par intervenant et statistiques MTTR/charge par technicien. |
-| **Consignation `LOTO` & Rapport `RCA`** | Actifs avec contrôle croisé (override cadenas réservé aux superviseurs/admin). | **Actifs à l'identique** pour la sécurité physique et la mémoire technique post-mortem (`handleSaveInterventionReport`). |
+| **Création DI & Conversion BT** | Opérateur crée la `DI` ➔ Superviseur convertit en `BT` (`BT-YYYY-NNN` séquentiel) et assigne un technicien actif (techniciens archivés exclus de la recommandation). | Création `DI` + bouton 1-clic **`Créer BT & Démarrer Live ⚡`** (`handleConvertAndStartLive`) **OU** ouverture automatique d'un `BT` (`EN_COURS`) directement depuis **`Sortie & Entrée Rapide`** (`BT_CREATED_FROM_SORTIE`). |
+| **Clôture & Déstockage PDR** | Le `TECHNICIEN` soumet (`PENDING_VALIDATION`, `stock_deducted: false`, verrouillé dans Live). Le superviseur réconcilie via `MakerCheckerReviewModal` (`VALIDATION_APPROVED`). | Clôture directe en 1 étape par `@admin` (`isSoloDirectAllowedForActor('ADMIN') === true`), déduction unique `1×` (ou `ALREADY_DEDUCTED_BY_STORE` si sorti depuis `#sortie`), parcours Express Stock sans blocage de solde `0`, possibilité d'assigner/corriger le technicien exécutant à la clôture, et traçabilité `executionMode: 'SOLO_DIRECT'` dans `AUDIT_EVENTS`. |
+| **Besoins (`BES`) & Atelier (`BR/RECT`)** | Circuit multi-acteurs complet (Technicien ➔ Superviseur ➔ Magasin / Atelier / Achats). | Circuit accéléré via **`Fast-Track`** (`handleFastTrackNeedRequest`) et réception montage en 1 clic depuis la console Live. |
+| **Affichage Financier (`showFinance`)** | Coûts PDR, Atelier et TCO affichés dans la devise active (`useCurrency()`). | Coûts masqués par défaut (`showFinance: false`) dans `AnalyseCorrectiveTab`, `InterventionLiveHandoffPanels`, `CorrectivePiecesTab` et `InterventionReportModal` (réactivables à tout moment). |
+| **Gestion & Performance Techniciens** | Comptes individuels RBAC (`techScopedInterventions` unifié) + tableau *Performance & Charge* (MTTR + charge de vacation sur tous les techniciens actifs). | **100 % active sans multi-comptes :** répertoire des techniciens (`EquipeIntervenantsTab` avec préservation intégrale `...tech` et ID `TECH-XX` anti-collision), assignation/édition sur `DI`/`BT`/`BR`/clôture, et tableau de bord *Performance & Charge* (MTTR + charge de vacation pour tous les techniciens actifs). |
+| **Consignation `LOTO` & Rapport `RCA`** | Actifs avec contrôle croisé (override cadenas autorisé pour `RESPONSABLE_MAINTENANCE` & `ADMIN`). | **Actifs à l'identique** pour la sécurité physique et la mémoire technique post-mortem (`handleSaveInterventionReport`). |
 
 ---
 
@@ -139,3 +145,11 @@ Le fichier `src/domain/corrective/services/WorkOrderStateMachine.ts` gouverne to
 | **ADMIN (`TEAM` & `SOLO`)** | ✅ | ✅ (+ `Créer BT & Démarrer Live ⚡`) | ✅ (+ Clôture directe `SOLO_DIRECT`) | ✅ (Complet + Fast-Track) | ✅ (CRUD Complet) | ✅ |
 | **RESPONSABLE_MAGASIN** | ❌ | ❌ | ❌ | 👁️ (Servi Stock sur Besoin) | ❌ | ❌ |
 | **VIEWER (Observateur)** | ❌ | ❌ | ❌ | 👁️ (Lecture seule) | ❌ (Aucun bouton d'action) | ❌ (Refusé RO) |
+
+---
+
+## 7. Couverture de Tests Automatisés
+
+- `src/tests/unit/CorrectivePhaseAHardening.test.ts` : FSM anti-bypass, protection machines archivées, déduction unique `1×` du stock, `LOTO` consignation/déconsignation/override, `WorkshopOrder` & `NeedRequest` (`Fast-Track`), `SOLO_DIRECT` + `AUDIT_EVENTS`, et RBAC fail-closed.
+- `src/tests/unit/PdrGroupSoloAndTeamHardening.test.tsx` : Liaison directe `SortieRapideView` ➔ création auto `BT` (`BT_CREATED_FROM_SORTIE`), rattachement multi-bons via `source_bt_id` avec zéro double déduction à la clôture du `BT`.
+- `src/tests/unit/InterventionReportModal.test.tsx` : Rendu, persistance SSOT `RCA` (`handleSaveInterventionReport`) et sécurité RBAC du rapport technique A4.

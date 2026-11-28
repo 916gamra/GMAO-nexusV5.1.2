@@ -128,9 +128,24 @@
 
 ---
 
+## 🧭 7. المقارنة المعمارية بين `TEAM_FULL` و `SOLO_EXPERT` والربط المباشر بـ `BT / PM`
+
+يدعم `SortieRapideView.tsx` وضعين تشغيليين يعتمدان على `useWorkspaceProfile()` (`hideStockBalances = !profile.moduleVisibility.showStockInventory`, `isSoloDirect = profile.governanceMode === 'SOLO_DIRECT'`):
+
+| البُعد التشغيلي | وضع `TEAM_FULL` (الفريق الكامل) | وضع `SOLO_EXPERT` (الخبير المستقل) |
+| :--- | :--- | :--- |
+| **التدفقات والتبويبات** | التدفقات الـ 5 كاملة + `Validation Terrain` + `Commandes & Livraisons` + `Réparation Externe`. | **الاستمارات الداخلية فقط** (`Sortie Interne` لـ `CORRECTIVE / PREVENTIVE / AMELIORATIVE / USAGE` و`Entrée Interne` للرجوع)؛ تُخفى تلقائياً `INVENTAIRE` و`Entrée Externe` و`Bon de Sortie` و`Commandes` و`Validation Terrain`. |
+| **التحقق من الرصيد المخزني** | منع صارم للرصيد السالب + احتساب الحجز المؤقت `Maker-Checker` (`computeReservedStockMap`). | **بدون عرقلة للرصيد الصفري (`0`):** يسمح للخبير بسحب القطعة للآلة وتسجيل الكمية المسحوبة دون الانشغال برصيد الرفوف أو المشتريات. |
+| **الربط المباشر بـ `Corrective BT` و`Preventive PM`** | متاح (`sortie-link-bt-select` و`sortie-link-pm-select`) مع ختم `source_bt_id` و`source_pm_task_id`. | **ركيزة مركزية:** فتح تلقائي لـ `BT` تصحيحي (`EN_COURS` عبر `__CREATE_NEW_BT__` + حدث `BT_CREATED_FROM_SORTIE`) أو إلحاق بـ `BT` مفتوح (`SORTIE_LINKED_TO_BT`) مع وسم `ALREADY_DEDUCTED_BY_STORE` لضمان **صفر خصم مزدوج** عند الإغلاق (بما في ذلك حالة تعدد وصولات الصرف عبر `isPartAlreadyDeductedByStoreBon`) + ربط مباشر بمهام الوقائي (`source_pm_task_id`). |
+| **جدول الحركات ووصل الطباعة** | يعرض الكمية + معادلة الرصيد (`stock_avant → stock_apres`) + وصل **`BON DE SORTIE DE STOCK (PDR)`**. | يعرض **الكمية المسحوبة/المُرجعة فقط (`−N` / `+N`)** ويُخفي أرصدة المخزون و`Équation Stock` ويطبع **`BON DE SORTIE ATELIER (PDR)`**. |
+| **تحديث سجل BOM للآلة (`Tier 2`)** | تحديث تلقائي لـ `machineElementsLedger` عبر `applyReplacementMovementToLedger`. | تحديث تلقائي مطابق لـ `machineElementsLedger` عند كل سحب مرتبط بآلة مسجلة. |
+
+---
+
 ## 📌 ملخص سريع للمطورين ومستخدمي النظام
 
 > - **الملف المصدري:** `/src/presentation/pages/movements/SortieRapideView.tsx`
+> - **الاختبار الآلي المرجعي:** `/src/tests/unit/PdrGroupSoloAndTeamHardening.test.tsx`
 > - **ورقة إكسيل المطابقة:** `Mouvements`
-> - **المدخلات الأساسية:** الرمز المرجعي، الكمية، النوع، الإجراء، الآلة، الفني، المشرف، ومكان التخزين.
-> - **مخرجات الحساب:** تحديث فوري لرصيد المخزون الفعلي (`Stock Actuel`) في جدول `Stock_Actuel`.
+> - **المدخلات الأساسية:** الرمز المرجعي، الكمية، النوع، الإجراء، الآلة، الفني، المشرف، والربط المباشر بـ `BT` أو `PM`.
+> - **مخرجات الحساب:** تحديث فوري لرصيد المخزون الفعلي (`Stock Actuel`) في `TEAM_FULL`، وتوثيق كميات السحب وتحديث `BOM` والـ `BT` في `SOLO_EXPERT`.

@@ -83,9 +83,9 @@ const MODULE_ROADMAP: RoadmapGroupMeta[] = [
       en: 'Spare Parts Stock (PDR), Movements & Purchase Orders',
     },
     description: {
-      fr: 'Catalogue articles PDR (hiérarchie 3 niveaux Groupes ➔ Types ➔ Désignations/SKU, colonnes P2/P3), moteur O(1) IncrementalStockIndex, réservations Maker-Checker, 5 flux magasin et commandes fournisseurs (PO).',
-      ar: 'كتالوج قطع الغيار (هرمية 3 مستويات)، محرك الحساب الفوري IncrementalStockIndex، اعتمادات Maker-Checker، تدفقات المخزن الخمسة وأوامر الشراء (PO).',
-      en: '3-level PDR catalog (Groups ➔ Types ➔ Designations/SKU), O(1) IncrementalStockIndex engine, Maker-Checker reservations, 5 store workflows, and supplier POs.',
+      fr: 'Hiérarchie PDR 3 niveaux (Groupes ➔ Types ➔ Désignations/SKU) active en TEAM_FULL & SOLO_EXPERT : inventaire O(1), Maker-Checker et achats PO en Équipe Complète ; référentiel autonome, sorties/retours internes sans soldes et liaison directe BT Correctif / Préventif (zéro double déduction) en Solo Expert.',
+      ar: 'هرمية قطع الغيار من 3 مستويات (Groupes ➔ Types ➔ Désignations/SKU) نشطة في TEAM_FULL وSOLO_EXPERT: جرد فوري O(1) وMaker-Checker وأوامر شراء PO في الفريق الكامل؛ وكتالوج مستقل وسحب/إرجاع داخلي بدون أرصدة مع ربط مباشر بـ BT التصحيحي والوقائي (صفر خصم مزدوج) في Solo Expert.',
+      en: '3-level PDR hierarchy (Groups ➔ Types ➔ Designations/SKU) active in TEAM_FULL & SOLO_EXPERT: O(1) stock, Maker-Checker, and PO procurement in Full Team; autonomous catalog, balance-free internal issues/returns, and direct Corrective WO / Preventive linkage (zero double deduction) in Solo Expert.',
     },
     icon: Boxes,
     tabs: [

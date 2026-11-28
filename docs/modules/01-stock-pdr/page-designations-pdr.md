@@ -5,54 +5,51 @@ groupTitle: Stock PDR, Mouvements & Commandes (PO)
 docType: page
 audience: user
 tabId: designations
-title: Référentiel des Désignations PDR
-subtitle: Sous-familles normalisées d'articles et préfixes intelligents (Niveau 2)
-summary: Guide d'utilisation du référentiel des Désignations PDR permettant d'organiser les sous-catégories techniques sous chaque Type PDR et d'accéder directement aux stocks et mouvements.
+title: Référentiel des Désignations PDR (Niveau 3)
+subtitle: Références normalisées d'articles, préfixes intelligents et accès direct à la Sortie Rapide (TEAM_FULL & SOLO_EXPERT)
+summary: Guide d'utilisation du référentiel des Désignations PDR (Niveau 3 de la hiérarchie Groupes ➔ Types ➔ Désignations/SKU) en mode TEAM_FULL et SOLO_EXPERT, avec préfixes intelligents, masquage des soldes en Solo Expert et bouton direct Sortie Rapide.
 relatedTabs:
+  - pdr_groups
   - types
-  - stock
   - sortie
+  - stock
 ---
 
-# Référentiel des Désignations PDR (`Classification Niveau 2`)
+# Référentiel des Désignations PDR (`Classification Niveau 3 — #designations`)
 
-## 1. Rôle de cet Écran
+## 1. Rôle de cet Écran (`Hiérarchie Groupe ➔ Type ➔ Désignation / SKU`)
 
-Situé entre les **Types PDR** (Niveau 1) et les **Articles de Stock** (Niveau 3), l'écran **Désignations PDR** définit la nature fonctionnelle précise des pièces au sein d'une famille technique.
+L'écran **Désignations PDR (`DesignationView.tsx`)** constitue le **troisième niveau opérationnel** du catalogue PDR, directement rattaché à un **Type PDR (Niveau 2)** lui-même classé sous un **Groupe PDR (Niveau 1)** :
 
-**Exemple concret de hiérarchie :**
-- **Type PDR (Niveau 1)** : `TYP-01 — Roulements & Paliers`
-  - **Désignation PDR (Niveau 2)** : `ROUL-01 — Roulement Rigide à Billes`
-    - **Articles de Stock (Niveau 3)** : `SKF 6204-2RS`, `SKF 6205-2RS`, `FAG 6308-2Z`...
-  - **Désignation PDR (Niveau 2)** : `ROUL-02 — Palier Auto-Aligneur Fonte (UCP)`
-    - **Articles de Stock (Niveau 3)** : `UCP 205`, `UCP 208`...
+- **Groupe PDR (Niveau 1) :** `GRP-PDR-01 — Roulements & Paliers`
+  - **Type PDR (Niveau 2) :** `TYP-01 — Roulements Rigides à Billes`
+    - **Désignation / Référence (Niveau 3) :** `ROUL001 — Roulement 6205-2RS`, `ROUL002 — Roulement 6308-2Z`...
 
 ---
 
 ## 2. Fonctionnalités Clés de l'Écran
 
 ### A. Préfixe Intelligent Automatique
-Lorsque vous créez une nouvelle **Désignation PDR** et choisissez son **Type PDR parent** :
-- Le système génère automatiquement un **Code Désignation parlant** basé sur les premières lettres du Type suivi d'un compteur séquentiel (ex. `ROUL-01`, `COUR-02`, `ELEC-04`).
-- Cela garantit une codification propre, standardisée et immédiatement lisible par tous les magasiniers et techniciens.
+- Lors de la création d'une **Désignation PDR**, le système génère automatiquement un code normalisé basé sur le Type PDR parent suivi d'un compteur séquentiel (ex. `ROUL001`, `COUR002`, `ELEC004`).
 
-### B. Supervision Instantanée de l'État du Stock par Désignation
-Pour chaque Désignation PDR, le tableau récapitule :
-- **Le Nombre de Références (Articles)** appartenant à cette désignation.
-- **Le Cumul des Quantités en Stock** sur l'ensemble de ces références.
-- **Les Alertes de Rupture ou Seuil Minimum** : Si une référence de cette désignation est en rupture, un badge d'alerte s'affiche immédiatement sur la ligne.
-
-### C. Actions Rapides sans Quitter l'Écran
-Depuis chaque ligne de Désignation PDR, vous pouvez :
-1. **Voir les Articles (`Stock`)** : Ouvrir le catalogue **Stock Articles** pré-filtré sur cette désignation exacte.
-2. **Créer un Article (`+ Article`)** : Ouvrir la fenêtre d'ajout d'article avec le **Type** et la **Désignation** déjà pré-sélectionnés.
-3. **Déclencher un Mouvement (`Entrée` / `Sortie`)** : Lancer rapidement une opération magasin sur l'un des articles de cette sous-famille.
+### B. Accès Direct à la Sortie Rapide (`Sortie Rapide`)
+- Chaque ligne de désignation dispose d'un bouton direct **Sortie Rapide** (`onNavigateToQuickSortie`) qui bascule instantanément vers **`Sortie & Entrée Rapide` (`#sortie`)** avec la référence et la désignation déjà pré-remplies pour un prélèvement machine en quelques secondes.
 
 ---
 
-## 3. Bonnes Pratiques d'Organisation
+## 3. Comportement en `TEAM_FULL` vs `SOLO_EXPERT`
 
-- **Ne confondez pas Désignation et Référence Dimensionnelle** :
-  - La **Désignation PDR** décrit la *fonction* ou le *type géométrique* (ex. `Courroie Trapézoïdale Crantée`).
-  - L'**Article de Stock** porte la *dimension exacte ou référence constructeur* (ex. `Courroie XPA 1250`).
-- Cette séparation évite de multiplier inutilement des centaines de désignations et rend la recherche au guichet magasin ultra-rapide.
+| Élément d'Interface | Mode `TEAM_FULL` | Mode `SOLO_EXPERT` |
+| :--- | :--- | :--- |
+| **Création / Modification / Recherche de Désignations** | ✅ Complet | ✅ **100 % autonome** par l'expert maintenance |
+| **Colonnes `STOCK ACTUEL` & `ÉTAT` (`OK / ALERTE / RUPTURE`)** | ✅ Affichées + tri & export Excel stock | **Masquées automatiquement** (`hideStockBalances`) |
+| **Champs `Stock Initial` & `Seuil` dans la modale** | ✅ Éditables | **Masqués** (les valeurs déjà stockées en base sont **intégralement préservées** lors d'une modification) |
+| **Bouton direct vers `#stock`** | ✅ Affiché | Masqué (remplacé au premier plan par le bouton **`Sortie Rapide`**) |
+| **Bouton `Sortie Rapide` (`#sortie`)** | ✅ Actif | ✅ **Action principale** pour prélever la pièce sur une machine (`Corrective` / `Préventive`) |
+
+---
+
+## 4. Bonnes Pratiques d'Organisation
+
+- Utilisez des désignations claires et normalisées (ex. `Roulement 6205-2RS SKF`, `Courroie XPA 1250`, `Joint Spi 40x62x10`) afin que la recherche au guichet **`Sortie & Entrée Rapide`** et le raccordement aux **BT Correctifs** soient instantanés.
+- En **`SOLO_EXPERT`**, vous pouvez enregistrer vos nouvelles pièces à la volée dans `#designations` puis cliquer immédiatement sur **Sortie Rapide** pour les imputer sur une machine sans jamais saisir d'inventaire initial.

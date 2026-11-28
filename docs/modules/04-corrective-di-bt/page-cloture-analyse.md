@@ -76,7 +76,9 @@ L'onglet **Analyse Corrective (`#corrective_analyse`)** exploite les données r�
    - **Pareto par Machine (`correctiveParetoMachines`) :** Identifie les 20 % d'équipements responsables de 80 % des arrêts ou des interventions.
    - **Pareto par Anomalie (`correctiveParetoAnomalies`) :** Classe les symptômes récurrents.
    - **Pareto par Domaine Technique (`correctiveParetoTypes`) :** Répartition `Mécanique`, `Électrique`, `Hydraulique`, `Pneumatique`, `Automatisme`.
-3. **Boucle d'Amélioration Continue (`correctivePreventiveRecommendations`) :**
+3. **Tableau de Bord Performance & Charge des Techniciens (`AnalyseCorrectiveTab`) :**
+   - Affiche l'ensemble des **techniciens actifs** du parc (et non uniquement un échantillon partiel), avec leur **`MTTR` individuel**, le volume d'interventions traitées et la **charge de vacation (Shift Load)** pour équilibrer les affectations terrain.
+4. **Boucle d'Amélioration Continue (`correctivePreventiveRecommendations`) :**
    - Dès qu'un couple `(Machine, Anomalie)` franchit le seuil de récurrence critique, le moteur génère automatiquement une **Recommandation de Plan Préventif** pour transformer les dépannages répétitifs en gamme préventive systématique dans `#preventive`.
 
 ---
@@ -85,6 +87,7 @@ L'onglet **Analyse Corrective (`#corrective_analyse`)** exploite les données r�
 
 | Fonctionnalité | Mode `TEAM_FULL` (Équipe Complète) | Mode `SOLO_EXPERT` (Ingénieur Terrain + Équipe) |
 | :--- | :--- | :--- |
-| **Périmètre de visibilité** | Les techniciens voient leurs interventions assignées (`scopedInterventions`) ; les superviseurs/admins voient toute l'usine. | L'Ingénieur (`@admin`) visualise l'ensemble de l'usine et filtre par technicien terrain pour évaluer la performance individuelle de son équipe. |
-| **Rapport Technique A4 (`RCA`)** | Rédigé par le technicien ou l'ingénieur fiabilité et visé par le responsable maintenance (`CORRECTIVE_RCA_SAVED`). | **Identique et 100 % actif :** permet à l'expert solo de documenter ses analyses de causes racines (`RCA`) sur les pannes critiques et d'imprimer un rapport A4 professionnel pour la direction ou le client. |
-| **Pareto 80/20, `MTTR` / `MTBF` & Recommandations PM** | Pilotage par le service Méthodes / Fiabilité. | **Outil d'aide à la décision directe :** identifie immédiatement quelle machine ou quel technicien concentre les heures d'arrêt et quelles pannes récurrentes doivent passer en préventif. |
+| **Périmètre de visibilité** | Les techniciens voient leurs interventions assignées (`techScopedInterventions`) ; les superviseurs/admins voient toute l'usine. | L'Ingénieur (`@admin`) visualise l'ensemble de l'usine et pilote son équipe terrain depuis un tableau unique. |
+| **Rapport Technique A4 (`RCA`)** | Rédigé par le technicien ou l'ingénieur fiabilité et visé par le responsable maintenance (`CORRECTIVE_RCA_SAVED`). | **Identique et 100 % actif :** permet à l'expert solo de documenter ses analyses `RCA` sur les pannes critiques et d'imprimer un rapport A4 professionnel. |
+| **Valorisation Financière & Devise** | Coûts PDR, atelier et coûts totaux affichés et exportés dans la **devise active (`useCurrency()`)**. | Blocs et colonnes financières masqués automatiquement lorsque `showFinance: false` afin de garder une vue 100 % fiabilité/temps (réactivables à tout moment). |
+| **Pareto 80/20, `MTTR` / `MTBF` & Performance Techniciens** | Pilotage par le service Méthodes / Fiabilité. | **Outil d'aide à la décision directe :** suit le `MTTR` et la charge de vacation de **tous les techniciens actifs**, isole les machines critiques et propose les gammes préventives prioritaires. |

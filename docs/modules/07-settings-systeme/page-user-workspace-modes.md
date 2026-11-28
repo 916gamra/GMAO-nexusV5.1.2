@@ -68,10 +68,10 @@ Toutes les équipes de maintenance ne travaillent pas avec la même organisation
 | **Machines (`Familles ➔ Templates ➔ Machines`)** | ✅ Complet + Blueprints | ✅ Même hiérarchie (sans Blueprint) + BOM directe 360° + Tech optionnel | Simplifié (prévu) |
 | **Entrepôt Organes & Parts (4 Niveaux)** | ✅ 7 écrans + Responsable + Coûts | ✅ Mêmes 7 écrans (sans Responsable ni coûts) | Optionnel (prévu) |
 | **Zones, Équipe Terrain & Utilités (`#zones`, `#utilisateurs`, `#equipment`)** | ✅ Complets + Comptes RBAC + Coûts 12m | ✅ **Tous visibles** : Zones (heures d'arrêt), Équipe Terrain (charge + transfert 1 clic, sans multi-comptes) & Utilités (sans coûts, Tech optionnel) | Simplifié (prévu) |
-| **Correctif (`DI / BT / Atelier / Besoins`)** | ✅ Complet | ✅ Complet (Exécution directe) | Simplifié (prévu) |
+| **Correctif (`DI / BT / Live / Atelier / Besoins`)** | ✅ Complet (Maker-Checker + Coûts ISO) | ✅ Complet (`SOLO_DIRECT`, Express Stock sans blocage `0`, `Fast-Track`, édition technicien à la clôture, coûts masqués, MTTR/Shift tous techniciens) | Simplifié (prévu) |
 | **Préventif & Compteurs** | ✅ Complet | ✅ Complet (Exécution directe) | Simplifié (prévu) |
-| **Journal de retrait PDR (`Sortie Rapide`)** | ✅ Actif | ✅ Actif | Simplifié (prévu) |
-| **Inventaire Magasin & Finance** | ✅ Visibles | Masqués (réactivables) | Masqués |
+| **Catalogue & Sortie Rapide PDR (`Groupes`, `Types`, `Désignations`, `Sortie`)** | ✅ 5 flux + Soldes + Maker-Checker + Liaison `BT`/`PM` | ✅ **Autonome sur Groupes/Types/Désignations** + **Sortie/Entrée Interne** sans soldes ni achats + **Liaison directe `BT` Correctif & `PM`** + Bon Atelier | Simplifié (prévu) |
+| **Inventaire Magasin (`Stock`, `PO`) & Finance** | ✅ Visibles | Masqués (réactivables à tout moment) | Masqués |
 | **Sécurité `LOTO` & Journal d'Audit** | ✅ Toujours actifs | ✅ Toujours actifs (`executionMode: SOLO_DIRECT`) | ✅ Toujours actifs |
 
 ---
@@ -104,5 +104,9 @@ Voici l'ordre logique recommandé pour exploiter toute la puissance technique du
      - **Components :** `Groupes Organes ➔ Familles Organes ➔ Modèles Organes ➔ Entrepôt`
      - **Parts :** `Groupes Parts ➔ Types Parts ➔ Désignations Parts ➔ Entrepôt`
    - Dans **Entrepôt (`#entrepot`)**, la colonne *Responsable* et les montants financiers sont masqués ; la **Santé Technique `/100`** et l'archivage sécurisé restent pleinement actifs.
-4. **Exécuter vos Interventions & Retraits en Direct (`#corrective_bt`, `#preventive`, `#sortie`) :**
-   - Créez et clôturez vos **BT Correctifs**, travaux d'**Atelier Mécanique (`BR / RECT`)**, **Tâches Préventives** et **Sorties Rapides PDR** directement sans file d'attente de validation, tout en conservant le journal d'audit complet et les garde-fous `LOTO`.
+4. **Structurer votre Catalogue PDR & Enregistrer vos Retraits Atelier (`#pdr_groups` ➔ `#types` ➔ `#designations` ➔ `#sortie`) :**
+   - Créez vos **Groupes PDR**, **Types PDR** et **Désignations** en toute autonomie, sans aucun champ de solde ou d'inventaire initial.
+   - Depuis **`#designations`** (bouton **Sortie Rapide**) ou directement depuis **`#sortie`**, enregistrez vos **Sorties Internes** vers vos machines (`Corrective`, `Préventive`, `Amélioration`, `Usage`) et vos **Entrées Internes (Retours)** — même à solde `0`, sans blocage magasin.
+   - **Liaison directe Correctif & Préventif :** lors d'une sortie **`CORRECTIVE`**, sélectionnez **`+ Créer et lier automatiquement un nouveau BT Correctif (EN_COURS)`** (ou un BT ouvert existant) pour enregistrer instantanément votre dépannage avec garantie **zéro double déduction** ; lors d'une sortie **`PREVENTIVE`**, liez directement la gamme préventive concernée. Le journal affiche uniquement vos quantités (`−N` / `+N`) et imprime un **`BON DE SORTIE ATELIER (PDR)`**.
+5. **Exécuter vos Interventions Correctives & Préventives en Direct (`#corrective_di`, `#corrective_bt`, `#corrective_live`, `#preventive`) :**
+   - Convertissez une `DI` en **`Créer BT & Démarrer Live ⚡`**, utilisez **Express Stock** & **Fast-Track**, assignez ou corrigez le technicien exécutant à la clôture, suivez le **`MTTR` et la charge de vacation de tous vos techniciens actifs** dans `#corrective_analyse`, et conservez intacts les garde-fous **`LOTO`**, **Atelier Mécanique (`BR / RECT`)** et **Rapport Technique `RCA`**.
