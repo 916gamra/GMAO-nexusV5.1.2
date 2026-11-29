@@ -200,7 +200,9 @@ test.describe('CIOB GMAO Nexus v5.1.2 - Core E2E & SSOT Verification (E2E-P2)', 
     await onboardingCard.getByRole('button', { name: /Ajouter Tech/i }).click();
 
     // 2e. Verify minimum baseline achieved & dismiss wizard
-    await expect(onboardingCard.getByText(/Prêt pour l'exploitation/i)).toBeVisible();
+    const readyBadge = onboardingCard.getByTestId('contextual-guide-ready-badge');
+    await expect(readyBadge).toBeVisible();
+    await expect(readyBadge).toHaveText(/Prêt pour l'exploitation/i);
     await page.getByTestId('c4-onboarding-dismiss-btn').click();
 
     // Step 3: Verify refactored StockView renders cleanly

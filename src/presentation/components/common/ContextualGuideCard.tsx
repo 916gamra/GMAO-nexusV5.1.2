@@ -208,7 +208,10 @@ export function ContextualGuideCard({
                 </span>
               )}
               {readyBadge && (
-                <span className="px-2.5 py-0.5 rounded-full text-[10.5px] font-mono font-bold bg-emerald-100 text-emerald-900 border border-emerald-300">
+                <span
+                  data-testid="contextual-guide-ready-badge"
+                  className="px-2.5 py-0.5 rounded-full text-[10.5px] font-mono font-bold bg-emerald-100 text-emerald-900 border border-emerald-300"
+                >
                   {readyBadge}
                 </span>
               )}
