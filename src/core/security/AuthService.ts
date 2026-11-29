@@ -1286,6 +1286,94 @@ export class AuthService {
     return this.saveSignedSession(sessionPayload);
   }
 
+  /**
+   * SEC-RESET-P1: Strict Dual-Key (`Clé 1` AND `Clé 2`) verification before Factory Reset.
+   * Requires both the active Local Activation Code (`Clé 1`) AND the primary `@admin` password (`Clé 2`).
+   * Evaluates both secrets concurrently and emits a unified generic error on mismatch.
+   */
+  async verifyDualKeyForFactoryReset(params: {
+    licenseKey: string;
+    adminPassword: string;
+  }): Promise<{ verified: true }> {
+    const cleanLicenseKey = String(params?.licenseKey || '').trim();
+    const cleanAdminPassword = String(params?.adminPassword || '').trim();
+
+    if (!this.isLicenseActivated()) {
+      throw new Error(
+        "Le système n'est pas encore activé. Utilisez la confirmation manuelle RESET."
+      );
+    }
+
+    if (!cleanLicenseKey || !cleanAdminPassword) {
+      throw new Error(
+        "Autorisation à double clé obligatoire : saisissez la Clé 1 (Code d'activation local) ET la Clé 2 (Mot de passe Administrateur @admin)."
+      );
+    }
+
+    if (
+      looksLikeStoredVerifierOrHash(cleanLicenseKey) ||
+      looksLikeStoredVerifierOrHash(cleanAdminPassword)
+    ) {
+      throw new Error(
+        "Format d'autorisation invalide : les empreintes cryptographiques stockées ne peuvent pas être utilisées."
+      );
+    }
+
+    const users = this.getStoredUsersList();
+    const adminAcc = users.find(
+      (u) =>
+        String(u.username || '').toLowerCase() === 'admin' ||
+        String(u.id || '').toLowerCase() === 'admin'
+    );
+    const adminHash = String(adminAcc?.passwordHash || '').trim();
+    if (!adminHash || adminHash.includes('_init_seed')) {
+      throw new Error("Le compte Administrateur (@admin) n'est pas initialisé.");
+    }
+
+    const [isLicenseValid, isAdminPasswordValid] = await Promise.all([
+      LicenseGateService.verifyLicenseKey(cleanLicenseKey, { touchLastAuth: false }),
+      SecurityService.comparePassword(cleanAdminPassword, adminHash),
+    ]);
+
+    if (!isLicenseValid || !isAdminPasswordValid) {
+      throw new Error(
+        "Autorisation refusée : la Clé 1 (Code d'activation local) ou la Clé 2 (Mot de passe @admin) est incorrecte."
+      );
+    }
+
+    return { verified: true };
+  }
+
+  /**
+   * SEC-RESET-P1: Complete deep wipe of all client-side persistence tiers
+   * (RAM caches, sessionStorage, localStorage, Vault, IndexedDB `CIOB_GMAO_INDUSTRIAL_DB`,
+   * and WebCrypto keystore `gmao_security_keystore_v1`).
+   */
+  async performFactoryResetWipe(): Promise<void> {
+    this.logout();
+    vaultService.clearMasterPin?.();
+    storageService.clearCache();
+    LicenseGateService.clearLicenseRecord();
+
+    await Promise.allSettled([
+      indexedDBService.wipeAllStoresAndDeleteDb(),
+      SecurityService.purgeKeystore(),
+    ]);
+
+    try {
+      const ls = getSafeLocalStorage();
+      ls?.clear();
+    } catch {
+      // ignore blocked storage
+    }
+    try {
+      const ss = getSafeSessionStorage();
+      ss?.clear();
+    } catch {
+      // ignore blocked storage
+    }
+  }
+
   logout() {
     AuthService._volatileSessionStr = null;
     clearClientServerSessionToken();
@@ -1309,19 +1397,17 @@ export class AuthService {
         sessionStr = AuthService._volatileSessionStr;
       }
 
-      // 2. Migration fallback: Check if old localStorage session exists, migrate it, then remove from localStorage
+      // 2. Legacy localStorage cleanup: remove any stale localStorage session; only carry over if HMAC-signed
+      let migratedFromLocal = false;
       if (!sessionStr) {
         const ls = getSafeLocalStorage();
         if (ls) {
           try {
             const legacyLocalStr = ls.getItem(SESSION_KEY);
             if (legacyLocalStr) {
-              sessionStr = legacyLocalStr;
-              AuthService._volatileSessionStr = legacyLocalStr;
               ls.removeItem(SESSION_KEY);
-              if (ss) {
-                ss.setItem(SESSION_KEY, sessionStr);
-              }
+              sessionStr = legacyLocalStr;
+              migratedFromLocal = true;
             }
           } catch {
             // ignore storage errors
@@ -1331,7 +1417,7 @@ export class AuthService {
 
       if (!sessionStr) return null;
 
-      let parsed;
+      let parsed: any;
       try {
         parsed = JSON.parse(sessionStr);
       } catch {
@@ -1339,30 +1425,53 @@ export class AuthService {
         return null;
       }
 
-      // Verify HMAC token signature if wrapped envelope
-      if (parsed && parsed.token && parsed.payload) {
-        try {
-          const verifiedPayload = SecurityService.verifyToken(parsed.token);
-          // Sliding session renewal: auto-refresh if token is older than 24 hours
-          const nowSec = Math.floor(Date.now() / 1000);
-          if (verifiedPayload.iat && nowSec - verifiedPayload.iat > 24 * 60 * 60) {
-            return this.saveSignedSession(verifiedPayload);
-          }
-          return verifiedPayload;
-        } catch {
-          // Token expired naturally or invalid signature: clear expired session cleanly
+      // 3. Fail-Closed HMAC signature enforcement: reject any unsigned or malformed session object
+      if (
+        !parsed ||
+        typeof parsed !== 'object' ||
+        typeof parsed.token !== 'string' ||
+        !parsed.token.trim() ||
+        !parsed.payload ||
+        typeof parsed.payload !== 'object'
+      ) {
+        this.logout();
+        return null;
+      }
+
+      try {
+        const verifiedPayload = SecurityService.verifyToken(parsed.token);
+        if (
+          !verifiedPayload ||
+          typeof verifiedPayload !== 'object' ||
+          !verifiedPayload.username ||
+          !verifiedPayload.role
+        ) {
           this.logout();
           return null;
         }
-      }
 
-      // Legacy plain session upgrade: sign and convert
-      if (parsed && parsed.username && parsed.role) {
-        const signed = this.saveSignedSession(parsed);
-        return signed;
-      }
+        if (migratedFromLocal) {
+          AuthService._volatileSessionStr = sessionStr;
+          if (ss) {
+            try {
+              ss.setItem(SESSION_KEY, sessionStr);
+            } catch {
+              // ignore storage errors
+            }
+          }
+        }
 
-      return null;
+        // Sliding session renewal: auto-refresh if token is older than 24 hours
+        const nowSec = Math.floor(Date.now() / 1000);
+        if (verifiedPayload.iat && nowSec - verifiedPayload.iat > 24 * 60 * 60) {
+          return this.saveSignedSession(verifiedPayload);
+        }
+        return verifiedPayload;
+      } catch {
+        // Token expired naturally or invalid HMAC signature: purge cleanly (Fail-Closed)
+        this.logout();
+        return null;
+      }
     } catch {
       // Clear corrupt session
       this.logout();

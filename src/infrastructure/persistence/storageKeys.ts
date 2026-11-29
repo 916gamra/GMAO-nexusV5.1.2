@@ -97,6 +97,7 @@ export const STORAGE_KEYS = {
   AUTH_ACCOUNTS: 'gmao_auth_accounts_v2',
   LICENSE_RECORD: 'gmao_license_record_v1',
   REMEMBERED_LICENSE_KEY: 'gmao_workshop_remembered_license_v1',
+  LOGIN_ATTEMPTS: 'gmao_login_attempts_v1',
   ONBOARDING_DISMISSED: 'gmao_onboarding_dismissed_v1',
   ERROR_REPORTS: 'gmao_error_reports',
   ANALYTICS_EVENTS: 'gmao_analytics_events',

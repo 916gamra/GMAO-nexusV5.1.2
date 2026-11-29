@@ -79,6 +79,7 @@ Toute clé absente de ce registre est considérée comme **legacy** (`LEGACY_KEY
 | `FULL_STATE_SNAPSHOT`| `gmao_full_state_v1` | Snapshot complet utilisé pour l'export/restauration et la synchronisation (`IndexedDB` / `BroadcastChannel`), purgé lors d'un `clearAllForRealFactory` | Objet JSON |
 | `TABS_CAPSULE_MODE` | `gmao_tabs_capsule_mode` | Position d'affichage de la capsule des sous-onglets (`Header` inline ou `TabsCapsuleBar` flottante haut/bas) | `'inline'` \| `'floating_top'` \| `'floating_bottom'` |
 | `DESKTOP_SIDEBAR_COLLAPSED` | `gmao_desktop_sidebar_collapsed` | État replié/déployé de la barre latérale fixe sur écran bureau (`SIDEBAR_STYLE === 'standard'`) | `'true'` \| `'false'` |
+| `LOGIN_ATTEMPTS` | `gmao_login_attempts_v1` | Compteurs chiffrés AES-256-GCM des tentatives d'authentification et de réinitialisation (verrouillage anti-bruteforce persistant multi-onglets) | Enveloppe chiffrée `AG1:...` |
 
 ---
 

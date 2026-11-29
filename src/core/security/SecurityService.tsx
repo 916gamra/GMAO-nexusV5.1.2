@@ -106,6 +106,43 @@ export class SecurityService {
     return this._initPromise;
   }
 
+  /**
+   * Purges all cached/volatile security material and deletes the non-extractable
+   * IndexedDB keystore (`gmao_security_keystore_v1`). Used exclusively during an
+   * authorized Dual-Key Factory Reset.
+   */
+  static async purgeKeystore(): Promise<void> {
+    this._secureValueCache.clear();
+    this._volatileLocalFallback.clear();
+    this._volatileSessionFallback.clear();
+    this._volatileInstanceKey = null;
+    this._initPromise = null;
+
+    if (typeof indexedDB === 'undefined') {
+      return;
+    }
+
+    await new Promise<void>((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          resolve();
+        }
+      };
+      const timer = setTimeout(done, 800);
+      try {
+        const req = indexedDB.deleteDatabase(KEYSTORE_DB_NAME);
+        req.onsuccess = done;
+        req.onerror = done;
+        req.onblocked = done;
+      } catch {
+        done();
+      }
+    });
+  }
+
   private static readAndRemoveLegacyLocalStorageKey(): string | null {
     try {
       const ls = getSafeLocalStorage();

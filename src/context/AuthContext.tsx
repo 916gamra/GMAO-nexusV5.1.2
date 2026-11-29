@@ -18,6 +18,7 @@ import {
   ensureFreshServerSession,
   revokeServerSession,
 } from '../core/security/serverSessionClient';
+import { STORAGE_KEYS } from '../infrastructure/persistence/storageKeys';
 
 const AuthContext = createContext<any>(null);
 
@@ -40,69 +41,88 @@ const LoginSchema = z.object({
     .max(128, "Le code d'activation local est trop long"),
 });
 
-function getStoredAttempts() {
-  try {
-    const saved = SecurityService.getSessionSecure('gmao_login_attempts');
-    if (saved && typeof saved === 'object') {
-      return new Map(Object.entries(saved));
-    }
-  } catch {
-    // ignore
-  }
-  return new Map();
-}
-
-function persistAttempts(map) {
-  try {
-    const obj = Object.fromEntries(map.entries());
-    SecurityService.saveSessionSecure('gmao_login_attempts', obj);
-  } catch {
-    // ignore
-  }
-}
-
-let loginAttemptsMap: Map<string, any> | null = null; // username -> { count, lockUntil }
+const LOGIN_ATTEMPTS_KEY = STORAGE_KEYS.LOGIN_ATTEMPTS || 'gmao_login_attempts_v1';
+const FACTORY_RESET_RATE_LIMIT_KEY = '__factory_reset_attempts__';
 const MAX_LOGIN_ATTEMPTS = 5;
 const LOCKOUT_DURATION_MS = 15 * 60 * 1000; // 15 minutes
 
-function getAttemptsMap(): Map<string, any> {
-  if (!loginAttemptsMap) {
-    loginAttemptsMap = getStoredAttempts();
+/**
+ * Reads persistent AES-256-GCM encrypted brute-force attempt counters from localStorage.
+ * Re-reads on every check/mutation so opening a new tab or refreshing cannot bypass active lockouts.
+ */
+function getAttemptsMap(): Map<string, { count: number; lockUntil: number | null }> {
+  const map = new Map<string, { count: number; lockUntil: number | null }>();
+  try {
+    const saved = SecurityService.getSecure(LOGIN_ATTEMPTS_KEY);
+    if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+      const now = Date.now();
+      for (const [k, v] of Object.entries(saved)) {
+        if (!v || typeof v !== 'object') continue;
+        const rec = v as { count?: unknown; lockUntil?: unknown };
+        const count = Number(rec.count) || 0;
+        const lockUntil =
+          typeof rec.lockUntil === 'number' && Number.isFinite(rec.lockUntil)
+            ? rec.lockUntil
+            : null;
+        if (lockUntil && now >= lockUntil) {
+          continue;
+        }
+        if (count > 0 || lockUntil) {
+          map.set(k, { count, lockUntil });
+        }
+      }
+    }
+  } catch {
+    // ignore corrupt storage and fall back to empty map
   }
-  return loginAttemptsMap;
+  return map;
 }
 
-function checkRateLimit(username) {
+function persistAttempts(map: Map<string, { count: number; lockUntil: number | null }>) {
+  try {
+    const obj = Object.fromEntries(map.entries());
+    if (Object.keys(obj).length === 0) {
+      SecurityService.removeSecure(LOGIN_ATTEMPTS_KEY);
+      return;
+    }
+    SecurityService.saveSecure(LOGIN_ATTEMPTS_KEY, obj);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function checkRateLimit(bucketKey: string, lockMessagePrefix = 'Compte temporairement verrouillé') {
   const attempts = getAttemptsMap();
-  const record = attempts.get(username);
+  const record = attempts.get(bucketKey);
   if (!record) return;
   if (record.lockUntil && Date.now() < record.lockUntil) {
     const remainingMinutes = Math.ceil((record.lockUntil - Date.now()) / 60000);
     throw new Error(
-      `Compte temporairement verrouillé (${remainingMinutes} min restantes). Trop de tentatives.`
+      `${lockMessagePrefix} (${remainingMinutes} min restantes). Trop de tentatives.`
     );
   }
   if (record.lockUntil && Date.now() >= record.lockUntil) {
-    attempts.delete(username);
+    attempts.delete(bucketKey);
     persistAttempts(attempts);
   }
 }
 
-function recordFailedAttempt(username) {
+function recordFailedAttempt(bucketKey: string) {
   const attempts = getAttemptsMap();
-  const record = attempts.get(username) || { count: 0, lockUntil: null };
+  const record = attempts.get(bucketKey) || { count: 0, lockUntil: null };
   record.count += 1;
   if (record.count >= MAX_LOGIN_ATTEMPTS) {
     record.lockUntil = Date.now() + LOCKOUT_DURATION_MS;
   }
-  attempts.set(username, record);
+  attempts.set(bucketKey, record);
   persistAttempts(attempts);
 }
 
-function resetFailedAttempts(username) {
+function resetFailedAttempts(bucketKey: string) {
   const attempts = getAttemptsMap();
-  attempts.delete(username);
-  persistAttempts(attempts);
+  if (attempts.delete(bucketKey)) {
+    persistAttempts(attempts);
+  }
 }
 
 export const AuthProvider = ({ children }) => {
@@ -532,6 +552,69 @@ export const AuthProvider = ({ children }) => {
     [authService, refreshAccountsState]
   );
 
+  /**
+   * SEC-RESET-P1: Guarded Factory Reset.
+   * - When activated: requires verified Clé 1 (Local Activation Code) AND Clé 2 (@admin password)
+   *   under persistent brute-force rate limiting.
+   * - When unactivated (pre-activation troubleshooting): requires explicit `RESET` confirmation word.
+   * - Performs deep purge of localStorage, sessionStorage, Vault, IndexedDB (`CIOB_GMAO_INDUSTRIAL_DB`),
+   *   and WebCrypto keystore (`gmao_security_keystore_v1`).
+   */
+  const authorizedFactoryReset = useCallback(
+    async (params: {
+      licenseKey?: string;
+      adminPassword?: string;
+      confirmationWord?: string;
+    }) => {
+      const systemActivated = Boolean(
+        authService?.isLicenseActivated
+          ? authService.isLicenseActivated()
+          : LicenseGateService.isLicenseActive()
+      );
+
+      if (systemActivated) {
+        checkRateLimit(
+          FACTORY_RESET_RATE_LIMIT_KEY,
+          'Réinitialisation temporairement verrouillée'
+        );
+        try {
+          if (!authService?.verifyDualKeyForFactoryReset) {
+            throw new Error('Service de vérification de réinitialisation indisponible.');
+          }
+          await authService.verifyDualKeyForFactoryReset({
+            licenseKey: String(params?.licenseKey || ''),
+            adminPassword: String(params?.adminPassword || ''),
+          });
+          resetFailedAttempts(FACTORY_RESET_RATE_LIMIT_KEY);
+        } catch (err) {
+          recordFailedAttempt(FACTORY_RESET_RATE_LIMIT_KEY);
+          throw err;
+        }
+      } else {
+        const cleanWord = String(params?.confirmationWord || '')
+          .trim()
+          .toUpperCase();
+        if (cleanWord !== 'RESET') {
+          throw new Error('Veuillez saisir le mot exact RESET pour confirmer le nettoyage.');
+        }
+      }
+
+      void revokeServerSession();
+      setServerSessionError(null);
+      if (authService?.performFactoryResetWipe) {
+        await authService.performFactoryResetWipe();
+      }
+      setUser(null);
+      setIsVaultExists(false);
+      setIsVaultUnlocked(false);
+      setLicenseRecord(null);
+      setIsLicenseActive(false);
+      setRememberedLicenseKeyState('');
+      return true;
+    },
+    [authService]
+  );
+
   const upsertPersonnelAuthAccount = useCallback(
     async (params) => {
       const res = await authService?.upsertPersonnelAuthAccount(params);
@@ -615,6 +698,7 @@ export const AuthProvider = ({ children }) => {
           return res;
         },
         resetAllAccountsToDefaults,
+        authorizedFactoryReset,
         switchSessionToUser,
         hashPassword: (pass) => SecurityService.hashPassword(pass || ''),
         verifyPassword: (pass, hash) => SecurityService.comparePassword(pass || '', hash || ''),

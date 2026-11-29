@@ -62,3 +62,21 @@ Stocké chiffré via `SecurityService.saveSecure(STORAGE_KEYS.LICENSE_RECORD, re
    - Désactivée par défaut. Lorsqu'un atelier choisit de l'activer sur un terminal fixe, l'interface avertit explicitement que cela réduit la sécurité physique du poste tout en maintenant l'obligation de saisir le mot de passe individuel du compte.
 3. **Indépendance vis-à-vis des Imports/Exports (`REF_PERSONNEL`) :**
    - Les bundles d'import/export (`REF_PERSONNEL`, `DEMO_BUNDLE`, exports Excel Type A/B) ne contiennent **jamais** `ILicenseRecord`, ni `licenseVerifier`, ni `passwordHash`.
+
+---
+
+## 5. Intégrité des Sessions (`Fail-Closed`), Anti-Bruteforce Persistant & Réinitialisation Double Clé
+
+1. **Sessions Signées HMAC-SHA256 `Fail-Closed` (`AuthService.getCurrentUser`) :**
+   - Toute session lue depuis `sessionStorage` (`gmao_session_v2`) doit impérativement présenter une enveloppe `{ token, payload }` dont la signature HMAC-SHA256 est valide et non expirée.
+   - Tout JSON brut non signé, altéré ou dépourvu de jeton valide est immédiatement rejeté et purgé (`logout()`), éliminant toute possibilité de forge locale de session.
+2. **Défense Anti-Bruteforce Persistante Chiffrée (`STORAGE_KEYS.LOGIN_ATTEMPTS`) :**
+   - Les compteurs d'échecs de connexion et de réinitialisation sont chiffrés en **AES-256-GCM** et stockés sous `STORAGE_KEYS.LOGIN_ATTEMPTS` (`gmao_login_attempts_v1`).
+   - Après 5 échecs consécutifs, un blocage de 15 minutes s'applique de manière persistante à travers les rafraîchissements et nouveaux onglets.
+3. **Réinitialisation Usine Protégée (`FactoryResetDualKeyModal` + `AuthService.verifyDualKeyForFactoryReset`) :**
+   - Sur un poste activé, la réinitialisation complète exige conjointement la **Clé 1** (Code d'activation local) **ET** la **Clé 2** (Mot de passe `@admin`), vérifiées en parallèle sous protection anti-bruteforce.
+   - Une fois autorisée, `performFactoryResetWipe()` purge de manière atomique et complète `localStorage`, `sessionStorage`, le coffre-fort, tous les stores `IndexedDB` (`CIOB_GMAO_INDUSTRIAL_DB`) ainsi que le keystore WebCrypto (`gmao_security_keystore_v1`).
+4. **Portail Adaptatif `SOLO_EXPERT` / `TEAM_FULL` & Garde Post-Authentification :**
+   - L'écran `LoginScreen` sépare la gestion de la `Clé 1` (bandeau rétractable + onglet dédié `Clé 1 & Poste`) du flux de connexion principal et adapte l'affichage des comptes au profil `useWorkspaceProfile()`.
+   - La sélection de mode (`SOLO_EXPERT` / `TEAM_FULL`) par `@admin` sur l'écran de connexion n'est persistée (`applyWorkspacePreset`) qu'**après** réussite complète de l'authentification Double Clé `AND` et vérification du rôle `ADMIN`.
+

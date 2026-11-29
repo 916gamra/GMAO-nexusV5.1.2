@@ -153,9 +153,9 @@
 - **7. النسخ الاحتياطي والتدقيق المؤسسي (`Backup & Audit Ledger`):**
   - **[`docs/modules/07-settings-systeme/page-dev-backup-audit.md`](./docs/modules/07-settings-systeme/page-dev-backup-audit.md)** — المرجع التقني (سجل AUDIT_EVENTS غير القابل للتعديل، التقاط الفروقات قبل/بعد، واستعادة الحالة الكاملة).
   - **[`docs/modules/07-settings-systeme/page-user-settings-backup-audit.md`](./docs/modules/07-settings-systeme/page-user-settings-backup-audit.md)** — دليل المستخدم التشغيلي (تصدير النسخ الدورية، الاسترجاع بعد الأعطال، وتتبع تاريخ العمليات).
-- **8. حساب المسؤول والخزنة المشفرة (`Admin Account & Vault`):**
-  - **[`docs/modules/07-settings-systeme/page-dev-admin-vault.md`](./docs/modules/07-settings-systeme/page-dev-admin-vault.md)** — المرجع التقني (توليد المفاتيح بـ PBKDF2، التشفير الأصيل `nativeCrypto.ts` + AES-GCM 256-bit، وقفل التخمين).
-  - **[`docs/modules/07-settings-systeme/page-user-admin-vault.md`](./docs/modules/07-settings-systeme/page-user-admin-vault.md)** — دليل المستخدم التشغيلي (تعيين الرمز السري Master PIN، فتح الخزنة وقفلها التلقائي).
+- **8. بوابة الدخول بالمفتاحين، حساب المسؤول والخزنة المشفرة (`Dual-Key Auth Portal, Admin Account & Vault`):**
+  - **[`docs/modules/07-settings-systeme/page-dev-admin-vault.md`](./docs/modules/07-settings-systeme/page-dev-admin-vault.md)** — المرجع التقني (بوابة الدخول بالمفتاحين `AND`، اشتقاق PBKDF2-SHA256 بـ 600 ألف تكرار، الجلسات الموقعة `HMAC-SHA256 Fail-Closed`، التشفير `AES-256-GCM`، مقاومة التخمين المشفرة، وإعادة التهيئة المحمية بالمفتاحين `Clé 1 + Clé 2`).
+  - **[`docs/modules/07-settings-systeme/page-user-admin-vault.md`](./docs/modules/07-settings-systeme/page-user-admin-vault.md)** — دليل المستخدم التشغيلي (بوابة الدخول المنظّمة بعلامتي التبويب `Connexion` و`Clé 1 & Poste`، التكيف مع `Solo Expert` و`Équipe Complète`، الخزنة الرقمية، وإعادة التهيئة المصنعية المحمية).
 - **9. الأداء وذاكرة التخزين المؤقت (`Performance & Cache`):**
   - **[`docs/modules/07-settings-systeme/page-dev-performance-cache.md`](./docs/modules/07-settings-systeme/page-dev-performance-cache.md)** — المرجع التقني (هيكلية الكاش L1/L2/L3، الإبطال الذكي بالوسوم Tag Invalidation، ومراقبة الـ Latency).
   - **[`docs/modules/07-settings-systeme/page-user-settings-performance-cache.md`](./docs/modules/07-settings-systeme/page-user-settings-performance-cache.md)** — دليل المستخدم التشغيلي (مؤشرات سرعة الاستجابة، وتفريغ الذاكرة المؤقتة لتحسين الأداء).

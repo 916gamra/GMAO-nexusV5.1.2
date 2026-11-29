@@ -709,6 +709,76 @@ class IndexedDBService {
   }
 
   /**
+   * Factory Reset deep wipe: clears in-memory fallback, clears every object store in the database,
+   * closes the active connection, and deletes the IndexedDB database completely.
+   */
+  async wipeAllStoresAndDeleteDb(): Promise<boolean> {
+    this.fallbackMemoryStore.clear();
+
+    if (!this.isSupported()) {
+      this.db = null;
+      this.initPromise = null;
+      return true;
+    }
+
+    try {
+      const db = await this.init();
+      if (db) {
+        const storeNames = Array.from(db.objectStoreNames || []) as string[];
+        if (storeNames.length > 0) {
+          await new Promise<void>((resolve) => {
+            try {
+              const tx = db.transaction(storeNames, 'readwrite');
+              for (const name of storeNames) {
+                try {
+                  tx.objectStore(name).clear();
+                } catch {
+                  // ignore per-store clear failure
+                }
+              }
+              tx.oncomplete = () => resolve();
+              tx.onerror = () => resolve();
+              tx.onabort = () => resolve();
+            } catch {
+              resolve();
+            }
+          });
+        }
+        try {
+          db.close();
+        } catch {
+          // ignore close error
+        }
+      }
+    } catch {
+      // continue to deleteDatabase even if open/clear failed
+    } finally {
+      this.db = null;
+      this.initPromise = null;
+    }
+
+    return new Promise<boolean>((resolve) => {
+      let settled = false;
+      const done = (ok: boolean) => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          resolve(ok);
+        }
+      };
+      const timer = setTimeout(() => done(true), 800);
+      try {
+        const req = window.indexedDB.deleteDatabase(this.dbName);
+        req.onsuccess = () => done(true);
+        req.onerror = () => done(false);
+        req.onblocked = () => done(true);
+      } catch {
+        done(false);
+      }
+    });
+  }
+
+  /**
    * Executes an indexed query on an entity store.
    */
   async query(storeName: string, indexName: string, value: any) {
