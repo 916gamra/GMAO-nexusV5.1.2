@@ -12,7 +12,15 @@ import { analytics } from './services/AnalyticsService';
 import { migrateStorageOnce } from './infrastructure/persistence/migrateStorage';
 import { vaultService } from './utils/vaultService';
 import { SecurityService } from './core/security/SecurityService';
+import { installCopySelectionGuard } from './core/security/copySelectionGuard';
 import { applyAppearanceDomFromStorage } from './presentation/components/layout/appearanceBootstrap';
+
+// Enforce global anti-selection & anti-copy protection (explicit copy icons remain operational)
+try {
+  installCopySelectionGuard();
+} catch (err) {
+  Logger.warn('[Boot] Copy/Selection guard init skipped:', err, 'main');
+}
 
 // Ensure all visual attributes (accent, density, theme, animations) are initialized on root DOM element at cold boot
 try {

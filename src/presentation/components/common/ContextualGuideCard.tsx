@@ -8,10 +8,10 @@ import {
   Compass,
   Info,
   Lightbulb,
-  Sparkles,
   Unlock,
   X,
 } from 'lucide-react';
+import CircuitBrainIcon from './icons/CircuitBrainIcon';
 import { useTranslation } from '../../../i18n/I18nContext';
 import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
 import {
@@ -185,7 +185,7 @@ export function ContextualGuideCard({
                 : 'bg-indigo-50 border-indigo-200 text-indigo-700'
             }`}
           >
-            <Compass className="w-4.5 h-4.5" strokeWidth={2.25} />
+            <CircuitBrainIcon className="w-5 h-5" strokeWidth={2} />
           </div>
           <div className="min-w-0 space-y-1">
             <div className="flex items-center gap-2 flex-wrap">
@@ -252,10 +252,11 @@ export function ContextualGuideCard({
               : 'bg-indigo-50/50 border-indigo-200/80 text-indigo-950'
           }`}
         >
-          <Sparkles
+          <CircuitBrainIcon
             className={`w-4 h-4 shrink-0 mt-0.5 ${
               isSolo ? 'text-emerald-600' : 'text-indigo-600'
             }`}
+            strokeWidth={2}
           />
           <span>{resolveGuidanceText(flow.philosophyNote, langKey)}</span>
         </div>

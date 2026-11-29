@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Monitor, Smartphone, Sparkles, RotateCcw, ChevronDown, Check } from 'lucide-react';
+import { Monitor, Smartphone, Laptop, RotateCcw, ChevronDown, Check } from 'lucide-react';
 import { useAppShell, ShellMode } from '../../../core/shell/shellPolicy';
 import { useTranslation } from '../../../i18n/I18nContext';
 
@@ -83,7 +83,7 @@ export default function ShellModeSwitcher({
           className="h-8 flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 rounded-full bg-slate-100/90 hover:bg-slate-200/80 border border-slate-200/90 text-xs font-bold text-slate-700 transition shadow-2xs hover:shadow-xs cursor-pointer shrink-0 focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:outline-hidden group"
         >
           {mode === 'auto' && (
-            <Sparkles size={14} className="text-emerald-600 group-hover:scale-110 transition-transform shrink-0" aria-hidden="true" />
+            <Laptop size={14} className="text-emerald-600 group-hover:scale-110 transition-transform shrink-0" aria-hidden="true" />
           )}
           {mode === 'desktop' && (
             <Monitor size={14} className="text-blue-600 group-hover:scale-110 transition-transform shrink-0" aria-hidden="true" />
@@ -144,7 +144,7 @@ export default function ShellModeSwitcher({
               >
                 <div className="flex items-center gap-2.5">
                   <div className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
-                    <Sparkles size={15} />
+                    <Laptop size={15} />
                   </div>
                   <div>
                     <div className="text-xs font-bold flex items-center gap-1.5">
@@ -298,7 +298,7 @@ export default function ShellModeSwitcher({
           }`}
         >
           <div className="flex items-center justify-between">
-            <Sparkles className={`w-4 h-4 ${mode === 'auto' ? 'text-emerald-600' : 'text-slate-400'}`} />
+            <Laptop className={`w-4 h-4 ${mode === 'auto' ? 'text-emerald-600' : 'text-slate-400'}`} />
             {mode === 'auto' && (
               <span className="text-[9px] font-mono font-black uppercase px-1.5 py-0.5 rounded bg-emerald-200/80 text-emerald-900">
                 {t('shell.active', 'Actif')}

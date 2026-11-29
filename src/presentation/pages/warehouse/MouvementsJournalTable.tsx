@@ -975,7 +975,7 @@ export default function MouvementsJournalTable({
                           if (hideStockBalances || !eq.hasBalance || eq.stockAvant === null || eq.stockApres === null) {
                             return (
                               <div
-                                className="inline-flex items-center justify-end font-mono text-[11.5px] leading-none select-text gap-1 bg-slate-50/90 px-2 py-1 rounded-md border border-slate-200/90 shadow-2xs"
+                                className="inline-flex items-center justify-end font-mono text-[11.5px] leading-none gap-1 bg-slate-50/90 px-2 py-1 rounded-md border border-slate-200/90 shadow-2xs"
                                 title={
                                   hideStockBalances
                                     ? `Quantité du mouvement : ${eq.operator}${eq.qte} ${eq.unit}`
@@ -990,7 +990,7 @@ export default function MouvementsJournalTable({
                           }
                           return (
                             <div
-                              className="inline-flex items-center justify-end font-mono text-[11.5px] leading-none select-text gap-0.5 bg-slate-50/90 px-2 py-1 rounded-md border border-slate-200/90 shadow-2xs group-hover:border-slate-300 transition"
+                              className="inline-flex items-center justify-end font-mono text-[11.5px] leading-none gap-0.5 bg-slate-50/90 px-2 py-1 rounded-md border border-slate-200/90 shadow-2xs group-hover:border-slate-300 transition"
                               title={`Stock initial : ${eq.stockAvant} | Mouvement : ${eq.operator}${eq.qte} | Solde résultant : ${eq.stockApres} (Seuil : ${eq.seuilMin})`}
                             >
                               {/* Stock Avant (Black) */}

@@ -427,4 +427,41 @@ table.border-collapse tbody tr:not(:last-child) > td {
   background-color: rgba(241, 245, 249, 0.75);
 }
 
+/* =========================================================================
+   SEC-COPY-P1: GLOBAL ANTI-SELECTION & ANTI-COPY VISUAL ENFORCEMENT
+   Prevents casual text selection across all views, tables, and fields.
+   Explicit copy icons use programmatic `copyToClipboardGuarded()`.
+   ========================================================================= */
+html,
+body,
+#root,
+#root * {
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Keep inputs/textareas focusable & editable on WebKit/Safari while preventing highlight selection */
+#root input,
+#root textarea {
+  -webkit-user-select: auto;
+  user-select: none;
+  caret-color: auto;
+}
+
+#root ::selection,
+#root input::selection,
+#root textarea::selection {
+  background-color: transparent !important;
+  color: inherit !important;
+}
+
+#root [data-allow-copy="true"] {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+
 

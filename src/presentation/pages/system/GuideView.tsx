@@ -416,7 +416,7 @@ function renderInlineFormatting(
       return (
         <code
           key={idx}
-          className="px-1.5 py-0.5 mx-0.5 rounded-md bg-slate-100 border border-slate-200 font-mono text-[11.5px] text-amber-800 font-semibold select-text"
+          className="px-1.5 py-0.5 mx-0.5 rounded-md bg-slate-100 border border-slate-200 font-mono text-[11.5px] text-amber-800 font-semibold"
         >
           {tok.slice(1, -1)}
         </code>
@@ -440,7 +440,7 @@ function renderInlineFormatting(
       return (
         <span
           key={idx}
-          className="px-2 py-0.5 mx-0.5 rounded bg-amber-50 border border-amber-200 font-mono text-xs font-bold text-amber-900 select-text"
+          className="px-2 py-0.5 mx-0.5 rounded bg-amber-50 border border-amber-200 font-mono text-xs font-bold text-amber-900"
         >
           {cleanFormula}
         </span>
@@ -679,7 +679,7 @@ export function MarkdownBodyRenderer({
   }, [markdown]);
 
   return (
-    <div className="space-y-4 select-text">
+    <div className="space-y-4">
       {blocks.map((block, index) => {
         if (block.type === 'hr') {
           return <hr key={index} className="border-slate-200 my-5" />;
@@ -718,7 +718,7 @@ export function MarkdownBodyRenderer({
           return (
             <div
               key={index}
-              className="p-3.5 rounded-2xl bg-gradient-to-r from-amber-50/90 to-orange-50/50 border border-amber-200/80 font-mono text-xs sm:text-sm font-bold text-slate-900 text-center shadow-2xs select-text"
+              className="p-3.5 rounded-2xl bg-gradient-to-r from-amber-50/90 to-orange-50/50 border border-amber-200/80 font-mono text-xs sm:text-sm font-bold text-slate-900 text-center shadow-2xs"
             >
               {block.formula}
             </div>
@@ -728,7 +728,7 @@ export function MarkdownBodyRenderer({
           return (
             <pre
               key={index}
-              className="p-4 rounded-2xl bg-slate-900 text-amber-300 font-mono text-xs overflow-x-auto border border-slate-800 leading-relaxed select-text"
+              className="p-4 rounded-2xl bg-slate-900 text-amber-300 font-mono text-xs overflow-x-auto border border-slate-800 leading-relaxed"
             >
               <code>{block.code}</code>
             </pre>
@@ -1999,7 +1999,7 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                     {/* Résumé exécutif */}
                     {activeDoc.summary && (
                       <div
-                        className={`mt-4 p-3.5 rounded-2xl text-xs leading-relaxed border select-text ${
+                        className={`mt-4 p-3.5 rounded-2xl text-xs leading-relaxed border ${
                           activeDoc.docType === 'architecture'
                             ? 'bg-white/5 border-white/10 text-amber-100'
                             : 'bg-white border-amber-200/80 text-slate-700 shadow-2xs'
@@ -2014,7 +2014,7 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                   </div>
 
                   {/* Corps du Document Markdown */}
-                  <div className="p-5 sm:p-7 select-text">
+                  <div className="p-5 sm:p-7">
                     <MarkdownBodyRenderer
                       markdown={activeDoc.body}
                       onOpenHref={(href) => void handleOpenMarkdownHref(href)}

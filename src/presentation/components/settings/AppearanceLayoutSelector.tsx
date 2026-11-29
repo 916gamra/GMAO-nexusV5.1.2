@@ -14,7 +14,6 @@ import {
   Table,
   Sliders,
   Clock,
-  Sparkles,
   Zap,
   FileSpreadsheet,
 } from 'lucide-react';
@@ -763,7 +762,7 @@ export function AppearanceLayoutSelector({
               {/* Option Animations */}
               <div className="py-2.5 flex items-center justify-between gap-4">
                 <div className="flex items-start gap-3">
-                  <Sparkles className="w-4 h-4 text-sky-700 mt-0.5 shrink-0" />
+                  <Sliders className="w-4 h-4 text-sky-700 mt-0.5 shrink-0" />
                   <div>
                     <span className="text-xs font-bold text-slate-900 block">
                       Transitions et animations fluides (60fps)
