@@ -194,7 +194,7 @@ describe('Dashboard — Step 2 Modular SOLO_EXPERT vs TEAM_FULL Projection', () 
       machines: sharedMachines,
       mouvements: [],
       sortiesExterne: sharedSortiesExterne,
-      types: ['Joints'],
+      types: [{ id: 'TYP-1', libelle: 'Joints' }],
       zones: [{ id: 'Z-EXT', nom: 'Extrusion' }],
       technicians: [{ id: 'T1', nom: 'Karim', actif: true }],
       stockKPIs: {

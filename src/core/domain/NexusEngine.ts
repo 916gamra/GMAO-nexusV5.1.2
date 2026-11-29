@@ -359,8 +359,8 @@ export function discoverUnregisteredMachinePdrs({
         designation: mv.designation,
         qty: Number(mv.quantite || mv.qte || 1),
         date: String(mv.date || todayIso),
-        technicien: mv.technicien || mv.demandeur,
-        emplacement: mv.emplacement || '',
+        technicien: String(mv.technicien || mv.demandeur || '').trim(),
+        emplacement: String(mv.emplacement || '').trim(),
         source: 'SORTIE',
       });
     }

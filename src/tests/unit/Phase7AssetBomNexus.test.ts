@@ -1364,7 +1364,6 @@ describe('P0–P5 Core (alias Phase P7): Consumable PDR Truth, Organe FKs, Part 
     const callbacks = buildNexusAutomationCallbacks({
       machines: [],
       preventiveTasks: [],
-      preventivePlans: [],
       handleAddDemandeIntervention: (di: any) => createdDis.push(di),
     });
 

@@ -38,6 +38,7 @@ export interface BlueprintPdrItem {
   emplacement?: string;
   parent_component_key?: string;
   parent_component_code?: string;
+  [key: string]: unknown;
 }
 
 export interface BlueprintTheoreticalElement {
@@ -52,6 +53,7 @@ export interface BlueprintTheoreticalElement {
   qte?: number;
   criticite?: string;
   emplacement?: string;
+  [key: string]: unknown;
 }
 
 export interface BlueprintLinkedComponent {
