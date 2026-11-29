@@ -1,5 +1,6 @@
 import { useState, useEffect, type ComponentType } from 'react';
 import { storageService } from '../../../utils/storageService';
+import { STORAGE_KEYS } from '../../../infrastructure/persistence/storageKeys';
 import SortieEntreeIcon from '../common/SortieEntreeIcon';
 import PWAInstallButton from '../common/PWAInstallButton';
 import {
@@ -298,8 +299,8 @@ export default function MobileSidebarDrawer({
   // Sidebar Dark / Light Theme state (persisted in storageService — NH-5 unified default 'light')
   const [sidebarTheme, setSidebarTheme] = useState(() => {
     return (
-      storageService.getItem('gmao_sidebar_theme') ||
-      storageService.getItem('gmao_theme') ||
+      storageService.getItem(STORAGE_KEYS.SIDEBAR_THEME) ||
+      storageService.getItem(STORAGE_KEYS.THEME) ||
       'light'
     );
   });
@@ -332,7 +333,7 @@ export default function MobileSidebarDrawer({
   }, []);
 
   useEffect(() => {
-    storageService.setItem('gmao_sidebar_theme', sidebarTheme);
+    storageService.setItem(STORAGE_KEYS.SIDEBAR_THEME, sidebarTheme);
   }, [sidebarTheme]);
 
   // Accessibility: Close mobile drawer on Escape key
@@ -351,8 +352,8 @@ export default function MobileSidebarDrawer({
   const toggleSidebarTheme = () => {
     setSidebarTheme((prev) => {
       const next = prev === 'dark' ? 'light' : 'dark';
-      storageService.setItem('gmao_sidebar_theme', next);
-      storageService.setItem('gmao_theme', next);
+      storageService.setItem(STORAGE_KEYS.SIDEBAR_THEME, next);
+      storageService.setItem(STORAGE_KEYS.THEME, next);
       window.dispatchEvent(
         new CustomEvent('gmao_appearance_changed', {
           detail: { theme: next },
@@ -692,7 +693,9 @@ export default function MobileSidebarDrawer({
                 {workspaceProfile.preset === 'SOLO_EXPERT' && (
                   <span
                     data-testid="sidebar-solo-expert-badge"
-                    className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/30"
+                    className={`${
+                      isFixedDesktop ? 'inline-flex lg:hidden' : 'inline-flex'
+                    } text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/30`}
                     title="Mode Solo Expert actif (ingénieur terrain autonome)"
                   >
                     SOLO
@@ -872,9 +875,12 @@ export default function MobileSidebarDrawer({
           </div>
         </div>
 
-        {/* Quick Excel Synchronization for Mobile / Fixed Sidebar (RBAC Guarded — NH-1) */}
+        {/* Quick Excel Synchronization — Mobile/Tablet drawer (< lg) only to avoid duplication with Header on desktop */}
         {((handleExportExcel && canExportData) || (fileInputRef && canImportData)) && (
-          <div className="px-3 pb-2 flex items-center gap-2">
+          <div
+            data-testid="sidebar-mobile-excel-actions"
+            className="px-3 pb-2 flex lg:hidden items-center gap-2"
+          >
             {handleExportExcel && canExportData && (
               <button
                 onClick={() => {
@@ -912,8 +918,8 @@ export default function MobileSidebarDrawer({
           </div>
         )}
 
-        {/* PWA Install Button Container */}
-        <div className="px-3 pb-2">
+        {/* PWA Install Button Container — Mobile/Tablet drawer (< lg) only; desktop Header owns the PWA button */}
+        <div data-testid="sidebar-mobile-pwa-install" className="px-3 pb-2 lg:hidden">
           <PWAInstallButton variant="sidebar" />
         </div>
 

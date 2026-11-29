@@ -70,6 +70,8 @@ export const STORAGE_KEYS = {
   SIDEBAR_STYLE: 'gmao_sidebar_style',
   SIDEBAR_BEHAVIOR: 'gmao_sidebar_behavior',
   SIDEBAR_THEME: 'gmao_sidebar_theme',
+  DESKTOP_SIDEBAR_COLLAPSED: 'gmao_desktop_sidebar_collapsed',
+  TABS_CAPSULE_MODE: 'gmao_tabs_capsule_mode',
   THEME: 'gmao_theme',
   DENSITY: 'gmao_density',
   ACCENT_COLOR: 'gmao_accent_color',

@@ -2,6 +2,11 @@ import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { FileSpreadsheet, UploadCloud } from 'lucide-react';
 import Sidebar from './Sidebar';
 import Header from './Header';
+import TabsCapsuleBar from './TabsCapsuleBar';
+import {
+  normalizeTabsCapsuleMode,
+  type TabsCapsuleMode,
+} from './appearanceBootstrap';
 import ContextMenu from '../common/ContextMenu';
 import AutoSaveIndicator from '../common/AutoSaveIndicator';
 import KeyboardShortcutsModal from '../common/KeyboardShortcutsModal';
@@ -54,14 +59,18 @@ export default function MainLayout({
   });
 
   const [desktopSidebarCollapsed, setDesktopSidebarCollapsed] = useState(() => {
-    return storageService.getItem('gmao_desktop_sidebar_collapsed') === 'true';
+    return storageService.getItem(STORAGE_KEYS.DESKTOP_SIDEBAR_COLLAPSED) === 'true';
+  });
+
+  const [tabsCapsuleMode, setTabsCapsuleMode] = useState<TabsCapsuleMode>(() => {
+    return normalizeTabsCapsuleMode(storageService.getItem(STORAGE_KEYS.TABS_CAPSULE_MODE));
   });
 
   const toggleDesktopSidebar = useCallback(() => {
     setDesktopSidebarCollapsed((prev) => {
       const next = !prev;
       try {
-        storageService.setItem('gmao_desktop_sidebar_collapsed', String(next));
+        storageService.setItem(STORAGE_KEYS.DESKTOP_SIDEBAR_COLLAPSED, String(next));
       } catch {
         /* ignore */
       }
@@ -84,6 +93,13 @@ export default function MainLayout({
       }
       if (e?.detail?.desktopSidebarCollapsed !== undefined) {
         setDesktopSidebarCollapsed(Boolean(e.detail.desktopSidebarCollapsed));
+      }
+      if (e?.detail?.tabsCapsuleMode !== undefined) {
+        const nextMode = normalizeTabsCapsuleMode(e.detail.tabsCapsuleMode);
+        setTabsCapsuleMode(nextMode);
+        if (typeof document !== 'undefined') {
+          document.documentElement.setAttribute('data-tabs-capsule-mode', nextMode);
+        }
       }
       if (e?.detail?.accentColor !== undefined && typeof document !== 'undefined') {
         document.documentElement.setAttribute('data-accent', e.detail.accentColor);
@@ -338,20 +354,21 @@ export default function MainLayout({
   }, [navigateIfAllowed, canDirectSave, onDirectSave, setMobileMenuOpen]);
 
   const mainContentSpacingClass = useMemo(() => {
+    const bottomPad = tabsCapsuleMode === 'floating_bottom' ? 'pb-24 lg:pb-24' : 'pb-24 lg:pb-6';
     if (sidebarStyle === 'standard') {
       return desktopSidebarCollapsed
-        ? 'p-2.5 sm:p-4 lg:p-6 pb-24 lg:pb-6 transition-[margin,padding] duration-200 ease-in-out'
-        : 'lg:ml-[270px] p-2.5 sm:p-4 lg:p-6 pb-24 lg:pb-6 transition-[margin,padding] duration-200 ease-in-out';
+        ? `p-2.5 sm:p-4 lg:p-6 ${bottomPad} transition-[margin,padding] duration-200 ease-in-out`
+        : `lg:ml-[270px] p-2.5 sm:p-4 lg:p-6 ${bottomPad} transition-[margin,padding] duration-200 ease-in-out`;
     }
     if (sidebarStyle === 'floating') {
       if (sidebarBehavior === 'push') {
-        return 'lg:pl-20 p-2.5 sm:p-4 lg:p-6 pb-24 lg:pb-6';
+        return `lg:pl-20 p-2.5 sm:p-4 lg:p-6 ${bottomPad}`;
       }
       // overlay mode: reserve a minimal 64px gutter on desktop so the compact edge dock (8px..54px) never obscures titles or first table columns
-      return 'p-2.5 sm:p-4 lg:py-6 lg:pr-6 lg:pl-16 pb-24 lg:pb-6';
+      return `p-2.5 sm:p-4 lg:py-6 lg:pr-6 lg:pl-16 ${bottomPad}`;
     }
-    return 'p-2.5 sm:p-4 lg:p-6 pb-24 lg:pb-6';
-  }, [sidebarStyle, sidebarBehavior, desktopSidebarCollapsed]);
+    return `p-2.5 sm:p-4 lg:p-6 ${bottomPad}`;
+  }, [sidebarStyle, sidebarBehavior, desktopSidebarCollapsed, tabsCapsuleMode]);
 
 
   return (
@@ -455,7 +472,23 @@ export default function MainLayout({
         showToast={showToast}
         desktopSidebarCollapsed={desktopSidebarCollapsed}
         onToggleDesktopSidebar={toggleDesktopSidebar}
+        tabsCapsuleMode={tabsCapsuleMode}
       />
+
+      {/* Responsive Floating Tabs Capsule (Top mode: sticky glass capsule docked beneath Header) */}
+      {tabsCapsuleMode === 'floating_top' && (
+        <TabsCapsuleBar
+          mode="floating_top"
+          currentTab={currentTab}
+          setCurrentTab={setCurrentTab}
+          currentUser={user}
+          counts={counts}
+          sidebarStyle={sidebarStyle}
+          sidebarBehavior={sidebarBehavior}
+          desktopSidebarCollapsed={desktopSidebarCollapsed}
+          onChangeMode={setTabsCapsuleMode}
+        />
+      )}
 
       {/* Content Layout */}
       <div className="flex-1 flex w-full relative min-w-0">
@@ -485,6 +518,21 @@ export default function MainLayout({
           {children}
         </main>
       </div>
+
+      {/* Responsive Floating Tabs Capsule (Bottom mode: fixed glass capsule dock at bottom viewport) */}
+      {tabsCapsuleMode === 'floating_bottom' && (
+        <TabsCapsuleBar
+          mode="floating_bottom"
+          currentTab={currentTab}
+          setCurrentTab={setCurrentTab}
+          currentUser={user}
+          counts={counts}
+          sidebarStyle={sidebarStyle}
+          sidebarBehavior={sidebarBehavior}
+          desktopSidebarCollapsed={desktopSidebarCollapsed}
+          onChangeMode={setTabsCapsuleMode}
+        />
+      )}
 
       {/* Context Menu Global Portal */}
       <ContextMenu />

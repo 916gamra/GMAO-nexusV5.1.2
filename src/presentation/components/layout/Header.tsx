@@ -9,8 +9,6 @@ import {
   Bell,
   Keyboard,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   Layers,
   Boxes,
   Truck,
@@ -21,6 +19,7 @@ import {
   ShieldCheck,
   Lock,
   PanelLeftOpen,
+  SlidersHorizontal,
 } from 'lucide-react';
 import PWAInstallButton from '../common/PWAInstallButton';
 import LanguageSwitcher from '../common/LanguageSwitcher';
@@ -36,7 +35,12 @@ import {
   useWorkspaceProfile,
   isTabVisibleInWorkspace,
 } from '../../../core/workspace/workspaceProfile';
-import { canViewMakerCheckerValidation } from './appearanceBootstrap';
+import {
+  canViewMakerCheckerValidation,
+  normalizeTabsCapsuleMode,
+  type TabsCapsuleMode,
+} from './appearanceBootstrap';
+import TabsCapsuleBar from './TabsCapsuleBar';
 import ShellModeSwitcher from '../common/ShellModeSwitcher';
 import { useTranslation } from '../../../i18n/I18nContext';
 
@@ -90,6 +94,7 @@ export default function Header({
   showToast,
   desktopSidebarCollapsed = false,
   onToggleDesktopSidebar,
+  tabsCapsuleMode: tabsCapsuleModeProp,
 }: any) {
   const { t, language } = useTranslation();
   const clockLocale = language === 'en' ? 'en-GB' : language === 'ar' ? 'ar-MA-u-nu-latn' : 'fr-FR';
@@ -102,8 +107,14 @@ export default function Header({
   const userMenuRef = useRef<HTMLDivElement | null>(null);
   const notifMenuRef = useRef<HTMLDivElement | null>(null);
   const [sidebarStyle, setSidebarStyle] = useState(() => {
-    return storageService.getItem('gmao_sidebar_style') || 'floating';
+    return storageService.getItem(STORAGE_KEYS.SIDEBAR_STYLE) || 'floating';
   });
+  const [localTabsCapsuleMode, setLocalTabsCapsuleMode] = useState<TabsCapsuleMode>(() =>
+    normalizeTabsCapsuleMode(storageService.getItem(STORAGE_KEYS.TABS_CAPSULE_MODE))
+  );
+  const effectiveTabsCapsuleMode: TabsCapsuleMode = tabsCapsuleModeProp
+    ? normalizeTabsCapsuleMode(tabsCapsuleModeProp)
+    : localTabsCapsuleMode;
 
   // RBAC Capability Guards (Fail-Closed — NH-1)
   const canExportData =
@@ -127,12 +138,14 @@ export default function Header({
   const workspaceProfile = useWorkspaceProfile();
   const canAccessSettings =
     Boolean(currentUser) && AuthorizationService.canAccessTab(currentUser, 'settings');
+  const canAccessAppearance =
+    Boolean(currentUser) && AuthorizationService.canAccessTab(currentUser, 'appearance');
   const canViewValidation =
     workspaceProfile.governanceMode !== 'SOLO_DIRECT' &&
     canViewMakerCheckerValidation(currentUser);
 
   const [headerClockEnabled, setHeaderClockEnabled] = useState(() => {
-    return storageService.getItem('gmao_header_clock') !== 'false';
+    return storageService.getItem(STORAGE_KEYS.HEADER_CLOCK) !== 'false';
   });
 
   useEffect(() => {
@@ -142,6 +155,9 @@ export default function Header({
       }
       if (e?.detail?.sidebarStyle !== undefined) {
         setSidebarStyle(e.detail.sidebarStyle);
+      }
+      if (e?.detail?.tabsCapsuleMode !== undefined) {
+        setLocalTabsCapsuleMode(normalizeTabsCapsuleMode(e.detail.tabsCapsuleMode));
       }
     };
     window.addEventListener('gmao_appearance_changed', handleAppearanceChanged);
@@ -576,26 +592,9 @@ export default function Header({
     setNotifMenuOpen(false);
   };
 
-  const handleChildTabKeyDown = (e, index) => {
-    if (childTabs.length === 0) return;
-    if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      const nextIdx = (index + 1) % childTabs.length;
-      setCurrentTab(childTabs[nextIdx].id);
-    } else if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      const prevIdx = (index - 1 + childTabs.length) % childTabs.length;
-      setCurrentTab(childTabs[prevIdx].id);
-    } else if (e.key === 'Home') {
-      e.preventDefault();
-      setCurrentTab(childTabs[0].id);
-    } else if (e.key === 'End') {
-      e.preventDefault();
-      setCurrentTab(childTabs[childTabs.length - 1].id);
-    }
-  };
-
   const isStandardFixed = sidebarStyle === 'standard';
+  const isInlineTabsActive = effectiveTabsCapsuleMode === 'inline' && childTabs.length > 0;
+  const hasMultipleInlineTabs = effectiveTabsCapsuleMode === 'inline' && childTabs.length > 1;
 
   return (
     <header
@@ -722,12 +721,22 @@ export default function Header({
               </div>
             </button>
 
-          {/* Smart Breadcrumb Navigation Capsule */}
+          {/* Smart Breadcrumb Navigation Capsule (Decongested dynamically when inline tabs are active) */}
           <div
-            className={`flex items-center gap-1.5 min-w-0 shrink max-w-[140px] lg:max-w-[180px] xl:max-w-[240px] 2xl:max-w-[360px] ${
+            className={`items-center gap-1.5 min-w-0 shrink ${
               isStandardFixed
-                ? 'px-2.5 py-1 rounded-lg bg-zinc-100/80 border border-zinc-200/70 text-xs shadow-none'
-                : 'hidden md:flex px-2.5 py-1 rounded-full bg-white border border-zinc-200/90 shadow-[0_2px_8px_rgba(0,0,0,0.04)]'
+                ? `flex px-2.5 py-1 rounded-lg bg-zinc-100/80 border border-zinc-200/70 text-xs shadow-none ${
+                    hasMultipleInlineTabs
+                      ? 'max-w-[120px] xl:max-w-[175px] 2xl:max-w-[260px]'
+                      : 'max-w-[180px] lg:max-w-[260px] xl:max-w-[340px] 2xl:max-w-[440px]'
+                  }`
+                : `${
+                    hasMultipleInlineTabs ? 'hidden xl:flex' : 'hidden md:flex'
+                  } px-2.5 py-1 rounded-full bg-white border border-zinc-200/90 shadow-[0_2px_8px_rgba(0,0,0,0.04)] ${
+                    hasMultipleInlineTabs
+                      ? 'max-w-[160px] 2xl:max-w-[260px]'
+                      : 'max-w-[220px] lg:max-w-[300px] 2xl:max-w-[440px]'
+                  }`
             }`}
             role="navigation"
             aria-label={t('header.breadcrumbs_aria', "Fil d'Ariane (Breadcrumbs)")}
@@ -771,103 +780,20 @@ export default function Header({
           </div>
         </div>
 
-        {/* Center: Scrollable Responsive Sub-Tabs Navigation with Overflow Affordance */}
-        <nav
-          role="navigation"
-          aria-label={t('header.subtabs_aria', 'Sous-onglets de navigation')}
-          className="flex items-center justify-center flex-1 min-w-0 mx-1 sm:mx-1.5 overflow-hidden gap-1"
-        >
-          {childTabs.length > 0 && (
-            <>
-              {childTabs.length >= 4 && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    const container = e.currentTarget.parentElement?.querySelector('[role="tablist"]');
-                    container?.scrollBy({ left: -160, behavior: 'smooth' });
-                  }}
-                  className="hidden md:flex 2xl:hidden w-6 h-6 rounded-full bg-zinc-100 hover:bg-zinc-200 border border-zinc-200/80 items-center justify-center text-zinc-600 hover:text-zinc-900 shrink-0 cursor-pointer transition"
-                  title={t('header.scroll_tabs_left', 'Faire défiler les onglets vers la gauche')}
-                  aria-label={t('header.scroll_tabs_left', 'Faire défiler les onglets vers la gauche')}
-                >
-                  <ChevronLeft size={13} />
-                </button>
-              )}
-              <div
-                role="tablist"
-                aria-label={activeParent.label}
-                className="inline-flex items-center p-1 rounded-full bg-[#EFEFEE] border border-[#E5E5E3] shadow-[inset_0_1px_2px_rgba(0,0,0,0.06),0_2px_10px_rgba(0,0,0,0.03)] overflow-x-auto max-w-full scrollbar-none no-scrollbar flex-nowrap shrink min-w-0 gap-0.5 sm:gap-1 scroll-smooth"
-              >
-                {childTabs.map((child, index) => {
-                  const isActive =
-                    currentTab === child.id ||
-                    (child.id === 'designations' && currentTab === 'diagnostics') ||
-                    (child.id === 'corrective' &&
-                      String(currentTab || '').startsWith('corrective_') &&
-                      currentTab !== 'corrective_referentiel');
-                  const totalPendingValidation =
-                    Number(counts?.pendingSortieDemands || 0) +
-                    Number(counts?.pendingPreventiveValidation || 0) +
-                    Number(counts?.pendingCorrectiveValidation || 0);
-                  const childPending = canViewValidation
-                    ? child.id === 'validation_center'
-                      ? totalPendingValidation
-                      : child.id === 'sortie'
-                      ? Number(counts?.pendingSortieDemands || 0)
-                      : child.id === 'preventive'
-                      ? Number(counts?.pendingPreventiveValidation || 0)
-                      : child.id === 'corrective'
-                      ? Number(counts?.pendingCorrectiveValidation || 0)
-                      : 0
-                    : 0;
-                  return (
-                    <button
-                      key={child.id}
-                      role="tab"
-                      id={`tab-${child.id}`}
-                      aria-selected={isActive}
-                      aria-current={isActive ? 'page' : undefined}
-                      tabIndex={isActive ? 0 : -1}
-                      onKeyDown={(e) => handleChildTabKeyDown(e, index)}
-                      onClick={() => setCurrentTab(child.id)}
-                      className={`whitespace-nowrap px-2.5 lg:px-3 xl:px-3.5 py-1 rounded-full text-[11px] lg:text-[12px] font-semibold transition-all duration-200 cursor-pointer shrink-0 inline-flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:outline-hidden ${
-                        isActive
-                          ? 'bg-[#111111] text-white shadow-[0_4px_14px_rgba(0,0,0,0.25)] scale-[1.02]'
-                          : 'text-zinc-500 hover:text-zinc-900 hover:bg-white/60'
-                      }`}
-                    >
-                      <span>{t(`nav.subtabs.${child.id}`, child.label)}</span>
-                      {childPending > 0 && (
-                        <span
-                          className="px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[10px] font-black font-mono leading-tight"
-                          title={`${childPending} ${t('header.to_validate', 'À valider')}`}
-                        >
-                          {childPending}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-              {childTabs.length >= 4 && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    const container = e.currentTarget.parentElement?.querySelector('[role="tablist"]');
-                    container?.scrollBy({ left: 160, behavior: 'smooth' });
-                  }}
-                  className="hidden md:flex 2xl:hidden w-6 h-6 rounded-full bg-zinc-100 hover:bg-zinc-200 border border-zinc-200/80 items-center justify-center text-zinc-600 hover:text-zinc-900 shrink-0 cursor-pointer transition"
-                  title={t('header.scroll_tabs_right', 'Faire défiler les onglets vers la droite')}
-                  aria-label={t('header.scroll_tabs_right', 'Faire défiler les onglets vers la droite')}
-                >
-                  <ChevronRight size={13} />
-                </button>
-              )}
-            </>
-          )}
-        </nav>
+        {/* Center: Inline Tabs Capsule (when mode === 'inline') or clean flexible spacer (when floating_top / floating_bottom) */}
+        {effectiveTabsCapsuleMode === 'inline' ? (
+          <TabsCapsuleBar
+            mode="inline"
+            currentTab={currentTab}
+            setCurrentTab={setCurrentTab}
+            currentUser={currentUser}
+            counts={counts}
+          />
+        ) : (
+          <div className="flex-1 min-w-0" aria-hidden="true" />
+        )}
 
-        {/* Right: Actions & Tools */}
+        {/* Right: Actions & Tools (Smartly decongested per Workspace Mode, Role & Tabs Mode) */}
         <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           {workspaceProfile.preset === 'SOLO_EXPERT' && (
             <button
@@ -878,7 +804,7 @@ export default function Header({
                 storageService.setItem(STORAGE_KEYS.SETTINGS_TARGET_TAB, 'admin');
                 setCurrentTab('settings');
               }}
-              className={`h-8 hidden sm:inline-flex items-center gap-1.5 px-2.5 rounded-full text-[11px] font-extrabold border transition shrink-0 ${
+              className={`h-8 hidden sm:inline-flex items-center gap-1.5 px-2 sm:px-2.5 rounded-full text-[11px] font-extrabold border transition shrink-0 ${
                 canAccessSettings
                   ? 'bg-amber-50 hover:bg-amber-100 border-amber-300/90 text-amber-800 cursor-pointer'
                   : 'bg-amber-50/80 border-amber-200 text-amber-800 cursor-default'
@@ -891,7 +817,14 @@ export default function Header({
               aria-label="Mode Solo Expert actif"
             >
               <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" aria-hidden="true" />
-              <span className="tracking-tight">SOLO EXPERT</span>
+              {isInlineTabsActive ? (
+                <>
+                  <span className="tracking-tight 2xl:hidden">SOLO</span>
+                  <span className="tracking-tight hidden 2xl:inline">SOLO EXPERT</span>
+                </>
+              ) : (
+                <span className="tracking-tight">SOLO EXPERT</span>
+              )}
             </button>
           )}
           {canViewValidation && (() => {
@@ -904,7 +837,7 @@ export default function Header({
                 <button
                   type="button"
                   onClick={() => setCurrentTab('validation_center')}
-                  className={`h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-full text-xs font-extrabold transition cursor-pointer shrink-0 focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:outline-hidden ${
+                  className={`h-8 flex items-center gap-1.5 px-2 sm:px-2.5 rounded-full text-xs font-extrabold transition cursor-pointer shrink-0 focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:outline-hidden ${
                     isValidationCenterActive
                       ? 'bg-slate-900 text-white border border-slate-900 shadow-sm'
                       : totalPending > 0
@@ -920,7 +853,13 @@ export default function Header({
                     }`}
                     aria-hidden="true"
                   />
-                  <span className="hidden xl:inline text-[11px] tracking-tight">{t('header.to_validate', 'À valider')}</span>
+                  <span
+                    className={`${
+                      isInlineTabsActive ? 'hidden 2xl:inline' : 'hidden xl:inline'
+                    } text-[11px] tracking-tight`}
+                  >
+                    {t('header.to_validate', 'À valider')}
+                  </span>
                   <span
                     className={`px-1.5 py-0.2 rounded-full text-[10px] font-black font-mono leading-tight ${
                       isValidationCenterActive
@@ -998,7 +937,13 @@ export default function Header({
                   <span className="relative inline-flex rounded-full h-2 w-2 bg-accent-main" />
                 </span>
                 <Cloud size={14} className="text-accent-main group-hover:scale-110 transition-transform shrink-0" />
-                <span className="hidden xl:inline text-[11px] font-extrabold tracking-tight">{t('header.sync_server', 'Sync Serveur')}</span>
+                <span
+                  className={`${
+                    isInlineTabsActive ? 'hidden 2xl:inline' : 'hidden xl:inline'
+                  } text-[11px] font-extrabold tracking-tight`}
+                >
+                  {t('header.sync_server', 'Sync Serveur')}
+                </span>
                 <ChevronDown
                   size={12}
                   className={`text-accent-main transition-transform duration-200 shrink-0 ${syncMenuOpen ? 'rotate-180' : ''}`}
@@ -1051,7 +996,13 @@ export default function Header({
                 aria-expanded={topologyMenuOpen}
               >
                 <Download size={14} className="text-emerald-400 group-hover:scale-110 transition-transform shrink-0" aria-hidden="true" />
-                <span className="text-[11px] font-mono tracking-tight text-slate-100 hidden xl:inline">{t('header.export_short', 'Export')}</span>
+                <span
+                  className={`text-[11px] font-mono tracking-tight text-slate-100 ${
+                    isInlineTabsActive ? 'hidden 2xl:inline' : 'hidden xl:inline'
+                  }`}
+                >
+                  {t('header.export_short', 'Export')}
+                </span>
                 <ChevronDown size={12} className={`text-slate-400 transition-transform duration-200 shrink-0 ${topologyMenuOpen ? 'rotate-180' : ''}`} />
               </button>
 
@@ -1163,8 +1114,14 @@ export default function Header({
             </button>
           )}
 
-          {/* 1-Click ShellPolicy Switcher (Auto / Desktop / Mobile) */}
-          <div className="hidden md:block shrink-0">
+          {/* 1-Click ShellPolicy Switcher (Auto / Desktop / Mobile — decongested on narrow standard+inline) */}
+          <div
+            className={`${
+              isStandardFixed && !desktopSidebarCollapsed && isInlineTabsActive
+                ? 'hidden xl:block'
+                : 'hidden md:block'
+            } shrink-0`}
+          >
             <ShellModeSwitcher compact />
           </div>
 
@@ -1178,16 +1135,15 @@ export default function Header({
             <Keyboard size={15} aria-hidden="true" />
           </button>
 
-          {/* NH-12: Interactive Notification Bell & Alert Status Popover */}
-          {(() => {
-            const totalPendingAlerts = canViewValidation
-              ? Number(counts?.pendingSortieDemands || 0) +
-                Number(counts?.pendingPreventiveValidation || 0) +
-                Number(counts?.pendingCorrectiveValidation || 0)
-              : 0;
+          {/* NH-12: Interactive Notification Bell (Shown strictly when Maker-Checker validation applies; hidden in SOLO_EXPERT & non-validator roles) */}
+          {canViewValidation && (() => {
+            const totalPendingAlerts =
+              Number(counts?.pendingSortieDemands || 0) +
+              Number(counts?.pendingPreventiveValidation || 0) +
+              Number(counts?.pendingCorrectiveValidation || 0);
             const canOpenValidation = canViewValidation;
             return (
-              <div className="relative shrink-0" ref={notifMenuRef}>
+              <div className="relative shrink-0" ref={notifMenuRef} data-testid="header-notifications-bell">
                 <button
                   type="button"
                   onClick={() => setNotifMenuOpen((prev) => !prev)}
@@ -1360,6 +1316,21 @@ export default function Header({
                       >
                         <Settings size={14} className="text-slate-500 shrink-0" />
                         <span>{t('header.settings_security', 'Paramètres & Sécurité')}</span>
+                      </button>
+                    )}
+
+                    {canAccessAppearance && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setUserMenuOpen(false);
+                          setCurrentTab('appearance');
+                        }}
+                        className="w-full px-2.5 py-2 rounded-xl text-left hover:bg-slate-100 flex items-center gap-2.5 text-xs font-semibold text-slate-700 hover:text-slate-900 transition cursor-pointer"
+                      >
+                        <SlidersHorizontal size={14} className="text-slate-500 shrink-0" />
+                        <span>{t('nav.subtabs.appearance', 'Apparence & Ergonomie')}</span>
                       </button>
                     )}
 

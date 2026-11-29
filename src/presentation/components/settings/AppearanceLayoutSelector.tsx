@@ -6,9 +6,10 @@ import {
   Smartphone,
   Monitor,
   PanelLeft,
+  PanelTop,
+  PanelBottom,
   Layers,
   RefreshCw,
-  Palette,
   Eye,
   CheckCircle2,
   Table,
@@ -20,6 +21,10 @@ import {
 import { storageService } from '../../../utils/storageService';
 import { STORAGE_KEYS } from '../../../infrastructure/persistence/storageKeys';
 import { setShellMode, SHELL_OVERRIDE_STORAGE_KEY } from '../../../core/shell/shellPolicy';
+import {
+  normalizeTabsCapsuleMode,
+  type TabsCapsuleMode,
+} from '../layout/appearanceBootstrap';
 import {
   SettingsSectionCard,
   SETTINGS_BUTTON_STYLES,
@@ -78,9 +83,22 @@ export function AppearanceLayoutSelector({
     return storageService.getItem(STORAGE_KEYS.HEADER_CLOCK) !== 'false';
   });
 
-  // Mise à jour des attributs DOM (Thème barre latérale, Densité, Accentuation, Animations et Appareil)
+  // 8. Mode d'affichage de la capsule des onglets : 'inline' | 'floating_top' | 'floating_bottom'
+  const [tabsCapsuleMode, setTabsCapsuleMode] = useState<TabsCapsuleMode>(() => {
+    return normalizeTabsCapsuleMode(storageService.getItem(STORAGE_KEYS.TABS_CAPSULE_MODE));
+  });
+
+  // Mise à jour des attributs DOM (Thème barre latérale, Densité, Accentuation, Animations, Capsule onglets et Appareil)
   const applyDOMPreferences = useCallback(
-    (currentDensity, currentAccent, currentDeviceMode, currentSidebarStyle, currentTheme, currentAnims = true) => {
+    (
+      currentDensity,
+      currentAccent,
+      currentDeviceMode,
+      currentSidebarStyle,
+      currentTheme,
+      currentAnims = true,
+      currentTabsMode: TabsCapsuleMode = 'inline'
+    ) => {
       if (typeof document === 'undefined') return;
       const nextTheme = currentTheme === 'dark' ? 'dark' : 'light';
       document.documentElement.setAttribute('data-sidebar-theme', nextTheme);
@@ -90,16 +108,34 @@ export function AppearanceLayoutSelector({
       document.documentElement.setAttribute('data-animations', currentAnims ? 'on' : 'off');
       document.documentElement.setAttribute('data-device-mode', currentDeviceMode);
       document.documentElement.setAttribute('data-sidebar-style', currentSidebarStyle);
+      document.documentElement.setAttribute('data-tabs-capsule-mode', currentTabsMode);
     },
     []
   );
 
   // Ensure DOM is synced when mounting Settings view
   useEffect(() => {
-    applyDOMPreferences(density, accentColor, deviceMode, sidebarStyle, theme, animationsEnabled);
-  }, [applyDOMPreferences, density, accentColor, deviceMode, sidebarStyle, theme, animationsEnabled]);
+    applyDOMPreferences(
+      density,
+      accentColor,
+      deviceMode,
+      sidebarStyle,
+      theme,
+      animationsEnabled,
+      tabsCapsuleMode
+    );
+  }, [
+    applyDOMPreferences,
+    density,
+    accentColor,
+    deviceMode,
+    sidebarStyle,
+    theme,
+    animationsEnabled,
+    tabsCapsuleMode,
+  ]);
 
-  // Listen for external appearance changes (e.g. Sidebar Sun/Moon theme toggle)
+  // Listen for external appearance changes (e.g. Sidebar Sun/Moon theme toggle or Floating Tabs dock toggle)
   useEffect(() => {
     const handleExternalAppearanceChange = (e) => {
       const detail = e?.detail;
@@ -112,6 +148,9 @@ export function AppearanceLayoutSelector({
       if (detail.accentColor !== undefined) setAccentColor(detail.accentColor);
       if (detail.animationsEnabled !== undefined) setAnimationsEnabled(Boolean(detail.animationsEnabled));
       if (detail.headerClockEnabled !== undefined) setHeaderClockEnabled(Boolean(detail.headerClockEnabled));
+      if (detail.tabsCapsuleMode !== undefined) {
+        setTabsCapsuleMode(normalizeTabsCapsuleMode(detail.tabsCapsuleMode));
+      }
     };
     window.addEventListener('gmao_appearance_changed', handleExternalAppearanceChange);
     return () => window.removeEventListener('gmao_appearance_changed', handleExternalAppearanceChange);
@@ -127,8 +166,10 @@ export function AppearanceLayoutSelector({
     newAccent,
     newAnims,
     newClock,
-    extraDetail: Record<string, unknown> = {}
+    extraDetail: Record<string, unknown> = {},
+    newTabsMode: TabsCapsuleMode = tabsCapsuleMode
   ) => {
+    const normalizedTabsMode = normalizeTabsCapsuleMode(newTabsMode);
     const previousDeviceMode = storageService.getItem(STORAGE_KEYS.DEVICE_MODE) || 'auto';
     storageService.setItem(STORAGE_KEYS.DEVICE_MODE, newDeviceMode);
     storageService.setItem(SHELL_OVERRIDE_STORAGE_KEY, newDeviceMode);
@@ -143,8 +184,17 @@ export function AppearanceLayoutSelector({
     storageService.setItem(STORAGE_KEYS.ACCENT_COLOR, newAccent);
     storageService.setItem(STORAGE_KEYS.ANIMATIONS, String(newAnims));
     storageService.setItem(STORAGE_KEYS.HEADER_CLOCK, String(newClock));
+    storageService.setItem(STORAGE_KEYS.TABS_CAPSULE_MODE, normalizedTabsMode);
 
-    applyDOMPreferences(newDensity, newAccent, newDeviceMode, newStyle, newTheme, newAnims);
+    applyDOMPreferences(
+      newDensity,
+      newAccent,
+      newDeviceMode,
+      newStyle,
+      newTheme,
+      newAnims,
+      normalizedTabsMode
+    );
 
     window.dispatchEvent(
       new CustomEvent('gmao_appearance_changed', {
@@ -157,6 +207,7 @@ export function AppearanceLayoutSelector({
           accentColor: newAccent,
           animationsEnabled: newAnims,
           headerClockEnabled: newClock,
+          tabsCapsuleMode: normalizedTabsMode,
           ...extraDetail,
         },
       })
@@ -172,6 +223,7 @@ export function AppearanceLayoutSelector({
         accentColor: newAccent,
         animationsEnabled: newAnims,
         headerClockEnabled: newClock,
+        tabsCapsuleMode: normalizedTabsMode,
       });
     }
   };
@@ -252,6 +304,32 @@ export function AppearanceLayoutSelector({
     }
   };
 
+  const handleTabsCapsuleModeChange = (newMode: TabsCapsuleMode) => {
+    const normalized = normalizeTabsCapsuleMode(newMode);
+    setTabsCapsuleMode(normalized);
+    persistAndDispatch(
+      deviceMode,
+      theme,
+      sidebarStyle,
+      sidebarBehavior,
+      density,
+      accentColor,
+      animationsEnabled,
+      headerClockEnabled,
+      {},
+      normalized
+    );
+    if (showToast) {
+      if (normalized === 'floating_top') {
+        showToast('Capsule d’onglets flottante supérieure activée (ancrée sous l’en-tête)', 'success');
+      } else if (normalized === 'floating_bottom') {
+        showToast('Capsule d’onglets flottante inférieure activée (dock bas d’écran)', 'success');
+      } else {
+        showToast('Capsule d’onglets intégrée dans la barre supérieure', 'info');
+      }
+    }
+  };
+
   const handleResetDefaults = () => {
     setDeviceMode('auto');
     setTheme('light');
@@ -261,12 +339,24 @@ export function AppearanceLayoutSelector({
     setAccentColor('emerald');
     setAnimationsEnabled(true);
     setHeaderClockEnabled(true);
-    storageService.setItem('gmao_desktop_sidebar_collapsed', 'false');
+    setTabsCapsuleMode('inline');
+    storageService.setItem(STORAGE_KEYS.DESKTOP_SIDEBAR_COLLAPSED, 'false');
 
-    persistAndDispatch('auto', 'light', 'floating', 'push', 'comfortable', 'emerald', true, true, {
-      desktopSidebarCollapsed: false,
-      forceShellSync: true,
-    });
+    persistAndDispatch(
+      'auto',
+      'light',
+      'floating',
+      'push',
+      'comfortable',
+      'emerald',
+      true,
+      true,
+      {
+        desktopSidebarCollapsed: false,
+        forceShellSync: true,
+      },
+      'inline'
+    );
 
     if (showToast) {
       showToast("Préférences réinitialisées au standard Light UI Excel", 'success');
@@ -493,6 +583,90 @@ export function AppearanceLayoutSelector({
             </div>
           </SettingsSectionCard>
 
+          {/* SECTION 2B : POSITION & STYLE DE LA CAPSULE DES ONGLETS */}
+          <SettingsSectionCard
+            title="Capsule de navigation des onglets"
+            description="Choisissez l'ancrage des sous-onglets : intégré au bandeau ou capsule flottante (haut / bas)."
+            icon={<PanelTop className="w-4 h-4" />}
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {/* Mode Intégré */}
+              <button
+                type="button"
+                data-testid="appearance-tabs-mode-inline"
+                onClick={() => handleTabsCapsuleModeChange('inline')}
+                className={`group relative rounded-xl border-2 p-3 text-left transition-all cursor-pointer flex flex-col justify-between ${
+                  tabsCapsuleMode === 'inline' ? activeOptionCardClass : inactiveOptionCardClass
+                }`}
+              >
+                {tabsCapsuleMode === 'inline' && (
+                  <div className="absolute top-2.5 right-2.5 flex h-4 w-4 items-center justify-center rounded-full bg-accent-main text-white shadow-xs">
+                    <CheckCircle2 className="h-3 w-3" />
+                  </div>
+                )}
+                <div>
+                  <div className="flex items-center gap-1.5 mb-1">
+                    <PanelTop className="w-3.5 h-3.5 text-slate-700" />
+                    <span className="font-bold text-xs text-slate-900">Intégrée</span>
+                  </div>
+                  <p className="text-[10.5px] text-slate-500 leading-normal">
+                    Au centre de la barre supérieure, décongestionnée.
+                  </p>
+                </div>
+              </button>
+
+              {/* Mode Flottant Haut */}
+              <button
+                type="button"
+                data-testid="appearance-tabs-mode-floating-top"
+                onClick={() => handleTabsCapsuleModeChange('floating_top')}
+                className={`group relative rounded-xl border-2 p-3 text-left transition-all cursor-pointer flex flex-col justify-between ${
+                  tabsCapsuleMode === 'floating_top' ? activeOptionCardClass : inactiveOptionCardClass
+                }`}
+              >
+                {tabsCapsuleMode === 'floating_top' && (
+                  <div className="absolute top-2.5 right-2.5 flex h-4 w-4 items-center justify-center rounded-full bg-accent-main text-white shadow-xs">
+                    <CheckCircle2 className="h-3 w-3" />
+                  </div>
+                )}
+                <div>
+                  <div className="flex items-center gap-1.5 mb-1">
+                    <Layers className="w-3.5 h-3.5 text-emerald-600" />
+                    <span className="font-bold text-xs text-slate-900">Flottante Haut</span>
+                  </div>
+                  <p className="text-[10.5px] text-slate-500 leading-normal">
+                    Capsule verre flottante sous la barre supérieure (suit le défilement).
+                  </p>
+                </div>
+              </button>
+
+              {/* Mode Flottant Bas */}
+              <button
+                type="button"
+                data-testid="appearance-tabs-mode-floating-bottom"
+                onClick={() => handleTabsCapsuleModeChange('floating_bottom')}
+                className={`group relative rounded-xl border-2 p-3 text-left transition-all cursor-pointer flex flex-col justify-between ${
+                  tabsCapsuleMode === 'floating_bottom' ? activeOptionCardClass : inactiveOptionCardClass
+                }`}
+              >
+                {tabsCapsuleMode === 'floating_bottom' && (
+                  <div className="absolute top-2.5 right-2.5 flex h-4 w-4 items-center justify-center rounded-full bg-accent-main text-white shadow-xs">
+                    <CheckCircle2 className="h-3 w-3" />
+                  </div>
+                )}
+                <div>
+                  <div className="flex items-center gap-1.5 mb-1">
+                    <PanelBottom className="w-3.5 h-3.5 text-sky-700" />
+                    <span className="font-bold text-xs text-slate-900">Flottante Bas</span>
+                  </div>
+                  <p className="text-[10.5px] text-slate-500 leading-normal">
+                    Dock capsule ancré en bas d&apos;écran avec bascule Haut ⇄ Bas directe.
+                  </p>
+                </div>
+              </button>
+            </div>
+          </SettingsSectionCard>
+
           {/* SECTION 3 : THÈME VISUEL */}
           <SettingsSectionCard
             title="Thème d'affichage de la navigation"
@@ -556,38 +730,63 @@ export function AppearanceLayoutSelector({
           >
 
             {/* Maquette dynamique en Light UI Excel */}
-            <div className="h-52 w-full rounded-xl p-3 relative overflow-hidden border border-slate-200 bg-slate-50/90 text-slate-900 shadow-inner">
+            <div className="h-56 w-full rounded-xl p-3 relative overflow-hidden border border-slate-200 bg-slate-50/90 text-slate-900 shadow-inner flex flex-col">
               {/* Barre supérieure simulée (Excel Header) */}
               <div
-                className={`h-8 flex items-center justify-between mb-2.5 text-[11px] font-semibold border border-slate-200 bg-white transition-all ${
+                className={`h-8 flex items-center justify-between gap-2 text-[11px] font-semibold border border-slate-200 bg-white transition-all shrink-0 ${
                   sidebarStyle === 'standard'
-                    ? 'w-full rounded-none px-4 shadow-2xs border-b border-x-0 border-t-0'
+                    ? 'w-full rounded-none px-3 shadow-2xs border-b border-x-0 border-t-0'
                     : 'w-[calc(100%-0.5rem)] mx-auto rounded-full px-3 shadow-xs'
                 }`}
               >
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <span className="w-2 h-2 rounded-full bg-accent-main" />
                   <span className="font-bold text-slate-900">CIOB GMAO</span>
-                  <span className="text-slate-300">|</span>
-                  <span className="text-[10px] text-slate-500 font-normal">Supervision Ateliers</span>
                 </div>
 
-                <div className="flex items-center gap-2 font-mono text-[10px] text-slate-600">
+                {/* Inline Tabs Capsule Preview */}
+                {tabsCapsuleMode === 'inline' && (
+                  <div
+                    data-testid="appearance-preview-tabs-inline"
+                    className="inline-flex items-center gap-0.5 p-0.5 rounded-full bg-zinc-100 border border-zinc-200 text-[8.5px]"
+                  >
+                    <span className="px-2 py-0.5 rounded-full bg-zinc-900 text-white font-bold">Stock</span>
+                    <span className="px-1.5 py-0.5 text-zinc-500 font-semibold">Sortie</span>
+                    <span className="px-1.5 py-0.5 text-zinc-500 font-semibold">Types</span>
+                  </div>
+                )}
+
+                <div className="flex items-center gap-1.5 font-mono text-[10px] text-slate-600 shrink-0">
                   {headerClockEnabled && (
-                    <span className="flex items-center gap-1 text-slate-700 font-bold bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
-                      <Clock className="w-3 h-3 text-accent-main" />
-                      <span>14:30:00</span>
+                    <span className="flex items-center gap-1 text-slate-700 font-bold bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
+                      <Clock className="w-2.5 h-2.5 text-accent-main" />
+                      <span>14:30</span>
                     </span>
                   )}
                   <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-accent-subtle text-accent-main border border-accent-subtle font-bold">
                     <FileSpreadsheet className="w-2.5 h-2.5" />
-                    <span>Excel Twin</span>
+                    <span>XLS</span>
                   </span>
                 </div>
               </div>
 
+              {/* Floating Top Tabs Capsule Preview */}
+              {tabsCapsuleMode === 'floating_top' && (
+                <div
+                  data-testid="appearance-preview-tabs-floating-top"
+                  className="flex justify-center mt-1.5 shrink-0"
+                >
+                  <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/95 border border-zinc-200 shadow-xs text-[8.5px]">
+                    <span className="px-2 py-0.5 rounded-full bg-zinc-900 text-white font-bold">Stock</span>
+                    <span className="px-1.5 py-0.5 text-zinc-600 font-semibold">Sortie</span>
+                    <span className="px-1.5 py-0.5 text-zinc-600 font-semibold">Groupes</span>
+                    <span className="px-1 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold">↓</span>
+                  </div>
+                </div>
+              )}
+
               {/* Corps de la fenêtre de simulation */}
-              <div className="flex h-[calc(100%-2.75rem)] gap-2.5 relative">
+              <div className="flex flex-1 min-h-0 mt-2 gap-2.5 relative">
                 {/* Menu latéral simulé (reflète fidèlement le thème sombre/clair et le mode flottant/fixe) */}
                 <div
                   data-testid="appearance-preview-sidebar"
@@ -616,8 +815,8 @@ export function AppearanceLayoutSelector({
                 </div>
 
                 {/* Zone de tableau simulée */}
-                <div className="flex-1 rounded-xl p-3 space-y-2 border border-slate-200 bg-white shadow-2xs">
-                  <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                <div className="flex-1 rounded-xl p-2.5 space-y-1.5 border border-slate-200 bg-white shadow-2xs relative overflow-hidden">
+                  <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
                     <div className="flex items-center gap-2">
                       <span className="h-2 w-2 rounded-full bg-accent-main" />
                       <span className="text-[10px] font-bold text-slate-700 font-mono">STOCK_PDR_ACTIF.XLSX</span>
@@ -638,6 +837,21 @@ export function AppearanceLayoutSelector({
                       <span className="font-bold text-accent-main">85 unités</span>
                     </div>
                   </div>
+
+                  {/* Floating Bottom Tabs Capsule Preview */}
+                  {tabsCapsuleMode === 'floating_bottom' && (
+                    <div
+                      data-testid="appearance-preview-tabs-floating-bottom"
+                      className="absolute bottom-1.5 inset-x-0 flex justify-center pointer-events-none"
+                    >
+                      <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/95 border border-zinc-300 shadow-md text-[8.5px]">
+                        <span className="px-2 py-0.5 rounded-full bg-zinc-900 text-white font-bold">Stock</span>
+                        <span className="px-1.5 py-0.5 text-zinc-600 font-semibold">Sortie</span>
+                        <span className="px-1.5 py-0.5 text-zinc-600 font-semibold">Groupes</span>
+                        <span className="px-1 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold">↑</span>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

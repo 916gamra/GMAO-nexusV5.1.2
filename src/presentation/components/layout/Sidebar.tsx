@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import FloatingSidebar from './FloatingSidebar';
 import MobileSidebarDrawer from './MobileSidebarDrawer';
 import { storageService } from '../../../utils/storageService';
+import { STORAGE_KEYS } from '../../../infrastructure/persistence/storageKeys';
 
 export default function Sidebar({
   currentTab,
@@ -18,7 +19,7 @@ export default function Sidebar({
   onToggleDesktopSidebar,
 }) {
   const [sidebarStyle, setSidebarStyle] = useState(() => {
-    return storageService.getItem('gmao_sidebar_style') || 'floating';
+    return storageService.getItem(STORAGE_KEYS.SIDEBAR_STYLE) || 'floating';
   });
 
   useEffect(() => {

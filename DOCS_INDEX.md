@@ -165,6 +165,9 @@
 - **11. أوضاع التشغيل (`Workspace Modes — Équipe Complète / Solo Expert / Solo Light`):**
   - **[`docs/modules/07-settings-systeme/page-dev-workspace-modes.md`](./docs/modules/07-settings-systeme/page-dev-workspace-modes.md)** — المرجع التقني (`WorkspaceProfile`, `STORAGE_KEYS.WORKSPACE_PROFILE`, حراسة `SOLO_DIRECT`، وتزامن `config/system_flags.json`).
   - **[`docs/modules/07-settings-systeme/page-user-workspace-modes.md`](./docs/modules/07-settings-systeme/page-user-workspace-modes.md)** — دليل المستخدم التشغيلي (مقارنة الأوضاع الثلاثة، التبديل الآمن بين `TEAM_FULL` و`SOLO_EXPERT`، وقفل `SOLO_LIGHT` قيد التصميم).
+- **12. المظهر، الشريط العلوي الكبسولي، كبسولة التبويبات العائمة، والشريط الجانبي (`Appearance, Capsule Header, TabsCapsuleBar & Sidebar`):**
+  - **[`docs/modules/07-settings-systeme/page-dev-appearance.md`](./docs/modules/07-settings-systeme/page-dev-appearance.md)** — المرجع التقني (أوضاع `TabsCapsuleBar` الثلاثة `inline / floating_top / floating_bottom`، إزالة الازدواجية في `MobileSidebarDrawer`، مفاتيح `STORAGE_KEYS` المعتمدة، هوية `CircuitBrainIcon`، وحارس منع النسخ `copySelectionGuard.ts`).
+  - **[`docs/modules/07-settings-systeme/page-user-appearance.md`](./docs/modules/07-settings-systeme/page-user-appearance.md)** — دليل المستخدم التشغيلي (تخصيص موضع كبسولة التبويبات، التبديل السريع أعلى/أسفل، تكيف الشريط العلوي مع `SOLO_EXPERT` والأدوار، وقواعد النسخ الآمن).
 
 
 

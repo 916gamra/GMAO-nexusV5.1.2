@@ -414,6 +414,15 @@ const columns = [
 - الزر النشط: `bg-white text-slate-900 font-bold shadow-2xs rounded-lg px-3 py-1.5 text-xs`.
 - الزر الخامل: `text-slate-500 hover:text-slate-800 font-semibold px-3 py-1.5 text-xs transition`.
 
+### 8.3 الشريط العلوي الكبسولي، كبسولة التبويبات العائمة، وتوحيد الشريط الجانبي (`Header` / `TabsCapsuleBar` / `Sidebar`)
+- **مكوّن كبسولة التبويبات الموحد (`TabsCapsuleBar.tsx`):** يدعم 3 أوضاع عرض محفوظة في `STORAGE_KEYS.TABS_CAPSULE_MODE` وقابلة للتبديل من شاشة **Apparence** مع معاينة حية:
+  1. `inline`: مدمجة في وسط الشريط العلوي مع حماية عرض أدنى (`min-w-[130px] sm:min-w-[175px]`) وتخفيف ذكي للأزرار الجانبية لضمان بقائها ظاهرة دائماً في `TEAM_FULL` و`SOLO_EXPERT`.
+  2. `floating_top`: كبسولة زجاجية عائمة (`sticky`) أسفل الشريط العلوي مباشرة، تتوسط مساحة العمل تلقائياً مع زر تبديل فوري **أعلى ⇄ أسفل** وزر إعادة الدمج.
+  3. `floating_bottom`: كبسولة عائمة مثبتة في أسفل الشاشة (`fixed bottom-3 sm:bottom-4`) مع هامش سفلي تلقائي في `MainLayout` (`lg:pb-24`) لمنع تغطية أسفل الجداول.
+- **انضباط الشريط العلوي حسب الدور ووضع التشغيل:** في وضع `SOLO_EXPERT` ولأدوار `TECHNICIEN` / `OPERATEUR` / `VIEWER` يتم إخفاء جرس إشعارات `Maker-Checker` (`header-notifications-bell`) وتقليص شارة `SOLO` تلقائياً عند وجود تبويبات مدمجة.
+- **منع التكرار بين الشريطين العلوي والجانبي:** في وضع الشريط الجانبي الثابت (`standard`) على الشاشات المكتبية (`lg+`)، تقتصر أزرار التصدير والاستيراد وزر تثبيت PWA وشارة `SOLO` داخل `MobileSidebarDrawer` على وضع الدرج المحمول (`lg:hidden`) حتى لا تتكرر مع الشريط العلوي.
+- **أيقونة الهوية المنطقية (`CircuitBrainIcon`) وحماية النص (`SEC-COPY-P1`):** تُستخدم أيقونة العقل ذي الدارة الإلكترونية الموحدة في بطاقات الإرشاد السريع بدلاً من أيقونات `Sparkles`، ويُفعّل حارس `copySelectionGuard.ts` لمنع التحديد والنسخ العشوائي في الحقول مع الحفاظ على اللصق (`Ctrl+V`) وأزرار النسخ الصريحة (`copyToClipboardGuarded`).
+
 ---
 
 ## 9. النوافذ المنبثقة، مربعات التأكيد، والتنبيهات (Modals, Dialogs & Toast)
@@ -434,8 +443,8 @@ const columns = [
 ### 10.1 الوضع الفاتح كأساس للمصنع (Light UI Excel)
 البيئة الأساسية للتطبيق هي واجهة فاتحة ذات تباين ناصع، صُممت خصيصاً لأجهزة الكمبيوتر والتابلت في الورشات والمصانع التي تعاني من انعكاسات الإضاءة العالية.
 
-### 10.2 معمارية الوضع الداكن (`.dark`)
-يتم تفعيل الوضع الداكن عبر إضافة صنف `.dark` لعنصر `<html>` الجذري في `src/index.css`.
+### 10.2 معمارية تباين التنقل والسمات الجذرية (`data-sidebar-theme` و `data-tabs-capsule-mode`)
+يتم حصر التباين الداكن في أشرطة التنقل فقط عبر سمة `data-sidebar-theme="dark"` على عنصر `<html>` الجذري (مع منع تسرب الصنف العام `.dark` لضمان بقاء منطقة العمل وجداول البيانات بوضوح **Light UI Excel**)، وتُستعاد جميع سمات المظهر (`data-accent`, `data-density`, `data-animations`, `data-sidebar-style`, `data-sidebar-theme`, `data-tabs-capsule-mode`) قبل تركيب React عبر `applyAppearanceDomFromStorage()`.
 
 ---
 

@@ -77,6 +77,8 @@ Toute clé absente de ce registre est considérée comme **legacy** (`LEGACY_KEY
 | `START_MODE` | `gmao_start_mode` | Mode de démarrage actif (bloque toute réinjection après `clearAllForRealFactory`) | `'empty'` \| `'demo'` \| `'custom'` |
 | `STORAGE_MIGRATED` | `gmao_storage_migrated_v1` | Indique que la migration unique des anciennes clés vers les clés canoniques a été exécutée | `'true'` |
 | `FULL_STATE_SNAPSHOT`| `gmao_full_state_v1` | Snapshot complet utilisé pour l'export/restauration et la synchronisation (`IndexedDB` / `BroadcastChannel`), purgé lors d'un `clearAllForRealFactory` | Objet JSON |
+| `TABS_CAPSULE_MODE` | `gmao_tabs_capsule_mode` | Position d'affichage de la capsule des sous-onglets (`Header` inline ou `TabsCapsuleBar` flottante haut/bas) | `'inline'` \| `'floating_top'` \| `'floating_bottom'` |
+| `DESKTOP_SIDEBAR_COLLAPSED` | `gmao_desktop_sidebar_collapsed` | État replié/déployé de la barre latérale fixe sur écran bureau (`SIDEBAR_STYLE === 'standard'`) | `'true'` \| `'false'` |
 
 ---
 

@@ -4,6 +4,7 @@ import { PARENT_MODULES, getParentModuleForTab } from './navConfig';
 import { useTranslation } from '../../../i18n/I18nContext';
 import { analytics } from '../../../services/AnalyticsService';
 import { storageService } from '../../../utils/storageService';
+import { STORAGE_KEYS } from '../../../infrastructure/persistence/storageKeys';
 import { useAuth } from '../../../context/AuthContext';
 import { AuthorizationService } from '../../../core/security/AuthorizationService';
 import {
@@ -240,13 +241,13 @@ export default function FloatingSidebar({
 
   const [sidebarTheme, setSidebarTheme] = useState(() => {
     return (
-      storageService.getItem('gmao_sidebar_theme') ||
-      storageService.getItem('gmao_theme') ||
+      storageService.getItem(STORAGE_KEYS.SIDEBAR_THEME) ||
+      storageService.getItem(STORAGE_KEYS.THEME) ||
       'light'
     );
   });
   const [sidebarBehavior, setSidebarBehavior] = useState(() => {
-    return storageService.getItem('gmao_sidebar_behavior') || 'push';
+    return storageService.getItem(STORAGE_KEYS.SIDEBAR_BEHAVIOR) || 'push';
   });
   const [isExpanded, setIsExpanded] = useState(false);
   const [isTranslucent, setIsTranslucent] = useState(false);
@@ -258,21 +259,21 @@ export default function FloatingSidebar({
   const effectiveExpanded = isExpanded;
 
   useEffect(() => {
-    storageService.setItem('gmao_sidebar_theme', sidebarTheme);
+    storageService.setItem(STORAGE_KEYS.SIDEBAR_THEME, sidebarTheme);
   }, [sidebarTheme]);
 
   useEffect(() => {
     const handleAppearanceChanged = (e) => {
       const savedTheme =
         e?.detail?.theme ||
-        storageService.getItem('gmao_sidebar_theme') ||
-        storageService.getItem('gmao_theme') ||
+        storageService.getItem(STORAGE_KEYS.SIDEBAR_THEME) ||
+        storageService.getItem(STORAGE_KEYS.THEME) ||
         'light';
       setSidebarTheme(savedTheme);
       if (e?.detail?.sidebarBehavior !== undefined) {
         setSidebarBehavior(e.detail.sidebarBehavior);
       } else {
-        const savedBehavior = storageService.getItem('gmao_sidebar_behavior') || 'push';
+        const savedBehavior = storageService.getItem(STORAGE_KEYS.SIDEBAR_BEHAVIOR) || 'push';
         setSidebarBehavior(savedBehavior);
       }
     };
@@ -301,8 +302,8 @@ export default function FloatingSidebar({
   const toggleSidebarTheme = () => {
     setSidebarTheme((prev) => {
       const next = prev === 'dark' ? 'light' : 'dark';
-      storageService.setItem('gmao_sidebar_theme', next);
-      storageService.setItem('gmao_theme', next);
+      storageService.setItem(STORAGE_KEYS.SIDEBAR_THEME, next);
+      storageService.setItem(STORAGE_KEYS.THEME, next);
       window.dispatchEvent(
         new CustomEvent('gmao_appearance_changed', {
           detail: { theme: next },
