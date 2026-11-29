@@ -1149,4 +1149,666 @@ describe('P0–P5 Core (alias Phase P7): Consumable PDR Truth, Organe FKs, Part 
     expect(arKeys).toEqual(frKeys);
     expect(enKeys).toEqual(frKeys);
   });
+
+  it('Step 1.1: discoverUnregisteredMachinePdrs enforces Maker-Checker isolation, scans Sorties/Corrective/Preventive, keeps latest date, captures compteur_installation, and keeps unlisted PDRs', async () => {
+    const { discoverUnregisteredMachinePdrs } = await import('../../core/domain/NexusEngine');
+
+    const activeMachine = {
+      id_machine_registered: 'CNC-01',
+      compteur_actuel: 4500,
+    };
+    const meterReadings = [
+      { id: 'MR-1', machineId: 'CNC-01', date_releve: '2026-08-01', valeur: 3200 },
+      { id: 'MR-2', machineId: 'CNC-01', date_releve: '2026-10-01', valeur: 4100 },
+    ];
+    const pdrStockMap = new Map<string, any>([
+      ['ROUL-6205', { ref: 'ROUL-6205', designation: 'Roulement SKF 6205' }],
+      ['COUR-HTD', { ref: 'COUR-HTD', designation: 'Courroie HTD 8M' }],
+    ]);
+
+    const discovered = discoverUnregisteredMachinePdrs({
+      activeMachine: activeMachine as any,
+      currentMachineElements: [{ ref_element: 'ALREADY-MOUNTED' }],
+      mouvements: [
+        // Unapproved field claims MUST be ignored
+        {
+          id: 'MV-PENDING',
+          type: 'Sortie',
+          id_machine_registered: 'CNC-01',
+          ref: 'PDR-PENDING',
+          quantite: 1,
+          date: '2026-10-20',
+          validationStatus: 'PENDING_VALIDATION',
+        },
+        {
+          id: 'MV-REJECTED',
+          type: 'Sortie',
+          id_machine_registered: 'CNC-01',
+          ref: 'PDR-REJECTED',
+          quantite: 1,
+          date: '2026-10-20',
+          validationStatus: 'REJECTED',
+        },
+        // Older movement for ROUL-6205
+        {
+          id: 'MV-OLD',
+          type: 'Sortie',
+          id_machine_registered: 'CNC-01',
+          ref: 'ROUL-6205',
+          quantite: 1,
+          date: '2026-08-05',
+          technicien: 'Tech-Old',
+        },
+        // Newer movement for ROUL-6205 (must win chronologically)
+        {
+          id: 'MV-NEW',
+          type: 'Sortie',
+          id_machine_registered: 'CNC-01',
+          ref: 'ROUL-6205',
+          quantite: 2,
+          date: '2026-10-15',
+          technicien: 'Tech-New',
+        },
+        // Unlisted PDR (not in pdrStockMap) must still be discovered with inCatalog: false
+        {
+          id: 'MV-UNLISTED',
+          type: 'Sortie',
+          id_machine_registered: 'CNC-01',
+          ref: 'JOINT-CUSTOM-99',
+          designation: 'Joint Spécial',
+          quantite: 3,
+          date: '2026-10-12',
+        },
+      ] as any[],
+      correctiveInterventions: [
+        {
+          id: 'CI-APPROVED',
+          code_machine: 'CNC-01',
+          statut: 'CLOTURE',
+          date_cloture: '2026-10-10',
+          technicien: 'Tech-CM',
+          pieces_utilisees: [{ ref: 'COUR-HTD', designation: 'Courroie HTD 8M', quantite: 1 }],
+        },
+        {
+          id: 'CI-UNAPPROVED',
+          code_machine: 'CNC-01',
+          statut: 'PENDING_VALIDATION',
+          validationStatus: 'PENDING_VALIDATION',
+          pieces_utilisees: [{ ref: 'PDR-CM-PENDING', quantite: 1 }],
+        },
+      ] as any[],
+      preventiveExecutions: [
+        {
+          id: 'PE-OK',
+          machineId: 'CNC-01',
+          completedAt: '2026-10-18',
+          performedBy: 'Tech-PM',
+          sparesUsed: [{ ref: 'FILTRE-HYD-10', designation: 'Filtre Hydraulique', quantite: 1 }],
+        },
+        {
+          id: 'PE-CLARIF',
+          machineId: 'CNC-01',
+          validationStatus: 'NEEDS_CLARIFICATION',
+          sparesUsed: [{ ref: 'PDR-PM-CLARIF', quantite: 1 }],
+        },
+      ],
+      pdrStockMap,
+      defaultTechnician: 'Tech-Default',
+      meterReadings: meterReadings as any[],
+    });
+
+    const refs = discovered.map((d) => d.ref_element);
+    expect(refs).not.toContain('PDR-PENDING');
+    expect(refs).not.toContain('PDR-REJECTED');
+    expect(refs).not.toContain('PDR-CM-PENDING');
+    expect(refs).not.toContain('PDR-PM-CLARIF');
+    expect(refs).toEqual(
+      expect.arrayContaining(['ROUL-6205', 'COUR-HTD', 'FILTRE-HYD-10', 'JOINT-CUSTOM-99'])
+    );
+
+    const roul = discovered.find((d) => d.ref_element === 'ROUL-6205');
+    expect(roul?.date_installation).toBe('2026-10-15');
+    expect(roul?.qte_montee).toBe(2);
+    expect(roul?.technicien).toBe('Tech-New');
+    expect(roul?.compteur_installation).toBe(4100); // baseline meter reading on/before 2026-10-15
+    expect(roul?.inCatalog).toBe(true);
+
+    const unlisted = discovered.find((d) => d.ref_element === 'JOINT-CUSTOM-99');
+    expect(unlisted?.inCatalog).toBe(false);
+
+    const pmPart = discovered.find((d) => d.ref_element === 'FILTRE-HYD-10');
+    expect(pmPart?.source).toBe('PREVENTIF');
+
+    const cmPart = discovered.find((d) => d.ref_element === 'COUR-HTD');
+    expect(cmPart?.source).toBe('CORRECTIF');
+  });
+
+  it('Step 1.2: calculateElementWearHours honors re-anchored downward manual corrections and flags counter resets cleanly', async () => {
+    const { calculateElementWearHours } = await import('../../core/domain/NexusEngine');
+
+    const machine = { id_machine_registered: 'CNC-01', compteur_actuel: 3500 };
+
+    // Re-anchored downward edit (e.g. previous explicitHours was 2000, user set 500 -> compteur_installation anchored to 3000)
+    const reAnchored = calculateElementWearHours(
+      {
+        id: 'E1',
+        heures_actuelles: 1800, // stale higher value should NOT lock meter delta when compteur_installation is anchored
+        compteur_installation: 3000,
+      } as any,
+      machine as any,
+      []
+    );
+    expect(reAnchored.source).toBe('METER');
+    expect(reAnchored.hours).toBe(500);
+
+    // Physical counter reset (machineCurrentCounter < compteur_installation)
+    const resetRes = calculateElementWearHours(
+      {
+        id: 'E2',
+        heures_actuelles: 400,
+        compteur_installation: 5000,
+      } as any,
+      machine as any,
+      []
+    );
+    expect(resetRes.counterResetDetected).toBe(true);
+    expect(resetRes.hours).toBe(400);
+  });
+
+  it('Step 1.3: countWorkshopMountedElements unifies ledger + mounted ENTREPOT items without double counting', async () => {
+    const { countWorkshopMountedElements } = await import('../../core/domain/NexusEngine');
+
+    const activeMachines = [
+      { id_machine_registered: 'CNC-01' },
+      { id_machine_registered: 'CNC-02' },
+    ];
+    const ledger = [
+      { id: 'L1', id_machine_registered: 'CNC-01', element_type: 'PDR', ref_element: 'ROUL-6205' },
+      { id: 'L2', id_machine_registered: 'CNC-02', element_type: 'PDR', ref_element: 'COUR-01' },
+    ];
+    const warehouseItems = [
+      {
+        id_warehouse_item: 'MOT-SERIE-01',
+        designation: 'Moteur 5kW',
+        nature: 'COMPONENT',
+        status: 'En service',
+        id_machine_registered: 'CNC-01',
+      },
+      {
+        id_warehouse_item: 'MOT-STOCK-02',
+        designation: 'Moteur Stock',
+        nature: 'COMPONENT',
+        status: 'EN_STOCK',
+        id_machine_registered: '',
+      },
+    ];
+
+    const total = countWorkshopMountedElements(
+      activeMachines as any,
+      ledger as any,
+      warehouseItems as any
+    );
+    // CNC-01 has 2 (L1 + MOT-SERIE-01), CNC-02 has 1 (L2) => total 3 (never < single machine count)
+    expect(total).toBe(3);
+  });
+
+  it('Step 1.4: onCreateCorrectiveFromNexus populates structured pdr_ref & pieces_prevues for PDR elements and sanitizeSheetObjects neutralizes Excel formulas', async () => {
+    const { buildNexusAutomationCallbacks } = await import(
+      '../../presentation/router/hooks/buildNexusAutomationCallbacks'
+    );
+    const { sanitizeSheetObjects } = await import(
+      '../../presentation/pages/system/components/NexusModals'
+    );
+
+    const createdDis: any[] = [];
+    const callbacks = buildNexusAutomationCallbacks({
+      machines: [],
+      preventiveTasks: [],
+      preventivePlans: [],
+      handleAddDemandeIntervention: (di: any) => createdDis.push(di),
+    });
+
+    callbacks.onCreateCorrectiveFromNexus(
+      { id_machine_registered: 'CNC-01', id_zone_default: 'Z1', technician: 'Tech-1' } as any,
+      {
+        id: 'BOM-1',
+        id_machine_registered: 'CNC-01',
+        element_type: 'PDR',
+        ref_element: 'ROUL-6205',
+        designation: 'Roulement SKF',
+        parent_component_key: 'MOT-01',
+        qte_montee: 2,
+        criticalite: 'CRITIQUE',
+        statut: 'A_REMPLACER',
+      } as any
+    );
+
+    expect(createdDis.length).toBe(1);
+    expect(createdDis[0].pdr_ref).toBe('ROUL-6205');
+    expect(createdDis[0].pieces_prevues).toEqual([
+      { ref: 'ROUL-6205', designation: 'Roulement SKF', quantite: 2 },
+    ]);
+    expect(createdDis[0].id_composant).toBe('MOT-01');
+
+    const sanitized = sanitizeSheetObjects([
+      {
+        Ref: '=CMD|" /C calc"!A0',
+        Note: '+SUM(A1:A5)',
+        User: '@admin',
+        Dash: '—',
+        Qty: 5,
+      },
+    ]);
+    expect(sanitized[0].Ref).toBe('\'=CMD|" /C calc"!A0');
+    expect(sanitized[0].Note).toBe("'+SUM(A1:A5)");
+    expect(sanitized[0].User).toBe("'@admin");
+    expect(sanitized[0].Dash).toBe('—');
+    expect(sanitized[0].Qty).toBe(5);
+  });
+
+  it('Step 2.1: resolveNexusWorkspaceProjection accurately maps TEAM_FULL, SOLO_EXPERT, and modular overrides without data mutation', async () => {
+    const { resolveNexusWorkspaceProjection } = await import('../../core/domain/NexusEngine');
+
+    // Default TEAM_FULL
+    const teamFull = resolveNexusWorkspaceProjection({
+      preset: 'TEAM_FULL',
+      governanceMode: 'TEAM_MAKER_CHECKER',
+      moduleVisibility: {
+        showStockInventory: true,
+        showBlueprintsInPrimaryNav: true,
+      },
+    });
+    expect(teamFull).toEqual({
+      isSoloExpert: false,
+      isSoloDirect: false,
+      showStockInventory: true,
+      showBlueprints: true,
+      requireTechnician: true,
+    });
+
+    // Default SOLO_EXPERT (hides stock & blueprints, optional technician, solo direct governance)
+    const soloDefault = resolveNexusWorkspaceProjection({
+      preset: 'SOLO_EXPERT',
+      governanceMode: 'SOLO_DIRECT',
+      moduleVisibility: {
+        showStockInventory: false,
+        showBlueprintsInPrimaryNav: false,
+      },
+    });
+    expect(soloDefault).toEqual({
+      isSoloExpert: true,
+      isSoloDirect: true,
+      showStockInventory: false,
+      showBlueprints: false,
+      requireTechnician: false,
+    });
+
+    // Hybrid SOLO_EXPERT with modular toggles re-enabled
+    const soloHybrid = resolveNexusWorkspaceProjection({
+      preset: 'SOLO_EXPERT',
+      governanceMode: 'SOLO_DIRECT',
+      moduleVisibility: {
+        showStockInventory: true,
+        showBlueprintsInPrimaryNav: true,
+      },
+    });
+    expect(soloHybrid).toEqual({
+      isSoloExpert: true,
+      isSoloDirect: true,
+      showStockInventory: true,
+      showBlueprints: true,
+      requireTechnician: false,
+    });
+
+    // Fallback when profile is null/undefined defaults safely to TEAM_FULL behavior
+    const fallback = resolveNexusWorkspaceProjection(null);
+    expect(fallback.isSoloExpert).toBe(false);
+    expect(fallback.showStockInventory).toBe(true);
+    expect(fallback.showBlueprints).toBe(true);
+    expect(fallback.requireTechnician).toBe(true);
+  });
+
+  it('Step 2.2: resolveDefaultMachineTechnician avoids fake hardcoded Technicien label in SOLO_EXPERT while preserving precedence', async () => {
+    const { resolveDefaultMachineTechnician } = await import('../../core/domain/NexusEngine');
+
+    // 1. Machine-assigned technician always wins
+    expect(
+      resolveDefaultMachineTechnician({
+        activeMachine: { technician: 'Youssef Benali' } as any,
+        activeTechnicians: [{ nom: 'Karim' }],
+        user: { name: 'Expert Solo' },
+        isSoloExpert: true,
+      })
+    ).toBe('Youssef Benali');
+
+    // 2. Directory technician wins when machine has no explicit technician
+    expect(
+      resolveDefaultMachineTechnician({
+        activeMachine: { technician: '' } as any,
+        activeTechnicians: [{ nom: 'Karim' }],
+        user: { name: 'Expert Solo' },
+        isSoloExpert: true,
+      })
+    ).toBe('Karim');
+
+    // 3. In SOLO_EXPERT with empty directory, uses current user identity (never fake 'Technicien')
+    expect(
+      resolveDefaultMachineTechnician({
+        activeMachine: {} as any,
+        activeTechnicians: [],
+        user: { name: 'Amine Expert', username: 'amine' },
+        isSoloExpert: true,
+      })
+    ).toBe('Amine Expert');
+
+    // 4. In SOLO_EXPERT with no user identity, returns empty string ''
+    expect(
+      resolveDefaultMachineTechnician({
+        activeMachine: {} as any,
+        activeTechnicians: [],
+        user: null,
+        isSoloExpert: true,
+      })
+    ).toBe('');
+
+    // 5. In TEAM_FULL with no machine/directory technician, falls back to 'Technicien'
+    expect(
+      resolveDefaultMachineTechnician({
+        activeMachine: {} as any,
+        activeTechnicians: [],
+        user: null,
+        isSoloExpert: false,
+      })
+    ).toBe('Technicien');
+  });
+
+  it('Step 2.3: countCriticalUncoveredElements counts only CRITIQUE elements without an active preventive routine (case-insensitive)', async () => {
+    const { countCriticalUncoveredElements } = await import('../../core/domain/NexusEngine');
+
+    const elements = [
+      { id: '1', ref_element: 'roul-6205', criticalite: 'CRITIQUE' as const }, // covered
+      { id: '2', ref_element: 'COUR-HTD', criticalite: 'CRITIQUE' as const }, // uncovered
+      { id: '3', ref_element: 'MOT-5KW', criticalite: 'CRITIQUE' as const }, // uncovered
+      { id: '4', ref_element: 'VIS-M8', criticalite: 'NORMALE' as const }, // not critical
+      { id: '5', ref_element: 'CAPOT-1', criticalite: 'SECONDAIRE' as const }, // not critical
+    ];
+
+    const coveredRefs = new Set<string>(['ROUL-6205']);
+
+    expect(countCriticalUncoveredElements(elements, coveredRefs)).toBe(2);
+    expect(countCriticalUncoveredElements([], coveredRefs)).toBe(0);
+    expect(
+      countCriticalUncoveredElements(elements, new Set(['ROUL-6205', 'COUR-HTD', 'MOT-5KW']))
+    ).toBe(0);
+  });
+
+  it('Step 3.1: computeFleetHealthRadar detects plant-wide BOM/PM/orphan/history/unlisted gaps and honors SOLO_EXPERT stock hiding', async () => {
+    const { computeFleetHealthRadar } = await import('../../core/domain/NexusEngine');
+
+    const activeMachines = [
+      { id_machine_registered: 'CNC-01', designation: 'CNC 01', compteur_actuel: 2000 },
+      { id_machine_registered: 'CNC-02', designation: 'CNC 02', compteur_actuel: 1000 },
+    ] as any[];
+
+    const ledger = [
+      {
+        id: 'E-ORG-1',
+        id_machine_registered: 'CNC-01',
+        element_type: 'COMPONENT',
+        ref_element: 'MOT-01',
+        designation: 'Moteur Broche',
+        criticalite: 'CRITIQUE',
+        heures_actuelles: 500,
+        duree_vie_estimee_heures: 10000,
+        statut: 'OPERATIONNEL',
+      },
+      {
+        id: 'E-PDR-1',
+        id_machine_registered: 'CNC-01',
+        element_type: 'PDR',
+        ref_element: 'ROUL-6205',
+        designation: 'Roulement 6205',
+        parent_component_key: 'MOT-01', // valid parent
+        criticalite: 'CRITIQUE',
+        heures_actuelles: 4800, // 96% -> high wear alert
+        duree_vie_estimee_heures: 5000,
+        statut: 'OPERATIONNEL',
+      },
+      {
+        id: 'E-PDR-2',
+        id_machine_registered: 'CNC-01',
+        element_type: 'PDR',
+        ref_element: 'JOINT-UNLISTED',
+        designation: 'Joint Hors Catalogue',
+        parent_component_key: 'GHOST-ORGANE', // orphan parent!
+        criticalite: 'MAJEURE',
+        heures_actuelles: 100,
+        duree_vie_estimee_heures: 5000,
+        statut: 'OPERATIONNEL',
+      },
+    ] as any[];
+
+    const preventiveTasks = [
+      {
+        id: 'PM-1',
+        id_machine: 'CNC-01',
+        id_composant: 'MOT-01',
+        composant: 'Moteur Broche MOT-01',
+        is_active: true,
+      },
+    ] as any[];
+
+    const mouvements = [
+      {
+        id: 'MV-1',
+        type: 'Sortie',
+        id_machine_registered: 'CNC-02',
+        ref: 'COUR-HTD',
+        quantite: 1,
+        date: '2026-11-10',
+      },
+      {
+        id: 'MV-UNAPPROVED',
+        type: 'Sortie',
+        id_machine_registered: 'CNC-01',
+        ref: 'PDR-PENDING',
+        quantite: 1,
+        date: '2026-11-12',
+        validationStatus: 'PENDING_VALIDATION',
+      },
+    ] as any[];
+
+    const pdrStockMap = new Map<string, any>([
+      ['ROUL-6205', { ref: 'ROUL-6205', stockActuel: 5 }],
+      ['COUR-HTD', { ref: 'COUR-HTD', stockActuel: 3 }],
+    ]);
+
+    const teamRadar = computeFleetHealthRadar({
+      activeMachines,
+      machineElementsLedger: ledger,
+      warehouseItems: [],
+      preventiveTasks,
+      mouvements,
+      correctiveInterventions: [],
+      preventiveExecutions: [],
+      meterReadings: [],
+      pdrStockMap,
+      showStockInventory: true,
+    });
+
+    expect(teamRadar.totalMachines).toBe(2);
+    expect(teamRadar.machinesWithBomCount).toBe(1);
+    expect(teamRadar.machinesWithoutBom.map((m) => m.id_machine_registered)).toEqual(['CNC-02']);
+    expect(teamRadar.criticalElementsWithoutPm.map((g) => g.element.ref_element)).toEqual(['ROUL-6205']);
+    expect(teamRadar.orphanParentLinks.map((g) => g.missingParentKey)).toEqual(['GHOST-ORGANE']);
+    expect(teamRadar.unlistedPdrElements.map((g) => g.element.ref_element)).toEqual(['JOINT-UNLISTED']);
+    expect(teamRadar.highWearAlerts.map((a) => a.element.ref_element)).toEqual(['ROUL-6205']);
+    expect(teamRadar.machinesWithUndiscoveredHistory.length).toBe(1);
+    expect(teamRadar.machinesWithUndiscoveredHistory[0].machine.id_machine_registered).toBe('CNC-02');
+    expect(teamRadar.healthScore).toBeGreaterThanOrEqual(0);
+    expect(teamRadar.healthScore).toBeLessThan(100);
+
+    // In SOLO_EXPERT (showStockInventory === false), unlisted stock-catalog PDR alerts must be omitted
+    const soloRadar = computeFleetHealthRadar({
+      activeMachines,
+      machineElementsLedger: ledger,
+      warehouseItems: [],
+      preventiveTasks,
+      mouvements,
+      correctiveInterventions: [],
+      preventiveExecutions: [],
+      meterReadings: [],
+      pdrStockMap,
+      showStockInventory: false,
+    });
+    expect(soloRadar.unlistedPdrElements.length).toBe(0);
+    expect(soloRadar.totalGapCount).toBe(teamRadar.totalGapCount - 1);
+  });
+
+  it('Step 3.2: buildBlueprintPromotionPatch promotes As-Built extras into Tier-3 Blueprint without leaking instance data or physical serials and is idempotent', async () => {
+    const { buildBlueprintPromotionPatch } = await import('../../core/domain/NexusEngine');
+
+    const blueprint = {
+      id_blueprint: 'BP-CNC-01',
+      libelle: 'Blueprint CNC',
+      pdr_theoriques: [{ id_pdr: 'EXISTING-PDR', libelle: 'Existing', qte: 1 }],
+      components_theoriques: [],
+      parts_theoriques: [],
+    } as any;
+
+    const extras = [
+      {
+        id: 'BOM-1',
+        element_type: 'PDR',
+        ref_element: 'ROUL-7008C',
+        designation: 'Roulement 7008C',
+        qte_montee: 2,
+        criticalite: 'CRITIQUE',
+        parent_component_key: 'TPL-MOT-5KW',
+        emplacement_machine: 'Broche',
+        heures_actuelles: 4200,
+        technicien: 'Karim',
+      },
+      // Serialized ENTREPOT component WITH catalog template -> promotes template ID, NOT serial!
+      {
+        id: 'WH-1',
+        _source: 'ENTREPOT',
+        element_type: 'COMPONENT',
+        ref_element: 'MOT-SERIE-99',
+        _compTemplateId: 'TPL-MOT-5KW',
+        designation: 'Moteur 5kW',
+        qte_montee: 1,
+        criticalite: 'CRITIQUE',
+      },
+      // Serialized ENTREPOT component WITHOUT catalog template -> MUST be skipped, never pollute Blueprint!
+      {
+        id: 'WH-2',
+        _source: 'ENTREPOT',
+        element_type: 'COMPONENT',
+        ref_element: 'MOT-ORPHAN-SERIE-77',
+        designation: 'Moteur Sans Modèle',
+        qte_montee: 1,
+      },
+      // Ledger PART
+      {
+        id: 'BOM-3',
+        element_type: 'PART',
+        ref_element: 'PART-MANDRIN',
+        designation: 'Mandrin 3 Mors',
+        qte_montee: 1,
+        criticalite: 'MAJEURE',
+      },
+      // Duplicate of already existing PDR -> skipped
+      {
+        id: 'BOM-DUP',
+        element_type: 'PDR',
+        ref_element: 'existing-pdr',
+        designation: 'Duplicate',
+        qte_montee: 1,
+      },
+    ] as any[];
+
+    const res = buildBlueprintPromotionPatch(blueprint, extras);
+    expect(res.promotedCount).toBe(3);
+    expect(res.skippedDuplicateCount).toBe(1);
+    expect(res.skippedSerializedCount).toBe(1);
+    expect(res.promotedRefs).toEqual(['ROUL-7008C', 'TPL-MOT-5KW', 'PART-MANDRIN']);
+
+    // Original blueprint must remain unmutated
+    expect(blueprint.pdr_theoriques.length).toBe(1);
+    expect(blueprint.components_theoriques.length).toBe(0);
+
+    // Promoted PDR retains parent_component_key and strips physical instance data
+    const promotedPdr = res.updatedBlueprint.pdr_theoriques?.find((p) => p.id_pdr === 'ROUL-7008C') as any;
+    expect(promotedPdr).toBeDefined();
+    expect(promotedPdr.parent_component_key).toBe('TPL-MOT-5KW');
+    expect(promotedPdr.heures_actuelles).toBeUndefined();
+    expect(promotedPdr.technicien).toBeUndefined();
+
+    // Physical serial numbers MUST NEVER appear in Blueprint
+    const compIds = (res.updatedBlueprint.components_theoriques || []).map((c) => c.id_component);
+    expect(compIds).toEqual(['TPL-MOT-5KW']);
+    expect(compIds).not.toContain('MOT-SERIE-99');
+    expect(compIds).not.toContain('MOT-ORPHAN-SERIE-77');
+
+    // Second run is strictly idempotent
+    const secondRun = buildBlueprintPromotionPatch(res.updatedBlueprint, extras);
+    expect(secondRun.promotedCount).toBe(0);
+    expect(secondRun.skippedDuplicateCount).toBe(4);
+    expect(secondRun.skippedSerializedCount).toBe(1);
+  });
+
+  it('Step 3.3: buildNexusHierarchyTree groups PDRs under parent organes without false orphans on filtered views', async () => {
+    const { buildNexusHierarchyTree } = await import('../../core/domain/NexusEngine');
+
+    const allElements = [
+      {
+        id: 'ORG-1',
+        element_type: 'COMPONENT',
+        ref_element: 'MOT-SERIE-01',
+        _compTemplateId: 'TPL-MOT-5KW',
+        designation: 'Moteur Broche 5kW',
+      },
+      {
+        id: 'PDR-1',
+        element_type: 'PDR',
+        ref_element: 'ROUL-6205',
+        designation: 'Roulement 6205',
+        parent_component_key: 'TPL-MOT-5KW', // matches via _compTemplateId
+      },
+      {
+        id: 'PDR-2',
+        element_type: 'PDR',
+        ref_element: 'JOINT-01',
+        designation: 'Joint Spi',
+        parent_component_key: 'MISSING-ORGANE', // genuine orphan
+      },
+      {
+        id: 'PDR-3',
+        element_type: 'PDR',
+        ref_element: 'FILTRE-AIR',
+        designation: 'Filtre Air',
+        parent_component_key: '', // standalone
+      },
+    ] as any[];
+
+    // Full view
+    const fullTree = buildNexusHierarchyTree(allElements, allElements);
+    expect(fullTree.organeGroups.length).toBe(1);
+    expect(fullTree.organeGroups[0].children.map((c) => c.ref_element)).toEqual(['ROUL-6205']);
+    expect(fullTree.orphanParentGroups.length).toBe(1);
+    expect(fullTree.orphanParentGroups[0].parentLabel).toBe('MISSING-ORGANE');
+    expect(fullTree.orphanParentGroups[0].children.map((c) => c.ref_element)).toEqual(['JOINT-01']);
+    expect(fullTree.standalonePdrs.map((p) => p.ref_element)).toEqual(['FILTRE-AIR']);
+
+    // Filtered PDR-only view must STILL resolve MOT-SERIE-01 via allElements without flagging ROUL-6205 as orphan
+    const pdrOnly = allElements.filter((e) => e.element_type === 'PDR');
+    const filteredTree = buildNexusHierarchyTree(pdrOnly, allElements);
+    expect(filteredTree.organeGroups.length).toBe(1);
+    expect(filteredTree.organeGroups[0].parentElement?.ref_element).toBe('MOT-SERIE-01');
+    expect(filteredTree.orphanParentGroups.length).toBe(1);
+    expect(filteredTree.orphanParentGroups[0].children.map((c) => c.ref_element)).toEqual(['JOINT-01']);
+  });
 });
+
+

@@ -1111,6 +1111,12 @@
     "quickNav": {
       "title": "Quick Access to GMAO Modules",
       "badge": "Direct Navigation",
+      "preventiveTitle": "Preventive Maintenance",
+      "preventiveDesc": "52-week plan & meter triggers",
+      "correctiveTitle": "Corrective Maintenance",
+      "correctiveDesc": "DIs, WOs, Live Timer & Pareto",
+      "nexusTitle": "Nexus — Asset Brain",
+      "nexusDesc": "Coherence audit & organ BOM",
       "stockTitle": "Spare Parts Store",
       "stockDesc": "Manage items & thresholds",
       "movementsTitle": "Issues & Receipts",
@@ -1189,6 +1195,9 @@
       "receiveReturnBtn": "Receive Return",
       "noExternalRepairsTitle": "No parts in external repair",
       "noExternalRepairsSubtitle": "All parts and motors are available in store or installed on machines."
+    },
+    "analytics": {
+      "actionsUnit": "actions"
     }
   }
 }

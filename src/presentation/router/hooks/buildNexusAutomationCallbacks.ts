@@ -65,6 +65,9 @@ export function buildNexusAutomationCallbacks(deps: NexusAutomationDeps) {
         ? 'Haute'
         : 'Normale';
 
+    const isPdr = element.element_type === 'PDR';
+    const qtyMounted = Math.max(1, Number(element.qte_montee) || 1);
+
     handleAddDemandeIntervention({
       code_machine: machineId,
       id_machine: machineId,
@@ -80,9 +83,21 @@ export function buildNexusAutomationCallbacks(deps: NexusAutomationDeps) {
         : parentKey || undefined,
       id_part: isPart ? element.ref_element : undefined,
       nom_part: isPart ? element.designation || element.ref_element : undefined,
+      ...(isPdr
+        ? {
+            pdr_ref: element.ref_element,
+            pieces_prevues: [
+              {
+                ref: element.ref_element,
+                designation: element.designation || element.ref_element,
+                quantite: qtyMounted,
+              },
+            ],
+          }
+        : {}),
       anomalie: `Intervention BOM Nexus : ${element.ref_element} — ${element.designation || 'Élément monté'} (${element.statut || 'Usure'})`,
       travail_a_faire:
-        element.element_type === 'PDR'
+        isPdr
           ? `Contrôler et remplacer la pièce PDR ${element.ref_element} (${element.designation || ''}) montée sur ${element.emplacement_machine || parentKey || machineId}.`
           : `Inspecter / réviser l'organe ${element.ref_element} (${element.designation || ''}) sur ${machineId}.`,
     });

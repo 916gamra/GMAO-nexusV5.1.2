@@ -19,6 +19,30 @@ export {
   type BlueprintCommonFailureItem,
   type BlueprintPdrItem,
 } from './Blueprint';
+export {
+  calculateElementWearHours,
+  resolveInstallationCounter,
+  discoverUnregisteredMachinePdrs,
+  countWorkshopMountedElements,
+  resolveNexusWorkspaceProjection,
+  resolveDefaultMachineTechnician,
+  countCriticalUncoveredElements,
+  collectMachinePreventiveRefs,
+  computeFleetHealthRadar,
+  buildBlueprintPromotionPatch,
+  buildNexusHierarchyTree,
+  type NexusWearComputation,
+  type DiscoveredMachinePdr,
+  type NexusWorkspaceProjection,
+  type NexusFleetElementGap,
+  type NexusFleetOrphanParentGap,
+  type NexusFleetWearAlert,
+  type NexusFleetHistoryGap,
+  type NexusFleetHealthRadar,
+  type BlueprintPromotionResult,
+  type NexusHierarchyGroup,
+  type NexusHierarchyTree,
+} from './NexusEngine';
 export { Machine } from './Machine';
 export { CompTemplate } from './CompTemplate';
 export { Technician } from './Technician';
@@ -40,5 +64,22 @@ export { ReactiveCalculationEngine } from './services/ReactiveCalculationEngine'
 export { ExcelFormulaEngine } from './services/ExcelFormulaEngine';
 export { StockCalculationService } from './services/StockCalculationService';
 export { IncrementalStockIndex } from './services/IncrementalStockIndex';
+export {
+  reconcileExternalRepairs,
+  computeExecutiveMaintenanceSummary,
+  computeMachineHealthSummary,
+  computeDashboardActivityMix,
+  computeStockComplianceRate,
+  formatRateDisplay,
+  resolveValidationStatusUpper,
+  resolveDashboardWorkspaceProjection,
+  type DashboardExternalRepairItem,
+  type ReconciledExternalRepairsResult,
+  type ExecutiveMaintenanceSummary,
+  type DashboardMachineHealthSummary,
+  type DashboardActivityMix,
+  type DashboardWorkspaceProjection,
+} from './DashboardEngine';
+
 
 

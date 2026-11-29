@@ -240,12 +240,10 @@ export function TechnicianDashboardPanel({
             <div className="text-xs font-black text-slate-800 group-hover:text-amber-600 flex items-center justify-between mt-0.5">
               <span>{t('dashboard.tech.reportDi')}</span>
               <span className="text-[11px] font-mono font-bold px-1.5 py-0.2 rounded bg-rose-50 text-rose-700 border border-rose-200">
-                {(correctiveInterventions || []).filter(
-                  (i) =>
-                    i.statut === 'DEMANDE' ||
-                    i.statut === 'DEMANDE_CREEE' ||
-                    i.statut === 'EN_ATTENTE_VALIDATION'
-                ).length}
+                {(correctiveInterventions || []).filter((i) => {
+                  const st = String(i?.statut || '').trim().toUpperCase();
+                  return st === 'DEMANDE' || st === 'DEMANDE_CREEE';
+                }).length}
               </span>
             </div>
           </button>

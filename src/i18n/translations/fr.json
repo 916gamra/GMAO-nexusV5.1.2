@@ -1111,6 +1111,12 @@
     "quickNav": {
       "title": "Accès Rapide aux Modules GMAO",
       "badge": "Navigation Directe",
+      "preventiveTitle": "Maintenance Préventive",
+      "preventiveDesc": "Planning 52 sem. & compteurs",
+      "correctiveTitle": "Maintenance Corrective",
+      "correctiveDesc": "DI, BT, Chrono Live & Pareto",
+      "nexusTitle": "Nexus — Cerveau Actifs",
+      "nexusDesc": "Audit cohérence & BOM organes",
       "stockTitle": "Magasin Stock",
       "stockDesc": "Gestion des articles & seuils",
       "movementsTitle": "Sorties & Entrées",
@@ -1189,6 +1195,9 @@
       "receiveReturnBtn": "Réceptionner le Retour",
       "noExternalRepairsTitle": "Aucune pièce en réparation externe",
       "noExternalRepairsSubtitle": "Toutes les pièces et moteurs sont disponibles au magasin ou sur machines."
+    },
+    "analytics": {
+      "actionsUnit": "actions"
     }
   }
 }

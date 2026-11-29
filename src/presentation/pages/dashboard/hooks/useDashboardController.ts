@@ -10,11 +10,17 @@ import {
 } from '../../../../core/security/validationReconciliation';
 import { useGmaoStore } from '../../../../store/useGmaoStore';
 import { serverSyncService } from '../../../../services/serverSyncService';
-import { isArchivedMachine, getMachineLifecycleState } from '../../../../utils/activeMachines';
 import { isUnapprovedFieldClaim } from '../../../../application/services/MonthlyReportCalculationService';
-import { AvailabilityCalculationService } from '../../../../domain/services/AvailabilityCalculationService';
 import { useTranslation } from '../../../../i18n/I18nContext';
 import { ROLES, normalizeRole } from '../../../../core/security/Roles';
+import { useWorkspaceProfile } from '../../../../core/workspace/workspaceProfile';
+import {
+  reconcileExternalRepairs,
+  computeExecutiveMaintenanceSummary,
+  computeMachineHealthSummary,
+  computeDashboardActivityMix,
+  resolveDashboardWorkspaceProjection,
+} from '../../../../core/domain/DashboardEngine';
 import type {
   DashboardOrderFormState,
   OrderStockArticleOption,
@@ -37,6 +43,7 @@ export interface DashboardViewProps {
   machines?: AnyRecord[];
   warehouseItems?: AnyRecord[];
   mouvements?: AnyRecord[];
+  sortiesExterne?: AnyRecord[];
   types?: AnyRecord[];
   diagnostics?: AnyRecord[];
   zones?: AnyRecord[];
@@ -51,6 +58,7 @@ export interface DashboardViewProps {
   onNavigateToSortie?: () => void;
   onNavigateToPreventive?: () => void;
   onNavigateToCorrective?: (tab?: string) => void;
+  onNavigateToNexus?: () => void;
   onNavigateToZones?: () => void;
   onNavigateToUsers?: () => void;
   onNavigateToSettings?: (section?: string) => void;
@@ -84,6 +92,7 @@ export function useDashboardController({
   machines = EMPTY_LIST,
   warehouseItems = EMPTY_LIST,
   mouvements = EMPTY_LIST,
+  sortiesExterne: sortiesExterneProp,
   types = EMPTY_LIST,
   zones = EMPTY_LIST,
   technicians = EMPTY_LIST,
@@ -101,6 +110,7 @@ export function useDashboardController({
   const { user: authUser } = useAuth();
   const currentUser = currentUserProp || authUser;
   const { t } = useTranslation();
+  const workspaceProfile = useWorkspaceProfile();
 
   const normalizedUserRole = useMemo(
     () => normalizeRole(currentUser?.role),
@@ -171,8 +181,14 @@ export function useDashboardController({
   const canAccessValidationCenterTab =
     Boolean(currentUser) && AuthorizationService.canAccessTab(currentUser, 'validation_center');
   const canAccessSettingsTab = Boolean(currentUser) && AuthorizationService.canAccessTab(currentUser, 'settings');
+  const canAccessNexusTab = Boolean(currentUser) && AuthorizationService.canAccessTab(currentUser, 'nexus');
 
   const storeSortieDemands = useGmaoStore((state) => state.sortieDemands);
+  const storeSortiesExterne = useGmaoStore((state) => state.sortiesExterne);
+  const effectiveSortiesExterne = useMemo(
+    () => (Array.isArray(sortiesExterneProp) ? sortiesExterneProp : storeSortiesExterne || EMPTY_LIST),
+    [sortiesExterneProp, storeSortiesExterne]
+  );
 
   const validationQueues = useMemo(
     () =>
@@ -182,6 +198,11 @@ export function useDashboardController({
         sortieDemands: storeSortieDemands,
       }),
     [correctiveInterventions, preventiveExecutions, storeSortieDemands]
+  );
+
+  const workspaceProjection = useMemo(
+    () => resolveDashboardWorkspaceProjection(workspaceProfile, validationQueues.totalPending),
+    [workspaceProfile, validationQueues.totalPending]
   );
 
   const validationRadar = useMemo(
@@ -342,88 +363,35 @@ export function useDashboardController({
 
   const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
 
-  const externalRepairs = useMemo(
+  const {
+    pendingExternalRepairs,
+    overdueRepairs,
+  } = useMemo(
     () =>
-      mouvements.filter(
-        (m) =>
-          m.type === 'Sortie Externe' ||
-          m.is_bon_sortie === true ||
-          (Array.isArray(m.tags) && m.tags.includes('#BON_SORTIE')) ||
-          (Array.isArray(m.tags) && m.tags.includes('#SORTIE_EXTERNE')) ||
-          m.action_id === 'REPARATION_EXTERNE' ||
-          m.prestataire_externe
-      ),
-    [mouvements]
+      reconcileExternalRepairs({
+        sortiesExterne: effectiveSortiesExterne,
+        mouvements,
+        todayStr,
+      }),
+    [effectiveSortiesExterne, mouvements, todayStr]
   );
 
-  const pendingExternalRepairs = useMemo(
+  // Analytics for GMAO activity mix (reconciles real Corrective WOs + Preventive Executions + non-duplicate movements)
+  const actionStats = useMemo(
     () =>
-      externalRepairs.filter(
-        (m) =>
-          !Array.isArray(m.tags) ||
-          (!m.tags.includes('#RETOUR_RECU') && !m.tags.includes('#RECEPTION_VALIDE'))
-      ),
-    [externalRepairs]
+      computeDashboardActivityMix({
+        correctiveInterventions,
+        preventiveExecutions,
+        mouvements,
+        includeStockFlows: workspaceProjection.showStockWidgets,
+      }),
+    [
+      correctiveInterventions,
+      preventiveExecutions,
+      mouvements,
+      workspaceProjection.showStockWidgets,
+    ]
   );
-
-  const overdueRepairs = useMemo(
-    () =>
-      pendingExternalRepairs.filter(
-        (m) => m.date_retour_prevue && m.date_retour_prevue < todayStr
-      ),
-    [pendingExternalRepairs, todayStr]
-  );
-
-  // Analytics for GMAO actions (DB-7: exclude pending purchase orders & temporary external repair loans)
-  const actionStats = useMemo(() => {
-    const counts: Record<string, number> = {
-      CORRECTIVE: 0,
-      PREVENTIVE: 0,
-      AMELIORATIVE: 0,
-      USAGE: 0,
-      REAPPRO: 0,
-      RETOUR: 0,
-      AUTRE: 0,
-    };
-
-    let totalSortieQty = 0;
-    let totalEntreeQty = 0;
-
-    (mouvements || []).forEach((m) => {
-      if (!m || isUnapprovedFieldClaim(m)) return;
-      const act = String(m.action_id || m.type_intervention || '').toUpperCase();
-      const type = String(m.type || '').toLowerCase();
-      const q = Number(m.quantite || 0);
-
-      const isPendingOrder =
-        (type === 'commande' || act === 'COMMANDE') &&
-        (!Array.isArray(m.tags) || !m.tags.includes('#RECEPTION_VALIDE'));
-      if (isPendingOrder) return;
-
-      const isExternalLoan =
-        type === 'sortie externe' ||
-        m.is_bon_sortie === true ||
-        (Array.isArray(m.tags) &&
-          (m.tags.includes('#BON_SORTIE') || m.tags.includes('#SORTIE_EXTERNE')));
-
-      if (type.includes('sort') && !isExternalLoan) {
-        totalSortieQty += q;
-      } else if (type.includes('entr')) {
-        totalEntreeQty += q;
-      }
-
-      if (counts[act] !== undefined) {
-        counts[act] += 1;
-      } else if (type.includes('entr')) {
-        counts.REAPPRO += 1;
-      } else {
-        counts.AUTRE += 1;
-      }
-    });
-
-    const totalActions = Object.values(counts).reduce((a, b) => a + b, 0) || 1;
-    return { counts, totalActions, totalSortieQty, totalEntreeQty };
-  }, [mouvements]);
 
   const topConsumedArticles = useMemo(() => {
     const usageByRef: Record<string, number> = {};
@@ -458,90 +426,16 @@ export function useDashboardController({
       });
   }, [mouvements, stockItems]);
 
-  const machineHealth = useMemo(() => {
-    let enService = 0;
-    let enMaintenance = 0;
-    let arret = 0;
-
-    const operationalMachines = (machines || []).filter((m) => m && !isArchivedMachine(m));
-    operationalMachines.forEach((m) => {
-      const status = String(m.status || m.statut || '').toLowerCase();
-      const lifecycle = getMachineLifecycleState(m);
-      if (status.includes('maint') || status.includes('panne')) {
-        enMaintenance += 1;
-      } else if (lifecycle === 'STOPPED' || status.includes('arr') || status.includes('hors')) {
-        arret += 1;
-      } else {
-        enService += 1;
-      }
-    });
-
-    const hasRegisteredMachines = (machines || []).length > 0;
-    const archivedMachineCodeSet = new Set<string>();
-    (machines || []).forEach((m) => {
-      if (!m || !isArchivedMachine(m)) return;
-      [m.id_machine_registered, m.id_machine, m.code, m.id]
-        .map((c) => String(c || '').trim().toUpperCase())
-        .filter(Boolean)
-        .forEach((c) => archivedMachineCodeSet.add(c));
-    });
-
-    const mchInterventions: Record<string, number> = {};
-    const countedBtCodes = new Set<string>();
-
-    (correctiveInterventions || []).forEach((ci) => {
-      if (!ci || isUnapprovedFieldClaim(ci)) return;
-      const stUpper = String(ci?.statut || '').trim().toUpperCase();
-      if (stUpper === 'ANNULE' || stUpper === 'REJECTED') return;
-      const code = String(ci?.code_machine || ci?.id_machine || ci?.id_machine_registered || '').trim();
-      if (!code) return;
-      if (hasRegisteredMachines && archivedMachineCodeSet.has(code.toUpperCase())) return;
-      mchInterventions[code] = (mchInterventions[code] || 0) + 1;
-      if (ci?.id) countedBtCodes.add(String(ci.id).trim());
-      if (ci?.num_bt) countedBtCodes.add(String(ci.num_bt).trim());
-    });
-
-    (mouvements || []).forEach((m) => {
-      if (!m || isUnapprovedFieldClaim(m)) return;
-      const type = String(m?.type || '').toLowerCase();
-      if (type === 'commande') return;
-      if (m?.id_machine_registered) {
-        const id = String(m.id_machine_registered).trim();
-        if (!id) return;
-        if (hasRegisteredMachines && archivedMachineCodeSet.has(id.toUpperCase())) return;
-        const bon = String(m.code_bon || '').trim();
-        if (!bon || !countedBtCodes.has(bon)) {
-          mchInterventions[id] = (mchInterventions[id] || 0) + 1;
-        }
-      }
-    });
-
-    const topMachines = Object.entries(mchInterventions)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 4)
-      .map(([id, count]) => {
-        const mch = operationalMachines.find(
-          (m) =>
-            String(m.id_machine_registered || m.id_machine || m.code || m.id || '')
-              .trim()
-              .toUpperCase() === id.toUpperCase()
-        );
-        return {
-          id,
-          designation: mch?.designation || mch?.nom || id,
-          zone: mch?.id_zone_default || mch?.zone || 'Atelier',
-          count,
-        };
-      });
-
-    return {
-      enService,
-      enMaintenance,
-      arret,
-      total: operationalMachines.length,
-      topMachines,
-    };
-  }, [machines, mouvements, correctiveInterventions]);
+  const machineHealth = useMemo(
+    () =>
+      computeMachineHealthSummary({
+        machines,
+        mouvements,
+        correctiveInterventions,
+        preventiveExecutions,
+      }),
+    [machines, mouvements, correctiveInterventions, preventiveExecutions]
+  );
 
   const referentialAudit = useMemo(
     () =>
@@ -618,101 +512,17 @@ export function useDashboardController({
     return `${prefix}${String(maxSeq + 1).padStart(3, '0')}`;
   }, [allOrders]);
 
-  const executiveMaintenanceSummary = useMemo(() => {
-    const hasRegisteredMachines = (machines || []).length > 0;
-    const archivedMachineCodeSet = new Set<string>();
-    (machines || []).forEach((m) => {
-      if (!m || !isArchivedMachine(m)) return;
-      [m.id_machine_registered, m.id_machine, m.code, m.id]
-        .map((c) => String(c || '').trim().toUpperCase())
-        .filter(Boolean)
-        .forEach((c) => archivedMachineCodeSet.add(c));
-    });
-
-    const activeTasks = (Array.isArray(preventiveTasks) ? preventiveTasks : []).filter((task) => {
-      if (!task) return false;
-      if (task.active === false || task.is_active === false) return false;
-      const st = String(task.statut || task.status || '').trim().toUpperCase();
-      if (st === 'ARCHIVE' || st === 'ARCHIVEE' || st === 'INACTIF' || st === 'ANNULE') return false;
-      if (hasRegisteredMachines) {
-        const mCode = String(task.code_machine || task.id_machine || task.machine_id || '')
-          .trim()
-          .toUpperCase();
-        if (mCode && archivedMachineCodeSet.has(mCode)) return false;
-      }
-      return true;
-    });
-    const pmTotalCount = activeTasks.length;
-    const pmDoneCount = activeTasks.filter(
-      (task) => task?.etat === 'Fait' || task?.statut === 'FAIT'
-    ).length;
-    const pmOverdueCount = activeTasks.filter(
-      (task) => task?.etat === 'En retard' || task?.statut === 'EN_RETARD'
-    ).length;
-    const pmComplianceRate =
-      pmTotalCount > 0 ? Math.round((pmDoneCount / pmTotalCount) * 100) : 100;
-
-    const interventions = (Array.isArray(correctiveInterventions) ? correctiveInterventions : []).filter((i) => {
-      if (!i) return false;
-      const valStatus = String(i?.validation_status || '').trim().toUpperCase();
-      const st = String(i?.statut || '').trim().toUpperCase();
-      if (valStatus === 'REJECTED' || st === 'ANNULE' || st === 'REJECTED') return false;
-      return true;
-    });
-    const openDiCount = interventions.filter(
-      (i) =>
-        i?.statut === 'DEMANDE' ||
-        i?.statut === 'DEMANDE_CREEE' ||
-        i?.statut === 'EN_ATTENTE_VALIDATION'
-    ).length;
-    const plannedBtCount = interventions.filter(
-      (i) => i?.statut === 'BT_PLANIFIE' || i?.statut === 'EN_ATTENTE_PDR'
-    ).length;
-    const liveBtCount = interventions.filter((i) => i?.statut === 'EN_COURS').length;
-    const closedList = interventions.filter(
-      (i) => i?.statut === 'CLOTURE' && !isUnapprovedFieldClaim(i)
-    );
-    const closedBtCount = closedList.length;
-
-    let mttrMinutes: number | null = null;
-    if (correctiveKpis && typeof correctiveKpis.mttrMinutes === 'number' && correctiveKpis.mttrMinutes > 0) {
-      mttrMinutes = Math.round(correctiveKpis.mttrMinutes);
-    } else if (closedList.length > 0) {
-      const durations = closedList
-        .map(
-          (i) =>
-            Number(i?.duree_nette_min) ||
-            Number(i?.duree_intervention_min) ||
-            Number(i?.temps_arret_min) ||
-            (Number(i?.duree_heures) > 0 ? Number(i.duree_heures) * 60 : 0) ||
-            AvailabilityCalculationService.getInterventionDurationMinutes(i)
-        )
-        .filter((v) => v > 0);
-      if (durations.length > 0) {
-        mttrMinutes = Math.round(durations.reduce((acc, v) => acc + v, 0) / durations.length);
-      }
-    }
-
-    const mttrDisplay =
-      mttrMinutes !== null
-        ? mttrMinutes >= 60
-          ? `${(mttrMinutes / 60).toFixed(1)} h`
-          : `${mttrMinutes} min`
-        : '—';
-
-    return {
-      pmTotalCount,
-      pmDoneCount,
-      pmOverdueCount,
-      pmComplianceRate,
-      openDiCount,
-      plannedBtCount,
-      liveBtCount,
-      activeCorrectiveTotal: openDiCount + plannedBtCount + liveBtCount,
-      closedBtCount,
-      mttrDisplay,
-    };
-  }, [machines, preventiveTasks, correctiveInterventions, correctiveKpis]);
+  const executiveMaintenanceSummary = useMemo(
+    () =>
+      computeExecutiveMaintenanceSummary({
+        machines,
+        preventiveTasks,
+        correctiveInterventions,
+        correctiveKpis,
+        todayStr,
+      }),
+    [machines, preventiveTasks, correctiveInterventions, correctiveKpis, todayStr]
+  );
 
   const handleOpenOrderForArticle = useCallback(
     (article: AnyRecord) => {
@@ -889,6 +699,9 @@ export function useDashboardController({
     canAccessCorrectiveAnalyticsTab,
     canAccessValidationCenterTab,
     canAccessSettingsTab,
+    canAccessNexusTab,
+    workspaceProfile,
+    workspaceProjection,
     validationQueues,
     validationRadar,
     syncTrust,

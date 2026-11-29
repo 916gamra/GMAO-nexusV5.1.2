@@ -5,58 +5,83 @@ groupTitle: Pilotage, Finance & Gouvernance
 docType: page
 audience: user
 tabId: nexus
-title: Nexus — Nomenclature Réelle (As-Built) & Jumeaux Numériques
-subtitle: Anatomie physique des machines de production, suivi RUL par compteur, analyse d'écarts Blueprint et actions 1-clic
-summary: Guide d'utilisation complet de Nexus Matrix. Explique la lecture unifiée BOM + Entrepôt (MONTE), le suivi d'usure RUL basé sur les compteurs machine, la comparaison avec le Blueprint, la duplication propre vers les machines jumelles et les passerelles directes vers Sortie PDR, Correctif et Préventif.
+title: Nexus — Nomenclature Réelle (As-Built) & Cerveau d'Usine
+subtitle: Anatomie physique des machines, Radar Santé Usine, arbre hiérarchique Organes -> PDR, promotion Blueprint et adaptation TEAM_FULL / SOLO_EXPERT
+summary: Guide complet d'utilisation de Nexus Matrix pour les équipes complètes (TEAM_FULL) et les experts indépendants (SOLO_EXPERT). Explique le Radar Santé Usine, la vue Tableau et Arbre hiérarchique, le suivi RUL par compteur, l'analyse d'écarts et la promotion inverse vers le Blueprint, ainsi que les passerelles 1-clic.
 relatedTabs:
   - dashboard
   - machines
   - blueprints
   - sortie
+  - preventive
   - corrective_bt
 ---
 
-# 🧬 Guide Utilisateur : Nexus — Nomenclature Réelle & Jumeaux Numériques (`#nexus`)
+# 🧬 Guide Utilisateur : Nexus — Nomenclature Réelle & Cerveau d'Usine (`#nexus`)
 
-> **Module :** Pilotage & Gouvernance (voir aussi le guide synthétique dans [Arborescence Nexus — Parc Machines](../02-parc-machines/page-arborescence-nexus.md))  
+> **Module :** Pilotage & Gouvernance (voir aussi [Arborescence Nexus — Parc Machines](../02-parc-machines/page-arborescence-nexus.md))  
 > **Identifiant d'accès :** `#nexus`  
-> **Public cible :** Responsables Méthodes, Ingénieurs Fiabilité, Chefs d'Atelier, Techniciens (lecture/interventions).
+> **Public cible :**
+> - **Mode `TEAM_FULL` :** Responsables Méthodes, Ingénieurs Fiabilité, Chefs d'Atelier, Magasiniers et Techniciens (lecture/remplacement).
+> - **Mode `SOLO_EXPERT` :** Technicien ou Responsable Maintenance autonome pilotant directement son parc machines sans lourdeur administrative.
 
 ---
 
-## 1. Qu'est-ce que l'Écran Nexus ?
+## 1. Le Rôle de Nexus : le Cerveau Central de l'Usine
 
-L'écran **Nexus** présente la **nomenclature physique réelle (`As-Built`)** de chaque machine de production active (les équipements du *Système Général* sont volontairement isolés dans l'écran `#equipment`).
+L'écran **Nexus** centralise la **nomenclature physique réelle (`As-Built`)** de chaque machine de production active (les utilités *Système Général* restent isolées dans `#equipment`). Il relie tous les fils de la GMAO :
 
-Il unifie automatiquement :
-- Les éléments déclarés directement dans le registre BOM de la machine (`COMPONENT`, `PART`, `PDR`).
-- Les organes physiques issus de l'**Entrepôt** actuellement au statut **`MONTE`** sur cette machine (avec leur référence et type verrouillés côté Nexus pour garantir la cohérence avec l'Entrepôt).
-
----
-
-## 2. Suivi d'Usure (RUL) & Boucle Fermée Atelier
-
-- **Calcul basé sur le compteur machine :** lorsque la machine dispose d'un compteur d'heures/cycles (`compteur_actuel`), l'usure cumulée est calculée à partir du delta réel depuis le compteur d'installation (`compteur_installation`). À défaut, le système utilise la durée calendaire depuis la date d'installation.
-- **Remise à zéro automatique :** lorsqu'une pièce ou un organe est remplacé via une sortie magasin validée, une clôture corrective ou une exécution préventive, ses heures cumulées repartent proprement à `0` sur le nouveau compteur d'installation.
-- **Disponibilité Stock PDR en direct :** chaque ligne `PDR` affiche en temps réel l'état du magasin (*En stock*, *Sous seuil* ou *Rupture*).
+1. **Unification automatique :** combine les pièces déclarées dans le registre BOM (`PDR`, `COMPONENT`, `PART`) avec les organes physiques montés depuis l'**Entrepôt** (statut `MONTE`).
+2. **Deux modes de lecture instantanés :**
+   - **Vue Tableau :** idéale pour filtrer, comparer les durées de vie (`RUL`), vérifier le stock et déclencher des actions rapides.
+   - **Vue Arbre Organes (`Organe Parent ➔ PDR`) :** regroupe visuellement chaque pièce d'usure sous son organe parent (`Moteur`, `Broche`, `Réducteur`) et met immédiatement en évidence les liens parents orphelins à corriger.
 
 ---
 
-## 3. Analyse d'Écarts Blueprint & Duplication vers Machines Jumelles
+## 2. Radar Santé & Lacunes Usine (Vision Globale du Parc)
 
-1. **Analyse d'Écarts (Blueprint vs Réel) :**
-   - Compare la nomenclature réelle de la machine avec le `Blueprint` théorique de son modèle.
-   - Permet d'initialiser en un lot atomique les éléments manquants du Blueprint sans écraser les éléments déjà montés.
-2. **Duplication vers les Machines Jumelles :**
-   - Copie la structure BOM vers les autres machines de production actives partageant le même modèle (`Template`).
-   - Les éléments clonés démarrent avec un état propre (`0 h`, statut `OPERATIONNEL`, compteur et technicien de la machine cible) sans copier de numéro de série physique d'entrepôt.
+Placé en haut de l'écran, le **Radar Santé Usine** scanne en direct **toutes les machines de production actives** et calcule un score global **Santé BOM Usine (0–100%)**. Il détecte automatiquement les lacunes de données et propose une correction directe :
+
+- **Machines sans BOM :** identifie les machines actives dont la nomenclature est encore vide ➔ clic sur *Sélectionner* pour la compléter.
+- **Éléments critiques sans PM :** repère les pièces classées `CRITIQUE` qui n'ont aucune routine préventive active ➔ clic sur **Créer PM** directement depuis le radar.
+- **PDR consommées non montées (Découverte Historique) :** détecte les pièces consommées via Sorties Magasin, Correctif ou Préventif (validées) mais absentes du BOM ➔ sélection de la machine puis import en 1 clic.
+- **Liens parents orphelins :** signale une PDR rattachée à un organe parent inexistant ➔ clic sur **Réparer lien** pour ouvrir directement sa fiche d'édition.
+- **PDR hors catalogue magasin** *(affiché lorsque le module Stock est activé)* : signale les références montées non encore créées dans le catalogue PDR.
 
 ---
 
-## 4. Passerelles d'Action Directe (1-Clic)
+## 3. Suivi d'Usure (RUL) & Boucle Fermée Atelier
 
-Depuis chaque élément de la nomenclature :
-- ⚡ **Sortie Rapide PDR :** ouvre `#sortie` avec la machine et la pièce pré-remplies.
-- 🔧 **Intervention Corrective :** ouvre la création d'un ordre curatif ciblé sur cet élément.
-- 📅 **Plan Préventif :** rattache une tâche d'entretien systématique sur cet élément.
-- 📊 **Import / Export BOM Excel :** permet d'exporter la nomenclature ou d'importer un lot de composants (réservé aux profils habilités `machine.edit`).
+- **Calcul prioritaire par compteur machine :** dès qu'une machine possède un compteur (`compteur_actuel`), l'usure réelle est calculée par différence depuis le compteur d'installation (`compteur_installation`). En l'absence de compteur, l'estimation calendaire dynamique prend le relais.
+- **Synchronisation complète :** le bouton **Actualiser Usure (RUL)** met à jour à la fois les éléments du registre BOM et les organes montés de l'Entrepôt, et passe automatiquement en alerte `A_REMPLACER` tout élément atteignant **85 %** de sa durée de vie.
+- **Remise à zéro automatique :** un remplacement validé (Sortie PDR, clôture Corrective ou exécution Préventive) remet l'usure à `0 h` sur le compteur du jour.
+
+---
+
+## 4. Utilisation en Mode `TEAM_FULL` vs Mode `SOLO_EXPERT`
+
+Nexus s'adapte automatiquement au profil actif (`WorkspaceProfile`) **sans jamais supprimer vos données** si vous changez de mode :
+
+### 🏭 En mode `TEAM_FULL` (Équipe & Gouvernance Complète)
+- **Conformité Blueprint bidirectionnelle :**
+  - *Blueprint ➔ Machine :* comparez le théorique au réel dans **Analyser Écarts BOM** et montez les pièces manquantes en 1 clic.
+  - *Machine ➔ Blueprint (**Promotion Inverse**) :* dans la section *Éléments Hors-Blueprint* de l'Analyse d'Écarts, cliquez sur **Promouvoir** (ou **Tout Promouvoir**) pour enrichir le Blueprint standard à partir des améliorations terrain — sans jamais copier de numéro de série physique ni d'heures d'usure.
+- **Disponibilité Magasin en direct :** chaque ligne `PDR`, le KPI *Ruptures Stock PDR* et l'export Excel affichent le stock temps réel (*En stock*, *Stock bas*, *Rupture*).
+- **Sécurité Maker-Checker :** la découverte automatique depuis l'historique ignore strictement les déclarations en attente de validation ou rejetées.
+- **Clonage vers Machines Jumelles :** duplique proprement le BOM vers les machines sœurs du même modèle (`0 h`, compteur et technicien de chaque machine cible).
+
+### 🛠️ En mode `SOLO_EXPERT` (Autonome & Sans Friction)
+- **Interface épurée et directe :** la badge **Solo Expert · Direct** confirme le pilotage direct ; les écrans *Blueprints* et colonnes *Stock Magasin* sont masqués tant que leurs modules ne sont pas activés dans les réglages.
+- **KPI orienté fiabilité terrain :** la 4ᵉ carte KPI affiche directement **Critiques sans PM** (cliquable pour filtrer immédiatement les pièces critiques non protégées par le préventif).
+- **Technicien optionnel :** votre identité est pré-sélectionnée automatiquement (ou laissée vide), sans jamais imposer un annuaire d'équipe ni un libellé générique factice.
+- **Toute la puissance reste active :** Radar Santé Usine, Arbre Organes ➔ PDR, suivi RUL compteur, découverte automatique depuis l'historique Correctif/Préventif, clonage vers machines jumelles, import/export Excel et ponts 1-clic vers Préventif/Correctif fonctionnent à 100 %.
+
+---
+
+## 5. Passerelles d'Action Directe (1-Clic)
+
+Depuis chaque ligne (en vue **Tableau** ou en vue **Arbre**) :
+- ⚡ **Sortie Rapide PDR :** ouvre `#sortie` pré-rempli avec la machine et la pièce.
+- 🔧 **Intervention Corrective :** crée une Demande d'Intervention pré-liée à l'élément (avec `pdr_ref` et pièce prévue).
+- 📅 **Plan Préventif :** crée immédiatement une routine préventive rattachée à l'élément.
+- 📊 **Modèle, Import & Export Excel (.xlsx) :** protégés contre les formules malveillantes, avec diagnostic clair des lignes ignorées à l'import.

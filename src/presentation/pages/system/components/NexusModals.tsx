@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   AlertTriangle,
+  ArrowUpRight,
   CheckCircle2,
   GitCompare,
   Layers,
@@ -11,9 +12,25 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { useTranslation } from '../../../../i18n/I18nContext';
+import { sanitizeSpreadsheetCell } from '../../../../utils/spreadsheetSanitize';
 import type { IMachine, ITechnician, IZone } from '../../../../types/domain';
 import type { MachineElement } from '../../../../types/store';
 import type { BlueprintLedgerElement } from '../../../../core/domain/Blueprint';
+
+/**
+ * Sanitizes every cell value inside an array of row objects before `XLSX.utils.json_to_sheet`,
+ * preventing Excel/CSV formula injection (`=`, `+`, `-`, `@`, `\t`, `\r`) while preserving numbers/booleans.
+ */
+export function sanitizeSheetObjects<T extends Record<string, unknown>>(rows: T[]): Record<string, unknown>[] {
+  if (!Array.isArray(rows)) return [];
+  return rows.map((row) => {
+    const clean: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(row)) {
+      clean[key] = sanitizeSpreadsheetCell(val);
+    }
+    return clean;
+  });
+}
 
 export interface NexusElementFormData {
   element_type: string;
@@ -59,6 +76,7 @@ export interface NexusModalsProps {
   handleInitializeFromBlueprint: () => void;
   getPdrLiveStockStatus: (item: BlueprintLedgerElement) => NexusPdrStockStatus;
   handleMountSingleMissingEntry: (entry: BlueprintLedgerElement) => void;
+  handlePromoteElementsToBlueprint?: (elements: BlueprintLedgerElement[]) => void;
   isAddModalOpen: boolean;
   setIsAddModalOpen: (v: boolean) => void;
   editingElement: BlueprintLedgerElement | MachineElement | null;
@@ -69,6 +87,9 @@ export interface NexusModalsProps {
   machineOrganes: BlueprintLedgerElement[];
   defaultMachineTechnician: string;
   activeTechnicians: ITechnician[];
+  showStockInventory?: boolean;
+  showBlueprints?: boolean;
+  isSoloExpert?: boolean;
 }
 
 export function NexusModals({
@@ -80,6 +101,7 @@ export function NexusModals({
   handleInitializeFromBlueprint,
   getPdrLiveStockStatus,
   handleMountSingleMissingEntry,
+  handlePromoteElementsToBlueprint,
   isAddModalOpen,
   setIsAddModalOpen,
   editingElement,
@@ -90,6 +112,9 @@ export function NexusModals({
   machineOrganes,
   defaultMachineTechnician,
   activeTechnicians,
+  showStockInventory = true,
+  showBlueprints = true,
+  isSoloExpert = false,
 }: NexusModalsProps) {
   const { t } = useTranslation();
   const isEditingEntrepot = Boolean(editingElement && editingElement._source === 'ENTREPOT');
@@ -97,7 +122,7 @@ export function NexusModals({
   return (
     <>
       {/* 5. MODAL NEX-6 : ANALYSE D'ÉCARTS BLUEPRINT (AS-DESIGNED) VS NEXUS (AS-BUILT) */}
-      {isGapModalOpen && blueprintConformity && activeMachine && (
+      {showBlueprints && isGapModalOpen && blueprintConformity && activeMachine && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs overflow-y-auto">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-4xl w-full p-6 space-y-5 my-8 max-h-[90vh] flex flex-col">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
@@ -174,7 +199,9 @@ export function NexusModals({
                           <th className="py-2 px-3">{t('nexus.modals.colDesignation')}</th>
                           <th className="py-2 px-3">{t('nexus.modals.colLocation')}</th>
                           <th className="py-2 px-3 text-center">{t('nexus.modals.colQty')}</th>
-                          <th className="py-2 px-3">{t('nexus.modals.colStock')}</th>
+                          {showStockInventory && (
+                            <th className="py-2 px-3">{t('nexus.modals.colStock')}</th>
+                          )}
                           {canManageNexus && (
                             <th className="py-2 px-3 text-right">{t('nexus.modals.colAction')}</th>
                           )}
@@ -196,7 +223,9 @@ export function NexusModals({
                               <td className="py-2 px-3 text-center font-mono font-bold">
                                 {entry.qte_montee}
                               </td>
-                              <td className="py-2 px-3 font-mono text-[11px]">{st.label}</td>
+                              {showStockInventory && (
+                                <td className="py-2 px-3 font-mono text-[11px]">{st.label}</td>
+                              )}
                               {canManageNexus && (
                                 <td className="py-2 px-3 text-right">
                                   <button
@@ -249,16 +278,36 @@ export function NexusModals({
                 )}
               </div>
 
-              {/* Section C: Éléments Hors-Blueprint (Ajouts Terrain As-Built) */}
+              {/* Section C: Éléments Hors-Blueprint (Ajouts Terrain As-Built + Promotion Inverse vers Blueprint) */}
               <div className="space-y-2">
-                <h4 className="font-bold text-indigo-700 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
-                  <Layers className="w-3.5 h-3.5" />
-                  <span>
-                    {t('nexus.modals.gapExtraSection', {
-                      count: blueprintConformity.extraEntries.length,
-                    })}
-                  </span>
-                </h4>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <h4 className="font-bold text-indigo-700 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+                    <Layers className="w-3.5 h-3.5" />
+                    <span>
+                      {t('nexus.modals.gapExtraSection', {
+                        count: blueprintConformity.extraEntries.length,
+                      })}
+                    </span>
+                  </h4>
+                  {canManageNexus &&
+                    typeof handlePromoteElementsToBlueprint === 'function' &&
+                    blueprintConformity.extraEntries.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handlePromoteElementsToBlueprint(blueprintConformity.extraEntries)
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] transition cursor-pointer"
+                      >
+                        <ArrowUpRight className="w-3 h-3" />
+                        <span>
+                          {t('nexus.actions.promoteAllToBlueprint', {
+                            count: blueprintConformity.extraEntries.length,
+                          })}
+                        </span>
+                      </button>
+                    )}
+                </div>
                 {blueprintConformity.extraEntries.length === 0 ? (
                   <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-500">
                     {t('nexus.modals.gapNoExtra')}
@@ -273,6 +322,18 @@ export function NexusModals({
                         <span>
                           [{el.element_type}] {el.ref_element} — {el.designation}
                         </span>
+                        {canManageNexus &&
+                          typeof handlePromoteElementsToBlueprint === 'function' && (
+                            <button
+                              type="button"
+                              onClick={() => handlePromoteElementsToBlueprint([el])}
+                              title={t('nexus.actions.promoteToBlueprint')}
+                              className="inline-flex items-center gap-0.5 ml-1 px-1.5 py-0.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-sans font-bold transition cursor-pointer"
+                            >
+                              <ArrowUpRight className="w-2.5 h-2.5" />
+                              <span>{t('nexus.actions.promoteToBlueprint')}</span>
+                            </button>
+                          )}
                       </span>
                     ))}
                   </div>
@@ -394,8 +455,9 @@ export function NexusModals({
                       </option>
                       {referenceOptions.map((opt) => (
                         <option key={opt.ref} value={opt.ref}>
-                          {opt.ref} — {opt.designation} (
-                          {t('nexus.modals.availLabel', { qty: opt.stock })})
+                          {showStockInventory || formData.element_type !== 'PDR'
+                            ? `${opt.ref} — ${opt.designation} (${t('nexus.modals.availLabel', { qty: opt.stock })})`
+                            : `${opt.ref} — ${opt.designation}`}
                         </option>
                       ))}
                     </select>
@@ -561,9 +623,14 @@ export function NexusModals({
                     onChange={(e) => setFormData({ ...formData, technicien: e.target.value })}
                     className="w-full p-2 rounded-lg border border-slate-200 focus:outline-hidden focus:border-emerald-500"
                   >
-                    <option value={defaultMachineTechnician}>
-                      {defaultMachineTechnician} {t('nexus.modals.machineReferentSuffix')}
-                    </option>
+                    {isSoloExpert && (
+                      <option value="">{t('nexus.modals.technicianOptional')}</option>
+                    )}
+                    {defaultMachineTechnician && (
+                      <option value={defaultMachineTechnician}>
+                        {defaultMachineTechnician} {t('nexus.modals.machineReferentSuffix')}
+                      </option>
+                    )}
                     {activeTechnicians
                       .filter((tItem) => String(tItem.nom || tItem.name || '') !== defaultMachineTechnician)
                       .map((tItem) => {
@@ -656,7 +723,8 @@ export function NexusModals({
 export function downloadNexusTemplateExcel(
   activeMachine: IMachine | null,
   defaultMachineTechnician: string,
-  showToast?: (message: string, type?: string) => void
+  showToast?: (message: string, type?: string) => void,
+  t?: (key: string, params?: Record<string, unknown>) => string
 ) {
   try {
     const wb = XLSX.utils.book_new();
@@ -664,7 +732,7 @@ export function downloadNexusTemplateExcel(
     const targetTech = defaultMachineTechnician || 'Technicien';
     const today = new Date().toISOString().split('T')[0];
 
-    const templateRows = [
+    const templateRows = sanitizeSheetObjects([
       {
         'Machine ID': targetMach,
         Type: 'PDR',
@@ -699,16 +767,22 @@ export function downloadNexusTemplateExcel(
         Statut: 'OPERATIONNEL',
         Remarques: 'Exemple de composant parent',
       },
-    ];
+    ]);
 
     const ws = XLSX.utils.json_to_sheet(templateRows);
     const headers = Object.keys(templateRows[0]);
     ws['!cols'] = headers.map((h) => ({ wch: Math.max(h.length + 6, 16) }));
     XLSX.utils.book_append_sheet(wb, ws, 'MODELE_BOM_NEXUS');
     XLSX.writeFile(wb, `Modele_Import_Nexus_BOM_${targetMach}.xlsx`);
-    showToast?.('Modèle Excel BOM téléchargé avec succès.', 'success');
+    showToast?.(
+      t ? t('nexus.toasts.excelTemplateDownloaded') : 'Modèle Excel BOM téléchargé avec succès.',
+      'success'
+    );
   } catch {
-    showToast?.('Erreur lors de la génération du modèle Excel.', 'error');
+    showToast?.(
+      t ? t('nexus.toasts.excelTemplateError') : 'Erreur lors de la génération du modèle Excel.',
+      'error'
+    );
   }
 }
 
@@ -719,7 +793,9 @@ export function exportNexusBomExcel({
   machineElementsLedger,
   computeEffectiveWearHours,
   getPdrLiveStockStatus,
+  showStockInventory = true,
   showToast,
+  t,
 }: {
   activeMachine: IMachine | null;
   activeZone: IZone | null | undefined;
@@ -727,7 +803,9 @@ export function exportNexusBomExcel({
   machineElementsLedger: MachineElement[];
   computeEffectiveWearHours: (item: BlueprintLedgerElement) => { hours: number; isEstimated: boolean };
   getPdrLiveStockStatus: (item: BlueprintLedgerElement) => NexusPdrStockStatus;
+  showStockInventory?: boolean;
   showToast?: (message: string, type?: 'success' | 'error' | 'warning' | 'info' | string) => void;
+  t?: (key: string, params?: Record<string, unknown>) => string;
 }) {
   try {
     const wb = XLSX.utils.book_new();
@@ -764,8 +842,12 @@ export function exportNexusBomExcel({
         'Qté Montée': item.qte_montee,
         Unité: item.unite || 'U',
         Criticité: item.criticalite,
-        'Stock Magasin Dispo': stockSt.isPdr ? stockSt.available : 'N/A (Organe)',
-        'Statut Stock': stockSt.label,
+        ...(showStockInventory
+          ? {
+              'Stock Magasin Dispo': stockSt.isPdr ? stockSt.available : 'N/A (Organe)',
+              'Statut Stock': stockSt.label,
+            }
+          : {}),
         'Durée de Vie (H)': maxH,
         'Heures Usure': hours,
         'RUL Restant (H)': remainingH,
@@ -778,31 +860,34 @@ export function exportNexusBomExcel({
       };
     });
 
+    const safeCurrentRows = sanitizeSheetObjects(currentBOMData);
     const wsCurrent = XLSX.utils.json_to_sheet(
-      currentBOMData.length > 0
-        ? currentBOMData
-        : [{ Info: `Aucun élément monté sur ${machineCode}` }]
+      safeCurrentRows.length > 0
+        ? safeCurrentRows
+        : sanitizeSheetObjects([{ Info: `Aucun élément monté sur ${machineCode}` }])
     );
-    applyCols(wsCurrent, currentBOMData);
+    applyCols(wsCurrent, safeCurrentRows);
     XLSX.utils.book_append_sheet(wb, wsCurrent, `BOM_${machineCode}`.slice(0, 31));
 
-    const fullBOMData = (machineElementsLedger || []).map((item) => ({
-      'Machine ID': item.id_machine_registered,
-      Type: item.element_type,
-      'Référence Élément': item.ref_element,
-      Désignation: item.designation,
-      'Organe Parent': item.parent_component_key || '—',
-      'Emplacement Machine': item.emplacement_machine || '—',
-      'Qté Montée': item.qte_montee,
-      Unité: item.unite || 'U',
-      Criticité: item.criticalite,
-      'Durée de Vie (H)': item.duree_vie_estimee_heures,
-      'Heures Actuelles': item.heures_actuelles,
-      'Date Installation': item.date_installation,
-      Technicien: item.technicien,
-      Statut: item.statut,
-      Remarques: item.remarques,
-    }));
+    const fullBOMData = sanitizeSheetObjects(
+      (machineElementsLedger || []).map((item) => ({
+        'Machine ID': item.id_machine_registered,
+        Type: item.element_type,
+        'Référence Élément': item.ref_element,
+        Désignation: item.designation,
+        'Organe Parent': item.parent_component_key || '—',
+        'Emplacement Machine': item.emplacement_machine || '—',
+        'Qté Montée': item.qte_montee,
+        Unité: item.unite || 'U',
+        Criticité: item.criticalite,
+        'Durée de Vie (H)': item.duree_vie_estimee_heures,
+        'Heures Actuelles': item.heures_actuelles,
+        'Date Installation': item.date_installation,
+        Technicien: item.technicien,
+        Statut: item.statut,
+        Remarques: item.remarques,
+      }))
+    );
     const wsFull = XLSX.utils.json_to_sheet(
       fullBOMData.length > 0 ? fullBOMData : [{ Info: 'Registre BOM Usine vide' }]
     );
@@ -810,8 +895,14 @@ export function exportNexusBomExcel({
     XLSX.utils.book_append_sheet(wb, wsFull, 'REGISTRE_BOM_COMPLET');
 
     XLSX.writeFile(wb, `GMAO_Nexus_BOM_${machineCode}.xlsx`);
-    showToast?.('Nomenclature BOM exportée avec succès en Excel (.xlsx).', 'success');
+    showToast?.(
+      t ? t('nexus.toasts.excelExportSuccess') : 'Nomenclature BOM exportée avec succès en Excel (.xlsx).',
+      'success'
+    );
   } catch {
-    showToast?.("Erreur lors de l'export Excel.", 'error');
+    showToast?.(
+      t ? t('nexus.toasts.excelExportError') : "Erreur lors de l'export Excel.",
+      'error'
+    );
   }
 }

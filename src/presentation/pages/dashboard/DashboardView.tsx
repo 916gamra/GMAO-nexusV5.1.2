@@ -30,6 +30,7 @@ export default function DashboardView(props: DashboardViewProps) {
     onNavigateToSortie,
     onNavigateToPreventive,
     onNavigateToCorrective,
+    onNavigateToNexus,
     onNavigateToZones,
     onNavigateToUsers,
     onNavigateToSettings,
@@ -153,8 +154,10 @@ export default function DashboardView(props: DashboardViewProps) {
             canAccessZonesTab={ctrl.canAccessZonesTab}
             canAccessUsersTab={ctrl.canAccessUsersTab}
             canAccessSettingsTab={ctrl.canAccessSettingsTab}
+            canAccessNexusTab={ctrl.canAccessNexusTab}
             onNavigateToPreventive={onNavigateToPreventive}
             onNavigateToCorrective={onNavigateToCorrective}
+            onNavigateToNexus={onNavigateToNexus}
             onNavigateToSortie={onNavigateToSortie}
             onNavigateToStock={onNavigateToStock}
             onNavigateToMachines={onNavigateToMachines}

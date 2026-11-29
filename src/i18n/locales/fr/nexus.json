@@ -2,6 +2,7 @@
   "title": "Nexus Matrix : Registre Central des Éléments & BOM Machines",
   "subtitle": "Point central de rattachement des pièces de rechange consommables (PDR), composants rotatifs et organes mécaniques montés sur chaque machine de production active.",
   "badgeAsBuilt": "As-Built SSOT",
+  "badgeSoloDirect": "Solo Expert · Direct",
   "badgeProductionMachines": "Machines Production ({{count}})",
   "badgeProductionTooltip": "Les équipements Système Général (utilités, incendie) sont gérés via le Mode Ronde Préventif",
   "actions": {
@@ -28,7 +29,11 @@
     "cancel": "Annuler",
     "close": "Fermer",
     "saveChanges": "Enregistrer les Modifications",
-    "mountThisElement": "Monter cet Élément"
+    "mountThisElement": "Monter cet Élément",
+    "promoteToBlueprint": "Promouvoir",
+    "promoteAllToBlueprint": "Tout Promouvoir ({{count}})",
+    "viewTable": "Tableau",
+    "viewTree": "Arbre Organes"
   },
   "kpi": {
     "mountedTitle": "Éléments Montés",
@@ -40,6 +45,8 @@
     "alertsSub": "Usure ≥ 85% ou À remplacer",
     "outOfStockTitle": "Ruptures Stock PDR",
     "outOfStockSub": "PDR montées à stock 0",
+    "criticalNoPmTitle": "Critiques sans PM",
+    "criticalNoPmSub": "Éléments critiques sans routine préventive",
     "workshopRegistryTitle": "Registre Usine",
     "workshopRegistrySub": "Total entrées BOM Ledger"
   },
@@ -47,7 +54,8 @@
     "noMachineTitle": "Aucune machine de production active enregistrée",
     "noMachineDesc": "Enregistrez ou réactivez une machine de production dans le Parc Machines pour gérer sa nomenclature As-Built et ses pièces montées.",
     "noElementsTitle": "Aucun élément monté ne correspond aux critères",
-    "noElementsDesc": "Utilisez le bouton « Monter un Élément » ou « Initialiser depuis Blueprint » pour rattacher des pièces de rechange (PDR), composants ou organes à cette machine."
+    "noElementsDesc": "Utilisez le bouton « Monter un Élément » ou « Initialiser depuis Blueprint » pour rattacher des pièces de rechange (PDR), composants ou organes à cette machine.",
+    "noElementsDescSolo": "Utilisez le bouton « Monter un Élément » pour rattacher des pièces de rechange (PDR), composants ou organes à cette machine."
   },
   "machineCard": {
     "selectedTitle": "Machine de Production Sélectionnée",
@@ -80,6 +88,7 @@
     "component": "Composants ({{count}})",
     "part": "Organes ({{count}})",
     "critical": "Critiques ({{count}})",
+    "criticalNoPm": "Critiques sans PM ({{count}})",
     "alert": "À Remplacer ({{count}})",
     "searchPlaceholder": "Filtrer réf, organe parent, emplacement..."
   },
@@ -155,6 +164,7 @@
     "fieldCurrentHours": "Heures Actuelles",
     "fieldInstallDate": "Date d'Installation",
     "fieldTechnician": "Technicien Responsable",
+    "technicianOptional": "— Optionnel (Non assigné) —",
     "machineReferentSuffix": "(Référent Machine)",
     "fieldLocation": "Emplacement sur Machine",
     "locationPlaceholder": "ex: Palier droit arbre primaire",
@@ -194,6 +204,47 @@
     "detachTitle": "Détacher l'élément",
     "detachConfirm": "Détacher {{ref}} de la machine {{machine}} ?",
     "detached": "Élément {{ref}} détaché du registre.",
-    "warehouseManagedHint": "Organe {{ref}} géré dans l'Entrepôt (statut: {{status}})."
+    "warehouseManagedHint": "Organe {{ref}} géré dans l'Entrepôt (statut: {{status}}).",
+    "excelTypeARedirect": "Ce classeur officiel Type A doit être importé via Paramètres ➔ Ingestion Structurée (Mode B).",
+    "excelNoValidSheet": "Aucune feuille valide détectée dans le fichier Excel.",
+    "excelEmptyFile": "Le fichier Excel sélectionné est vide.",
+    "excelImportSuccess": "Import Excel BOM terminé : {{added}} ajouté(s), {{updated}} mis à jour.",
+    "excelImportSuccessSkipped": "Import Excel BOM terminé : {{added}} ajouté(s), {{updated}} mis à jour, {{skipped}} ignoré(s) ({{reasons}}).",
+    "excelImportError": "Erreur lors de la lecture du fichier Excel d'import.",
+    "excelTemplateDownloaded": "Modèle Excel BOM téléchargé avec succès.",
+    "excelTemplateError": "Erreur lors de la génération du modèle Excel.",
+    "excelExportSuccess": "Nomenclature BOM exportée avec succès en Excel (.xlsx).",
+    "excelExportError": "Erreur lors de l'export Excel.",
+    "skipMissingMachine": "{{count}} machine inconnue/archivée",
+    "skipMissingRef": "{{count}} référence vide",
+    "blueprintPromoted": "{{count}} élément(s) promu(s) vers le Blueprint {{id}}.",
+    "blueprintPromotedWithSkipped": "{{count}} élément(s) promu(s) vers le Blueprint {{id}} ({{skipped}} organe(s) sérialisé(s) sans modèle ignoré(s)).",
+    "blueprintPromoteNone": "Aucun nouvel élément promouvable vers le Blueprint {{id}} (déjà présent ou organe sérialisé sans modèle catalogue)."
+  },
+  "radar": {
+    "title": "Radar Santé & Lacunes Usine",
+    "subtitle": "Analyse transversale en direct des {{machines}} machine(s) de production actives",
+    "healthScore": "Santé BOM Usine : {{score}}%",
+    "allClean": "Aucune lacune critique détectée sur le parc de production.",
+    "toggleExpand": "Inspecter les lacunes ({{count}})",
+    "toggleCollapse": "Réduire",
+    "tabNoBom": "Sans BOM ({{count}})",
+    "tabCritNoPm": "Critiques sans PM ({{count}})",
+    "tabHistory": "PDR consommées non montées ({{count}})",
+    "tabOrphan": "Liens parents orphelins ({{count}})",
+    "tabUnlisted": "PDR hors catalogue ({{count}})",
+    "actionOpenMachine": "Sélectionner",
+    "actionCreatePm": "Créer PM",
+    "actionRepairLink": "Réparer lien",
+    "missingParentBadge": "Parent introuvable : {{key}}",
+    "historyCountBadge": "+{{count}} PDR détectée(s)",
+    "emptyTab": "Aucune anomalie dans cette catégorie."
+  },
+  "tree": {
+    "childrenCount": "{{count}} pièce(s) rattachée(s)",
+    "noChildren": "Aucune PDR rattachée à cet organe.",
+    "orphanSectionTitle": "Liens Parents Orphelins (Organe parent introuvable sur la machine)",
+    "orphanParentLabel": "Parent déclaré manquant : {{key}}",
+    "standaloneSectionTitle": "PDR & Éléments Autonomes (Machine globale — sans organe parent)"
   }
 }

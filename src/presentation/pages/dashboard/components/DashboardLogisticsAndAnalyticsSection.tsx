@@ -51,6 +51,7 @@ export interface DashboardLogisticsAndAnalyticsSectionProps {
   actionStats: {
     counts: Record<string, number>;
     totalActions: number;
+    hasActivity?: boolean;
     totalSortieQty: number;
     totalEntreeQty: number;
   };
@@ -101,11 +102,13 @@ export function DashboardLogisticsAndAnalyticsSection({
   onNavigateToSortie,
   onNavigateToStock,
   onNavigateToMachines,
-  mouvements,
+  mouvements: _mouvements,
   actionStats,
   topConsumedArticles,
   machineHealth,
 }: DashboardLogisticsAndAnalyticsSectionProps) {
+  const pct = (value: number) =>
+    actionStats.totalActions > 0 ? Math.round((value / actionStats.totalActions) * 100) : 0;
   return (
     <>
       {/* 5. Side-by-Side Logistics Hub: Commandes & Réappro (Left) + Réparations Externes (Right) — Hidden for OPERATEUR (DB-11) */}
@@ -479,7 +482,7 @@ export function DashboardLogisticsAndAnalyticsSection({
               </div>
             </div>
             <span className="text-xs font-mono font-bold text-slate-700 bg-slate-100 px-2.5 py-0.5 rounded-full border border-slate-200/60">
-              {mouvements.length} mvts
+              {actionStats.totalActions} {t('dashboard.analytics.actionsUnit') || 'actions'}
             </span>
           </div>
 
@@ -492,18 +495,13 @@ export function DashboardLogisticsAndAnalyticsSection({
                   Corrective (Dépannage)
                 </span>
                 <span className="font-mono font-bold text-slate-800">
-                  {actionStats.counts.CORRECTIVE} (
-                  {Math.round((actionStats.counts.CORRECTIVE / actionStats.totalActions) * 100)}%)
+                  {actionStats.counts.CORRECTIVE} ({pct(actionStats.counts.CORRECTIVE)}%)
                 </span>
               </div>
               <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
                 <div
                   className="bg-rose-500 h-full rounded-full transition-all duration-500"
-                  style={{
-                    width: `${Math.round(
-                      (actionStats.counts.CORRECTIVE / actionStats.totalActions) * 100
-                    )}%`,
-                  }}
+                  style={{ width: `${pct(actionStats.counts.CORRECTIVE)}%` }}
                 />
               </div>
             </div>
@@ -516,18 +514,13 @@ export function DashboardLogisticsAndAnalyticsSection({
                   Préventive (Systématique)
                 </span>
                 <span className="font-mono font-bold text-slate-800">
-                  {actionStats.counts.PREVENTIVE} (
-                  {Math.round((actionStats.counts.PREVENTIVE / actionStats.totalActions) * 100)}%)
+                  {actionStats.counts.PREVENTIVE} ({pct(actionStats.counts.PREVENTIVE)}%)
                 </span>
               </div>
               <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
                 <div
                   className="bg-blue-500 h-full rounded-full transition-all duration-500"
-                  style={{
-                    width: `${Math.round(
-                      (actionStats.counts.PREVENTIVE / actionStats.totalActions) * 100
-                    )}%`,
-                  }}
+                  style={{ width: `${pct(actionStats.counts.PREVENTIVE)}%` }}
                 />
               </div>
             </div>
@@ -540,18 +533,13 @@ export function DashboardLogisticsAndAnalyticsSection({
                   Usage Direct / Consommables
                 </span>
                 <span className="font-mono font-bold text-slate-800">
-                  {actionStats.counts.USAGE} (
-                  {Math.round((actionStats.counts.USAGE / actionStats.totalActions) * 100)}%)
+                  {actionStats.counts.USAGE} ({pct(actionStats.counts.USAGE)}%)
                 </span>
               </div>
               <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
                 <div
                   className="bg-purple-500 h-full rounded-full transition-all duration-500"
-                  style={{
-                    width: `${Math.round(
-                      (actionStats.counts.USAGE / actionStats.totalActions) * 100
-                    )}%`,
-                  }}
+                  style={{ width: `${pct(actionStats.counts.USAGE)}%` }}
                 />
               </div>
             </div>
@@ -564,18 +552,13 @@ export function DashboardLogisticsAndAnalyticsSection({
                   Améliorative / Travaux Neufs
                 </span>
                 <span className="font-mono font-bold text-slate-800">
-                  {actionStats.counts.AMELIORATIVE} (
-                  {Math.round((actionStats.counts.AMELIORATIVE / actionStats.totalActions) * 100)}%)
+                  {actionStats.counts.AMELIORATIVE} ({pct(actionStats.counts.AMELIORATIVE)}%)
                 </span>
               </div>
               <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
                 <div
                   className="bg-amber-500 h-full rounded-full transition-all duration-500"
-                  style={{
-                    width: `${Math.round(
-                      (actionStats.counts.AMELIORATIVE / actionStats.totalActions) * 100
-                    )}%`,
-                  }}
+                  style={{ width: `${pct(actionStats.counts.AMELIORATIVE)}%` }}
                 />
               </div>
             </div>
@@ -588,18 +571,13 @@ export function DashboardLogisticsAndAnalyticsSection({
                   Réapprovisionnement Magasin
                 </span>
                 <span className="font-mono font-bold text-slate-800">
-                  {actionStats.counts.REAPPRO} (
-                  {Math.round((actionStats.counts.REAPPRO / actionStats.totalActions) * 100)}%)
+                  {actionStats.counts.REAPPRO} ({pct(actionStats.counts.REAPPRO)}%)
                 </span>
               </div>
               <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
                 <div
                   className="bg-emerald-500 h-full rounded-full transition-all duration-500"
-                  style={{
-                    width: `${Math.round(
-                      (actionStats.counts.REAPPRO / actionStats.totalActions) * 100
-                    )}%`,
-                  }}
+                  style={{ width: `${pct(actionStats.counts.REAPPRO)}%` }}
                 />
               </div>
             </div>

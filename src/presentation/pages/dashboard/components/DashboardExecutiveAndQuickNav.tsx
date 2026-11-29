@@ -5,6 +5,7 @@ import {
   Factory,
   FileSpreadsheet,
   Layers,
+  Network,
   Package,
   Truck,
   UserCheck,
@@ -13,6 +14,7 @@ import {
   Zap,
 } from 'lucide-react';
 import SortieEntreeIcon from '../../../components/common/SortieEntreeIcon';
+import { formatRateDisplay } from '../../../../core/domain/DashboardEngine';
 
 export interface DashboardExecutiveAndQuickNavProps {
   t: (key: string) => string;
@@ -20,8 +22,9 @@ export interface DashboardExecutiveAndQuickNavProps {
     pmTotalCount: number;
     pmDoneCount: number;
     pmOverdueCount: number;
-    pmComplianceRate: number;
+    pmComplianceRate: number | null;
     openDiCount: number;
+    pendingValidationBtCount?: number;
     plannedBtCount: number;
     liveBtCount: number;
     activeCorrectiveTotal: number;
@@ -31,6 +34,7 @@ export interface DashboardExecutiveAndQuickNavProps {
   machineHealth: {
     enService: number;
     total: number;
+    availabilityRate?: number | null;
   };
   pendingOrdersCount: number;
   pendingExternalRepairsCount: number;
@@ -48,8 +52,10 @@ export interface DashboardExecutiveAndQuickNavProps {
   canAccessZonesTab: boolean;
   canAccessUsersTab: boolean;
   canAccessSettingsTab: boolean;
+  canAccessNexusTab?: boolean;
   onNavigateToPreventive?: () => void;
   onNavigateToCorrective?: (tab?: string) => void;
+  onNavigateToNexus?: () => void;
   onNavigateToSortie?: () => void;
   onNavigateToStock?: () => void;
   onNavigateToMachines?: () => void;
@@ -79,8 +85,10 @@ export function DashboardExecutiveAndQuickNav({
   canAccessZonesTab,
   canAccessUsersTab,
   canAccessSettingsTab,
+  canAccessNexusTab = false,
   onNavigateToPreventive,
   onNavigateToCorrective,
+  onNavigateToNexus,
   onNavigateToSortie,
   onNavigateToStock,
   onNavigateToMachines,
@@ -89,6 +97,12 @@ export function DashboardExecutiveAndQuickNav({
   onNavigateToUsers,
   onNavigateToSettings,
 }: DashboardExecutiveAndQuickNavProps) {
+  const resolvedAvailabilityRate =
+    machineHealth.availabilityRate !== undefined
+      ? machineHealth.availabilityRate
+      : machineHealth.total > 0
+      ? Math.round((machineHealth.enService / machineHealth.total) * 100)
+      : null;
   return (
     <>
       {/* 2.5 Executive Maintenance & Reliability Pulse Strip */}
@@ -105,7 +119,7 @@ export function DashboardExecutiveAndQuickNav({
             </div>
             <div className="flex items-baseline gap-2">
               <span className="text-xl font-black font-mono text-indigo-700">
-                {executiveMaintenanceSummary.pmComplianceRate}%
+                {formatRateDisplay(executiveMaintenanceSummary.pmComplianceRate)}
               </span>
               <span className="text-[11px] font-mono text-slate-500">
                 ({executiveMaintenanceSummary.pmDoneCount}/{executiveMaintenanceSummary.pmTotalCount} {t('dashboard.execPulse.doneShort')})
@@ -166,11 +180,7 @@ export function DashboardExecutiveAndQuickNav({
               </span>
             </div>
             <div className="text-[10.5px] font-mono text-slate-500 font-semibold">
-              {t('dashboard.execPulse.availabilityLabel')} :{' '}
-              {machineHealth.total > 0
-                ? Math.round((machineHealth.enService / machineHealth.total) * 100)
-                : 100}
-              %
+              {t('dashboard.execPulse.availabilityLabel')} : {formatRateDisplay(resolvedAvailabilityRate)}
             </div>
           </div>
           <div className="w-10 h-10 rounded-xl bg-purple-50 border border-purple-200/80 flex items-center justify-center text-purple-700 shrink-0">
@@ -218,7 +228,46 @@ export function DashboardExecutiveAndQuickNav({
           </span>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-3">
+          {canAccessPreventiveTab && onNavigateToPreventive && (
+            <button
+              onClick={onNavigateToPreventive}
+              className="p-3.5 rounded-xl bg-slate-50/90 hover:bg-indigo-50/80 border border-slate-200/80 hover:border-indigo-300 text-left shadow-2xs hover:shadow-xs hover:-translate-y-0.5 transition-all duration-200 space-y-1.5 cursor-pointer group"
+            >
+              <div className="w-9 h-9 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center group-hover:scale-105 transition-transform">
+                <Calendar className="w-5 h-5" />
+              </div>
+              <div className="font-bold text-xs text-slate-900 group-hover:text-indigo-700 transition-colors">{t('dashboard.quickNav.preventiveTitle')}</div>
+              <div className="text-[10px] text-slate-500">{t('dashboard.quickNav.preventiveDesc')}</div>
+            </button>
+          )}
+
+          {canAccessCorrectiveTab && onNavigateToCorrective && (
+            <button
+              onClick={() => onNavigateToCorrective('corrective')}
+              className="p-3.5 rounded-xl bg-slate-50/90 hover:bg-amber-50/80 border border-slate-200/80 hover:border-amber-300 text-left shadow-2xs hover:shadow-xs hover:-translate-y-0.5 transition-all duration-200 space-y-1.5 cursor-pointer group"
+            >
+              <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center group-hover:scale-105 transition-transform">
+                <Wrench className="w-5 h-5" />
+              </div>
+              <div className="font-bold text-xs text-slate-900 group-hover:text-amber-700 transition-colors">{t('dashboard.quickNav.correctiveTitle')}</div>
+              <div className="text-[10px] text-slate-500">{t('dashboard.quickNav.correctiveDesc')}</div>
+            </button>
+          )}
+
+          {canAccessNexusTab && onNavigateToNexus && (
+            <button
+              onClick={onNavigateToNexus}
+              className="p-3.5 rounded-xl bg-slate-50/90 hover:bg-cyan-50/80 border border-slate-200/80 hover:border-cyan-300 text-left shadow-2xs hover:shadow-xs hover:-translate-y-0.5 transition-all duration-200 space-y-1.5 cursor-pointer group"
+            >
+              <div className="w-9 h-9 rounded-xl bg-cyan-100 text-cyan-700 flex items-center justify-center group-hover:scale-105 transition-transform">
+                <Network className="w-5 h-5" />
+              </div>
+              <div className="font-bold text-xs text-slate-900 group-hover:text-cyan-700 transition-colors">{t('dashboard.quickNav.nexusTitle')}</div>
+              <div className="text-[10px] text-slate-500">{t('dashboard.quickNav.nexusDesc')}</div>
+            </button>
+          )}
+
           {canAccessStockTab && (
             <button
               onClick={onNavigateToStock}

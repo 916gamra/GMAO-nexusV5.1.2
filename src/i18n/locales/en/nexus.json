@@ -2,6 +2,7 @@
   "title": "Nexus Matrix: Central Machine BOM & Mounted Elements Registry",
   "subtitle": "Central attachment point for consumable spare parts (PDR), rotating components, and mechanical sub-assemblies mounted on each active production machine.",
   "badgeAsBuilt": "As-Built SSOT",
+  "badgeSoloDirect": "Solo Expert · Direct",
   "badgeProductionMachines": "Production Machines ({{count}})",
   "badgeProductionTooltip": "General System utilities (HVAC, fire safety) are managed via Preventive Rounds",
   "actions": {
@@ -28,7 +29,11 @@
     "cancel": "Cancel",
     "close": "Close",
     "saveChanges": "Save Changes",
-    "mountThisElement": "Mount Element"
+    "mountThisElement": "Mount Element",
+    "promoteToBlueprint": "Promote",
+    "promoteAllToBlueprint": "Promote All ({{count}})",
+    "viewTable": "Table",
+    "viewTree": "Assembly Tree"
   },
   "kpi": {
     "mountedTitle": "Mounted Elements",
@@ -40,6 +45,8 @@
     "alertsSub": "Wear ≥ 85% or To Replace",
     "outOfStockTitle": "PDR Out of Stock",
     "outOfStockSub": "Mounted PDRs at 0 stock",
+    "criticalNoPmTitle": "Critical No-PM",
+    "criticalNoPmSub": "Critical elements without preventive routine",
     "workshopRegistryTitle": "Plant Registry",
     "workshopRegistrySub": "Total BOM Ledger entries"
   },
@@ -47,7 +54,8 @@
     "noMachineTitle": "No active production machine registered",
     "noMachineDesc": "Register or reactivate a production machine in Machine Park to manage its As-Built BOM and mounted parts.",
     "noElementsTitle": "No mounted elements match the current filters",
-    "noElementsDesc": "Use \"Mount Element\" or \"Initialize from Blueprint\" to attach spare parts (PDR), components, or assemblies to this machine."
+    "noElementsDesc": "Use \"Mount Element\" or \"Initialize from Blueprint\" to attach spare parts (PDR), components, or assemblies to this machine.",
+    "noElementsDescSolo": "Use \"Mount Element\" to attach spare parts (PDR), components, or assemblies to this machine."
   },
   "machineCard": {
     "selectedTitle": "Selected Production Machine",
@@ -80,6 +88,7 @@
     "component": "Components ({{count}})",
     "part": "Parts ({{count}})",
     "critical": "Critical ({{count}})",
+    "criticalNoPm": "Critical No-PM ({{count}})",
     "alert": "To Replace ({{count}})",
     "searchPlaceholder": "Filter ref, parent assembly, location..."
   },
@@ -155,6 +164,7 @@
     "fieldCurrentHours": "Current Hours",
     "fieldInstallDate": "Installation Date",
     "fieldTechnician": "Assigned Technician",
+    "technicianOptional": "— Optional (Unassigned) —",
     "machineReferentSuffix": "(Machine Lead)",
     "fieldLocation": "Machine Location",
     "locationPlaceholder": "e.g. Primary shaft right bearing",
@@ -194,6 +204,47 @@
     "detachTitle": "Detach Element",
     "detachConfirm": "Detach {{ref}} from machine {{machine}}?",
     "detached": "Element {{ref}} detached from registry.",
-    "warehouseManagedHint": "Assembly {{ref}} managed in Warehouse (status: {{status}})."
+    "warehouseManagedHint": "Assembly {{ref}} managed in Warehouse (status: {{status}}).",
+    "excelTypeARedirect": "This official Type A workbook must be imported via Settings ➔ Structured Ingestion (Mode B).",
+    "excelNoValidSheet": "No valid worksheet detected in the Excel file.",
+    "excelEmptyFile": "The selected Excel file is empty.",
+    "excelImportSuccess": "BOM Excel import complete: {{added}} added, {{updated}} updated.",
+    "excelImportSuccessSkipped": "BOM Excel import complete: {{added}} added, {{updated}} updated, {{skipped}} skipped ({{reasons}}).",
+    "excelImportError": "Error while reading the Excel import file.",
+    "excelTemplateDownloaded": "BOM Excel template downloaded successfully.",
+    "excelTemplateError": "Error while generating the Excel template.",
+    "excelExportSuccess": "BOM nomenclature exported successfully to Excel (.xlsx).",
+    "excelExportError": "Error while exporting to Excel.",
+    "skipMissingMachine": "{{count}} unknown/archived machine(s)",
+    "skipMissingRef": "{{count}} empty reference(s)",
+    "blueprintPromoted": "{{count}} element(s) promoted to Blueprint {{id}}.",
+    "blueprintPromotedWithSkipped": "{{count}} element(s) promoted to Blueprint {{id}} ({{skipped}} serialized item(s) without catalog template skipped).",
+    "blueprintPromoteNone": "No new promotable element for Blueprint {{id}} (already present or serialized assembly without catalog template)."
+  },
+  "radar": {
+    "title": "Plant Health & Gap Radar",
+    "subtitle": "Live cross-plant analysis of {{machines}} active production machine(s)",
+    "healthScore": "Plant BOM Health: {{score}}%",
+    "allClean": "No critical data gaps detected across the production fleet.",
+    "toggleExpand": "Inspect gaps ({{count}})",
+    "toggleCollapse": "Collapse",
+    "tabNoBom": "No BOM ({{count}})",
+    "tabCritNoPm": "Critical No-PM ({{count}})",
+    "tabHistory": "Unmounted History ({{count}})",
+    "tabOrphan": "Orphan Parents ({{count}})",
+    "tabUnlisted": "Unlisted PDRs ({{count}})",
+    "actionOpenMachine": "Inspect",
+    "actionCreatePm": "Create PM",
+    "actionRepairLink": "Fix link",
+    "missingParentBadge": "Missing parent: {{key}}",
+    "historyCountBadge": "+{{count}} PDR(s) found",
+    "emptyTab": "No gap in this category."
+  },
+  "tree": {
+    "childrenCount": "{{count}} attached part(s)",
+    "noChildren": "No PDR attached to this assembly.",
+    "orphanSectionTitle": "Orphan Parent Links (Parent assembly not found on machine)",
+    "orphanParentLabel": "Missing declared parent: {{key}}",
+    "standaloneSectionTitle": "Standalone PDRs & Elements (Whole machine — no parent assembly)"
   }
 }

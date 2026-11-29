@@ -2,6 +2,7 @@
   "title": "مصفوفة Nexus : السجل المركزي للعناصر وقائمة قطع الآلات (BOM)",
   "subtitle": "نقطة الربط المركزية لقطع الغيار الاستهلاكية (PDR)، والمكونات الدوّارة، والأعضاء الميكانيكية المركبة على كل آلة إنتاج نشطة.",
   "badgeAsBuilt": "As-Built SSOT",
+  "badgeSoloDirect": "Solo Expert · مباشر",
   "badgeProductionMachines": "آلات الإنتاج ({{count}})",
   "badgeProductionTooltip": "تُدار تجهيزات النظام العام (المرافق والحريق) عبر وضع الجولة الوقائية",
   "actions": {
@@ -28,7 +29,11 @@
     "cancel": "إلغاء",
     "close": "إغلاق",
     "saveChanges": "حفظ التعديلات",
-    "mountThisElement": "تركيب هذا العنصر"
+    "mountThisElement": "تركيب هذا العنصر",
+    "promoteToBlueprint": "ترقية للمخطط",
+    "promoteAllToBlueprint": "ترقية الكل ({{count}})",
+    "viewTable": "جدول",
+    "viewTree": "شجرة الأعضاء"
   },
   "kpi": {
     "mountedTitle": "العناصر المركبة",
@@ -40,6 +45,8 @@
     "alertsSub": "تآكل ≥ 85% أو للاستبدال",
     "outOfStockTitle": "نفاد مخزون PDR",
     "outOfStockSub": "قطع مركبة برصيد 0",
+    "criticalNoPmTitle": "حرجة بلا وقائي",
+    "criticalNoPmSub": "عناصر حرجة دون خطة وقائية",
     "workshopRegistryTitle": "سجل المصنع",
     "workshopRegistrySub": "إجمالي سجلات BOM"
   },
@@ -47,7 +54,8 @@
     "noMachineTitle": "لا توجد آلة إنتاج نشطة مسجلة",
     "noMachineDesc": "سجّل أو أعد تفعيل آلة إنتاج في حظيرة الآلات لإدارة قائمتها الفعلية (As-Built) وقطعها المركبة.",
     "noElementsTitle": "لا توجد عناصر مركبة تطابق معايير البحث",
-    "noElementsDesc": "استخدم زر « تركيب عنصر » أو « تهيئة من Blueprint » لربط قطع الغيار الاستهلاكية أو المكونات أو الأعضاء بهذه الآلة."
+    "noElementsDesc": "استخدم زر « تركيب عنصر » أو « تهيئة من Blueprint » لربط قطع الغيار الاستهلاكية أو المكونات أو الأعضاء بهذه الآلة.",
+    "noElementsDescSolo": "استخدم زر « تركيب عنصر » لربط قطع الغيار الاستهلاكية أو المكونات أو الأعضاء بهذه الآلة."
   },
   "machineCard": {
     "selectedTitle": "آلة الإنتاج المحددة",
@@ -80,6 +88,7 @@
     "component": "مكونات ({{count}})",
     "part": "أعضاء ({{count}})",
     "critical": "حرجة ({{count}})",
+    "criticalNoPm": "حرجة بلا وقائي ({{count}})",
     "alert": "للاستبدال ({{count}})",
     "searchPlaceholder": "تصفية بالرمز، العضو الأب، الموقع..."
   },
@@ -155,6 +164,7 @@
     "fieldCurrentHours": "الساعات الحالية",
     "fieldInstallDate": "تاريخ التركيب",
     "fieldTechnician": "الفني المسؤول",
+    "technicianOptional": "— اختياري (غير محدد) —",
     "machineReferentSuffix": "(مسؤول الآلة)",
     "fieldLocation": "الموقع على الآلة",
     "locationPlaceholder": "مثال: المحمل الأيمن للعمود الرئيسي",
@@ -194,6 +204,47 @@
     "detachTitle": "فك ارتباط العنصر",
     "detachConfirm": "هل تريد فك ارتباط {{ref}} من الآلة {{machine}}؟",
     "detached": "تم فك ارتباط العنصر {{ref}} من السجل.",
-    "warehouseManagedHint": "العضو {{ref}} مُدار في المستودع (الحالة: {{status}})."
+    "warehouseManagedHint": "العضو {{ref}} مُدار في المستودع (الحالة: {{status}}).",
+    "excelTypeARedirect": "يجب استيراد هذا المصنف الرسمي Type A عبر الإعدادات ➔ الاستيراد المهيكل (الوضع B).",
+    "excelNoValidSheet": "لم يتم العثور على ورقة صالحة داخل ملف Excel.",
+    "excelEmptyFile": "ملف Excel المحدد فارغ.",
+    "excelImportSuccess": "اكتمل استيراد BOM من Excel: تمت إضافة {{added}} وتحديث {{updated}}.",
+    "excelImportSuccessSkipped": "اكتمل استيراد BOM من Excel: تمت إضافة {{added}} وتحديث {{updated}} وتجاهل {{skipped}} ({{reasons}}).",
+    "excelImportError": "حدث خطأ أثناء قراءة ملف Excel للاستيراد.",
+    "excelTemplateDownloaded": "تم تنزيل نموذج Excel BOM بنجاح.",
+    "excelTemplateError": "حدث خطأ أثناء إنشاء نموذج Excel.",
+    "excelExportSuccess": "تم تصدير قائمة BOM بنجاح إلى Excel (.xlsx).",
+    "excelExportError": "حدث خطأ أثناء تصدير ملف Excel.",
+    "skipMissingMachine": "{{count}} آلة غير معروفة أو مؤرشفة",
+    "skipMissingRef": "{{count}} مرجع فارغ",
+    "blueprintPromoted": "تمت ترقية {{count}} عنصر إلى المخطط {{id}}.",
+    "blueprintPromotedWithSkipped": "تمت ترقية {{count}} عنصر إلى المخطط {{id}} (تم تجاوز {{skipped}} عضو تسلسلي بلا طراز مرجعي).",
+    "blueprintPromoteNone": "لا يوجد عنصر جديد قابل للترقية إلى المخطط {{id}} (موجود مسبقاً أو عضو تسلسلي بلا طراز مرجعي)."
+  },
+  "radar": {
+    "title": "رادار صحة وفجوات المصنع",
+    "subtitle": "تحليل شامل ومباشر لـ {{machines}} آلة إنتاج نشطة",
+    "healthScore": "سلامة BOM المصنع : {{score}}%",
+    "allClean": "لم تُرصد أي فجوات حرجة عبر حظيرة الإنتاج.",
+    "toggleExpand": "فحص الفجوات ({{count}})",
+    "toggleCollapse": "طيّ",
+    "tabNoBom": "بلا قائمة BOM ({{count}})",
+    "tabCritNoPm": "حرجة بلا وقائي ({{count}})",
+    "tabHistory": "قطع مصروفة غير مركبة ({{count}})",
+    "tabOrphan": "روابط أب يتيمة ({{count}})",
+    "tabUnlisted": "PDR خارج الكتالوج ({{count}})",
+    "actionOpenMachine": "تحديد الآلة",
+    "actionCreatePm": "إنشاء وقائي",
+    "actionRepairLink": "إصلاح الرابط",
+    "missingParentBadge": "عضو أب غير موجود : {{key}}",
+    "historyCountBadge": "+{{count}} قطعة مكتشفة",
+    "emptyTab": "لا توجد أي فجوة ضمن هذه الفئة."
+  },
+  "tree": {
+    "childrenCount": "{{count}} قطعة مرتبطة",
+    "noChildren": "لا توجد قطع PDR مرتبطة بهذا العضو.",
+    "orphanSectionTitle": "روابط أب يتيمة (العضو الأب غير موجود على الآلة)",
+    "orphanParentLabel": "العضو الأب المفقود : {{key}}",
+    "standaloneSectionTitle": "قطع PDR وعناصر مستقلة (على مستوى الآلة ككل)"
   }
 }

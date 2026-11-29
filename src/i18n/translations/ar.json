@@ -1111,6 +1111,12 @@
     "quickNav": {
       "title": "الوصول السريع لوحدات التطبيق",
       "badge": "توجيه مباشر",
+      "preventiveTitle": "الصيانة الوقائية",
+      "preventiveDesc": "جدول 52 أسبوعاً والعدادات",
+      "correctiveTitle": "الصيانة التصحيحية",
+      "correctiveDesc": "DI و BT والعداد الحي وباريتو",
+      "nexusTitle": "نكسوس — عقل الأصول",
+      "nexusDesc": "فحص التطابق وهيكلة المكونات",
       "stockTitle": "مخزن قطع الغيار",
       "stockDesc": "إدارة المواد والحدود الحرجة",
       "movementsTitle": "حركات الإدخال والصرف",
@@ -1189,6 +1195,9 @@
       "receiveReturnBtn": "استلام وإرجاع للمخزن",
       "noExternalRepairsTitle": "لا توجد أي معدات في الإصلاح الخارجي حالياً",
       "noExternalRepairsSubtitle": "جميع المحركات والقطع متوفرة بالمخزن أو مثبتة على الآلات."
+    },
+    "analytics": {
+      "actionsUnit": "تدخلات"
     }
   }
 }

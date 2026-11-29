@@ -10,6 +10,10 @@ import {
 } from 'lucide-react';
 import { GmaoKpiCard, GmaoKpiGrid } from '../../../components/common/GmaoKpiCard';
 import { useTranslation } from '../../../../i18n/I18nContext';
+import {
+  computeStockComplianceRate,
+  formatRateDisplay,
+} from '../../../../core/domain/DashboardEngine';
 
 export default function DashboardKPIs({
   stockKPIs = {
@@ -27,17 +31,40 @@ export default function DashboardKPIs({
     enService: 0,
     enMaintenance: 0,
     arret: 0,
+    availabilityRate: null as number | null,
   },
   onNavigateToStock,
   onNavigateToMachines,
+}: {
+  stockKPIs?: {
+    totalArticles: number;
+    totalStockActuel: number;
+    totalEntrees: number;
+    totalSorties: number;
+    ruptures: number;
+    alertes: number;
+    ok: number;
+  };
+  types?: unknown[];
+  machineHealth?: {
+    total: number;
+    enService: number;
+    enMaintenance: number;
+    arret: number;
+    availabilityRate?: number | null;
+  };
+  onNavigateToStock?: () => void;
+  onNavigateToMachines?: () => void;
 }) {
   const { t } = useTranslation();
 
-  const totalArts = Number(stockKPIs.totalArticles) || 1;
-  const normalStockRate = Math.round(((Number(stockKPIs.ok) || 0) / totalArts) * 100);
-
-  const totalMchs = Number(machineHealth.total) || 1;
-  const machineAvailability = Math.round(((Number(machineHealth.enService) || 0) / totalMchs) * 100);
+  const normalStockRate = computeStockComplianceRate(stockKPIs);
+  const machineAvailability =
+    machineHealth.availabilityRate !== undefined
+      ? machineHealth.availabilityRate
+      : Number(machineHealth.total) > 0
+      ? Math.round(((Number(machineHealth.enService) || 0) / Number(machineHealth.total)) * 100)
+      : null;
 
   const totalAlerts = (Number(stockKPIs.ruptures) || 0) + (Number(stockKPIs.alertes) || 0);
 
@@ -55,7 +82,11 @@ export default function DashboardKPIs({
         badgePrefix={`${types.length} ${t('dashboard.kpis.categoriesCount')}`}
         badgeText={`${stockKPIs.ok} ${t('dashboard.kpis.normalItems')}`}
         footerLabel={t('dashboard.kpis.stockHealth')}
-        footerValue={`${normalStockRate}% ${t('dashboard.kpis.compliant')}`}
+        footerValue={
+          normalStockRate === null
+            ? '—'
+            : `${formatRateDisplay(normalStockRate)} ${t('dashboard.kpis.compliant')}`
+        }
         onClick={onNavigateToStock}
       />
 
@@ -134,7 +165,11 @@ export default function DashboardKPIs({
           </>
         }
         footerLabel={t('dashboard.kpis.availability')}
-        footerValue={`${machineAvailability}% ${t('dashboard.kpis.availShort')}`}
+        footerValue={
+          machineAvailability === null
+            ? '—'
+            : `${formatRateDisplay(machineAvailability)} ${t('dashboard.kpis.availShort')}`
+        }
         onClick={onNavigateToMachines}
       />
     </GmaoKpiGrid>

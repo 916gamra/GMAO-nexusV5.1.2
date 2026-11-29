@@ -4,6 +4,7 @@ import {
   GitBranch, Wrench, Boxes, Plus, Trash2, Edit2, Copy, AlertTriangle, CheckCircle2,
   Search, FileSpreadsheet, Zap, MapPin, Cpu, ShieldAlert, Sparkles, Package,
   RefreshCw, History, ExternalLink, Layers, UserCheck, Upload, Download, CalendarPlus, GitCompare,
+  Table2, FolderTree,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { confirmAction } from '../../../utils/confirmAction';
@@ -13,12 +14,26 @@ import {
   buildUnifiedMachineNexusElements,
   buildLedgerEntriesFromBlueprint,
   matchesExactOrBoundaryToken,
+  calculateElementWearHours,
+  resolveInstallationCounter,
+  discoverUnregisteredMachinePdrs,
+  countWorkshopMountedElements,
+  resolveNexusWorkspaceProjection,
+  resolveDefaultMachineTechnician,
+  countCriticalUncoveredElements,
+  collectMachinePreventiveRefs,
+  computeFleetHealthRadar,
+  buildBlueprintPromotionPatch,
+  buildNexusHierarchyTree,
 } from '../../../core/domain';
 import { useAuth } from '../../../context/AuthContext';
 import { useTranslation } from '../../../i18n/I18nContext';
+import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
 import { AuthorizationService } from '../../../core/security/AuthorizationService';
 import { isTechnicianRole } from '../../../core/security/technicianScope';
 import { NexusModals, downloadNexusTemplateExcel, exportNexusBomExcel } from './components/NexusModals';
+import { NexusFleetRadar } from './components/NexusFleetRadar';
+import { NexusTreeView } from './components/NexusTreeView';
 import { DataGateway } from '../../../application/DataGateway';
 import { storageService } from '../../../utils/storageService';
 import { STORAGE_KEYS } from '../../../infrastructure/persistence/storageKeys';
@@ -33,126 +48,7 @@ import type {
   PreventiveTaskItem,
 } from '../../../types/store';
 
-/**
- * Phase B.1 — Meter-Driven & Dynamic Calendar RUL Calculation:
- * 1. Uses machine operating counter delta (`compteur_actuel - compteur_installation` or `meterReadings` delta since `date_installation`) when available.
- * 2. Falls back to dynamic calendar estimation (`elapsedDays * (heures_fonctionnement_jour || 6.3)`), never freezing when `heures_actuelles` is persisted by `handleSyncWearHours`.
- */
-export function calculateElementWearHours(
-  item: Partial<MachineElement> | null | undefined,
-  activeMachine?: Partial<IMachine> | null,
-  meterReadings: IMeterReading[] = [],
-  nowMs: number = Date.now()
-): { hours: number; isEstimated: boolean; source: 'METER' | 'CALENDAR' | 'MANUAL' } {
-  if (!item) return { hours: 0, isEstimated: false, source: 'MANUAL' };
-  const explicitHours = Math.max(0, Number(item.heures_actuelles || 0));
-
-  const machIdNorm = String(
-    activeMachine?.id_machine_registered ||
-      (activeMachine as any)?.code_machine ||
-      item.id_machine_registered ||
-      ''
-  )
-    .trim()
-    .toUpperCase();
-
-  const machineReadings =
-    machIdNorm && Array.isArray(meterReadings)
-      ? meterReadings
-          .filter(
-            (r) =>
-              r &&
-              String(r.machineId || (r as any).id_machine_registered || (r as any).code_machine || '')
-                .trim()
-                .toUpperCase() === machIdNorm &&
-              Number.isFinite(Number(r.valeur))
-          )
-          .sort((a, b) =>
-            String(a.date_releve || '').localeCompare(String(b.date_releve || ''))
-          )
-      : [];
-
-  const latestReadingVal =
-    machineReadings.length > 0
-      ? Math.max(...machineReadings.map((r) => Number(r.valeur) || 0))
-      : 0;
-
-  const machineCurrentCounter = Math.max(
-    Number((activeMachine as any)?.compteur_actuel ?? (activeMachine as any)?.compteur ?? 0) || 0,
-    latestReadingVal
-  );
-
-  // 1. Meter-Driven Delta (explicit compteur_installation or meterReadings baseline at date_installation)
-  if (machineCurrentCounter > 0) {
-    const rawInstallCounter = (item as any).compteur_installation;
-    if (
-      rawInstallCounter !== undefined &&
-      rawInstallCounter !== null &&
-      rawInstallCounter !== '' &&
-      Number.isFinite(Number(rawInstallCounter))
-    ) {
-      const baseCounter = Number(rawInstallCounter);
-      if (machineCurrentCounter >= baseCounter) {
-        const meterDelta = Math.round(machineCurrentCounter - baseCounter);
-        return {
-          hours: Math.max(explicitHours, meterDelta),
-          isEstimated: false,
-          source: 'METER',
-        };
-      }
-    } else if (item.date_installation && machineReadings.length > 0) {
-      const installDateIso = String(item.date_installation).slice(0, 10);
-      const readingsOnOrBefore = machineReadings.filter(
-        (r) => String(r.date_releve || '').slice(0, 10) <= installDateIso
-      );
-      const baselineReading =
-        readingsOnOrBefore.length > 0
-          ? readingsOnOrBefore[readingsOnOrBefore.length - 1]
-          : machineReadings[0];
-      const baseVal = Number(baselineReading?.valeur ?? 0);
-      if (Number.isFinite(baseVal) && machineCurrentCounter > baseVal) {
-        const meterDelta = Math.round(machineCurrentCounter - baseVal);
-        return {
-          hours: Math.max(explicitHours, meterDelta),
-          isEstimated: false,
-          source: 'METER',
-        };
-      }
-    }
-  }
-
-  // 2. Calendar-Driven Dynamic Estimation (never frozen after handleSyncWearHours)
-  const dailyRate =
-    Number(
-      (activeMachine as any)?.heures_fonctionnement_jour ??
-        (activeMachine as any)?.cadence_journaliere ??
-        6.3
-    ) || 6.3;
-
-  let calendarHours = 0;
-  if (item.date_installation) {
-    const installedMs = new Date(item.date_installation).getTime();
-    if (!Number.isNaN(installedMs)) {
-      const elapsedDays = Math.max(0, Math.floor((nowMs - installedMs) / (1000 * 60 * 60 * 24)));
-      calendarHours = Math.round(elapsedDays * dailyRate);
-    }
-  }
-
-  if (calendarHours > explicitHours) {
-    return { hours: calendarHours, isEstimated: true, source: 'CALENDAR' };
-  }
-
-  if (explicitHours > 0) {
-    const isCal = (item as any).wear_source === 'CALENDAR' || (calendarHours > 0 && calendarHours === explicitHours);
-    return {
-      hours: explicitHours,
-      isEstimated: isCal,
-      source: isCal ? 'CALENDAR' : 'MANUAL',
-    };
-  }
-
-  return { hours: 0, isEstimated: false, source: 'MANUAL' };
-}
+export { calculateElementWearHours };
 
 export interface NexusViewProps {
   machines?: IMachine[];
@@ -169,6 +65,7 @@ export interface NexusViewProps {
   mouvements?: IMouvement[];
   machineElementsLedger?: MachineElement[];
   preventiveTasks?: PreventiveTaskItem[];
+  preventiveExecutions?: any[];
   correctiveInterventions?: CorrectiveInterventionItem[];
   meterReadings?: IMeterReading[];
   onAddMachineElement?: (el: Partial<MachineElement>) => void;
@@ -184,6 +81,7 @@ export interface NexusViewProps {
   onDeleteMachineElement?: (id: string) => void;
   onDuplicateBOMToTwins?: (sourceMachineId: string, targetMachineIds: string[]) => number | void;
   onUpdateWarehouseItem?: (idOrCode: string | number, updatedItem: IWarehouseItem) => void;
+  onUpdateBlueprint?: (idOrObj: any, updated?: any) => void;
   onNavigateToQuickSortie?: (preset?: Record<string, unknown>) => void;
   setQuickSortiePreset?: (preset: Record<string, unknown> | null) => void;
   onCreateCorrectiveFromNexus?: (machine: any, item?: any) => any;
@@ -214,6 +112,7 @@ export default function NexusView({
   mouvements = [],
   machineElementsLedger = [],
   preventiveTasks = [],
+  preventiveExecutions = [],
   correctiveInterventions = [],
   meterReadings = [],
   onAddMachineElement,
@@ -223,6 +122,7 @@ export default function NexusView({
   onDeleteMachineElement,
   onDuplicateBOMToTwins,
   onUpdateWarehouseItem,
+  onUpdateBlueprint,
   onNavigateToQuickSortie,
   setQuickSortiePreset,
   onCreateCorrectiveFromNexus,
@@ -235,6 +135,11 @@ export default function NexusView({
 }: NexusViewProps) {
   const { user } = useAuth();
   const { t } = useTranslation();
+  const workspaceProfile = useWorkspaceProfile();
+  const workspace = useMemo(
+    () => resolveNexusWorkspaceProjection(workspaceProfile),
+    [workspaceProfile]
+  );
   const isTechUser = isTechnicianRole(user);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -287,7 +192,8 @@ export default function NexusView({
   }, [activeMachines, selectedMachineId]);
 
   const [machineSearch, setMachineSearch] = useState('');
-  const [typeFilter, setTypeFilter] = useState('ALL'); // 'ALL' | 'PDR' | 'COMPONENT' | 'PART' | 'CRITICAL' | 'ALERT'
+  const [typeFilter, setTypeFilter] = useState('ALL'); // 'ALL' | 'PDR' | 'COMPONENT' | 'PART' | 'CRITICAL' | 'CRITICAL_NO_PM' | 'ALERT'
+  const [viewMode, setViewMode] = useState<'TABLE' | 'TREE'>('TABLE');
   const [searchTerm, setSearchTerm] = useState('');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isGapModalOpen, setIsGapModalOpen] = useState(false);
@@ -330,16 +236,16 @@ export default function NexusView({
     );
   }, [selectedMachineId, activeMachines]);
 
-  const defaultMachineTechnician = useMemo<string>(() => {
-    return String(
-      activeMachine?.technician ||
-        activeMachine?.technicien_responsable ||
-        activeMachine?.technicien ||
-        activeTechnicians[0]?.nom ||
-        activeTechnicians[0]?.name ||
-        'Technicien'
-    );
-  }, [activeMachine, activeTechnicians]);
+  const defaultMachineTechnician = useMemo<string>(
+    () =>
+      resolveDefaultMachineTechnician({
+        activeMachine,
+        activeTechnicians,
+        user,
+        isSoloExpert: workspace.isSoloExpert,
+      }),
+    [activeMachine, activeTechnicians, user, workspace.isSoloExpert]
+  );
 
   // Formulaire d'ajout / modification d'un élément
   const [formData, setFormData] = useState({
@@ -354,7 +260,7 @@ export default function NexusView({
     date_installation: new Date().toISOString().split('T')[0],
     emplacement_machine: '',
     parent_component_key: '',
-    technicien: 'Technicien',
+    technicien: '',
     statut: 'OPERATIONNEL',
     remarques: '',
   });
@@ -415,53 +321,25 @@ export default function NexusView({
     );
   }, [currentMachineElements]);
 
-  // NEX-6 & Phase B.2: Index des tâches préventives et interventions correctives ouvertes sur la machine active (correspondance exacte de jetons, sans faux positifs de sous-chaînes)
-  const activeMachinePreventiveRefs = useMemo(() => {
-    const refs = new Set<string>();
-    if (!activeMachine || !Array.isArray(preventiveTasks)) return refs;
-    const machNorm = String(activeMachine.id_machine_registered || '').trim().toUpperCase();
-    for (const t of preventiveTasks) {
-      if (!t || t.is_active === false || String(t.statut || '').toUpperCase() === 'ARCHIVEE') continue;
-      const taskMach = String(
-        t.id_machine || t.code_machine || (t as any).machine_id || (t as any).id_machine_registered || ''
-      )
-        .trim()
-        .toUpperCase();
-      if (taskMach !== machNorm) continue;
-
-      if (t.pdr_ref) refs.add(String(t.pdr_ref).trim().toUpperCase());
-      if (t.id_composant) refs.add(String(t.id_composant).trim().toUpperCase());
-      if (t.id_part) refs.add(String(t.id_part).trim().toUpperCase());
-      if (Array.isArray(t.pdr_requises)) {
-        t.pdr_requises.forEach((p: any) => {
-          const pRef = String(p?.ref || p?.reference || p?.id_pdr || '').trim().toUpperCase();
-          if (pRef) refs.add(pRef);
-        });
-      }
-
-      const compText = String(t.composant || '').trim();
-      currentMachineElements.forEach((el) => {
-        const r = String(el.ref_element || '').trim().toUpperCase();
-        if (!r) return;
-        const tplComp = String(el._compTemplateId || '').trim().toUpperCase();
-        const tplPart = String(el._partDesignationId || '').trim().toUpperCase();
-        if (
-          (tplComp && refs.has(tplComp)) ||
-          (tplPart && refs.has(tplPart)) ||
-          (compText && matchesExactOrBoundaryToken(compText, r)) ||
-          (compText && tplComp && matchesExactOrBoundaryToken(compText, tplComp)) ||
-          (compText && tplPart && matchesExactOrBoundaryToken(compText, tplPart))
-        ) {
-          refs.add(r);
-        }
-      });
+  // NEX-6 & Phase B.2: Index des tâches préventives via helper SSOT partagé (NexusEngine)
+  const { activeMachinePreventiveRefs, activeMachinePreventiveCount } = useMemo(() => {
+    if (!activeMachine) {
+      return { activeMachinePreventiveRefs: new Set<string>(), activeMachinePreventiveCount: 0 };
     }
-    return refs;
+    const { refs, taskCount } = collectMachinePreventiveRefs(
+      activeMachine.id_machine_registered,
+      currentMachineElements,
+      preventiveTasks
+    );
+    return { activeMachinePreventiveRefs: refs, activeMachinePreventiveCount: taskCount };
   }, [activeMachine, preventiveTasks, currentMachineElements]);
 
-  const activeMachineOpenCorrectiveRefs = useMemo(() => {
+  const { activeMachineOpenCorrectiveRefs, activeMachineOpenCorrectiveCount } = useMemo(() => {
     const refs = new Set<string>();
-    if (!activeMachine || !Array.isArray(correctiveInterventions)) return refs;
+    let openCount = 0;
+    if (!activeMachine || !Array.isArray(correctiveInterventions)) {
+      return { activeMachineOpenCorrectiveRefs: refs, activeMachineOpenCorrectiveCount: 0 };
+    }
     const machNorm = String(activeMachine.id_machine_registered || '').trim().toUpperCase();
     for (const ci of correctiveInterventions) {
       if (!ci) continue;
@@ -474,6 +352,7 @@ export default function NexusView({
         .toUpperCase();
       if (ciMach !== machNorm) continue;
 
+      openCount++;
       if (ci.id_composant) refs.add(String(ci.id_composant).trim().toUpperCase());
       if (ci.id_part) refs.add(String(ci.id_part).trim().toUpperCase());
       if ((ci as any).pdr_ref) refs.add(String((ci as any).pdr_ref).trim().toUpperCase());
@@ -481,6 +360,7 @@ export default function NexusView({
       const structuredSpareArrays = [
         ci.pieces_utilisees,
         ci.pieces_proposees,
+        (ci as any).pieces_prevues,
         ci.pdr_utilisees,
         (ci as any).pdr_consommees,
         (ci as any).pdr_requises,
@@ -511,7 +391,7 @@ export default function NexusView({
         }
       });
     }
-    return refs;
+    return { activeMachineOpenCorrectiveRefs: refs, activeMachineOpenCorrectiveCount: openCount };
   }, [activeMachine, correctiveInterventions, currentMachineElements]);
 
   // NEX-4 & Phase B.1: Calcul intelligent des heures d'usure piloté par Compteur Machine / Relevés puis Estimation Calendaire Dynamique
@@ -574,6 +454,12 @@ export default function NexusView({
       if (typeFilter === 'COMPONENT' && item.element_type !== 'COMPONENT') return false;
       if (typeFilter === 'PART' && item.element_type !== 'PART') return false;
       if (typeFilter === 'CRITICAL' && item.criticalite !== 'CRITIQUE') return false;
+      if (typeFilter === 'CRITICAL_NO_PM') {
+        const refUpper = String(item.ref_element || '').trim().toUpperCase();
+        if (item.criticalite !== 'CRITIQUE' || activeMachinePreventiveRefs.has(refUpper)) {
+          return false;
+        }
+      }
       if (typeFilter === 'ALERT') {
         const { hours } = computeEffectiveWearHours(item);
         const maxH = Number(item.duree_vie_estimee_heures) || 5000;
@@ -592,7 +478,13 @@ export default function NexusView({
 
       return true;
     });
-  }, [currentMachineElements, typeFilter, searchTerm, computeEffectiveWearHours]);
+  }, [
+    currentMachineElements,
+    typeFilter,
+    searchTerm,
+    computeEffectiveWearHours,
+    activeMachinePreventiveRefs,
+  ]);
 
   // NEX-2: Machines jumelles (Twins) actives partageant un id_templates non vide
   const twinMachines = useMemo(() => {
@@ -669,55 +561,65 @@ export default function NexusView({
     };
   }, [activeMachine, activeBlueprint, currentMachineElements, consumablePdrItems]);
 
-  // NEX-5: Découverte automatique des PDR consommées dans l'historique des Mouvements (Sorties) mais absentes de Nexus
-  const unregisteredMovementPdrs = useMemo(() => {
-    if (!activeMachine || !Array.isArray(mouvements)) return [];
-    const targetIdNorm = String(activeMachine.id_machine_registered || '').trim().toUpperCase();
-    if (!targetIdNorm) return [];
+  // NEX-5 (Hardened): Découverte multi-sources (Sorties, Correctif, Préventif) filtrée Maker-Checker avec compteur d'installation
+  const unregisteredMovementPdrs = useMemo(
+    () =>
+      discoverUnregisteredMachinePdrs({
+        activeMachine,
+        currentMachineElements,
+        mouvements,
+        correctiveInterventions,
+        preventiveExecutions,
+        pdrStockMap,
+        defaultTechnician: defaultMachineTechnician,
+        meterReadings,
+      }),
+    [
+      activeMachine,
+      currentMachineElements,
+      mouvements,
+      correctiveInterventions,
+      preventiveExecutions,
+      pdrStockMap,
+      defaultMachineTechnician,
+      meterReadings,
+    ]
+  );
 
-    const mountedRefs = new Set(
-      currentMachineElements.map((e) => String(e.ref_element || '').trim().toUpperCase())
-    );
+  // Step 3: Radar transversal de santé et de lacunes sur l'ensemble du parc de production
+  const fleetHealthRadar = useMemo(
+    () =>
+      computeFleetHealthRadar({
+        activeMachines,
+        machineElementsLedger,
+        warehouseItems,
+        preventiveTasks,
+        mouvements,
+        correctiveInterventions,
+        preventiveExecutions,
+        meterReadings,
+        pdrStockMap,
+        showStockInventory: workspace.showStockInventory,
+      }),
+    [
+      activeMachines,
+      machineElementsLedger,
+      warehouseItems,
+      preventiveTasks,
+      mouvements,
+      correctiveInterventions,
+      preventiveExecutions,
+      meterReadings,
+      pdrStockMap,
+      workspace.showStockInventory,
+    ]
+  );
 
-    const discoveredMap = new Map();
-    for (const mv of mouvements) {
-      if (!mv) continue;
-      const mvType = String(mv.type || '').trim().toLowerCase();
-      if (!mvType.includes('sortie')) continue;
-      const mvMach = String(
-        mv.id_machine_registered || mv.machine || mv.id_machine || mv.code_machine || ''
-      )
-        .trim()
-        .toUpperCase();
-      if (mvMach !== targetIdNorm) continue;
-
-      const ref = String(mv.ref || mv.reference || mv.id_article || '').trim();
-      const refUpper = ref.toUpperCase();
-      if (!refUpper || mountedRefs.has(refUpper)) continue;
-
-      const stockMatch = pdrStockMap.get(refUpper);
-      if (!stockMatch && consumablePdrItems.length > 0) continue;
-
-      if (!discoveredMap.has(refUpper)) {
-        discoveredMap.set(refUpper, {
-          ref_element: ref,
-          designation: mv.designation || stockMatch?.designation || ref,
-          qte_montee: Math.max(1, Number(mv.quantite || mv.qte || 1)),
-          date_installation: String(mv.date || new Date().toISOString().split('T')[0]).slice(0, 10),
-          technicien: mv.technicien || mv.demandeur || defaultMachineTechnician,
-          emplacement_machine: mv.emplacement || '',
-        });
-      }
-    }
-    return Array.from(discoveredMap.values());
-  }, [
-    activeMachine,
-    mouvements,
-    currentMachineElements,
-    pdrStockMap,
-    consumablePdrItems.length,
-    defaultMachineTechnician,
-  ]);
+  // Step 3: Arbre hiérarchique déterministe Organe Parent -> PDR
+  const hierarchyTree = useMemo(
+    () => buildNexusHierarchyTree(displayedElements, currentMachineElements),
+    [displayedElements, currentMachineElements]
+  );
 
   // KPI globaux et pour la machine active
   const kpis = useMemo(() => {
@@ -732,16 +634,33 @@ export default function NexusView({
       const st = getPdrLiveStockStatus(e);
       return st.isPdr && st.status === 'OUT';
     }).length;
-    const totalWorkshopElements = machineElementsLedger.length;
+    const criticalWithoutPmCount = countCriticalUncoveredElements(
+      currentMachineElements,
+      activeMachinePreventiveRefs
+    );
+    const totalWorkshopElements = countWorkshopMountedElements(
+      activeMachines,
+      machineElementsLedger,
+      warehouseItems
+    );
 
     return {
       totalMounted,
       criticalCount,
       alertCount,
       outOfStockPdrCount,
+      criticalWithoutPmCount,
       totalWorkshopElements,
     };
-  }, [currentMachineElements, machineElementsLedger, computeEffectiveWearHours, getPdrLiveStockStatus]);
+  }, [
+    currentMachineElements,
+    activeMachines,
+    machineElementsLedger,
+    warehouseItems,
+    computeEffectiveWearHours,
+    getPdrLiveStockStatus,
+    activeMachinePreventiveRefs,
+  ]);
 
   // NEX-3: Suggestions automatiques respectant strictement la frontière ADR-09
   const referenceOptions = useMemo(() => {
@@ -890,13 +809,28 @@ export default function NexusView({
       return;
     }
 
-    const payload = {
+    const currentCounter = resolveInstallationCounter(activeMachine, meterReadings);
+    const editedHours = Math.max(0, Number(formData.heures_actuelles || 0));
+    const prevEffectiveHours = editingElement ? computeEffectiveWearHours(editingElement).hours : 0;
+    const hoursManuallyEdited = Boolean(
+      editingElement && editedHours !== prevEffectiveHours
+    );
+
+    const payload: Record<string, any> = {
       ...formData,
       ref_element: cleanRef,
       unite: formData.unite.trim() || 'U',
       emplacement_machine:
         formData.emplacement_machine || formData.parent_component_key || '',
+      heures_actuelles: editedHours,
     };
+
+    if (hoursManuallyEdited) {
+      payload.wear_source = 'MANUAL';
+      if (currentCounter !== undefined && currentCounter > 0) {
+        payload.compteur_installation = Math.max(0, Math.round(currentCounter - editedHours));
+      }
+    }
 
     if (editingElement && editingElement._source === 'ENTREPOT') {
       // Phase A: Never create a shadow duplicate record in machineElementsLedger for an ENTREPOT item!
@@ -920,7 +854,11 @@ export default function NexusView({
           designation: payload.designation || targetWh.designation,
           criticalite: payload.criticalite,
           duree_vie_estimee_heures: Number(payload.duree_vie_estimee_heures) || 5000,
-          heures_actuelles: Number(payload.heures_actuelles) || 0,
+          heures_actuelles: editedHours,
+          ...(payload.compteur_installation !== undefined
+            ? { compteur_installation: payload.compteur_installation }
+            : {}),
+          ...(payload.wear_source ? { wear_source: payload.wear_source } : {}),
           date_installation: payload.date_installation,
           emplacement: payload.emplacement_machine || targetWh.emplacement,
           emplacement_machine: payload.emplacement_machine,
@@ -937,15 +875,14 @@ export default function NexusView({
       onUpdateMachineElement?.(editingElement.id, payload);
       showToast?.(t('nexus.toasts.elementUpdated', { ref: cleanRef }), 'success');
     } else {
-      const currentCounter = Number(
-        (activeMachine as any)?.compteur_actuel ?? (activeMachine as any)?.compteur ?? 0
-      );
+      const anchoredCounter =
+        currentCounter !== undefined && currentCounter > 0
+          ? Math.max(0, Math.round(currentCounter - editedHours))
+          : undefined;
       onAddMachineElement?.({
         ...payload,
         id_machine_registered: activeMachine.id_machine_registered,
-        ...(Number.isFinite(currentCounter) && currentCounter > 0
-          ? { compteur_installation: currentCounter }
-          : {}),
+        ...(anchoredCounter !== undefined ? { compteur_installation: anchoredCounter } : {}),
       });
       showToast?.(
         t('nexus.toasts.elementAdded', {
@@ -1061,9 +998,14 @@ export default function NexusView({
   // NEX-6: Monter un élément manquant individuel depuis la fenêtre d'analyse d'écarts Blueprint
   const handleMountSingleMissingEntry = (entry) => {
     if (!canManageNexus || !activeMachine || !entry) return;
+    const installCounter =
+      entry.compteur_installation !== undefined
+        ? entry.compteur_installation
+        : resolveInstallationCounter(activeMachine, meterReadings, entry.date_installation);
     onAddMachineElement?.({
       ...entry,
       id_machine_registered: activeMachine.id_machine_registered,
+      ...(installCounter !== undefined ? { compteur_installation: installCounter } : {}),
       technicien:
         entry.technicien && entry.technicien !== 'tech'
           ? entry.technicien
@@ -1092,14 +1034,14 @@ export default function NexusView({
   };
 
   // NEX-6: Pont Direct Nexus -> Routine Préventive
-  const handleTriggerPreventiveFromElement = (item) => {
-    if (!canManagePreventive || !activeMachine || !item) return;
-    const res = onCreatePreventiveFromNexus?.(activeMachine, item);
+  const handleTriggerPreventiveFromElement = (item, targetMachine = activeMachine) => {
+    if (!canManagePreventive || !targetMachine || !item) return;
+    const res = onCreatePreventiveFromNexus?.(targetMachine, item);
     if (res?.skipped) {
       showToast?.(
         t('nexus.toasts.preventiveExists', {
           ref: item.ref_element,
-          machine: activeMachine.id_machine_registered,
+          machine: targetMachine.id_machine_registered,
         }),
         'info'
       );
@@ -1109,13 +1051,52 @@ export default function NexusView({
       t('nexus.toasts.preventiveCreated', {
         freq: res?.frequence || 'Mensuel',
         ref: item.ref_element,
-        machine: activeMachine.id_machine_registered,
+        machine: targetMachine.id_machine_registered,
       }),
       'success'
     );
   };
 
-  // NEX-5: Synchroniser automatiquement les PDR consommées dans l'historique des Sorties de cette machine
+  // Step 3: Réparation directe d'un lien parent orphelin depuis le Radar Usine
+  const handleRepairOrphanLinkFromRadar = (machine: IMachine, element: any) => {
+    if (!canManageNexus || !machine || !element) return;
+    setSelectedMachineId(machine.id_machine_registered);
+    handleOpenEditModal(element);
+  };
+
+  // Step 3: Promotion Inverse As-Built -> Blueprint (sécurisée 3-Tiers, jamais de n° de série physique)
+  const handlePromoteElementsToBlueprint = (elements: any[]) => {
+    if (
+      !canManageNexus ||
+      !workspace.showBlueprints ||
+      !activeBlueprint ||
+      typeof onUpdateBlueprint !== 'function'
+    ) {
+      return;
+    }
+    const bpId = String(activeBlueprint.id_blueprint || activeBlueprint.id || '');
+    const res = buildBlueprintPromotionPatch(activeBlueprint, elements);
+    if (res.promotedCount === 0) {
+      showToast?.(t('nexus.toasts.blueprintPromoteNone', { id: bpId }), 'info');
+      return;
+    }
+    onUpdateBlueprint(bpId, res.updatedBlueprint);
+    showToast?.(
+      res.skippedSerializedCount > 0
+        ? t('nexus.toasts.blueprintPromotedWithSkipped', {
+            count: res.promotedCount,
+            id: bpId,
+            skipped: res.skippedSerializedCount,
+          })
+        : t('nexus.toasts.blueprintPromoted', {
+            count: res.promotedCount,
+            id: bpId,
+          }),
+      'success'
+    );
+  };
+
+  // NEX-5 (Hardened): Synchroniser les PDR découvertes (Sorties, Correctif, Préventif) avec ancrage compteur
   const handleSyncFromMovements = () => {
     if (!canManageNexus || !activeMachine || unregisteredMovementPdrs.length === 0) return;
 
@@ -1131,15 +1112,24 @@ export default function NexusView({
       duree_vie_estimee_heures: 5000,
       heures_actuelles: 0,
       date_installation: pdr.date_installation,
-      emplacement_machine: pdr.emplacement_machine || 'Historique Sorties PDR',
+      ...(pdr.compteur_installation !== undefined
+        ? { compteur_installation: pdr.compteur_installation }
+        : {}),
+      emplacement_machine:
+        pdr.emplacement_machine ||
+        (pdr.source === 'CORRECTIF'
+          ? 'Historique Correctif'
+          : pdr.source === 'PREVENTIF'
+          ? 'Historique Préventif'
+          : 'Historique Sorties PDR'),
       technicien: pdr.technicien || defaultMachineTechnician,
       statut: 'OPERATIONNEL',
-      remarques: 'Synchronisé depuis historique des Sorties PDR',
+      remarques: `Synchronisé depuis historique (${pdr.source})`,
     }));
 
     if (typeof onUpsertMachineElementsBatch === 'function') {
       onUpsertMachineElementsBatch(batchEntries, {
-        sourceLabel: `MOVEMENTS_SYNC:${activeMachine.id_machine_registered}`,
+        sourceLabel: `HISTORY_SYNC:${activeMachine.id_machine_registered}`,
       });
     } else {
       batchEntries.forEach((entry) => onAddMachineElement?.(entry));
@@ -1154,18 +1144,48 @@ export default function NexusView({
     );
   };
 
-  // NEX-4: Synchroniser et persister les heures d'usure estimées sur les éléments du registre de la machine
+  // NEX-4 (Hardened): Synchroniser et persister les heures d'usure sur LEDGER ET sur les organes ENTREPOT montés
   const handleSyncWearHours = () => {
     if (!canManageNexus || !activeMachine) return;
     let alertTriggeredCount = 0;
+    let updatedTotal = 0;
     const batchUpdates: Array<{ id: string; updates: Partial<MachineElement> }> = [];
+    const entrepotUpdates: Array<{ idOrCode: string | number; updatedItem: IWarehouseItem }> = [];
 
     currentMachineElements.forEach((item) => {
-      if (item._source === 'ENTREPOT') return;
       const { hours, source } = computeEffectiveWearHours(item);
       const maxH = Number(item.duree_vie_estimee_heures) || 5000;
       const wearRatio = Math.round((hours / maxH) * 100);
       const nextStatut = wearRatio >= 85 ? 'A_REMPLACER' : item.statut;
+
+      if (item._source === 'ENTREPOT') {
+        const whId = String(item._warehouseItemId || item.ref_element || '').trim();
+        const targetWh = (warehouseItems || []).find(
+          (w) =>
+            String(w.id_warehouse_item || w.id || w.ref || w.code || '')
+              .trim()
+              .toUpperCase() === whId.toUpperCase()
+        );
+        if (!targetWh) return;
+        const mappedWhStatus = wearRatio >= 85 ? 'À remplacer' : targetWh.status || 'En service';
+        const prevWhHours = Number((targetWh as any).heures_actuelles || 0);
+        if (hours !== prevWhHours || mappedWhStatus !== targetWh.status) {
+          entrepotUpdates.push({
+            idOrCode: targetWh.id_warehouse_item || targetWh.id || whId,
+            updatedItem: {
+              ...targetWh,
+              heures_actuelles: hours,
+              status: mappedWhStatus,
+              wear_source: source,
+            } as IWarehouseItem,
+          });
+          updatedTotal++;
+          if (wearRatio >= 85 && item.statut !== 'A_REMPLACER') {
+            alertTriggeredCount++;
+          }
+        }
+        return;
+      }
 
       if (hours !== item.heures_actuelles || nextStatut !== item.statut) {
         batchUpdates.push({
@@ -1176,29 +1196,35 @@ export default function NexusView({
             wear_source: source,
           } as Partial<MachineElement>,
         });
+        updatedTotal++;
         if (nextStatut === 'A_REMPLACER' && item.statut !== 'A_REMPLACER') {
           alertTriggeredCount++;
         }
       }
     });
 
-    if (batchUpdates.length === 0) {
+    if (updatedTotal === 0) {
       showToast?.(t('nexus.toasts.wearUpToDate'), 'info');
     } else {
-      if (typeof onUpdateMachineElementsBatch === 'function') {
-        onUpdateMachineElementsBatch(batchUpdates, {
-          sourceLabel: `WEAR_SYNC:${activeMachine.id_machine_registered}`,
-        });
-      } else {
-        batchUpdates.forEach((u) => onUpdateMachineElement?.(u.id, u.updates));
+      if (batchUpdates.length > 0) {
+        if (typeof onUpdateMachineElementsBatch === 'function') {
+          onUpdateMachineElementsBatch(batchUpdates, {
+            sourceLabel: `WEAR_SYNC:${activeMachine.id_machine_registered}`,
+          });
+        } else {
+          batchUpdates.forEach((u) => onUpdateMachineElement?.(u.id, u.updates));
+        }
+      }
+      if (entrepotUpdates.length > 0 && typeof onUpdateWarehouseItem === 'function') {
+        entrepotUpdates.forEach((u) => onUpdateWarehouseItem(u.idOrCode, u.updatedItem));
       }
       showToast?.(
         alertTriggeredCount > 0
           ? t('nexus.toasts.wearUpdatedAlerts', {
-              count: batchUpdates.length,
+              count: updatedTotal,
               alerts: alertTriggeredCount,
             })
-          : t('nexus.toasts.wearUpdated', { count: batchUpdates.length }),
+          : t('nexus.toasts.wearUpdated', { count: updatedTotal }),
         'success'
       );
     }
@@ -1252,9 +1278,9 @@ export default function NexusView({
 
   // NEX-7: Télécharger le Modèle Excel Vierge (.xlsx) pour l'import de nomenclature BOM
   const handleDownloadTemplateExcel = () =>
-    downloadNexusTemplateExcel(activeMachine, defaultMachineTechnician, showToast);
+    downloadNexusTemplateExcel(activeMachine, defaultMachineTechnician, showToast, t);
 
-  // NEX-7: Importer un fichier Excel BOM (.xlsx / .xls) avec validation stricte (PRODUCTION active) et déduplication (Upsert)
+  // NEX-7: Importer un fichier Excel BOM (.xlsx / .xls) avec validation stricte (PRODUCTION active), ancrage compteur et diagnostics de lignes ignorées
   const handleImportBOMExcel = (e) => {
     const file = e.target.files?.[0];
     if (e.target) e.target.value = '';
@@ -1266,23 +1292,20 @@ export default function NexusView({
         const buffer = evt.target?.result;
         const wb = XLSX.read(buffer, { type: 'array' });
         if (wb.SheetNames.some((n) => n.trim().toUpperCase() === 'README_TYPE_A')) {
-          showToast?.(
-            'Ce classeur officiel Type A doit être importé via Paramètres ➔ Ingestion Structurée (Mode B).',
-            'error'
-          );
+          showToast?.(t('nexus.toasts.excelTypeARedirect'), 'error');
           return;
         }
         const sheetName =
           wb.SheetNames.find((n) => n.toUpperCase().includes('BOM') || n.toUpperCase().includes('REGISTRE')) ||
           wb.SheetNames[0];
         if (!sheetName) {
-          showToast?.('Aucune feuille valide détectée dans le fichier Excel.', 'error');
+          showToast?.(t('nexus.toasts.excelNoValidSheet'), 'error');
           return;
         }
 
         const rows: any[] = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { defval: '' });
         if (!rows.length) {
-          showToast?.('Le fichier Excel sélectionné est vide.', 'warning');
+          showToast?.(t('nexus.toasts.excelEmptyFile'), 'warning');
           return;
         }
 
@@ -1294,7 +1317,8 @@ export default function NexusView({
 
         let addedCount = 0;
         let updatedCount = 0;
-        let skippedCount = 0;
+        let skippedMissingMachine = 0;
+        let skippedMissingRef = 0;
         const today = new Date().toISOString().split('T')[0];
 
         // Phase A: Local deduplication Map across existing ledger AND incoming Excel rows (prevents Stale Closure duplicates)
@@ -1331,8 +1355,12 @@ export default function NexusView({
               ''
           ).trim();
 
-          if (!matchedMachine || !rawRef) {
-            skippedCount++;
+          if (!matchedMachine) {
+            skippedMissingMachine++;
+            return;
+          }
+          if (!rawRef) {
+            skippedMissingRef++;
             return;
           }
 
@@ -1386,6 +1414,25 @@ export default function NexusView({
             alreadyInBatch?.payload.id ||
             `BOM-IMP-${canonicalMachineId}-${rawRef.replace(/[^a-zA-Z0-9]/g, '')}-${idx + 1}`;
 
+          const installDate =
+            String(row['Date Installation'] || row['date_installation'] || today)
+              .trim()
+              .slice(0, 10) || today;
+          const rawHours = Math.max(
+            0,
+            Number(
+              row['Heures Actuelles'] ||
+                row['Heures Usure'] ||
+                row['heures_actuelles'] ||
+                0
+            ) || 0
+          );
+          const installCounter = resolveInstallationCounter(matchedMachine, meterReadings, installDate);
+          const anchoredCounter =
+            installCounter !== undefined
+              ? Math.max(0, Math.round(installCounter - rawHours))
+              : undefined;
+
           const payload: Partial<MachineElement> = {
             id: resolvedId,
             id_machine_registered: canonicalMachineId,
@@ -1403,19 +1450,9 @@ export default function NexusView({
               100,
               Number(row['Durée de Vie (H)'] || row['duree_vie_estimee_heures'] || 5000) || 5000
             ),
-            heures_actuelles: Math.max(
-              0,
-              Number(
-                row['Heures Actuelles'] ||
-                  row['Heures Usure'] ||
-                  row['heures_actuelles'] ||
-                  0
-              ) || 0
-            ),
-            date_installation:
-              String(row['Date Installation'] || row['date_installation'] || today)
-                .trim()
-                .slice(0, 10) || today,
+            heures_actuelles: rawHours,
+            ...(anchoredCounter !== undefined ? { compteur_installation: anchoredCounter } : {}),
+            date_installation: installDate,
             emplacement_machine: emplacementMachine,
             parent_component_key: parentComponentKey,
             technicien:
@@ -1432,6 +1469,7 @@ export default function NexusView({
           });
         });
 
+        const skippedCount = skippedMissingMachine + skippedMissingRef;
         const batchList: Partial<MachineElement>[] = [];
         for (const entry of deduplicatedPayloadsByPair.values()) {
           batchList.push(entry.payload);
@@ -1465,19 +1503,39 @@ export default function NexusView({
             actorName: String(user?.name || user?.username || 'Nexus BOM'),
             actorRole: String(user?.role || 'ADMIN'),
             before: { ledgerCount: machineElementsLedger.length },
-            after: { addedCount, updatedCount, skippedCount },
+            after: { addedCount, updatedCount, skippedCount, skippedMissingMachine, skippedMissingRef },
             meta: { fileName: file.name },
           });
         }
 
-        showToast?.(
-          `Import Excel BOM (As-Built machine active) terminé : ${addedCount} ajouté(s), ${updatedCount} mis à jour${
-            skippedCount > 0 ? `, ${skippedCount} ignoré(s)` : ''
-          }.`,
-          addedCount + updatedCount > 0 ? 'success' : 'warning'
-        );
+        if (skippedCount > 0) {
+          const reasonParts: string[] = [];
+          if (skippedMissingMachine > 0) {
+            reasonParts.push(t('nexus.toasts.skipMissingMachine', { count: skippedMissingMachine }));
+          }
+          if (skippedMissingRef > 0) {
+            reasonParts.push(t('nexus.toasts.skipMissingRef', { count: skippedMissingRef }));
+          }
+          showToast?.(
+            t('nexus.toasts.excelImportSuccessSkipped', {
+              added: addedCount,
+              updated: updatedCount,
+              skipped: skippedCount,
+              reasons: reasonParts.join(', '),
+            }),
+            addedCount + updatedCount > 0 ? 'success' : 'warning'
+          );
+        } else {
+          showToast?.(
+            t('nexus.toasts.excelImportSuccess', {
+              added: addedCount,
+              updated: updatedCount,
+            }),
+            addedCount + updatedCount > 0 ? 'success' : 'warning'
+          );
+        }
       } catch {
-        showToast?.("Erreur lors de la lecture du fichier Excel d'import.", 'error');
+        showToast?.(t('nexus.toasts.excelImportError'), 'error');
       }
     };
     reader.readAsArrayBuffer(file);
@@ -1492,7 +1550,9 @@ export default function NexusView({
       machineElementsLedger,
       computeEffectiveWearHours,
       getPdrLiveStockStatus,
+      showStockInventory: workspace.showStockInventory,
       showToast,
+      t,
     });
 
   return (
@@ -1521,6 +1581,11 @@ export default function NexusView({
               <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
                 {t('nexus.badgeAsBuilt')}
               </span>
+              {workspace.isSoloExpert && (
+                <span className="text-[11px] font-semibold text-sky-700 bg-sky-50 px-2 py-0.5 rounded-md border border-sky-200">
+                  {t('nexus.badgeSoloDirect')}
+                </span>
+              )}
               {systemGeneralCount > 0 && (
                 <span
                   className="text-[11px] font-medium text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-200"
@@ -1538,7 +1603,7 @@ export default function NexusView({
 
         {/* Boutons d'action globaux */}
         <div className="flex items-center gap-2 flex-wrap">
-          {canManageNexus && activeMachine && (
+          {workspace.showBlueprints && canManageNexus && activeMachine && (
             <button
               type="button"
               onClick={handleInitializeFromBlueprint}
@@ -1660,21 +1725,49 @@ export default function NexusView({
           </div>
         </div>
 
-        <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-2xs">
-          <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-            {t('nexus.kpi.outOfStockTitle')}
+        {workspace.showStockInventory ? (
+          <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-2xs">
+            <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              {t('nexus.kpi.outOfStockTitle')}
+            </div>
+            <div
+              className={`text-xl font-bold font-mono mt-1 ${
+                kpis.outOfStockPdrCount > 0 ? 'text-rose-600' : 'text-emerald-600'
+              }`}
+            >
+              {kpis.outOfStockPdrCount}
+            </div>
+            <div className="text-[10px] text-slate-400 mt-0.5">
+              {t('nexus.kpi.outOfStockSub')}
+            </div>
           </div>
-          <div
-            className={`text-xl font-bold font-mono mt-1 ${
-              kpis.outOfStockPdrCount > 0 ? 'text-rose-600' : 'text-emerald-600'
+        ) : (
+          <button
+            type="button"
+            onClick={() =>
+              setTypeFilter(typeFilter === 'CRITICAL_NO_PM' ? 'ALL' : 'CRITICAL_NO_PM')
+            }
+            className={`p-4 rounded-xl bg-white border text-left shadow-2xs transition cursor-pointer ${
+              typeFilter === 'CRITICAL_NO_PM'
+                ? 'border-indigo-400 ring-2 ring-indigo-100'
+                : 'border-slate-200 hover:border-indigo-300'
             }`}
           >
-            {kpis.outOfStockPdrCount}
-          </div>
-          <div className="text-[10px] text-slate-400 mt-0.5">
-            {t('nexus.kpi.outOfStockSub')}
-          </div>
-        </div>
+            <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              {t('nexus.kpi.criticalNoPmTitle')}
+            </div>
+            <div
+              className={`text-xl font-bold font-mono mt-1 ${
+                kpis.criticalWithoutPmCount > 0 ? 'text-amber-600' : 'text-emerald-600'
+              }`}
+            >
+              {kpis.criticalWithoutPmCount}
+            </div>
+            <div className="text-[10px] text-slate-400 mt-0.5">
+              {t('nexus.kpi.criticalNoPmSub')}
+            </div>
+          </button>
+        )}
 
         <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-2xs col-span-2 md:col-span-1">
           <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
@@ -1688,6 +1781,17 @@ export default function NexusView({
           </div>
         </div>
       </div>
+
+      {/* 2B. RADAR SANTÉ & LACUNES TRANSVERSAL USINE (Step 3) */}
+      <NexusFleetRadar
+        radar={fleetHealthRadar}
+        showStockInventory={workspace.showStockInventory}
+        canManageNexus={canManageNexus}
+        canManagePreventive={canManagePreventive}
+        onSelectMachine={(machId) => setSelectedMachineId(machId)}
+        onCreatePreventiveForGap={(mach, el) => handleTriggerPreventiveFromElement(el, mach)}
+        onRepairOrphanLink={handleRepairOrphanLinkFromRadar}
+      />
 
       {/* 3. BARRE DE SÉLECTION DE LA MACHINE ET FICHE TECHNIQUE */}
       {!activeMachine ? (
@@ -1751,12 +1855,12 @@ export default function NexusView({
                       }
                     }}
                     className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition cursor-pointer"
-                    title={`${t('nexus.machineCard.preventiveLink', { count: activeMachinePreventiveRefs.size })} — ${activeMachine.id_machine_registered}`}
+                    title={`${t('nexus.machineCard.preventiveLink', { count: activeMachinePreventiveCount })} — ${activeMachine.id_machine_registered}`}
                   >
                     <CalendarPlus className="w-2.5 h-2.5" />
                     <span>
                       {t('nexus.machineCard.preventiveLink', {
-                        count: activeMachinePreventiveRefs.size,
+                        count: activeMachinePreventiveCount,
                       })}
                     </span>
                   </button>
@@ -1770,16 +1874,16 @@ export default function NexusView({
                       }
                     }}
                     className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition cursor-pointer"
-                    title={`${t('nexus.machineCard.correctiveLink', { count: activeMachineOpenCorrectiveRefs.size })} — ${activeMachine.id_machine_registered}`}
+                    title={`${t('nexus.machineCard.correctiveLink', { count: activeMachineOpenCorrectiveCount })} — ${activeMachine.id_machine_registered}`}
                   >
                     <Wrench className="w-2.5 h-2.5" />
                     <span>
                       {t('nexus.machineCard.correctiveLink', {
-                        count: activeMachineOpenCorrectiveRefs.size,
+                        count: activeMachineOpenCorrectiveCount,
                       })}
                     </span>
                   </button>
-                  {activeBlueprint && (
+                  {workspace.showBlueprints && activeBlueprint && (
                     <button
                       type="button"
                       onClick={() => onNavigate?.('blueprints')}
@@ -1875,7 +1979,7 @@ export default function NexusView({
                 </span>
                 <span className="font-semibold text-slate-700 flex items-center gap-1 truncate">
                   <UserCheck className="w-3 h-3 text-emerald-600 shrink-0" />
-                  {defaultMachineTechnician}
+                  {defaultMachineTechnician || '—'}
                 </span>
               </div>
               <div>
@@ -1890,7 +1994,7 @@ export default function NexusView({
             </div>
 
             {/* NEX-5 & NEX-6: Barre de conformité As-Built vs Blueprint + Bouton Analyse d'Écarts */}
-            {blueprintConformity && (
+            {workspace.showBlueprints && blueprintConformity && (
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl bg-indigo-50/60 border border-indigo-200/80 text-xs">
                 <div className="flex items-center gap-2.5 flex-wrap">
                   <span className="px-2 py-0.5 rounded-md font-mono font-bold text-[10px] bg-indigo-600 text-white">
@@ -2034,6 +2138,16 @@ export default function NexusView({
                       count: currentMachineElements.filter((e) => e.criticalite === 'CRITIQUE').length,
                     }),
                   },
+                  ...(kpis.criticalWithoutPmCount > 0 || typeFilter === 'CRITICAL_NO_PM'
+                    ? [
+                        {
+                          id: 'CRITICAL_NO_PM',
+                          label: t('nexus.filters.criticalNoPm', {
+                            count: kpis.criticalWithoutPmCount,
+                          }),
+                        },
+                      ]
+                    : []),
                   {
                     id: 'ALERT',
                     label: t('nexus.filters.alert', { count: kpis.alertCount }),
@@ -2054,20 +2168,49 @@ export default function NexusView({
                 ))}
               </div>
 
-              {/* Recherche dans la nomenclature */}
-              <div className="relative w-full sm:w-64">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  placeholder={t('nexus.filters.searchPlaceholder')}
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 focus:outline-hidden focus:border-emerald-500"
-                />
+              {/* Recherche & Bascule Tableau / Arbre Organes */}
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 border border-slate-200 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('TABLE')}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer ${
+                      viewMode === 'TABLE'
+                        ? 'bg-white text-slate-900 shadow-2xs'
+                        : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    <Table2 className="w-3.5 h-3.5" />
+                    <span>{t('nexus.actions.viewTable')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('TREE')}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer ${
+                      viewMode === 'TREE'
+                        ? 'bg-white text-slate-900 shadow-2xs'
+                        : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    <FolderTree className="w-3.5 h-3.5" />
+                    <span>{t('nexus.actions.viewTree')}</span>
+                  </button>
+                </div>
+
+                <div className="relative flex-1 sm:w-56">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder={t('nexus.filters.searchPlaceholder')}
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 focus:outline-hidden focus:border-emerald-500"
+                  />
+                </div>
               </div>
             </div>
 
-            {/* Grille des éléments */}
+            {/* Grille ou Arbre des éléments */}
             {displayedElements.length === 0 ? (
               <div className="text-center py-12 px-4 border border-dashed border-slate-200 rounded-xl space-y-3">
                 <Boxes className="w-10 h-10 text-slate-300 mx-auto" />
@@ -2075,7 +2218,9 @@ export default function NexusView({
                   {t('nexus.empty.noElementsTitle')}
                 </div>
                 <p className="text-[11px] text-slate-400 max-w-md mx-auto">
-                  {t('nexus.empty.noElementsDesc')}
+                  {workspace.showBlueprints
+                    ? t('nexus.empty.noElementsDesc')
+                    : t('nexus.empty.noElementsDescSolo')}
                 </p>
                 {canManageNexus && (
                   <div className="flex items-center justify-center gap-2 pt-1">
@@ -2087,7 +2232,7 @@ export default function NexusView({
                       <Plus className="w-3.5 h-3.5" />
                       <span>{t('nexus.actions.mountFirstElement')}</span>
                     </button>
-                    {activeBlueprint && (
+                    {workspace.showBlueprints && activeBlueprint && (
                       <button
                         type="button"
                         onClick={handleInitializeFromBlueprint}
@@ -2100,6 +2245,23 @@ export default function NexusView({
                   </div>
                 )}
               </div>
+            ) : viewMode === 'TREE' ? (
+              <NexusTreeView
+                tree={hierarchyTree}
+                showStockInventory={workspace.showStockInventory}
+                canManageNexus={canManageNexus}
+                canReplaceViaSortie={canReplaceViaSortie}
+                canTriggerCorrective={canTriggerCorrective}
+                canManagePreventive={canManagePreventive}
+                activeMachinePreventiveRefs={activeMachinePreventiveRefs}
+                activeMachineOpenCorrectiveRefs={activeMachineOpenCorrectiveRefs}
+                computeEffectiveWearHours={computeEffectiveWearHours}
+                getPdrLiveStockStatus={getPdrLiveStockStatus}
+                onReplaceViaMouvement={handleReplaceElementViaMouvement}
+                onTriggerCorrective={handleTriggerCorrectiveFromElement}
+                onTriggerPreventive={(el) => handleTriggerPreventiveFromElement(el)}
+                onEditElement={handleOpenEditModal}
+              />
             ) : (
               <div className="overflow-x-auto border border-slate-200 rounded-xl">
                 <table className="w-full text-left text-xs">
@@ -2109,7 +2271,9 @@ export default function NexusView({
                       <th className="py-2.5 px-3">{t('nexus.table.refDesignation')}</th>
                       <th className="py-2.5 px-3">{t('nexus.table.parentLocation')}</th>
                       <th className="py-2.5 px-3 text-center">{t('nexus.table.qtyMounted')}</th>
-                      <th className="py-2.5 px-3">{t('nexus.table.stockAvail')}</th>
+                      {workspace.showStockInventory && (
+                        <th className="py-2.5 px-3">{t('nexus.table.stockAvail')}</th>
+                      )}
                       <th className="py-2.5 px-3">{t('nexus.table.criticality')}</th>
                       <th className="py-2.5 px-3">{t('nexus.table.wearRul')}</th>
                       <th className="py-2.5 px-3">{t('nexus.table.statusTracking')}</th>
@@ -2191,29 +2355,31 @@ export default function NexusView({
                             {item.qte_montee} {item.unite || 'U'}
                           </td>
 
-                          {/* Dispo Magasin (Live Stock PDR) */}
-                          <td className="py-3 px-3">
-                            {stockSt.isPdr ? (
-                              <span
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border ${
-                                  stockSt.status === 'OK'
-                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                    : stockSt.status === 'LOW'
-                                    ? 'bg-amber-50 text-amber-800 border-amber-200'
-                                    : stockSt.status === 'OUT'
-                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                    : 'bg-slate-100 text-slate-600 border-slate-200'
-                                }`}
-                              >
-                                <Package className="w-3 h-3" />
-                                <span>{stockSt.label}</span>
-                              </span>
-                            ) : (
-                              <span className="text-[10px] font-mono text-slate-400">
-                                {stockSt.label}
-                              </span>
-                            )}
-                          </td>
+                          {/* Dispo Magasin (Live Stock PDR — masqué si showStockInventory === false) */}
+                          {workspace.showStockInventory && (
+                            <td className="py-3 px-3">
+                              {stockSt.isPdr ? (
+                                <span
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border ${
+                                    stockSt.status === 'OK'
+                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                      : stockSt.status === 'LOW'
+                                      ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                      : stockSt.status === 'OUT'
+                                      ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                      : 'bg-slate-100 text-slate-600 border-slate-200'
+                                  }`}
+                                >
+                                  <Package className="w-3 h-3" />
+                                  <span>{stockSt.label}</span>
+                                </span>
+                              ) : (
+                                <span className="text-[10px] font-mono text-slate-400">
+                                  {stockSt.label}
+                                </span>
+                              )}
+                            </td>
+                          )}
 
                           {/* Criticité */}
                           <td className="py-3 px-3">
@@ -2453,6 +2619,11 @@ export default function NexusView({
         handleInitializeFromBlueprint={handleInitializeFromBlueprint}
         getPdrLiveStockStatus={getPdrLiveStockStatus}
         handleMountSingleMissingEntry={handleMountSingleMissingEntry}
+        handlePromoteElementsToBlueprint={
+          workspace.showBlueprints && typeof onUpdateBlueprint === 'function'
+            ? handlePromoteElementsToBlueprint
+            : undefined
+        }
         isAddModalOpen={isAddModalOpen}
         setIsAddModalOpen={setIsAddModalOpen}
         editingElement={editingElement}
@@ -2463,6 +2634,9 @@ export default function NexusView({
         machineOrganes={machineOrganes}
         defaultMachineTechnician={defaultMachineTechnician}
         activeTechnicians={activeTechnicians}
+        showStockInventory={workspace.showStockInventory}
+        showBlueprints={workspace.showBlueprints}
+        isSoloExpert={workspace.isSoloExpert}
       />
     </AnimatedPage>
   );
