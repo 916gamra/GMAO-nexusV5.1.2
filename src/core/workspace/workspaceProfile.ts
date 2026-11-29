@@ -311,9 +311,8 @@ export function isTabVisibleInWorkspace(
   const cleanTab = String(tabId || '').trim();
   if (!cleanTab) return false;
 
-  if (cleanTab === 'validation_center' && profile.governanceMode === 'SOLO_DIRECT') {
-    return false;
-  }
+  // `validation_center` remains accessible in both TEAM_FULL (Maker-Checker) and SOLO_EXPERT
+  // (reconciling residual pending/clarification items, reviewing withdrawals & rejected history).
   if (cleanTab === 'finance' && !profile.moduleVisibility.showFinance) {
     return false;
   }

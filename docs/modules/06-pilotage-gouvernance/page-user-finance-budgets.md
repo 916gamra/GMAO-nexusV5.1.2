@@ -1,90 +1,75 @@
 ---
 id: page-user-finance-budgets
 groupId: 06-pilotage-gouvernance
-groupTitle: Pilotage, Finance, Validation Maker-Checker & Système
+groupTitle: Pilotage, Finance & Gouvernance
 docType: page
 audience: user
 tabId: finance
 title: Coûts, Budgets & TCO Machine
-subtitle: Suivi budgétaire 12 mois, contrôle des dépenses de maintenance et coût total de possession des actifs
-summary: Guide d'utilisation pour les gestionnaires et responsables d'usine. Couvre le paramétrage du budget annuel, la surveillance de la consommation mensuelle (Main-d'œuvre, PDR, Sous-traitance) et l'analyse du TCO machine.
+subtitle: Suivi budgétaire annuel/mensuel/trimestriel, ventilation quadripartite des coûts et coût total de possession (TCO / BER)
+summary: Guide d'utilisation du module Coûts, Budgets & TCO en mode Équipe Complète (TEAM_FULL) et comportement optionnel en mode Solo Expert (SOLO_EXPERT). Couvre le paramétrage du budget en base MAD, l'affichage multi-devises ISO 4217, les 4 postes de coûts et l'indicateur BER.
 relatedTabs:
   - dashboard
+  - executive_report
   - validation_center
-  - settings
+  - settings_currency
 ---
 
 # 💰 Guide Utilisateur : Coûts, Budgets & TCO (`#finance`)
 
-> **Module :** Pilotage & Gouvernance  
+> **Module :** Pilotage, Finance & Gouvernance  
 > **Identifiant d'accès :** `#finance`  
-> **Public cible :** Responsables Maintenance, Contrôleurs de Gestion Industriels, Directeurs Financiers.
+> **Public cible :** Responsables Maintenance, Contrôleurs de Gestion Industriels, Directeurs Financiers (`TEAM_FULL` — optionnel en `SOLO_EXPERT`).
 
 ---
 
-## 1. Rôle et Objectif du Module Financier
+## 1. Rôle du Module Financier & Comportement par Mode
 
-La maintenance industrielle représente un centre de coûts majeur pour l'usine. L'écran **Coûts & Budgets** permet de :
-1. **Piloter le budget annuel alloué :** Répartition de la dotation globale sur les 12 mois de l'exercice et suivi du rythme de consommation (burn rate).
-2. **Identifier la provenance exacte des dépenses :** Découpage transparent entre heures de main-d'œuvre, pièces de rechange consommées et prestations extérieures.
-3. **Mesurer le Coût Total de Possession (TCO) par machine :** Connaître le coût réel d'exploitation de chaque actif pour justifier les arbitrages de remplacement ou d'investissement neuf.
+L'écran **Coûts & Budgets** permet aux équipes structurées (`TEAM_FULL`) de :
+1. **Piloter le budget de maintenance :** répartition en mode **Annuel**, **Mensuel (12 mois)** ou **Trimestriel (T1..T4)** sur 4 enveloppes dédiées (*Préventif*, *Correctif*, *Externe/Bobinage*, *Stock PDR*).
+2. **Suivre uniquement les coûts officiellement validés :** les déclarations terrain non encore approuvées (`PENDING_VALIDATION`) et les dossiers externes non validés sont automatiquement écartés des totaux.
+3. **Arbitrer les investissements machines (TCO & BER) :** comparer les coûts de maintenance cumulés à la valeur d'acquisition de chaque équipement.
 
----
-
-## 2. Tableau de Bord Budgétaire & Alertes de Dépassement
-
-L'écran s'ouvre sur les indicateurs de synthèse :
-
-- 💵 **Budget Annuel Alloué :** Montant total voté pour l'année en cours (ex. `12 000 000 DA`).
-- 📉 **Dépenses Réelles Engagées :** Cumul des interventions validées à ce jour.
-- 📊 **Reste à Engager / Solde :** Crédit budgétaire disponible jusqu'à la fin de l'exercice.
-- ⚠️ **Jauge d'Alerte de Dépassement :**
-  - 🟢 *Zone Verte (Sous contrôle) :* Dépenses inférieures au seuil d'alerte configuré.
-  - 🟡 *Zone Orange (Seuil d'alerte atteint) :* La consommation dépasse le pourcentage critique (ex. 80% du budget alloué pour la période).
-  - 🔴 *Zone Rouge (Déficit / Dépassement) :* Les coûts réels excèdent la dotation prévue ; un rapport d'arbitrage exceptionnel est requis.
+> **Note sur le Mode Solo Expert (`SOLO_EXPERT`) :**  
+> Cet écran est **volontairement masqué par défaut** en mode *Solo Expert* (`showFinance: false`) afin que l'ingénieur de maintenance autonome se concentre sur la technique, la fiabilité (`MTTR/MTBF`) et ses interventions. **Aucune donnée financière n'est supprimée** : vous pouvez réafficher le module en 1 clic à tout moment depuis *Paramètres ➔ Sécurité & Comptes ➔ Projection Modulaire* sans quitter le mode *Solo Expert*.
 
 ---
 
-## 3. Ventilation Tripartite des Dépenses
+## 2. Tableau de Bord Budgétaire & Alertes de Consommation
 
-Pour chaque période (mois en cours, trimestre ou année complète), les coûts sont ventilés en 3 catégories claires :
-
-1. **Coût de la Main-d'Œuvre Interne (MO) :**
-   - Calculé automatiquement : $\text{Nombre d'heures validées sur les BT} \times \text{Taux horaire standard}$.
-2. **Coût des Pièces de Rechange (PDR) :**
-   - Valeur des articles sortis du magasin et montés sur les machines, valorisés au Prix Moyen Unitaire Pondéré (PUMP).
-3. **Coût des Travaux Externes & Sous-Traitance :**
-   - Factures de rebobinage moteur, usinage lourd ou étalonnage réalisés chez des prestataires spécialisés.
-
----
-
-## 4. Analyse du TCO et Seuil de Rentabilité (Indicateur BER)
-
-Dans le tableau détaillé par équipement :
-- Chaque machine affiche son **Coût Cumulé d'Entretien**.
-- L'indicateur **BER (Beyond Economical Repair)** compare les dépenses de réparation accumulées par rapport à la valeur d'achat à neuf de la machine :
-  - Si les réparations dépassent **60% du prix d'une machine neuve**, le système recommande formellement une étude d'investissement de remplacement plutôt qu'un nouvel arrêt coûteux.
+En mode usine vide, les budgets commencent à `0` (**Non configuré**) sans fausse alerte. Une fois configurés, l'écran affiche :
+- **Budget Alloué :** dotation totale de l'exercice fiscal choisi (convertie dynamiquement dans la devise d'affichage active `MAD`, `EUR` ou `USD`).
+- **Dépenses Validées Engagées :** cumul des interventions et prestations approuvées sur la période.
+- **Solde / Reste à Engager :** enveloppe disponible avant dépassement.
+- **Jauge d'Alerte (*Burn Rate*) :**
+  - 🟢 **Favorable :** consommation sous le seuil d'alerte configuré.
+  - 🟡 **Attention (`WARNING`) :** seuil critique atteint (par défaut **90 %** de la dotation).
+  - 🔴 **Déficit (`DEFICIT`) :** dotation dépassée.
 
 ---
 
-## 5. Procédure : Ajuster le Budget Annuel
+## 3. Ventilation Quadripartite des Dépenses
 
-Pour modifier la dotation budgétaire ou le taux horaire de main-d'œuvre :
-
-1. Cliquez sur le bouton circulaire 3D violet **« Configurer le Budget »** (`Sliders`) dans l'en-tête de la page.
-2. Modifiez le montant global ou ajustez la dotation mois par mois pour tenir compte des arrêts techniques programmés (ex. augmentation de la dotation en août pour le grand arrêt d'été).
-3. Renseignez obligatoirement le **motif de l'ajustement** (ex. *« Dotation exceptionnelle suite à l'installation de la nouvelle Ligne 3 »*).
-4. Cliquez sur **« Enregistrer »** : la modification est immédiatement consignée dans l'historique d'audit `budgetChangeLog`.
+Les coûts officiels de maintenance sont séparés en **4 postes distincts** sans double comptage :
+1. **Main-d'Œuvre Interne (MO) :** heures validées × taux horaire interne configuré (`technicianHourlyRate`, par défaut `55 DH/h`).
+2. **Pièces de Rechange Magasin (PDR) :** sorties validées valorisées au prix unitaire / PUMP (les articles archivés sont exclus de la valeur de stock actif tout en conservant leur prix sur les mouvements passés).
+3. **Atelier Mécanique (`BON-ATEL`) :** travaux d'usinage et de fabrication interne (`cout_atelier`), isolés des pièces magasin.
+4. **Sous-Traitance & Bobinage Externe (`SORT-EXT`) :** uniquement les dossiers externes **approuvés** (les dossiers en attente ou rejetés sont exclus).
 
 ---
 
-## 6. Outils d'En-Tête & Carte des Paramètres Financiers
+## 4. Analyse du TCO et Seuil de Rentabilité (`BER`)
 
-L'écran intègre des outils ergonomiques conformes à la charte v5.0.2 :
-- 📐 **Bouton des Formules Financières :** Situé dans l'en-tête, le bouton vert circulaire 3D avec l'icône $f(x)$ ouvre la modale des 5 formules de référence (TCO, Seuil BER, PUMP, Taux de combustion budgétaire et Règles de validation).
-- 📅 **Carte des Paramètres & Période :** Située directement sous les indicateurs KPI clés, cette carte dédiée permet de :
-  - Sélectionner l'exercice fiscal (`Année`).
-  - Basculer instantanément la devise d'affichage (`MAD`, `EUR`, `USD`) sans recharger la page.
-  - Surveiller en temps réel le badge du taux de consommation (*Burn Rate*) avec code couleur vert/orange/rouge.
-  - Réinitialiser les filtres financiers via le bouton circulaire rose.
+Dans l'analyse par équipement :
+- Le **BER (*Beyond Economical Repair*)** rapporte le coût cumulé d'entretien à la valeur à neuf (`valeur_a_neuf`) de la machine.
+- Si aucune valeur à neuf n'est renseignée sur la fiche machine, le statut reste honnêtement **Non évalué** (`NON_EVALUE`) sans inventer de valeur arbitraire.
+- Au-delà du seuil configuré (**70 %** par défaut), la machine passe en **Remplacement recommandé** (`REPLACE_RECOMMENDED`) pour étayer un dossier CAPEX.
 
+---
+
+## 5. Paramétrage du Budget & Multi-Devises (`ISO 4217`)
+
+1. Cliquez sur le bouton circulaire 3D violet **« Configurer le Budget »** (`Sliders`) dans l'en-tête.
+2. Saisissez les dotations dans la **devise de base canonique (`MAD`)** : cette règle garantit l'absence totale de double conversion lorsque vous basculez l'affichage en `EUR` ou `USD`.
+3. Ajustez le mode de suivi (**Annuel / Mensuel / Trimestriel**), le taux horaire MO, le coût horaire d'arrêt ligne, le seuil BER et la TVA, puis enregistrez : chaque modification est consignée dans l'historique `budgetChangeLog` et dans `AUDIT_EVENTS`.
+4. Dans la carte des paramètres sous les KPIs, changez librement d'exercice fiscal ou de devise d'affichage (`MAD`, `EUR`, `USD`) et consultez à tout moment la modale des **Formules Financières** ($f(x)$) ou le **Simulateur d'Achat Multi-Devises** (`Total Converti TTC` + équivalent base `DH`).

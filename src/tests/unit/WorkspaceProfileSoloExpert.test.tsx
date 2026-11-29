@@ -112,7 +112,8 @@ describe('SOLO-EXPERT-P1 — Workspace Operating Modes, Fail-Closed SOLO_DIRECT 
     expect(isTabVisibleInWorkspace('blueprints', activated.profile)).toBe(false);
     expect(isTabVisibleInWorkspace('utilisateurs', activated.profile)).toBe(true);
     expect(activated.profile.moduleVisibility.showTeamManagement).toBe(false);
-    expect(isTabVisibleInWorkspace('validation_center', activated.profile)).toBe(false);
+    // Validation Center remains accessible in BOTH TEAM_FULL and SOLO_EXPERT (for reviewing/auditing claims & transitions)
+    expect(isTabVisibleInWorkspace('validation_center', activated.profile)).toBe(true);
 
     // Core field maintenance, Tier 1/Tier 2 Parc hierarchy (Families -> Templates -> Machines), withdrawal log & PDR catalogs remain visible
     expect(isTabVisibleInWorkspace('dashboard', activated.profile)).toBe(true);
@@ -127,7 +128,9 @@ describe('SOLO-EXPERT-P1 — Workspace Operating Modes, Fail-Closed SOLO_DIRECT 
     expect(isTabVisibleInWorkspace('nexus', activated.profile)).toBe(true);
     expect(isTabVisibleInWorkspace('zones', activated.profile)).toBe(true);
     expect(isTabVisibleInWorkspace('equipment', activated.profile)).toBe(true);
-    expect(canViewMakerCheckerValidation({ role: 'ADMIN' })).toBe(false);
+    expect(canViewMakerCheckerValidation({ role: 'ADMIN' })).toBe(true);
+    expect(canViewMakerCheckerValidation({ role: 'TECHNICIEN' })).toBe(false);
+    expect(canViewMakerCheckerValidation({ role: 'VIEWER' })).toBe(false);
 
     // Modular visibility override works in SOLO_EXPERT
     const withBlueprints = updateWorkspaceModuleVisibility({

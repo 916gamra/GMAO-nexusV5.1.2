@@ -1,71 +1,75 @@
 ---
 id: page-user-validation-center
 groupId: 06-pilotage-gouvernance
-groupTitle: Pilotage, Finance, Validation Maker-Checker & Système
+groupTitle: Pilotage, Finance & Gouvernance
 docType: page
 audience: user
 tabId: validation_center
 title: Centre de Validation Maker-Checker
-subtitle: Sas de contrôle managérial, validation des heures et réconciliation des pièces de rechange
-summary: Guide d'utilisation pour les superviseurs et chefs d'équipe. Présente la revue des déclarations de dépannage des techniciens, l'arbitrage des pièces PDR consommées et la validation sans double décompte.
+subtitle: Sas de contrôle managérial, arbitrage des dossiers terrain et réconciliation sans double décompte (TEAM_FULL & SOLO_EXPERT)
+summary: Guide d'utilisation du Centre de Validation en mode Équipe Complète (Maker-Checker VAL-1..VAL-5) et en mode Solo Expert (Mode Solo Direct). Explique les 3 sections empilées, les filtres KPI, la réconciliation des pièces PDR et l'export Excel de contrôle.
 relatedTabs:
   - corrective_bt
   - preventive
+  - sortie
   - stock
   - settings
 ---
 
-# 🛡️ Guide Utilisateur : Centre de Validation Maker-Checker (`#validation_center`)
+# 🛡️ Guide Utilisateur : Centre de Validation (`#validation_center`)
 
-> **Module :** Pilotage & Gouvernance  
+> **Module :** Pilotage, Finance & Gouvernance  
 > **Identifiant d'accès :** `#validation_center`  
-> **Public cible :** Chefs d'Équipe Maintenance, Superviseurs d'Atelier, Responsables Méthodes & Magasin.
+> **Public cible :** Administrateurs (`ADMIN`), Responsables Maintenance (`RESPONSABLE_MAINTENANCE`) et Responsables Magasin (`RESPONSABLE_MAGASIN`).
 
 ---
 
-## 1. Pourquoi un Centre de Validation ?
+## 1. Rôle du Centre de Validation dans les Deux Modes
 
-Sur le terrain, un technicien en cours de dépannage doit pouvoir déclarer rapidement les travaux réalisés et les pièces utilisées sans être ralenti par des règles comptables complexes.
+### En Mode Équipe Complète (`TEAM_FULL`)
+Sur le terrain, un technicien déclare rapidement ses travaux et les pièces consommées sans être bloqué par des règles comptables. Pour protéger la justesse du stock magasin et des coûts officiels, **aucune déclaration terrain n'est déduite du stock brut ni comptabilisée avant son visa dans le Centre de Validation** (`VAL-1` à `VAL-5`).
 
-Toutefois, pour éviter les erreurs d'inventaire, les fautes de frappe de référence ou les doublons de sortie, **aucune pièce déclarée sur le terrain n'est déduite du stock magasin avant d'avoir été visée par un responsable**.
-
-Le **Centre de Validation Maker-Checker** constitue le sas de contrôle qualité et logistique de l'usine.
-
----
-
-## 2. Les 3 Files d'Attente de Contrôle
-
-L'écran organise les dossiers en 3 onglets distincts :
-
-1. **Bons de Travail Curatifs en Attente :** Interventions de dépannage terminées par les techniciens, en attente de validation des heures et des pièces de rechange.
-2. **Exécutions Préventives avec Pièces :** Visites systématiques d'entretien au cours desquelles des consommables (filtres, courroies, huiles) ont été remplacés.
-3. **Demandes de Prélèvement Magasin (Sortie Demands) :** Bons de réservation émis par les équipes d'atelier nécessitant le visa préalable du chef de poste avant remise physique des pièces par le magasinier.
+### En Mode Solo Expert (`SOLO_EXPERT`)
+Le **Centre de Validation reste accessible** pour votre compte Administrateur avec le badge **« Mode Solo Direct »** :
+- Vos nouvelles interventions (Correctif, Préventif, Sortie Rapide) sont exécutées et clôturées directement sans passer par la file d'attente.
+- Un bandeau dédié vous propose des accès rapides vers **Correctif**, **Préventif** et **Sortie Rapide**.
+- Si d'anciens dossiers en attente (ex. saisis par un technicien avant le basculement en mode Solo) existent encore dans la base, vous pouvez les examiner et les solder proprement depuis cet écran — sans affichage des soldes d'étagère ni des réservations virtuelles magasin lorsque l'inventaire est masqué.
 
 ---
 
-## 3. Procédure Pas-à-Pas : Valider un Bon de Travail
+## 2. Organisation de l'Écran : KPI de Filtrage & 3 Sections Empilées
 
-Lorsqu'un dossier apparaît dans votre file :
+L'interface affiche **4 cartes/pastilles KPI interactives** permettant de filtrer immédiatement la vue :
+- **À valider (`PENDING_VALIDATION`)** — dossiers en attente de décision.
+- **À clarifier (`NEEDS_CLARIFICATION`)** — dossiers renvoyés au terrain pour complément d'information.
+- **Rejetés (`REJECTED`)** — dossiers refusés conservés pour traçabilité.
+- **Validés Aujourd'hui** — compteur des dossiers approuvés sur la journée.
 
-1. Cliquez sur le bouton **« Examiner »** sur la ligne du BT.
-2. La fenêtre d'examen s'ouvre et présente :
-   - Le nom de la machine et la zone d'implantation.
-   - Le technicien intervenant et la durée totale déclarée.
-   - Le compte-rendu technique des travaux exécutés.
-   - La liste des pièces de rechange proposées (`pieces_proposees`) avec quantité et coût unitaire PUMP.
-3. **Vérification & Ajustement :**
-   - Si les quantités correspondent à la réalité du terrain : laissez tel quel.
-   - Si le technicien s'est trompé (ex. saisi 4 roulements au lieu de 2) : modifiez directement la quantité.
-   - Si la pièce avait déjà été prélevée au magasin via un bon de sortie manuel : cochez l'option **« Ne pas déduire du stock (déjà sortie au guichet) »** afin d'éviter un double débit d'inventaire.
-4. **Prise de Décision :**
-   - **Approuver (Bouton Vert) :** Le rapport est clôturé définitivement, les pièces sont déduites du stock magasin, le coût global est ventilé dans les finances de la machine, et votre signature numérique est horodatée dans le registre d'audit.
-   - **Demander Correction (Bouton Jaune) :** Renvoyez le dossier au technicien avec une note explicative (ex. *« Préciser la cause de l'échauffement moteur »*).
-   - **Rejeter (Bouton Rouge) :** Annule l'intervention avec obligation de consigner le motif de refus.
+Sous les filtres de périmètre, les dossiers sont organisés en **3 sections empilées** (filtrables globalement ou individuellement) :
+1. **Bons de Travail Correctifs (`BT`) :** dépannages soumis par les techniciens (heures, action réalisée, pièces proposées).
+2. **Exécutions Préventives (`PM`) :** visites systématiques ou sur compteur incluant pièces consommées ou anomalie détectée.
+3. **Demandes de Sortie Magasin (`Sortie Demands`) :** prélèvements PDR demandés par l'atelier en attente d'approbation magasinier/responsable.
 
 ---
 
-## 4. Bonnes Pratiques d'Atelier
+## 3. Procédure Pas-à-Pas : Examiner et Arbitrer un Dossier
 
-1. **Rythme de Validation :** Viser les dossiers deux fois par jour (en fin d'équipe matin à 13h00 et en fin de journée à 16h45) afin de maintenir l'exactitude permanente des stocks du magasin.
-2. **Communication Bienveillante :** En cas de refus ou d'ajustement, utilisez le champ de commentaire pour expliquer la modification au technicien afin de perfectionner la qualité des saisies futures.
-3. **Traçabilité Immuable :** Rappelez-vous que chaque validation porte le nom de votre compte utilisateur et est archivée de manière inaltérable dans le registre d'audit de l'usine.
+1. Cliquez sur le bouton **« Ouvrir »** sur la ligne du dossier concerné.
+2. Vérifiez dans la fenêtre d'examen :
+   - La machine, la zone, l'intervenant et le compte-rendu technique.
+   - Les alertes automatiques de réconciliation : rupture potentielle, conflit de réservation concurrente, doublon de numéro de bon ou bon magasin déjà saisi.
+   - La liste des pièces proposées (ajustable directement avant validation).
+3. **Options de contrôle :**
+   - **Déjà sortie au guichet (`skipStockDeduction`) :** cochez cette option si un bon de sortie magasin correspond déjà à la pièce afin d'éviter toute double déduction d'inventaire.
+   - **Création automatique de DI (sur exécution préventive) :** si une anomalie est signalée lors d'une visite préventive, renseignez obligatoirement la description de l'anomalie avant d'approuver.
+4. **Décision finale :**
+   - **Approuver :** officialise l'intervention, applique la sortie de stock (sauf si `skipStockDeduction` est coché) et horodate votre visa dans le registre d'audit immuable.
+   - **Demander clarification :** renvoie le dossier au technicien avec votre commentaire explicatif.
+   - **Rejeter :** annule la déclaration avec motif obligatoire archivé dans l'audit.
+
+---
+
+## 4. Export Excel & Bonnes Pratiques
+
+- Les profils disposant de `report.export` peuvent exporter la file en **Excel (.xlsx)** (`BT_Correctifs_A_Valider`, `Executions_PM_A_Valider`, `Demandes_Sortie_Magasin`, plus `Reservations_PDR_Virtuelles` lorsque l'inventaire magasin est actif).
+- **Rythme conseillé (`TEAM_FULL`) :** traiter la file en fin de chaque vacation afin que les rapports d'exploitation et les alertes de stock reflètent en temps réel l'état physique de l'atelier.

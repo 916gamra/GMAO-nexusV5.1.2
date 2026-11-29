@@ -15,7 +15,6 @@ import {
   Flame,
   ArrowRight,
   CheckCircle2,
-  Filter,
   Users,
   Info,
   Search,
@@ -39,6 +38,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { AuthorizationService } from '../../../core/security/AuthorizationService';
 import { isTechnicianRole } from '../../../core/security/technicianScope';
 import { useCurrency } from '../../../utils/currencyService';
+import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
 import AnimatedPage from '../common/AnimatedPage';
 import PageHeaderIcon from '../common/PageHeaderIcon';
 import Action3DButton from '../common/Action3DButton';
@@ -54,6 +54,8 @@ type ShiftC1SortKey =
   | 'preventiveCost'
   | 'externalBobinageCost'
   | 'failureCount'
+  | 'preventiveCount'
+  | 'totalDowntimeHours'
   | 'machineCode';
 
 interface ShiftWeeklyReportViewProps {
@@ -92,6 +94,10 @@ export default function ShiftWeeklyReportView({
 }: ShiftWeeklyReportViewProps) {
   const { user: currentUser } = useAuth();
   const { config: currencyConfig, formatCurrency } = useCurrency();
+  const workspaceProfile = useWorkspaceProfile();
+  const showFinance = workspaceProfile.moduleVisibility.showFinance;
+  const showStockInventory = workspaceProfile.moduleVisibility.showStockInventory;
+  const isSoloDirect = workspaceProfile.governanceMode === 'SOLO_DIRECT';
   const storeSortieDemands = useGmaoStore((s) => s.sortieDemands);
   const storeSortiesExterne = useGmaoStore((s) => s.sortiesExterne);
   const storeMachines = useGmaoStore((s) => s.machines || []);
@@ -191,6 +197,15 @@ export default function ShiftWeeklyReportView({
     machines,
   ]);
 
+  const effectiveC1SortKey: ShiftC1SortKey =
+    !showFinance &&
+    (c1SortKey === 'totalOfficialCost' ||
+      c1SortKey === 'correctivePdrCost' ||
+      c1SortKey === 'preventiveCost' ||
+      c1SortKey === 'externalBobinageCost')
+      ? 'failureCount'
+      : c1SortKey;
+
   // Filtered & sorted C1 Machine Cost Breakdown
   const filteredAndSortedC1 = useMemo(() => {
     const raw = report.machineCostBreakdown || [];
@@ -205,15 +220,15 @@ export default function ShiftWeeklyReportView({
       : raw;
 
     return [...filtered].sort((a, b) => {
-      if (c1SortKey === 'machineCode') {
+      if (effectiveC1SortKey === 'machineCode') {
         const cmp = String(a.machineCode || '').localeCompare(String(b.machineCode || ''));
         return c1SortDir === 'asc' ? cmp : -cmp;
       }
-      const valA = Number(a[c1SortKey] || 0);
-      const valB = Number(b[c1SortKey] || 0);
+      const valA = Number(a[effectiveC1SortKey] || 0);
+      const valB = Number(b[effectiveC1SortKey] || 0);
       return c1SortDir === 'asc' ? valA - valB : valB - valA;
     });
-  }, [report.machineCostBreakdown, c1Search, c1SortKey, c1SortDir]);
+  }, [report.machineCostBreakdown, c1Search, effectiveC1SortKey, c1SortDir]);
 
   const paginatedC1 = useMemo(() => {
     if (c1PageSize === 0) return filteredAndSortedC1;
@@ -232,7 +247,7 @@ export default function ShiftWeeklyReportView({
   };
 
   const renderSortIcon = (key: ShiftC1SortKey) => {
-    if (c1SortKey !== key) return <ArrowUpDown className="w-3 h-3 text-slate-400" />;
+    if (effectiveC1SortKey !== key) return <ArrowUpDown className="w-3 h-3 text-slate-400" />;
     return c1SortDir === 'asc' ? (
       <ArrowUp className="w-3 h-3 text-emerald-700" />
     ) : (
@@ -265,7 +280,11 @@ export default function ShiftWeeklyReportView({
     try {
       const fileName = MonthlyReportExportService.exportShiftWeeklyReportToExcel(
         report,
-        currencyConfig
+        currencyConfig,
+        {
+          includeFinancials: showFinance,
+          includeStockBalances: showStockInventory,
+        }
       );
       showToast?.(`Rapport d'exploitation multi-feuilles exporté : ${fileName}`, 'success');
     } catch (err) {
@@ -314,13 +333,18 @@ export default function ShiftWeeklyReportView({
     }
   };
 
-  const shiftFormulas = useMemo(
-    () => [
+  const shiftFormulas = useMemo(() => {
+    const items = [
       {
-        title: '1. Contrat Maker-Checker (Vérité Validée Uniquement)',
-        formula: 'Totaux Officiels = ∑ (BT Approuvés + PM Validés + Sorties Magasin Validées)',
-        description:
-          'Toute déclaration terrain en statut PENDING_VALIDATION, NEEDS_CLARIFICATION ou REJECTED est strictement exclue des clôtures et de la consommation PDR.',
+        title: isSoloDirect
+          ? '1. Mode Solo Direct & Intégrité des Enregistrements'
+          : '1. Contrat Maker-Checker (Vérité Validée Uniquement)',
+        formula: isSoloDirect
+          ? 'Totaux Terrain = ∑ (BT Enregistrés + PM Exécutés + Sorties Atelier Enregistrées)'
+          : 'Totaux Officiels = ∑ (BT Approuvés + PM Validés + Sorties Magasin Validées)',
+        description: isSoloDirect
+          ? 'En mode Solo Direct, vos déclarations terrain sont approuvées directement. Toute déclaration héritée encore en PENDING_VALIDATION reste exclue tant qu’elle n’est pas validée.'
+          : 'Toute déclaration terrain en statut PENDING_VALIDATION, NEEDS_CLARIFICATION ou REJECTED est strictement exclue des clôtures et de la consommation PDR.',
       },
       {
         title: '2. Conformité Temporelle Préventive (Règle B3)',
@@ -328,27 +352,37 @@ export default function ShiftWeeklyReportView({
         description:
           'Seules les exécutions approuvées comptent comme réalisées. Les tâches et machines archivées sont exclues du dénominateur actif.',
       },
-      {
+    ];
+    if (showFinance) {
+      items.push({
         title: '3. Ventilation Officielle des Coûts par Machine (C1)',
         formula: 'Coût Machine (C1) = Coût PDR BT + Coût PDR PM + Coût Bobinage/Prestation Externe',
         description:
           'Agrège les dépenses officielles validées sur la fenêtre temporelle [Du → Au] sélectionnée.',
-      },
-      {
+      });
+    }
+    if (showStockInventory) {
+      items.push({
         title: '4. Alerte Réapprovisionnement & Risque Réservation (C3)',
         formula: 'Net Disponible = Stock Actuel Physique − Quantités Réservées (PENDING_VALIDATION)',
         description:
           'Détecte les articles en RUPTURE (≤ 0), SOUS SEUIL (≤ Seuil) ou en RISQUE APRÈS RÉSERVATION (Net Disponible ≤ Seuil) sans altérer le stock physique.',
-      },
-      {
-        title: '5. Isolation Fiabilité Production vs Système Général',
-        formula: 'MTBF Production = Heures Ouverture Parc Production / Pannes Production',
-        description:
-          'Les interventions sur les utilités (Système Général) sont suivies dans un panneau dédié pour préserver l’intégrité du MTBF/OEE des lignes de production.',
-      },
-    ],
-    []
-  );
+      });
+    }
+    items.push({
+      title: `${items.length + 1}. Isolation Fiabilité Production vs Système Général`,
+      formula: 'MTBF Production = Heures Ouverture Parc Production / Pannes Production',
+      description:
+        'Les interventions sur les utilités (Système Général) sont suivies dans un panneau dédié pour préserver l’intégrité du MTBF/OEE des lignes de production.',
+    });
+    return items;
+  }, [isSoloDirect, showFinance, showStockInventory]);
+
+  const showHonestyBanner =
+    !isSoloDirect ||
+    report.makerCheckerQueue.totalPendingCount > 0 ||
+    report.makerCheckerQueue.totalClarificationCount > 0 ||
+    report.excludedUnapprovedInPeriod.totalExcludedCount > 0;
 
   if (!isAllowed) {
     return (
@@ -375,14 +409,26 @@ export default function ShiftWeeklyReportView({
           <div className="min-w-0">
             <div className="flex items-center gap-2.5 flex-wrap">
               <h1 className="text-lg md:text-xl font-black text-slate-900 tracking-tight">
-                Rapport de Vacation / Hebdo — Vue Exploitation
+                {showFinance
+                  ? 'Rapport de Vacation / Hebdo — Vue Exploitation'
+                  : 'Journal d’Exploitation Terrain — Vacation / Hebdo'}
               </h1>
+              {isSoloDirect && (
+                <span
+                  data-testid="shift-solo-badge"
+                  className="px-2.5 py-0.5 rounded-md text-[11px] font-mono font-bold bg-indigo-50 text-indigo-800 border border-indigo-200"
+                >
+                  Mode Solo Expert — Journal Terrain
+                </span>
+              )}
               <span className="px-2.5 py-0.5 rounded-md text-xs font-mono font-bold bg-emerald-50 text-emerald-900 border border-emerald-200">
                 {periodLabel} ({report.daysCount} j)
               </span>
             </div>
             <p className="text-xs text-slate-500 font-medium mt-0.5">
-              Synthèse opérationnelle courte durée basée exclusivement sur les interventions et mouvements validés (Maker-Checker respecté).
+              {isSoloDirect
+                ? 'Suivi opérationnel technique courte durée : pannes BT, préventif B3, fiabilité MTBF/MTTR et pièces retirées (enregistrement direct).'
+                : 'Synthèse opérationnelle courte durée basée exclusivement sur les interventions et mouvements validés (Maker-Checker respecté).'}
             </p>
           </div>
         </div>
@@ -416,7 +462,9 @@ export default function ShiftWeeklyReportView({
       </div>
 
       {/* 2. Mandatory Honesty Banner: En attente de validation (Exclu des totaux officiels) */}
+      {showHonestyBanner && (
       <div
+        data-testid="shift-maker-checker-banner"
         className={`rounded-2xl border overflow-hidden shadow-xs transition-all ${
           report.makerCheckerQueue.totalPendingCount > 0 ||
           report.makerCheckerQueue.totalClarificationCount > 0
@@ -482,7 +530,7 @@ export default function ShiftWeeklyReportView({
                   Demandes Sortie PDR :{' '}
                   <strong className="text-amber-700">{report.makerCheckerQueue.pendingSortieDemandsCount}</strong>
                 </span>
-                {report.makerCheckerQueue.totalReservedUnits > 0 && (
+                {showStockInventory && report.makerCheckerQueue.totalReservedUnits > 0 && (
                   <span className="px-2.5 py-1 rounded-lg bg-white border border-slate-200/90 font-mono text-slate-600 shadow-2xs">
                     PDR réservées (lecture seule) :{' '}
                     <strong>
@@ -506,46 +554,69 @@ export default function ShiftWeeklyReportView({
           )}
         </div>
       </div>
+      )}
 
       {/* 3. 4-Tier Primary Exploitation KPI Cards (Approved Only) */}
       <GmaoKpiGrid columns={4}>
         <GmaoKpiCard
-          title="1. Correctif (Approuvé)"
+          title={isSoloDirect ? '1. Correctif (BT)' : '1. Correctif (Approuvé)'}
           value={report.correctiveClosedInPeriodCount}
           unit={`clôturé(s) / ${report.correctiveTotalInPeriodCount} BT`}
           icon={Wrench}
           color="amber"
           badgeText={`Ouverts: ${report.correctiveOpenSnapshotCount} · Arrêt: ${report.totalDowntimeHours}h${
-            (report.correctiveWorkshopCost ?? 0) > 0
+            showFinance && (report.correctiveWorkshopCost ?? 0) > 0
               ? ` · Atelier: ${formatCurrency(report.correctiveWorkshopCost)}`
               : ''
           }`}
-          footerLabel="Coût PDR validé"
-          footerValue={formatCurrency(report.correctiveSparesCost)}
+          footerLabel={showFinance ? 'Coût PDR validé' : 'Arrêt cumulé'}
+          footerValue={
+            showFinance ? formatCurrency(report.correctiveSparesCost) : `${report.totalDowntimeHours} h`
+          }
           isActive={focusedKpi === 'CORRECTIVE'}
           onClick={() => setFocusedKpi(focusedKpi === 'CORRECTIVE' ? null : 'CORRECTIVE')}
         />
         <GmaoKpiCard
-          title="2. Préventif (Approuvé)"
+          title={isSoloDirect ? '2. Préventif (PM)' : '2. Préventif (Approuvé)'}
           value={report.preventiveExecutedInPeriodCount}
           unit={`exécution(s) (${report.preventiveLaborHours} h)`}
           icon={ShieldCheck}
           color="indigo"
           badgeText={`À temps (ON_TIME): ${report.pmCompliance.onTimeComplianceRate}% (${report.pmCompliance.onTimeCount}/${report.pmCompliance.totalEligibleCount})`}
-          footerLabel="Coût PDR préventif validé"
-          footerValue={formatCurrency(report.preventiveTotalCost)}
+          footerLabel={showFinance ? 'Coût PDR préventif validé' : 'Tâches en retard (OVERDUE)'}
+          footerValue={
+            showFinance
+              ? formatCurrency(report.preventiveTotalCost)
+              : `${report.pmCompliance.overdueCount} tâche(s)`
+          }
           isActive={focusedKpi === 'PREVENTIVE'}
           onClick={() => setFocusedKpi(focusedKpi === 'PREVENTIVE' ? null : 'PREVENTIVE')}
         />
         <GmaoKpiCard
-          title="3. Magasin (Mouvements Validés)"
+          title={
+            !showStockInventory && !showFinance
+              ? '3. Sorties PDR (Pièces Retirées)'
+              : '3. Magasin (Mouvements Validés)'
+          }
           value={report.sortiesCount}
-          unit={`sortie(s) officielle(s) (${report.sortiesTotalQuantity} pcs)`}
+          unit={
+            !showStockInventory && !showFinance
+              ? `sortie(s) terrain (${report.sortiesTotalQuantity} pcs)`
+              : `sortie(s) officielle(s) (${report.sortiesTotalQuantity} pcs)`
+          }
           icon={PackageCheck}
           color="cyan"
-          badgeText={`Consommation: ${formatCurrency(report.consumptionCost)}`}
-          footerLabel="Entrées stock sur la période"
-          footerValue={`${report.entreesCount} (${formatCurrency(report.entriesCost)})`}
+          badgeText={
+            showFinance
+              ? `Consommation: ${formatCurrency(report.consumptionCost)}`
+              : `${report.topConsumedParts.length} réf. utilisées`
+          }
+          footerLabel={showFinance ? 'Entrées stock sur la période' : 'Entrées enregistrées'}
+          footerValue={
+            showFinance
+              ? `${report.entreesCount} (${formatCurrency(report.entriesCost)})`
+              : `${report.entreesCount} mouvement(s)`
+          }
           isActive={focusedKpi === 'MAGASIN'}
           onClick={() => setFocusedKpi(focusedKpi === 'MAGASIN' ? null : 'MAGASIN')}
         />
@@ -800,11 +871,11 @@ export default function ShiftWeeklyReportView({
             <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-300 font-mono font-bold">
               ⚠️ {report.pendingSortieDemandsWarningCount} demande(s) en attente (non déduites)
             </span>
-          ) : (
+          ) : !isSoloDirect ? (
             <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-mono">
               0 demande en attente
             </span>
-          )}
+          ) : null}
         </div>
 
         {focusedKpi && (
@@ -837,17 +908,23 @@ export default function ShiftWeeklyReportView({
               </div>
               <div>
                 <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
-                  Équipements Sollicités & Coûts Officiels par Machine (C1)
+                  {showFinance
+                    ? 'Équipements Sollicités & Coûts Officiels par Machine (C1)'
+                    : 'Équipements Sollicités & Arrêts par Machine'}
                 </h3>
                 <p className="text-[11px] text-slate-500">
-                  Uniquement BT approuvés, exécutions PM validées et bobinage externe officiel (hors PENDING/rejetés)
+                  {showFinance
+                    ? 'Uniquement BT approuvés, exécutions PM validées et bobinage externe officiel (hors PENDING/rejetés)'
+                    : 'Activité corrective (BT), arrêts cumulés, exécutions préventives (PM) et sorties atelier externe'}
                 </p>
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-mono font-black">
-                Total Officiel : {formatCurrency(report.totalOfficialMaintenanceCost)}
-              </span>
+              {showFinance && (
+                <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-mono font-black">
+                  Total Officiel : {formatCurrency(report.totalOfficialMaintenanceCost)}
+                </span>
+              )}
               {onNavigateToTab && (
                 <button
                   type="button"
@@ -885,7 +962,7 @@ export default function ShiftWeeklyReportView({
 
               <div className="flex items-center gap-1.5">
                 <select
-                  value={c1SortKey}
+                  value={effectiveC1SortKey}
                   onChange={(e) => {
                     setC1SortKey(e.target.value as ShiftC1SortKey);
                     setC1Page(1);
@@ -893,11 +970,13 @@ export default function ShiftWeeklyReportView({
                   aria-label="Trier les équipements sollicités"
                   className="h-8 px-2 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-700 focus:outline-none"
                 >
-                  <option value="totalOfficialCost">Tri: Total Officiel</option>
-                  <option value="correctivePdrCost">Tri: Coût BT</option>
-                  <option value="preventiveCost">Tri: Coût PM</option>
-                  <option value="externalBobinageCost">Tri: Externe</option>
+                  {showFinance && <option value="totalOfficialCost">Tri: Total Officiel</option>}
+                  {showFinance && <option value="correctivePdrCost">Tri: Coût BT</option>}
+                  {showFinance && <option value="preventiveCost">Tri: Coût PM</option>}
+                  {showFinance && <option value="externalBobinageCost">Tri: Externe</option>}
                   <option value="failureCount">Tri: BT / Arrêt</option>
+                  {!showFinance && <option value="totalDowntimeHours">Tri: Heures d&apos;Arrêt</option>}
+                  {!showFinance && <option value="preventiveCount">Tri: Exécutions PM</option>}
                   <option value="machineCode">Tri: Code</option>
                 </select>
                 <button
@@ -970,45 +1049,73 @@ export default function ShiftWeeklyReportView({
                           {renderSortIcon('failureCount')}
                         </div>
                       </th>
-                      <th
-                        onClick={() => handleC1Sort('correctivePdrCost')}
-                        className="py-2.5 px-2.5 text-right border-r border-slate-200/80 cursor-pointer hover:bg-slate-200/50"
-                      >
-                        <div className="flex items-center justify-end gap-1">
-                          <span>Coût BT</span>
-                          {renderSortIcon('correctivePdrCost')}
-                        </div>
-                      </th>
-                      <th
-                        onClick={() => handleC1Sort('preventiveCost')}
-                        className="py-2.5 px-2.5 text-right border-r border-slate-200/80 cursor-pointer hover:bg-slate-200/50"
-                      >
-                        <div className="flex items-center justify-end gap-1">
-                          <span>Coût PM</span>
-                          {renderSortIcon('preventiveCost')}
-                        </div>
-                      </th>
-                      <th
-                        onClick={() => handleC1Sort('externalBobinageCost')}
-                        className="py-2.5 px-2.5 text-right border-r border-slate-200/80 cursor-pointer hover:bg-slate-200/50"
-                      >
-                        <div className="flex items-center justify-end gap-1">
-                          <span>Externe</span>
-                          {renderSortIcon('externalBobinageCost')}
-                        </div>
-                      </th>
-                      <th
-                        onClick={() => handleC1Sort('totalOfficialCost')}
-                        className="py-2.5 px-2.5 text-right bg-emerald-50/40 cursor-pointer hover:bg-emerald-100/50"
-                      >
-                        <div className="flex items-center justify-end gap-1">
-                          <span className="px-1 py-0.2 rounded bg-emerald-100 text-[8px] font-mono text-emerald-900">
-                            Col G
-                          </span>
-                          <span>Total Officiel</span>
-                          {renderSortIcon('totalOfficialCost')}
-                        </div>
-                      </th>
+                      {showFinance ? (
+                        <>
+                          <th
+                            onClick={() => handleC1Sort('correctivePdrCost')}
+                            className="py-2.5 px-2.5 text-right border-r border-slate-200/80 cursor-pointer hover:bg-slate-200/50"
+                          >
+                            <div className="flex items-center justify-end gap-1">
+                              <span>Coût BT</span>
+                              {renderSortIcon('correctivePdrCost')}
+                            </div>
+                          </th>
+                          <th
+                            onClick={() => handleC1Sort('preventiveCost')}
+                            className="py-2.5 px-2.5 text-right border-r border-slate-200/80 cursor-pointer hover:bg-slate-200/50"
+                          >
+                            <div className="flex items-center justify-end gap-1">
+                              <span>Coût PM</span>
+                              {renderSortIcon('preventiveCost')}
+                            </div>
+                          </th>
+                          <th
+                            onClick={() => handleC1Sort('externalBobinageCost')}
+                            className="py-2.5 px-2.5 text-right border-r border-slate-200/80 cursor-pointer hover:bg-slate-200/50"
+                          >
+                            <div className="flex items-center justify-end gap-1">
+                              <span>Externe</span>
+                              {renderSortIcon('externalBobinageCost')}
+                            </div>
+                          </th>
+                          <th
+                            onClick={() => handleC1Sort('totalOfficialCost')}
+                            className="py-2.5 px-2.5 text-right bg-emerald-50/40 cursor-pointer hover:bg-emerald-100/50"
+                          >
+                            <div className="flex items-center justify-end gap-1">
+                              <span className="px-1 py-0.2 rounded bg-emerald-100 text-[8px] font-mono text-emerald-900">
+                                Col G
+                              </span>
+                              <span>Total Officiel</span>
+                              {renderSortIcon('totalOfficialCost')}
+                            </div>
+                          </th>
+                        </>
+                      ) : (
+                        <>
+                          <th
+                            onClick={() => handleC1Sort('preventiveCount')}
+                            className="py-2.5 px-2.5 text-right border-r border-slate-200/80 cursor-pointer hover:bg-slate-200/50"
+                          >
+                            <div className="flex items-center justify-end gap-1">
+                              <span>PM</span>
+                              {renderSortIcon('preventiveCount')}
+                            </div>
+                          </th>
+                          <th className="py-2.5 px-2.5 text-right border-r border-slate-200/80">
+                            <span>Externe (dossiers)</span>
+                          </th>
+                          <th
+                            onClick={() => handleC1Sort('totalDowntimeHours')}
+                            className="py-2.5 px-2.5 text-right bg-emerald-50/40 cursor-pointer hover:bg-emerald-100/50"
+                          >
+                            <div className="flex items-center justify-end gap-1">
+                              <span>Arrêt Cumulé</span>
+                              {renderSortIcon('totalDowntimeHours')}
+                            </div>
+                          </th>
+                        </>
+                      )}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200/70">
@@ -1041,51 +1148,90 @@ export default function ShiftWeeklyReportView({
                             </span>
                           )}
                         </td>
-                        <td className="py-2.5 px-2.5 text-right font-mono text-slate-700 border-r border-slate-100">
-                          {formatCurrency(m.correctivePdrCost)}
-                        </td>
-                        <td className="py-2.5 px-2.5 text-right font-mono text-slate-700 border-r border-slate-100">
-                          {formatCurrency(m.preventiveCost)}
-                        </td>
-                        <td className="py-2.5 px-2.5 text-right font-mono text-slate-700 border-r border-slate-100">
-                          {formatCurrency(m.externalBobinageCost)}
-                        </td>
-                        <td className="py-2.5 px-2.5 text-right font-mono font-black text-emerald-800 bg-emerald-50/20">
-                          {formatCurrency(m.totalOfficialCost)}
-                        </td>
+                        {showFinance ? (
+                          <>
+                            <td className="py-2.5 px-2.5 text-right font-mono text-slate-700 border-r border-slate-100">
+                              {formatCurrency(m.correctivePdrCost)}
+                            </td>
+                            <td className="py-2.5 px-2.5 text-right font-mono text-slate-700 border-r border-slate-100">
+                              {formatCurrency(m.preventiveCost)}
+                            </td>
+                            <td className="py-2.5 px-2.5 text-right font-mono text-slate-700 border-r border-slate-100">
+                              {formatCurrency(m.externalBobinageCost)}
+                            </td>
+                            <td className="py-2.5 px-2.5 text-right font-mono font-black text-emerald-800 bg-emerald-50/20">
+                              {formatCurrency(m.totalOfficialCost)}
+                            </td>
+                          </>
+                        ) : (
+                          <>
+                            <td className="py-2.5 px-2.5 text-right font-mono font-bold text-indigo-700 border-r border-slate-100">
+                              {m.preventiveCount} PM
+                            </td>
+                            <td className="py-2.5 px-2.5 text-right font-mono text-slate-700 border-r border-slate-100">
+                              {m.externalBobinageCount}
+                            </td>
+                            <td className="py-2.5 px-2.5 text-right font-mono font-black text-emerald-800 bg-emerald-50/20">
+                              {m.totalDowntimeHours} h
+                            </td>
+                          </>
+                        )}
                       </tr>
                     ))}
                   </tbody>
                   <tfoot>
-                    <tr className="border-t-2 border-slate-300 bg-slate-100/90 font-mono text-xs font-black text-slate-900">
-                      <td colSpan={3} className="py-2.5 px-2.5 border-r border-slate-200">
-                        TOTAL PÉRIODE ({report.machineCostBreakdown.length} machine(s))
-                      </td>
-                      <td className="py-2.5 px-2.5 text-right border-r border-slate-200">
-                        {formatCurrency(
-                          Math.round(
-                            report.machineCostBreakdown.reduce((s, r) => s + r.correctivePdrCost, 0) * 100
-                          ) / 100
-                        )}
-                      </td>
-                      <td className="py-2.5 px-2.5 text-right border-r border-slate-200">
-                        {formatCurrency(
-                          Math.round(
-                            report.machineCostBreakdown.reduce((s, r) => s + r.preventiveCost, 0) * 100
-                          ) / 100
-                        )}
-                      </td>
-                      <td className="py-2.5 px-2.5 text-right border-r border-slate-200">
-                        {formatCurrency(
-                          Math.round(
-                            report.machineCostBreakdown.reduce((s, r) => s + r.externalBobinageCost, 0) * 100
-                          ) / 100
-                        )}
-                      </td>
-                      <td className="py-2.5 px-2.5 text-right text-emerald-800 bg-emerald-50/50">
-                        {formatCurrency(report.totalOfficialMaintenanceCost)}
-                      </td>
-                    </tr>
+                    {showFinance ? (
+                      <tr className="border-t-2 border-slate-300 bg-slate-100/90 font-mono text-xs font-black text-slate-900">
+                        <td colSpan={3} className="py-2.5 px-2.5 border-r border-slate-200">
+                          TOTAL PÉRIODE ({report.machineCostBreakdown.length} machine(s))
+                        </td>
+                        <td className="py-2.5 px-2.5 text-right border-r border-slate-200">
+                          {formatCurrency(
+                            Math.round(
+                              report.machineCostBreakdown.reduce((s, r) => s + r.correctivePdrCost, 0) * 100
+                            ) / 100
+                          )}
+                        </td>
+                        <td className="py-2.5 px-2.5 text-right border-r border-slate-200">
+                          {formatCurrency(
+                            Math.round(
+                              report.machineCostBreakdown.reduce((s, r) => s + r.preventiveCost, 0) * 100
+                            ) / 100
+                          )}
+                        </td>
+                        <td className="py-2.5 px-2.5 text-right border-r border-slate-200">
+                          {formatCurrency(
+                            Math.round(
+                              report.machineCostBreakdown.reduce((s, r) => s + r.externalBobinageCost, 0) * 100
+                            ) / 100
+                          )}
+                        </td>
+                        <td className="py-2.5 px-2.5 text-right text-emerald-800 bg-emerald-50/50">
+                          {formatCurrency(report.totalOfficialMaintenanceCost)}
+                        </td>
+                      </tr>
+                    ) : (
+                      <tr className="border-t-2 border-slate-300 bg-slate-100/90 font-mono text-xs font-black text-slate-900">
+                        <td colSpan={2} className="py-2.5 px-2.5 border-r border-slate-200">
+                          TOTAL PÉRIODE ({report.machineCostBreakdown.length} machine(s))
+                        </td>
+                        <td className="py-2.5 px-2.5 text-right border-r border-slate-200">
+                          {report.machineCostBreakdown.reduce((s, r) => s + r.failureCount, 0)} BT
+                        </td>
+                        <td className="py-2.5 px-2.5 text-right border-r border-slate-200 text-indigo-800">
+                          {report.machineCostBreakdown.reduce((s, r) => s + r.preventiveCount, 0)} PM
+                        </td>
+                        <td className="py-2.5 px-2.5 text-right border-r border-slate-200">
+                          {report.machineCostBreakdown.reduce((s, r) => s + r.externalBobinageCount, 0)}
+                        </td>
+                        <td className="py-2.5 px-2.5 text-right text-emerald-800 bg-emerald-50/50">
+                          {Math.round(
+                            report.machineCostBreakdown.reduce((s, r) => s + r.totalDowntimeHours, 0) * 10
+                          ) / 10}{' '}
+                          h
+                        </td>
+                      </tr>
+                    )}
                   </tfoot>
                 </table>
               </div>
@@ -1283,7 +1429,9 @@ export default function ShiftWeeklyReportView({
                 <PackageCheck className="w-4 h-4" />
               </div>
               <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
-                Top PDR Consommées (Mouvements Sortie Officiels)
+                {!showStockInventory && !showFinance
+                  ? 'Top PDR Retirées (Sorties Atelier)'
+                  : 'Top PDR Consommées (Mouvements Sortie Officiels)'}
               </h3>
             </div>
             {onNavigateToTab && (
@@ -1292,7 +1440,7 @@ export default function ShiftWeeklyReportView({
                 onClick={() => onNavigateToTab('sortie')}
                 className="px-2.5 py-1 rounded-lg bg-cyan-50 hover:bg-cyan-100 text-xs font-bold text-cyan-900 border border-cyan-200 inline-flex items-center gap-1 cursor-pointer print:hidden"
               >
-                <span>Mouvements Stock</span>
+                <span>{showStockInventory ? 'Mouvements Stock' : 'Sortie & Entrée Rapide'}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             )}
@@ -1300,6 +1448,7 @@ export default function ShiftWeeklyReportView({
 
           <div className="p-5 flex-1 space-y-4">
             {/* C3 — Compact Stock Reorder Alert Strip (Rupture / Sous Seuil / Risque après réservation) */}
+            {showStockInventory && (
             <div
               className={`p-3.5 rounded-xl border ${
                 report.stockReorderAlerts.totalAlertCount > 0
@@ -1389,6 +1538,7 @@ export default function ShiftWeeklyReportView({
                 </div>
               )}
             </div>
+            )}
 
             {report.topConsumedParts.length === 0 ? (
               <div className="py-6 text-center text-xs text-slate-500">
@@ -1411,18 +1561,24 @@ export default function ShiftWeeklyReportView({
                         </span>
                         Désignation
                       </th>
-                      <th className="py-2.5 px-3 text-right border-r border-slate-200/80">
+                      <th
+                        className={`py-2.5 px-3 text-right ${
+                          showFinance ? 'border-r border-slate-200/80' : ''
+                        }`}
+                      >
                         <span className="px-1 py-0.2 rounded bg-slate-200 text-[8px] font-mono mr-1">
                           Col C
                         </span>
                         Qté Sortie
                       </th>
-                      <th className="py-2.5 px-3 text-right">
-                        <span className="px-1 py-0.2 rounded bg-cyan-100 text-[8px] font-mono text-cyan-900 mr-1">
-                          Col D
-                        </span>
-                        Coût Total
-                      </th>
+                      {showFinance && (
+                        <th className="py-2.5 px-3 text-right">
+                          <span className="px-1 py-0.2 rounded bg-cyan-100 text-[8px] font-mono text-cyan-900 mr-1">
+                            Col D
+                          </span>
+                          Coût Total
+                        </th>
+                      )}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200/70">
@@ -1436,12 +1592,18 @@ export default function ShiftWeeklyReportView({
                         <td className="py-2 px-3 font-semibold text-slate-700 border-r border-slate-100">
                           {part.designation}
                         </td>
-                        <td className="py-2 px-3 text-right font-mono font-bold text-slate-900 border-r border-slate-100">
+                        <td
+                          className={`py-2 px-3 text-right font-mono font-bold text-slate-900 ${
+                            showFinance ? 'border-r border-slate-100' : ''
+                          }`}
+                        >
                           {part.quantity} {part.unit}
                         </td>
-                        <td className="py-2 px-3 text-right font-mono font-bold text-cyan-800">
-                          {formatCurrency(part.totalCost)}
-                        </td>
+                        {showFinance && (
+                          <td className="py-2 px-3 text-right font-mono font-bold text-cyan-800">
+                            {formatCurrency(part.totalCost)}
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>

@@ -5,11 +5,13 @@ groupTitle: Pilotage, Finance & Gouvernance
 docType: architecture
 audience: developer
 title: Architecture & Spécifications Techniques — Groupe 06 : Pilotage, Finance & Gouvernance
-summary: Spécification technique d'architecture pour le groupe 06. Couvre les 7 piliers de pilotage stratégique, gouvernance et référentiels d'usine (Dashboard, Centre de Validation, Finance & Budgets, Utilisateurs/Équipe Terrain, Zones & Ateliers, Équipements & Système Général, Nexus As-Built) ainsi que leur projection TEAM_FULL vs SOLO_EXPERT.
+summary: Spécification technique d'architecture pour le groupe 06. Couvre les piliers de pilotage stratégique, gouvernance, reporting et référentiels d'usine (Dashboard, Centre de Validation, Finance & Budgets, Rapports Vacation/Hebdo & Mensuel Exécutif, Utilisateurs/Équipe Terrain, Zones & Ateliers, Équipements & Système Général, Nexus As-Built) ainsi que leur projection TEAM_FULL vs SOLO_EXPERT.
 relatedTabs:
   - dashboard
   - validation_center
   - finance
+  - shift_weekly_report
+  - executive_report
   - utilisateurs
   - zones
   - equipment
@@ -19,14 +21,15 @@ relatedTabs:
 # 🏛️ Group 06 : Pilotage, Finance & Gouvernance — Spécifications Architecturales
 
 > **Destination :** Développeurs, Architectes Logiciels, Auditeurs de Sécurité & Modèles IA.  
-> **Périmètre applicatif :** Les 7 piliers de pilotage stratégique, de gouvernance et de référentiels d'usine :
+> **Périmètre applicatif :** Les piliers de pilotage stratégique, gouvernance, reporting et référentiels d'usine :
 > 1. **Tableau de Bord Exécutif (`DashboardView`) :** Agrégation réactive, KPIs MTTR/MTBF et alertes temps réel.
-> 2. **Centre de Validation Maker-Checker (`ValidationCenterView`) :** Protocole d'approbation hiérarchique `VAL-1..VAL-5` (masqué en `SOLO_DIRECT`).
-> 3. **Pilotage des Coûts & Budgets (`FinanceView`) :** Règle `Field Claim ≠ Coût Validé ≠ Écriture ERP`, TCO et suivi budgétaire 12 mois (masqué par défaut en `SOLO_EXPERT`).
-> 4. **Utilisateurs & Équipe Terrain (`UtilisateursView`) :** Annuaire terrain (`TECH/OP/RESP`), charge de travail (`PersonnelWorkloadService`), transfert de charge en 1 clic (`reconcileTechnicianReassignment`), sécurité RBAC fail-closed et coffre-fort AES-GCM.
-> 5. **Zones & Ateliers (`ZonesView`) :** Cadastre géographique, moteur `ZoneOperationalAnalyticsService`, cascade de renommage 10 collections et intégrité référentielle stricte.
-> 6. **Équipements & Système Général (`EquipmentView`) :** Référentiel exclusif des utilités d'usine (`SYSTEM_GENERAL` et `GENERAL_SYSTEM_TYPES`), Cockpit Utilités, Pilotage Rapide (`ZoneEquipmentPhaseCService`) et Passeport 360°.
-> 7. **Nexus BOM & Jumeaux Numériques (`NexusView`) :** Nomenclature réelle As-Built, analyse d'écarts avec le Blueprint et clonage vers machines jumelles.  
+> 2. **Centre de Validation Maker-Checker (`ValidationCenterView`) :** Protocole d'approbation hiérarchique `VAL-1..VAL-5` ; **accessible dans les deux modes (`TEAM_FULL` et `SOLO_EXPERT`)** avec badge `Mode Solo Direct`, raccourcis rapides et masquage des soldes/réservations quand `!showStockInventory`.
+> 3. **Pilotage des Coûts & Budgets (`FinanceView`) :** Règle `Field Claim ≠ Coût Validé ≠ Écriture ERP`, ventilation quadripartite (`MO + PDR + Atelier + Externe approuvé`), base canonique `MAD`, TCO/BER et suivi budgétaire 12 mois (masqué par défaut en `SOLO_EXPERT`, réactivable en 1 clic).
+> 4. **Rapports d'Exploitation & Direction (`ShiftWeeklyReportView` & `MonthlyExecutiveReportView`) :** Consolidation pure des données approuvées (`ShiftWeeklyReportEngine` + `MonthlyReportCalculationService`), conformité PM `B3`, variations `M vs M-1`, exports Excel Type B adaptatifs (5/6 feuilles en `TEAM_FULL` vs 4/5 feuilles techniques sans prix ni ruptures en `SOLO_EXPERT`).
+> 5. **Utilisateurs & Équipe Terrain (`UtilisateursView`) :** Annuaire terrain (`TECH/OP/RESP`), charge de travail (`PersonnelWorkloadService`), transfert de charge en 1 clic (`reconcileTechnicianReassignment`), sécurité RBAC fail-closed et coffre-fort AES-GCM.
+> 6. **Zones & Ateliers (`ZonesView`) :** Cadastre géographique, moteur `ZoneOperationalAnalyticsService`, cascade de renommage 10 collections et intégrité référentielle stricte.
+> 7. **Équipements & Système Général (`EquipmentView`) :** Référentiel exclusif des utilités d'usine (`SYSTEM_GENERAL` et `GENERAL_SYSTEM_TYPES`), Cockpit Utilités, Pilotage Rapide (`ZoneEquipmentPhaseCService`) et Passeport 360°.
+> 8. **Nexus BOM & Jumeaux Numériques (`NexusView`) :** Nomenclature réelle As-Built, analyse d'écarts avec le Blueprint et clonage vers machines jumelles.  
 > *(Note : Les Paramètres Système, Sauvegardes et Registre d'Audit forment le Groupe dédié 07).*
 
 ---
@@ -102,6 +105,8 @@ Le Groupe 06 constitue **l'épine dorsale de contrôle, de sécurité, d'arbitra
 | **`#zones` (Zones & Ateliers)** | ✅ Visible + Impact financier 12m (devise ISO) | ✅ **Visible** — bascule sur **Arrêts 12m (`h`)** sans coûts (`showFinance: false`) |
 | **`#utilisateurs` (Utilisateurs / Équipe)** | ✅ Visible : Annuaire + Comptes RBAC + Onboarding Auth | ✅ **Visible** en mode **Équipe Terrain & Techniciens** (annuaire, charge, transfert 1 clic, archive ; comptes multi-utilisateurs masqués) |
 | **`#equipment` (Système Général)** | ✅ Visible : Cockpit + Pilotage Rapide + TCO + Tech requis | ✅ **Visible** : Cockpit & Pilotage Rapide sans coûts, **Technicien optionnel** (`Fiches Incomplètes` = Zone uniquement) |
-| **`#validation_center`** | ✅ Visible (Maker-Checker strict) | 🙈 Masqué (`governanceMode: 'SOLO_DIRECT'` pour `ADMIN`) |
-| **`#finance`** | ✅ Visible (TCO & Budgets) | 🙈 Masqué par défaut (réactivable via interrupteur `showFinance`) |
+| **`#validation_center`** | ✅ Visible (Maker-Checker strict `VAL-1..VAL-5` + réservations stock + Excel 4 feuilles) | ✅ **Visible (`ADMIN` uniquement)** — badge `Mode Solo Direct`, raccourcis `Correctif`/`Préventif`/`Sortie`, arbitrage des reliquats sans soldes ni réservations virtuelles (Excel 3 feuilles) |
+| **`#shift_weekly_report`** | ✅ Visible : Exploitation + Coûts `C1` + Conformité `B3` + Alertes `C3` + Excel 5 feuilles | ✅ **Visible (Journal Technique)** : badge Solo, volumes & quantités PDR (`pcs`), `MTTR/MTBF/OEE`, `B3` sans coûts ni `C3`, Excel technique 4 feuilles |
+| **`#executive_report`** | ✅ Visible : Bilan Direction `M vs M-1` + Valorisation/Ruptures + Coûts `C1` + Excel 6 feuilles | ✅ **Visible (Bilan Mensuel Technique)** : badge Solo, `Sorties PDR`, `downtimeHoursDelta`, carte Conformité PM `B3`, pied d'impression 2 col., Excel technique 5 feuilles |
+| **`#finance`** | ✅ Visible (TCO, BER, Budgets base `MAD` & Multi-Devises) | 🙈 Masqué par défaut (zéro perte, réactivable en 1 clic via `showFinance`) |
 | **`#dashboard` & `#nexus`** | ✅ Visibles | ✅ Visibles (projection financière adaptée selon `showFinance`) |

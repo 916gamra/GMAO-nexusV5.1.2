@@ -79,6 +79,8 @@ export interface ValidationCenterModalsProps {
   showFormulasModal: boolean;
   setShowFormulasModal: (v: boolean) => void;
   validationFormulas: Array<{ title: string; formula: string; description: string }>;
+  /** When true (e.g. SOLO_EXPERT without Stock Inventory), hides stock quantities in PDR dropdowns. */
+  hideStockBalances?: boolean;
 }
 
 export default function ValidationCenterModals({
@@ -126,6 +128,7 @@ export default function ValidationCenterModals({
   showFormulasModal,
   setShowFormulasModal,
   validationFormulas,
+  hideStockBalances = false,
 }: ValidationCenterModalsProps) {
   const [vcPdrSearch, setVcPdrSearch] = useState('');
   const [vcSelectedPdrRef, setVcSelectedPdrRef] = useState('');
@@ -439,7 +442,7 @@ export default function ValidationCenterModals({
                           const dispo = Number(s.stockActuel ?? s.stock_actuel ?? s.quantite ?? 0);
                           return (
                             <option key={ref} value={ref}>
-                              {ref} — {label} (Dispo: {dispo})
+                              {hideStockBalances ? `${ref} — ${label}` : `${ref} — ${label} (Dispo: ${dispo})`}
                             </option>
                           );
                         })}
@@ -669,7 +672,7 @@ export default function ValidationCenterModals({
                           const dispo = Number(s.stockActuel ?? s.stock_actuel ?? s.quantite ?? 0);
                           return (
                             <option key={ref} value={ref}>
-                              {ref} — {label} (Dispo: {dispo})
+                              {hideStockBalances ? `${ref} — ${label}` : `${ref} — ${label} (Dispo: ${dispo})`}
                             </option>
                           );
                         })}
@@ -928,7 +931,7 @@ export default function ValidationCenterModals({
                     className="pt-2 border-t border-slate-200/80 space-y-1.5"
                   >
                     <span className="text-[10.5px] font-black uppercase tracking-wider text-slate-700 block">
-                      + Ajouter une pièce manquante (Stock)
+                      {hideStockBalances ? '+ Ajouter une pièce (Catalogue PDR)' : '+ Ajouter une pièce manquante (Stock)'}
                     </span>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <input
@@ -944,13 +947,16 @@ export default function ValidationCenterModals({
                         onChange={(e) => setVcDemandSelectedPdrRef(e.target.value)}
                         className="flex-1 min-w-[160px] rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-mono"
                       >
-                        <option value="">-- Choisir article stock --</option>
+                        <option value="">
+                          {hideStockBalances ? '-- Choisir référence PDR --' : '-- Choisir article stock --'}
+                        </option>
                         {vcDemandFilteredStockOptions.map((s) => {
                           const ref = String(s.ref || s.code_article || '');
+                          const label = String(s.designation || s.nom || '').slice(0, 32);
                           const stockAct = Number(s.stockActuel ?? s.stock ?? s.stockInitial ?? 0);
                           return (
                             <option key={ref} value={ref}>
-                              {ref} — {String(s.designation || s.nom || '').slice(0, 32)} (Dispo: {stockAct})
+                              {hideStockBalances ? `${ref} — ${label}` : `${ref} — ${label} (Dispo: ${stockAct})`}
                             </option>
                           );
                         })}

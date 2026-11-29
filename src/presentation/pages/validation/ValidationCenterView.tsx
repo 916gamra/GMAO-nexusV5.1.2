@@ -26,6 +26,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { useGmaoStore } from '../../../store/useGmaoStore';
 import { AuthorizationService } from '../../../core/security/AuthorizationService';
 import { isTechnicianRole } from '../../../core/security/technicianScope';
+import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
 import {
   createClaimReconciliationIndex,
   reconcileFieldClaim,
@@ -126,6 +127,9 @@ export default function ValidationCenterView({
   showToast,
 }: ValidationCenterViewProps) {
   const { user } = useAuth();
+  const workspaceProfile = useWorkspaceProfile();
+  const isSoloDirect = workspaceProfile.governanceMode === 'SOLO_DIRECT';
+  const hideStockBalances = !workspaceProfile.moduleVisibility.showStockInventory;
   const isTechUser = isTechnicianRole(user);
   const canAccess =
     Boolean(user) && !isTechUser && AuthorizationService.canAccessTab(user, 'validation_center');
@@ -978,17 +982,19 @@ export default function ValidationCenterView({
       autoFit(wsSd, sdAll);
       XLSX.utils.book_append_sheet(wb, wsSd, 'Demandes_Sortie_Magasin');
 
-      // Sheet 4: Réservations Virtuelles PDR
-      const resHeader = ['Référence PDR', 'Quantité Réservée (En Attente)', 'Sources Réservation'];
-      const resRows = Array.from(queues.reservedStockMap.values()).map((entry) => [
-        entry.ref,
-        entry.reservedQty,
-        entry.sources.map((s) => s.code).join(', '),
-      ]);
-      const resAll = sanitizeSpreadsheetRows([resHeader, ...resRows]) as ValidationExportCell[][];
-      const wsRes = XLSX.utils.aoa_to_sheet(resAll);
-      autoFit(wsRes, resAll);
-      XLSX.utils.book_append_sheet(wb, wsRes, 'Reservations_PDR_Virtuelles');
+      // Sheet 4: Réservations Virtuelles PDR (omitted when stock inventory balances are hidden in SOLO_EXPERT)
+      if (!hideStockBalances) {
+        const resHeader = ['Référence PDR', 'Quantité Réservée (En Attente)', 'Sources Réservation'];
+        const resRows = Array.from(queues.reservedStockMap.values()).map((entry) => [
+          entry.ref,
+          entry.reservedQty,
+          entry.sources.map((s) => s.code).join(', '),
+        ]);
+        const resAll = sanitizeSpreadsheetRows([resHeader, ...resRows]) as ValidationExportCell[][];
+        const wsRes = XLSX.utils.aoa_to_sheet(resAll);
+        autoFit(wsRes, resAll);
+        XLSX.utils.book_append_sheet(wb, wsRes, 'Reservations_PDR_Virtuelles');
+      }
 
       const today = new Date().toISOString().slice(0, 10);
       const filename = `GMAO_Centre_Validation_File_${today}.xlsx`;
@@ -1069,17 +1075,32 @@ export default function ValidationCenterView({
           <div className="min-w-0">
             <div className="flex items-center gap-2.5 flex-wrap">
               <h1 className="text-lg md:text-xl font-black text-slate-900 tracking-tight">
-                Centre de Validation — À valider
+                {isSoloDirect
+                  ? 'Centre de Contrôle & Clôture — Revue des Opérations'
+                  : 'Centre de Validation — À valider'}
               </h1>
-              <span className="px-2.5 py-0.5 rounded-md text-[10px] font-mono font-black uppercase tracking-wider bg-rose-50 text-rose-800 border border-rose-200">
-                Maker-Checker Centralisé
-              </span>
-              <span className="px-2.5 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-slate-100 text-slate-600 border border-slate-200">
-                Zéro déduction stock avant approbation
-              </span>
+              {isSoloDirect ? (
+                <span
+                  data-testid="vc-solo-mode-badge"
+                  className="px-2.5 py-0.5 rounded-md text-[10px] font-mono font-black uppercase tracking-wider bg-emerald-50 text-emerald-800 border border-emerald-200"
+                >
+                  Mode Solo Direct
+                </span>
+              ) : (
+                <span className="px-2.5 py-0.5 rounded-md text-[10px] font-mono font-black uppercase tracking-wider bg-rose-50 text-rose-800 border border-rose-200">
+                  Maker-Checker Centralisé
+                </span>
+              )}
+              {!hideStockBalances && (
+                <span className="px-2.5 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                  Zéro déduction stock avant approbation
+                </span>
+              )}
             </div>
             <p className="text-xs text-slate-500 font-medium mt-0.5">
-              Point unique de revue et d&apos;approbation des rapports correctifs (BT), exécutions préventives et demandes de sortie PDR.
+              {isSoloDirect
+                ? 'Vos nouvelles saisies ADMIN sont validées directement. Ce centre reste actif pour solder les dossiers en attente/à clarifier, rapprocher les sorties PDR et consulter l’historique des rejets.'
+                : 'Point unique de revue et d\'approbation des rapports correctifs (BT), exécutions préventives et demandes de sortie PDR.'}
             </p>
           </div>
         </div>
@@ -1091,14 +1112,16 @@ export default function ValidationCenterView({
             title="Formules & Règles — Centre de Validation (Maker-Checker)"
           />
 
-          <Action3DButton
-            variant="circle"
-            color="purple"
-            icon={Layers}
-            title={`Réservations virtuelles PDR (${queues.reservedRefsCount} réf. / ${queues.totalReservedUnits} u.)`}
-            ariaLabel="Réservé PDR"
-            onClick={() => setShowReservedDetails((prev) => !prev)}
-          />
+          {!hideStockBalances && (
+            <Action3DButton
+              variant="circle"
+              color="purple"
+              icon={Layers}
+              title={`Réservations virtuelles PDR (${queues.reservedRefsCount} réf. / ${queues.totalReservedUnits} u.)`}
+              ariaLabel="Réservé PDR"
+              onClick={() => setShowReservedDetails((prev) => !prev)}
+            />
+          )}
 
           {canExportQueue && (
             <Action3DButton
@@ -1113,6 +1136,46 @@ export default function ValidationCenterView({
           )}
         </div>
       </div>
+
+      {/* SOLO_DIRECT Contextual Guidance Banner */}
+      {isSoloDirect && (
+        <div
+          data-testid="vc-solo-direct-info"
+          className="p-3.5 rounded-2xl bg-emerald-50/80 border border-emerald-200/90 flex items-center justify-between gap-3 flex-wrap text-xs text-emerald-950 shadow-2xs"
+        >
+          <div className="flex items-center gap-2.5">
+            <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+            <span>
+              <strong>Mode Solo Expert actif :</strong> vos interventions et sorties créées en tant qu&apos;ADMIN sont approuvées immédiatement sans blocage SoD. Utilisez cet écran pour contrôler d&apos;éventuels dossiers en attente (hérités du mode Équipe ou importés) et auditer les rejets.
+            </span>
+          </div>
+          {onNavigateToTab && (
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => onNavigateToTab('corrective')}
+                className="px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-200 text-[11px] font-bold cursor-pointer"
+              >
+                Correctif
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateToTab('preventive')}
+                className="px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-200 text-[11px] font-bold cursor-pointer"
+              >
+                Préventif
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateToTab('sortie')}
+                className="px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-200 text-[11px] font-bold cursor-pointer"
+              >
+                Sortie Rapide
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* V5-1: RBAC Partial Permission Banner (e.g., Responsable Magasin) */}
       {(!canValidateCorrective || !canValidatePreventive || !canValidateSortie) && (
@@ -1140,7 +1203,7 @@ export default function ValidationCenterView({
       )}
 
       {/* Expandable Virtual Stock Reservation Breakdown */}
-      {showReservedDetails && queues.reservedRefsCount > 0 && (
+      {!hideStockBalances && showReservedDetails && queues.reservedRefsCount > 0 && (
         <div className="p-4 rounded-2xl bg-purple-50/80 border border-purple-200 space-y-2 shadow-2xs animate-in fade-in slide-in-from-top-2 duration-200">
           <div className="flex items-center justify-between">
             <span className="text-xs font-black text-purple-950 flex items-center gap-2">
@@ -2141,6 +2204,7 @@ export default function ValidationCenterView({
         showFormulasModal={showFormulasModal}
         setShowFormulasModal={setShowFormulasModal}
         validationFormulas={validationFormulas}
+        hideStockBalances={hideStockBalances}
       />
     </AnimatedPage>
   );
