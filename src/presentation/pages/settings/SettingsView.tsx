@@ -43,7 +43,6 @@ import type {
   IOperation,
   StockType,
   IWarehouseItem,
-  PdrGroup,
 } from '../../../types/domain';
 import type {
   PreventiveTaskItem,
@@ -218,7 +217,7 @@ export default function SettingsView({
   operations = [],
   setOperations,
   types = [],
-  setTypes,
+  setTypes: _setTypes,
   warehouseItems = [],
   sortiesExterne = [],
   preventiveTasks = [],
@@ -227,8 +226,8 @@ export default function SettingsView({
   setCorrectiveInterventions,
   machineElementsLedger = [],
   setMachineElementsLedger,
-  onResetCorrective,
-  onBulkImportCorrective,
+  onResetCorrective: _onResetCorrective,
+  onBulkImportCorrective: _onBulkImportCorrective,
   onLoadDemoData,
   onClearAllForRealFactory,
   onLoadDemoSection,

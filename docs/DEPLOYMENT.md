@@ -1,13 +1,31 @@
-# Deployment Guide - CIOB GMAO Light UI
+# Deployment Guide — CIOB GMAO Nexus v5.1.2
 
-## Production Build
+## 1. Prerequisites
+- **Node.js 22+** and **npm** (`npm ci` for reproducible lockfile installs).
+- Environment variables configured from `.env.example` (never commit `.env` or production secrets).
 
-To build the application for production:
+## 2. Quality Gates Before Deployment
 ```bash
+npm ci
+npm run typecheck
+npm run typecheck:server
+npm run typecheck:strict
+npm run lint
+npm test
 npm run build
 ```
 
-This bundles the application into static HTML/JS/CSS assets ready for deployment on any static hosting provider or container service running behind an HTTPS reverse proxy (Port 3000).
+## 3. Running the Production LAN Host (`server.ts`)
+CIOB GMAO Nexus runs as a full-stack Express + Vite application on **port 3000** with atomic disk persistence (`JSON` or single-file `SQLite` via `GMAO_STORAGE_BACKEND=sqlite`), fail-closed RBAC (`serverRbacPolicy.ts`), and HMAC-signed sessions:
 
-## Environment Variables
-Ensure `.env` contains all necessary variables as defined in `.env.example`.
+```bash
+NODE_ENV=production npm start
+```
+
+For Windows local/LAN single-file SQLite deployment, see [`docs/WINDOWS_DESKTOP_AND_SQLITE.md`](./WINDOWS_DESKTOP_AND_SQLITE.md) and `scripts/windows/`.
+
+## 4. Security & Shared-Device Checklist
+- Set strong `GMAO_API_TOKEN` and `GMAO_SESSION_SECRET` values in production `.env`.
+- Restrict `GMAO_CORS_ORIGINS` to trusted LAN/reverse-proxy origins.
+- Serve behind an HTTPS reverse proxy when exposing outside a closed factory LAN.
+- Review [`docs/OPERATIONAL_SECURITY_GUIDE.md`](./OPERATIONAL_SECURITY_GUIDE.md) and [`docs/SECURITY_LICENSE_GATE.md`](./SECURITY_LICENSE_GATE.md).

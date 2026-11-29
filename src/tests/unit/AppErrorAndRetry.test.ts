@@ -2,14 +2,14 @@ import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { AppError as CoreAppError } from '../../core/errors/AppError';
 import {
-  AppError,
+  ApplicationError,
   DatabaseError,
   ValidationError,
   NotFoundError,
   PermissionError,
   OfflineError,
-} from '@/infrastructure/errors/AppError';
-import { ErrorBoundary } from '@/presentation/components/ErrorBoundary';
+} from '../../core/errors/ApplicationError';
+import ErrorBoundary from '@/presentation/components/common/ErrorBoundary';
 import { retry } from '../../utils/retry';
 
 describe('Phase 1: AppError, Error Hierarchy, ErrorBoundary & Retry Utility', () => {
@@ -28,11 +28,11 @@ describe('Phase 1: AppError, Error Hierarchy, ErrorBoundary & Retry Utility', ()
     });
   });
 
-  describe('Infrastructure Error Hierarchy (AppError.ts)', () => {
-    it('should serialize AppError properly with default statusCode 500', () => {
-      const err = new AppError('System failure', 'SYS_ERR');
+  describe('Canonical Error Hierarchy (ApplicationError.ts)', () => {
+    it('should serialize ApplicationError properly with default statusCode 500', () => {
+      const err = new ApplicationError('System failure', 'SYS_ERR');
       expect(err).toBeInstanceOf(Error);
-      expect(err).toBeInstanceOf(AppError);
+      expect(err).toBeInstanceOf(ApplicationError);
       expect(err.statusCode).toBe(500);
       expect(err.toJSON().code).toBe('SYS_ERR');
     });
@@ -70,15 +70,21 @@ describe('Phase 1: AppError, Error Hierarchy, ErrorBoundary & Retry Utility', ()
   });
 
   describe('ErrorBoundary Component', () => {
-    it('should derive error state and support handleReset', () => {
+    it('should derive error state and support handleRetry reset', () => {
       const testError = new Error('Render crash');
       const derived = ErrorBoundary.getDerivedStateFromError(testError);
+      expect(derived.hasError).toBe(true);
       expect(derived.error).toBe(testError);
 
-      const boundary = new ErrorBoundary({ children: React.createElement('div', null, 'Safe content') });
+      const onReset = vi.fn();
+      const boundary = new ErrorBoundary({
+        children: React.createElement('div', null, 'Safe content'),
+        onReset,
+      });
+      expect(boundary.state.hasError).toBe(false);
       expect(boundary.state.error).toBeNull();
 
-      boundary.state = { error: testError, errorInfo: null, errorCount: 1 };
+      boundary.state = { hasError: true, error: testError, copied: false };
       const fallbackElement = boundary.render() as React.ReactElement;
       expect(fallbackElement).toBeDefined();
 
@@ -86,7 +92,9 @@ describe('Phase 1: AppError, Error Hierarchy, ErrorBoundary & Retry Utility', ()
         const next = typeof updater === 'function' ? updater(boundary.state) : updater;
         boundary.state = { ...boundary.state, ...next };
       };
-      boundary.handleReset();
+      boundary.handleRetry();
+      expect(onReset).toHaveBeenCalledTimes(1);
+      expect(boundary.state.hasError).toBe(false);
       expect(boundary.state.error).toBeNull();
     });
   });

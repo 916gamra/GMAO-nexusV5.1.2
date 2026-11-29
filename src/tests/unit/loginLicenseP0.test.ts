@@ -5,7 +5,6 @@ import {
   looksLikeStoredVerifierOrHash,
   validateLicenseKeyPolicy,
 } from '@/core/security/LicenseGateService';
-import { SecurityService } from '@/core/security/SecurityService';
 import { STORAGE_KEYS } from '@/infrastructure/persistence/storageKeys';
 
 describe('LOGIN-LICENSE-P0 — Dual-Key AND Gate + Commercial License Key Verification Suite', () => {

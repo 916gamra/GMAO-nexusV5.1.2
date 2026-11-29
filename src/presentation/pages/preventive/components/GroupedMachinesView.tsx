@@ -45,7 +45,7 @@ export default function GroupedMachinesView({
   onEditTask = null,
   onDeleteTask = null,
   _onNavigateToMachine = null,
-  onSwitchView = () => {},
+  onSwitchView: _onSwitchView = () => {},
 }: any) {
   const { symbol } = useCurrency();
   const { moduleVisibility } = useWorkspaceProfile();

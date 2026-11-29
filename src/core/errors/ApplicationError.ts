@@ -103,3 +103,13 @@ export class AuthenticationError extends ApplicationError {
     this.name = 'AuthenticationError';
   }
 }
+
+/**
+ * Offline Error
+ */
+export class OfflineError extends ApplicationError {
+  constructor(message = 'No internet connection') {
+    super(message, 'OFFLINE', 0);
+    this.name = 'OfflineError';
+  }
+}

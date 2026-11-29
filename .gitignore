@@ -10,6 +10,10 @@ node_modules/
 # Production build outputs
 dist/
 dev-dist/
+coverage/
+test-results/
+playwright-report/
+public/assets/aistudio/
 
 # Runtime server state & temporary workbooks (anchored to root /data/ only — never ignore /src/data/ seeds)
 /data/

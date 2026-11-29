@@ -46,7 +46,7 @@ export default function MatrixWeeksView({
   currentWeekNumber = 1,
   onOpenValidate = () => {},
   onOpenPrint = () => {},
-  onSwitchView = () => {},
+  onSwitchView: _onSwitchView = () => {},
   hasActiveFilters = false,
   clearAllFilters = () => {},
 }: any) {

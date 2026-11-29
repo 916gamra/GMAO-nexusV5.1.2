@@ -110,6 +110,31 @@ export class NotificationService {
       tag: 'sync-complete',
     });
   }
+
+  static async triggerBackgroundSync(tag = 'sync-gmao-data'): Promise<boolean> {
+    if (typeof window === 'undefined' || !('serviceWorker' in navigator)) {
+      return false;
+    }
+    try {
+      const registration = (await navigator.serviceWorker.ready) as ServiceWorkerRegistration & {
+        sync?: { register?: (syncTag: string) => Promise<void> };
+      };
+      if (registration?.sync && typeof registration.sync.register === 'function') {
+        await registration.sync.register(tag);
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
+
+  static urlBase64ToUint8Array(base64String: string): Uint8Array {
+    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const rawData = atob(base64);
+    return new Uint8Array([...rawData].map((c) => c.charCodeAt(0)));
+  }
 }
 
 export const notificationService = NotificationService;

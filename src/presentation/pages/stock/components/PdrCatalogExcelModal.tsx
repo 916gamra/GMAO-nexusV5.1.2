@@ -56,7 +56,7 @@ export default function PdrCatalogExcelModal({
   const [confirmReplace, setConfirmReplace] = useState(false);
   const [selectedFileName, setSelectedFileName] = useState<string>('');
   const [report, setReport] = useState<PdrCatalogImportReport | null>(null);
-  const [applied, setApplied] = useState(false);
+  const [, setApplied] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{
     type: 'success' | 'warning' | 'error';
     text: string;

@@ -5,16 +5,9 @@ import {
   LogOut,
   QrCode,
   ShieldCheck,
-  Wrench,
-  Calendar,
-  Package,
   AlertTriangle,
-  CheckCircle2,
   X,
   PlusCircle,
-  Layers,
-  ExternalLink,
-  Factory,
 } from 'lucide-react';
 import { useGmaoStore } from '../../../../store/useGmaoStore';
 import {

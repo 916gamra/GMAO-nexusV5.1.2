@@ -85,7 +85,7 @@ export default function MonthlyDayMatrixView({
   onOpenValidate = null,
   onOpenCorrective = null,
   onOpenPrint = () => {},
-  onSwitchView = () => {},
+  onSwitchView: _onSwitchView = () => {},
   hasActiveFilters = false,
   clearAllFilters = () => {},
 }: any) {

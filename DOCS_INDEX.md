@@ -1,6 +1,6 @@
 # 📚 فهرس التوثيق المعماري الموحد (`DOCS_INDEX.md`)
 
-هذا الفهرس يوجّه المطورين، المدققين التقنيين، ووكلاء الذكاء الاصطناعي إلى الوثائق المعتمدة والمحدثة في مستودع **CIOB GMAO Nexus v5.0.2** (`ciobGMAO-nexusV5.0.2`)، بعد تطهير المستودع من الملفات المكررة وسجلات المهام القديمة المنتهية.
+هذا الفهرس يوجّه المطورين، المدققين التقنيين، ووكلاء الذكاء الاصطناعي إلى الوثائق المعتمدة والمحدثة في مستودع **CIOB GMAO Nexus v5.1.2** (`GMAO-nexusV5.1.2`)، بعد تطهير المستودع من الملفات المكررة وسجلات المهام القديمة المنتهية.
 
 ---
 
@@ -26,6 +26,9 @@
 | **[`docs/COMPOSANTS_HIERARCHIE_ET_IDENTIFIANTS.md`](./docs/COMPOSANTS_HIERARCHIE_ET_IDENTIFIANTS.md)** | فلسفة الترقيم الثلاثي (`ID / CODE / REF`) والهيكل الهرمي الرباعي للمكونات (`Groupes ➔ Familles ➔ Templates ➔ Stock Entrepôt`). |
 | **[`docs/WIZARD_ENGINE.md`](./docs/WIZARD_ENGINE.md)** | توثيق محرك المعالجات الموجهة (`Profile-Driven Wizard Engine`) ومفاتيح التفعيل (`WIZARD_FEATURE_FLAGS`). |
 | **[`docs/USER_MANUAL.md`](./docs/USER_MANUAL.md)** | الدليل التشغيلي الميداني للمديرين والمهندسين وفنيي الصيانة. |
+| **[`docs/SECURITY_LICENSE_GATE.md`](./docs/SECURITY_LICENSE_GATE.md)** | بوابة الدخول بالمفتاحين (`AND`) وكود التفعيل المحلي وتدوير المفاتيح (`LOGIN-LICENSE-P0`). |
+| **[`docs/OPERATIONAL_SECURITY_GUIDE.md`](./docs/OPERATIONAL_SECURITY_GUIDE.md)** | الدليل التشغيلي للأمن الميداني في المصنع والورشة وإدارة الأجهزة المشتركة. |
+| **[`docs/WINDOWS_DESKTOP_AND_SQLITE.md`](./docs/WINDOWS_DESKTOP_AND_SQLITE.md)** | دليل التشغيل المحلي على Windows وتخزين SQLite أحادي الملف (`scripts/windows/`). |
 | **[`docs/DEPLOYMENT.md`](./docs/DEPLOYMENT.md)** | تعليمات البناء الإنتاجي (`npm run build`) وتشغيل خادم الشبكة المحلية (`server.ts`). |
 
 ---

@@ -141,7 +141,7 @@ const SNAPSHOT_FIELD_MAP: Record<string, string> = {
  * @param {Array|Object} [options.demoSeed=[]] - Seed data to return ONLY when DEMO_MODE is explicitly enabled
  * @param {Array|Object} [options.emptyDefault=[]] - Default empty value when no user data exists and DEMO_MODE is not enabled
  */
-export function loadCollection<T = any>(
+export function loadCollection<_T = any>(
   canonicalKey: string,
   optionsOrLegacySeed: { allowDemoFallback?: boolean; demoSeed?: any; emptyDefault?: any } | any[] = {}
 ): any {

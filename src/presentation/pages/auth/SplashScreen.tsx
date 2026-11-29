@@ -12,7 +12,6 @@ import {
 import {
   BOOT_MANIFEST,
   inspectBootEntity,
-  type BootEntityItem,
   type BootEntityStatus,
   type StockSampleItem,
 } from '../../../application/bootManifest';
@@ -39,7 +38,6 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
 
   const [stockSample, setStockSample] = useState<StockSampleItem[]>([]);
   const [currentEntityLabel, setCurrentEntityLabel] = useState<string>('Démarrage du système...');
-  const [totalRecordsCount, setTotalRecordsCount] = useState<number>(0);
   const [isCompleted, setIsCompleted] = useState<boolean>(false);
 
   // References to guarantee clean unmount & prevent double onComplete invocations
@@ -123,7 +121,6 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
       }
 
       if (!isCancelled && !completedRef.current) {
-        setTotalRecordsCount(accumulatedCount);
         setIsCompleted(true);
         setCurrentEntityLabel(
           `Écosystème initialisé • ${accumulatedCount} enregistrement${accumulatedCount > 1 ? 's' : ''} indexé${accumulatedCount > 1 ? 's' : ''}`

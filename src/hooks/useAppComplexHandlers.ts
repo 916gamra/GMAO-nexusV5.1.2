@@ -56,7 +56,7 @@ export function useAppComplexHandlers({
   setPreventiveTasks,
   preventiveExecutions = [],
   setPreventiveExecutions,
-  meterReadings = [],
+  meterReadings: _meterReadings = [],
   setMeterReadings,
   correctiveInterventions = [],
   setCorrectiveInterventions,

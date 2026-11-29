@@ -62,7 +62,7 @@ export default function MonthlyCalendarView({
   onOpenValidate = () => {},
   onOpenCorrective = () => {},
   onOpenPrint = () => {},
-  onSwitchView = () => {},
+  onSwitchView: _onSwitchView = () => {},
 }: any) {
   const { symbol } = useCurrency();
   const { moduleVisibility } = useWorkspaceProfile();

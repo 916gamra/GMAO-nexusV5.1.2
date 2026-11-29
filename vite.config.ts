@@ -27,7 +27,6 @@ export default defineConfig(({ command }) => ({
       'react-dom/client',
       'react/jsx-runtime',
       'react/jsx-dev-runtime',
-      'react-router-dom',
       'zustand',
       'zustand/middleware',
       'motion',
@@ -35,16 +34,12 @@ export default defineConfig(({ command }) => ({
       'lucide-react',
       'zod',
       '@tanstack/react-virtual',
-      'axios',
-      'date-fns',
       'dompurify',
       'exceljs',
       'hyperformula',
       'lz-string',
-      'prop-types',
       'qrcode',
       'react-window',
-      'recharts',
     ],
   },
   plugins: [
@@ -96,7 +91,7 @@ export default defineConfig(({ command }) => ({
         maximumFileSizeToCacheInBytes: 20 * 1024 * 1024,
         navigateFallback: null,
         globPatterns: ['**/*.{js,css,ico,png,svg,woff,woff2,json,webp}'],
-        globIgnores: ['**/index.html', '**/service-worker.js'],
+        globIgnores: ['**/index.html', '**/service-worker.js', '**/assets/aistudio/**'],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -178,7 +173,7 @@ export default defineConfig(({ command }) => ({
             return 'data-common';
           }
 
-          // 2. Third-Party Vendor Chunks (Heavy Spreadsheet, Formula, PDF, Charts, UI & Framework)
+          // 2. Third-Party Vendor Chunks (Heavy Spreadsheet, Formula, UI & Framework)
           if (id.includes('node_modules')) {
             if (id.includes('exceljs')) {
               return 'vendor-exceljs';
@@ -186,19 +181,10 @@ export default defineConfig(({ command }) => ({
             if (id.includes('hyperformula') || id.includes('chevrotain')) {
               return 'vendor-hyperformula';
             }
-            if (id.includes('xlsx')) {
-              return 'vendor-xlsx';
-            }
-            if (id.includes('jspdf') || id.includes('html2canvas')) {
-              return 'vendor-jspdf';
-            }
-            if (id.includes('recharts') || id.includes('d3-') || id.includes('victory-vendor')) {
-              return 'vendor-recharts';
-            }
             if (id.includes('lucide-react')) {
               return 'vendor-lucide';
             }
-            if (id.includes('motion') || id.includes('framer-motion')) {
+            if (id.includes('motion')) {
               return 'vendor-motion';
             }
             if (id.includes('zod')) {
@@ -207,7 +193,6 @@ export default defineConfig(({ command }) => ({
             if (
               id.includes('/react/') ||
               id.includes('/react-dom/') ||
-              id.includes('/react-router') ||
               id.includes('/scheduler/') ||
               id.includes('/zustand/')
             ) {
@@ -273,18 +258,6 @@ export default defineConfig(({ command }) => ({
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'strict-origin-when-cross-origin',
       'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
-    },
-  },
-  test: {
-    globals: true,
-    environment: 'jsdom',
-    setupFiles: ['./src/tests/setup.js'],
-    exclude: ['node_modules/**', 'dist/**', 'e2e/**'],
-    coverage: {
-      provider: 'v8',
-      reporter: ['text', 'json', 'html'],
-      reportsDirectory: './coverage',
-      exclude: ['node_modules/', 'src/tests/', 'e2e/', '**/*.d.ts'],
     },
   },
 }));

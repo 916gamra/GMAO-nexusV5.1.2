@@ -18,7 +18,6 @@ import {
   Sliders,
   Trash2,
   User,
-  Wallet,
   Wrench,
 } from 'lucide-react';
 import GmaoIndustrialDataGrid, { type GmaoColumn } from '../../../components/common/GmaoIndustrialDataGrid';

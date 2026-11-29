@@ -21,7 +21,6 @@ import {
   Radio,
   Lock,
   ShieldCheck,
-  Trash2,
 } from 'lucide-react';
 import { exportTypeBWorkbook } from '../../../utils/safeExcelExport';
 import { Logger } from '../../../core/logger/LoggerService';
@@ -41,9 +40,7 @@ import {
   getTechnicianBadgeLabel,
 } from '../../../core/security/technicianScope';
 import { reconcileFieldClaim } from '../../../core/security/validationReconciliation';
-import ValidationStatusBadge, {
-  INTERVENTION_NATURE_OPTIONS,
-} from '../../components/common/ValidationStatusBadge';
+import ValidationStatusBadge from '../../components/common/ValidationStatusBadge';
 import { SortieExterneService } from '../../../application/services/SortieExterneService';
 import {
   getLinkedWorkshopOrdersForIntervention,
@@ -85,7 +82,6 @@ export default function BonsTravailTab({
   const workspaceProfile = useWorkspaceProfile();
   const { user } = useAuth();
   const isTechUser = isTechnicianRole(user);
-  const isReadOnlyUser = AuthorizationService.isReadOnly(user);
   const canExecuteBt = Boolean(user) && AuthorizationService.hasPermission(user, 'corrective.execute');
   const canValidateBt =
     Boolean(user) &&

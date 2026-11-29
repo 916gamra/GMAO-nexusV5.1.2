@@ -487,26 +487,6 @@ describe('SEC-LAN-P0 + SEC-LAN-P1 — Fail-Closed Server RBAC & Server-Issued HM
       return instance;
     };
 
-    const restartTestServer = async (opts: {
-      isProduction?: boolean;
-      initialState?: Record<string, any>;
-      sessionSecret?: string;
-      omitSessionSecret?: boolean;
-      distDir?: string;
-      maxSensitiveSessions?: number;
-      maxStandardSessions?: number;
-    } = {}) => {
-      if (cleanupApp) {
-        cleanupApp();
-        cleanupApp = null;
-      }
-      if (server) {
-        await new Promise<void>((resolve) => server!.close(() => resolve()));
-        server = null;
-      }
-      return startTestServer({ ...opts, dataDir: tempDir });
-    };
-
     const loginOnServer = async (
       identifier: string,
       password: string,

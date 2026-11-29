@@ -5,10 +5,8 @@ import {
   Wrench,
   User,
   Monitor,
-  Smartphone,
   LogOut,
   QrCode,
-  AlertTriangle,
   CheckCircle2,
   X,
 } from 'lucide-react';
@@ -127,25 +125,6 @@ export default function MobileShell({
       }),
     [currentUser, technicians, preventiveTasks, preventiveExecutions, correctiveInterventions, mouvements]
   );
-
-  // Pending Maker-Checker counts for Admin summary
-  const adminPendingCounts = useMemo(() => {
-    const prevCount = (preventiveExecutions || []).filter(
-      (ex) => ex.validation_status === 'PENDING_VALIDATION'
-    ).length;
-    const corrCount = (correctiveInterventions || []).filter(
-      (i) => i.validation_status === 'PENDING_VALIDATION' || i.statut === 'EN_ATTENTE_VALIDATION'
-    ).length;
-    const sortieCount = (sortieDemands || []).filter(
-      (d) => d.validation_status === 'PENDING_VALIDATION'
-    ).length;
-    return {
-      prevCount,
-      corrCount,
-      sortieCount,
-      total: prevCount + corrCount + sortieCount,
-    };
-  }, [preventiveExecutions, correctiveInterventions, sortieDemands]);
 
   const handleQrScanResult = (scannedRaw: string) => {
     const clean = String(scannedRaw || '').trim();

@@ -1,6 +1,5 @@
 import { SecurityService } from './SecurityService';
 import { clearClientServerSessionToken } from './serverSession';
-import { Logger } from '../logger/LoggerService';
 import { indexedDBService } from '../../infrastructure/database/IndexedDBService';
 import { vaultService } from '../../utils/vaultService';
 import { STORAGE_KEYS } from '../../infrastructure/persistence/storageKeys';

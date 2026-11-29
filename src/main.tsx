@@ -10,7 +10,6 @@ import { Logger } from './core/logger/LoggerService';
 import { errorTracker } from './services/ErrorTrackingService';
 import { analytics } from './services/AnalyticsService';
 import { migrateStorageOnce } from './infrastructure/persistence/migrateStorage';
-import { vaultService } from './utils/vaultService';
 import { SecurityService } from './core/security/SecurityService';
 import { installCopySelectionGuard } from './core/security/copySelectionGuard';
 import { applyAppearanceDomFromStorage } from './presentation/components/layout/appearanceBootstrap';

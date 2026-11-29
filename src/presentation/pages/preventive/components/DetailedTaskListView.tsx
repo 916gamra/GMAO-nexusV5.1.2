@@ -58,7 +58,7 @@ export default function DetailedTaskListView({
   onOpenPrint = () => {},
   onEditTask = null,
   onDeleteTask = null,
-  onSwitchView = () => {},
+  onSwitchView: _onSwitchView = () => {},
   hasActiveFilters = false,
   clearAllFilters = () => {},
 }: any) {

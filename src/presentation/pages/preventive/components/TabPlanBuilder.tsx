@@ -290,7 +290,6 @@ export default function TabPlanBuilder({
     setTaskList(initialTasks);
     // Intentionally omit `startWeek` & `frequenceGlobale` from initialization dependencies so changing
     // scheduling in Step 3 does not wipe custom tasks/PDRs configured in Step 2.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedMachineId, machines, zones, technicians, guides, actions, machineComponents]);
 
   // Non-destructively sync `startWeek` into existing tasks and auto-generated planReference

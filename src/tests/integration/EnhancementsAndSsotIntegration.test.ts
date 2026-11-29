@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { swaggerSpec, swaggerUiOptions } from '../../config/swaggerConfig';
-import { NotificationService } from '../../utils/notificationService';
+import { NotificationService } from '../../services/NotificationService';
 import { serverSyncService } from '../../services/serverSyncService';
 import { DataGateway } from '../../application/DataGateway';
 import { loadCollection } from '../../infrastructure/persistence/migrateStorage';

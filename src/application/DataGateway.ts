@@ -20,7 +20,6 @@ import {
 import {
   EMPTY_FISCAL_BUDGET,
   DEMO_FISCAL_BUDGET,
-  type FiscalBudgetConfig,
 } from '../domain/finance/entities/FinancialBudget';
 import type { GmaoStoreSetters } from '../types/store';
 import type { IAuditEvent } from '../types/audit';
@@ -117,7 +116,6 @@ import seedPanneByCategory from '../data/corrective/seedPanneByCategory.json';
 import seedTravailAFaire from '../data/corrective/seedTravailAFaire.json';
 import seedIntervenants from '../data/corrective/seedIntervenants.json';
 
-import seedUsers from '../data/users/seedUsers.json';
 import seedTechnicians from '../data/users/seedTechnicians.json';
 import seedOperations from '../data/users/seedOperations.json';
 

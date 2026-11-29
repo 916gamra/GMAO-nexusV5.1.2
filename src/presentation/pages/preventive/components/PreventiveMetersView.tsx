@@ -2,7 +2,6 @@ import React, { useState, useMemo } from 'react';
 import {
   Gauge,
   AlertTriangle,
-  CheckCircle2,
   Clock,
   Plus,
   History,
@@ -10,13 +9,10 @@ import {
   Search,
   Filter,
   ArrowUpRight,
-  Sparkles,
   Zap,
   Wrench,
   Check,
-  RotateCcw,
   X,
-  Calendar,
   User,
 } from 'lucide-react';
 import { MeterService } from '../../../../application/services/meter/MeterService';
