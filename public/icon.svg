@@ -1,45 +1,54 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
   <defs>
-    <linearGradient id="gmaoGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#059669" />
-      <stop offset="100%" stop-color="#047857" />
+    <radialGradient id="nexus-light-disc" cx="50%" cy="38%" r="64%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="72%" stop-color="#f8fbff"/>
+      <stop offset="100%" stop-color="#eef5fc"/>
+    </radialGradient>
+    <radialGradient id="nexus-soft-aura" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#3c8ce0" stop-opacity="0.14"/>
+      <stop offset="65%" stop-color="#3c8ce0" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#3c8ce0" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="nexus-brain-blue" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#5ea7ed"/>
+      <stop offset="50%" stop-color="#3c8ce0"/>
+      <stop offset="100%" stop-color="#247ad3"/>
     </linearGradient>
-    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
-      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#064e3b" flood-opacity="0.3" />
+    <filter id="nexus-icon-shadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#192a4c" flood-opacity="0.10"/>
     </filter>
   </defs>
-  
-  <!-- Background Rounded Squircle -->
-  <rect width="512" height="512" rx="112" fill="url(#gmaoGrad)" />
-  
-  <!-- Inner Subtle Accent Border -->
-  <rect x="24" y="24" width="464" height="464" rx="92" fill="none" stroke="#34d399" stroke-width="4" stroke-opacity="0.3" />
-  
-  <!-- Central Excel & Industry Emblem -->
-  <g transform="translate(106, 106)" filter="url(#shadow)">
-    <!-- Sheet / Card Base -->
-    <rect x="0" y="0" width="300" height="300" rx="40" fill="#ffffff" />
-    
-    <!-- Excel Header Bar -->
-    <path d="M 0 40 C 0 17.9 17.9 0 40 0 L 260 0 C 282.1 0 300 17.9 300 40 L 300 80 L 0 80 Z" fill="#047857" />
-    
-    <!-- Table Grid Lines -->
-    <line x1="100" y1="80" x2="100" y2="300" stroke="#e2e8f0" stroke-width="6" />
-    <line x1="200" y1="80" x2="200" y2="300" stroke="#e2e8f0" stroke-width="6" />
-    <line x1="0" y1="150" x2="300" y2="150" stroke="#e2e8f0" stroke-width="6" />
-    <line x1="0" y1="225" x2="300" y2="225" stroke="#e2e8f0" stroke-width="6" />
-    
-    <!-- Bold 'X' / 'GMAO' Emblem Badge -->
-    <circle cx="90" cy="190" r="54" fill="#059669" />
-    <text x="90" y="206" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="44" font-weight="900" fill="#ffffff" text-anchor="middle">X</text>
-    
-    <!-- Data Bar Accents (Simulating Twin Stock Levels) -->
-    <rect x="170" y="112" width="95" height="16" rx="8" fill="#10b981" />
-    <rect x="170" y="178" width="75" height="16" rx="8" fill="#3b82f6" />
-    <rect x="170" y="250" width="105" height="16" rx="8" fill="#f59e0b" />
-    
-    <!-- Small GMAO Pill -->
-    <rect x="30" y="24" width="240" height="32" rx="16" fill="#065f46" />
-    <text x="150" y="46" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="16" font-weight="800" fill="#ecfdf5" text-anchor="middle" letter-spacing="2">CIOB GMAO LIGHT</text>
+
+  <!-- Crisp Circular Light Glass Button Disc -->
+  <circle cx="256" cy="256" r="236" fill="url(#nexus-light-disc)" filter="url(#nexus-icon-shadow)"/>
+  <circle cx="256" cy="256" r="235" stroke="#cbd5e1" stroke-opacity="0.85" stroke-width="5"/>
+  <circle cx="256" cy="256" r="228" stroke="#3c8ce0" stroke-opacity="0.16" stroke-width="2"/>
+
+  <!-- Subtle Inner Sea Blue Core Aura -->
+  <circle cx="256" cy="256" r="176" fill="url(#nexus-soft-aura)"/>
+
+  <!-- Pure Clean Sea Blue CircuitBrain Icon (centered 24x24 -> 264x264 at 124,124) -->
+  <g
+    transform="translate(124 124) scale(11)"
+    stroke="url(#nexus-brain-blue)"
+    stroke-width="1.95"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    fill="none"
+  >
+    <path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/>
+    <path d="M9 13a4.5 4.5 0 0 0 3-4"/>
+    <path d="M6.003 5.125A3 3 0 0 0 6.401 6.5"/>
+    <path d="M3.477 10.896a4 4 0 0 1 .585-.396"/>
+    <path d="M6 18a4 4 0 0 1-1.967-.516"/>
+    <path d="M12 13h4"/>
+    <path d="M12 18h6a2 2 0 0 1 2 2v1"/>
+    <path d="M12 8h8"/>
+    <path d="M16 8V5a2 2 0 0 1 2-2"/>
+    <circle cx="16" cy="13" r="0.85" fill="url(#nexus-brain-blue)" stroke="none"/>
+    <circle cx="18" cy="3" r="0.85" fill="url(#nexus-brain-blue)" stroke="none"/>
+    <circle cx="20" cy="21" r="0.85" fill="url(#nexus-brain-blue)" stroke="none"/>
+    <circle cx="20" cy="8" r="0.85" fill="url(#nexus-brain-blue)" stroke="none"/>
   </g>
 </svg>

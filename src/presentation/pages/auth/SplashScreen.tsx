@@ -1,6 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
 import {
-  FileSpreadsheet,
   ShieldCheck,
   Table,
   ArrowRight,
@@ -16,6 +15,8 @@ import {
   type StockSampleItem,
 } from '../../../application/bootManifest';
 import { Logger } from '../../../core/logger/LoggerService';
+import NexusBrandIcon from '../../components/common/icons/NexusBrandIcon';
+import CircuitBrainIcon from '../../components/common/icons/CircuitBrainIcon';
 
 interface SplashScreenProps {
   onComplete: () => void;
@@ -154,23 +155,29 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-100 text-slate-900 flex flex-col items-center justify-between p-4 sm:p-8 select-none font-sans overflow-hidden">
-      {/* Background Excel Grid Subtle Lines */}
-      <div className="absolute inset-0 opacity-[0.04] pointer-events-none bg-[radial-gradient(#107c41_1px,transparent_1px)] [background-size:20px_20px]" />
-      <div className="absolute -top-32 -right-32 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute -bottom-32 -left-32 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
+      {/* Background Technical Grid Subtle Lines */}
+      <div className="absolute inset-0 opacity-[0.04] pointer-events-none bg-[radial-gradient(var(--color-accent-600)_1px,transparent_1px)] [background-size:20px_20px]" />
+      <div
+        className="absolute -top-32 -right-32 w-96 h-96 rounded-full blur-3xl pointer-events-none opacity-15"
+        style={{ background: 'var(--color-accent-500)' }}
+      />
+      <div
+        className="absolute -bottom-32 -left-32 w-96 h-96 rounded-full blur-3xl pointer-events-none opacity-10"
+        style={{ background: 'var(--color-accent-600)' }}
+      />
 
       {/* Top Header Row */}
       <div className="w-full max-w-2xl flex justify-between items-center z-10">
         <div className="flex items-center gap-2 bg-white border border-slate-200 px-3.5 py-1.5 rounded-full shadow-xs">
-          <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
+          <CircuitBrainIcon className="w-4 h-4 text-accent-main" />
           <span className="text-[11px] font-mono tracking-wide text-slate-700 font-bold">
-            Classeur Virtuel GMAO • Modèle SSOT V2
+            NEXUS GMAO • Moteur Industriel SSOT V2
           </span>
         </div>
 
         <button
           onClick={handleDirectAccess}
-          className="flex items-center gap-1.5 text-xs text-slate-600 hover:text-emerald-800 transition bg-white hover:bg-slate-50 border border-slate-200 px-3.5 py-1.5 rounded-full shadow-xs cursor-pointer font-medium"
+          className="flex items-center gap-1.5 text-xs text-slate-600 hover:text-accent-main transition bg-white hover:bg-slate-50 border border-slate-200 px-3.5 py-1.5 rounded-full shadow-xs cursor-pointer font-medium"
           title="Passer directement à l'application"
         >
           <span>Accéder directement</span>
@@ -178,19 +185,23 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
         </button>
       </div>
 
-      {/* Center Excel Card & Loader */}
+      {/* Center Nexus Card & Loader */}
       <div className="w-full max-w-xl z-10 my-auto flex flex-col items-center text-center">
-        {/* Main Light Card */}
+        {/* Main Card */}
         <div className="w-full bg-white border border-slate-200 p-5 sm:p-7 rounded-3xl shadow-xl relative overflow-hidden">
-          {/* Top Excel Banner Stripe */}
-          <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-emerald-600 via-green-500 to-emerald-700" />
+          {/* Top Accent Banner Stripe */}
+          <div
+            className="absolute top-0 left-0 right-0 h-1.5"
+            style={{
+              background:
+                'linear-gradient(90deg, var(--color-accent-600), var(--color-accent-500), var(--color-accent-700))',
+            }}
+          />
 
-          {/* Excel Icon */}
+          {/* Official Nexus Brand Icon */}
           <div className="relative inline-flex mb-4">
-            <div className="w-14 h-14 rounded-2xl bg-emerald-700 text-white flex items-center justify-center shadow-lg shadow-emerald-700/20">
-              <FileSpreadsheet className="w-8 h-8 stroke-[1.75]" />
-            </div>
-            <div className="absolute -bottom-1 -right-1 w-6 h-6 rounded-lg bg-emerald-500 text-white flex items-center justify-center shadow-md">
+            <NexusBrandIcon size="lg" variant="accent" animated />
+            <div className="absolute -bottom-1 -right-1 w-6 h-6 rounded-lg bg-accent-main text-white flex items-center justify-center shadow-md ring-2 ring-white">
               {isCompleted ? (
                 <CheckCircle2 className="w-4 h-4 text-white stroke-[2.5]" />
               ) : (
@@ -201,20 +212,20 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
 
           {/* Title & Subtitle */}
           <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-            CIOB GMAO LIGHT
+            NEXUS GMAO
           </h1>
           <p className="text-xs text-slate-500 mt-0.5 font-medium max-w-sm mx-auto">
-            Chargement du Modèle Excel Twin & Indexation du Stock
+            Initialisation du Jumeau Industriel &amp; Indexation du Stock SSOT
           </p>
 
-          {/* Mini Spreadsheet Simulation Grid — Real Data or Honest Empty Message */}
+          {/* Mini Stock Ledger Preview — Real Data or Honest Empty Message */}
           <div className="mt-4 mb-3 border border-slate-200 rounded-xl overflow-hidden bg-slate-50/70 text-left text-[10.5px] font-mono shadow-inner">
             <div className="bg-slate-200/80 px-3 py-1.5 font-bold text-slate-700 border-b border-slate-200 flex items-center justify-between">
               <span className="flex items-center gap-1.5">
-                <Table className="w-3.5 h-3.5 text-emerald-700" />
+                <Table className="w-3.5 h-3.5 text-accent-main" />
                 <span>Feuille : Stock_Actuel</span>
               </span>
-              <span className="text-[9.5px] text-emerald-700 font-sans font-semibold">
+              <span className="text-[9.5px] text-accent-main font-sans font-semibold">
                 Formule = Stock_Initial + Entrées − Sorties
               </span>
             </div>
@@ -235,7 +246,7 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
                       key={row.ref}
                       className="grid grid-cols-4 px-2 py-1 text-slate-700 bg-white/70 hover:bg-white transition-colors"
                     >
-                      <span className="font-bold text-emerald-800 truncate">{row.ref}</span>
+                      <span className="font-bold text-accent-main truncate">{row.ref}</span>
                       <span className="truncate" title={row.designation}>
                         {row.designation || '—'}
                       </span>
@@ -289,8 +300,8 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
                         </span>
                       )}
                       {state.status === 'loading' && (
-                        <span className="flex items-center gap-1 text-emerald-600 font-medium">
-                          <RefreshCw className="w-3 h-3 animate-spin text-emerald-600" />
+                        <span className="flex items-center gap-1 text-accent-main font-medium">
+                          <RefreshCw className="w-3 h-3 animate-spin text-accent-main" />
                           <span>Lecture...</span>
                         </span>
                       )}
@@ -323,13 +334,17 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
           <div className="space-y-1.5">
             <div className="flex justify-between items-center text-xs font-mono font-medium">
               <span className="text-slate-700 truncate pr-2 text-left">{currentEntityLabel}</span>
-              <span className="text-emerald-700 font-bold shrink-0">{progress}%</span>
+              <span className="text-accent-main font-bold shrink-0">{progress}%</span>
             </div>
 
             <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200 p-0.5">
               <div
-                className="h-full bg-gradient-to-r from-emerald-600 via-green-600 to-emerald-500 rounded-full transition-all duration-300"
-                style={{ width: `${progress}%` }}
+                className="h-full rounded-full transition-all duration-300"
+                style={{
+                  width: `${progress}%`,
+                  background:
+                    'linear-gradient(90deg, var(--color-accent-600), var(--color-accent-500))',
+                }}
               />
             </div>
           </div>
@@ -339,8 +354,8 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
       {/* Footer Info */}
       <div className="w-full text-center z-10">
         <p className="text-[11px] font-mono text-slate-500 flex items-center justify-center gap-1.5">
-          <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-          <span>Matrice de Calcul Client-Side • Excel Twin Architecture V2</span>
+          <ShieldCheck className="w-3.5 h-3.5 text-accent-main" />
+          <span>Moteur Industriel NEXUS GMAO • Architecture SSOT V2</span>
         </p>
       </div>
     </div>

@@ -1525,7 +1525,7 @@ export default function SettingsView({
       <div className="bg-white px-5 py-4 md:px-6 md:py-5 rounded-2xl border border-slate-200/90 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out flex flex-col md:flex-row md:items-center justify-between gap-4 relative overflow-hidden group/header">
         <div className="absolute -top-12 -right-12 w-48 h-48 bg-sky-600/5 rounded-full blur-2xl pointer-events-none group-hover/header:bg-sky-600/10 transition-colors duration-500" />
         <div className="min-w-0 flex-1 flex items-start sm:items-center gap-3.5 relative">
-          <PageHeaderIcon icon={SettingsIcon} colorClass="text-sky-700" />
+          <PageHeaderIcon icon={SettingsIcon} colorClass="text-accent-main" />
           <div className="min-w-0">
             <h1 className="text-lg md:text-xl font-black text-slate-900 tracking-tight truncate">
               {headerCopy.title}

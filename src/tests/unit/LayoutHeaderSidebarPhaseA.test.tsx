@@ -44,6 +44,7 @@ describe('Phase A — Header, Sidebar & MainLayout P0 Security, Cold Boot & Unif
   beforeEach(() => {
     localStorage.clear();
     sessionStorage.clear();
+    storageService.clearCache();
     document.documentElement.classList.remove('dark');
     document.documentElement.removeAttribute('data-sidebar-theme');
     document.documentElement.removeAttribute('data-accent');
@@ -71,19 +72,27 @@ describe('Phase A — Header, Sidebar & MainLayout P0 Security, Cold Boot & Unif
     container.remove();
   });
 
-  it('Cold Boot: restores data-accent, data-density, scoped data-sidebar-theme (never leaking global .dark), and data-animations before React mounts', () => {
-    document.documentElement.classList.add('dark'); // Legacy polluted state
+  it('Cold Boot: restores data-accent (defaulting to Bleu Nexus), data-density, 3-mode theme (light | sidebar_dark | dark), and data-animations before React mounts', () => {
+    // 1. Default cold boot (empty storage) -> Bleu Nexus ('blue') + light mode
+    const defaultApplied = applyAppearanceDomFromStorage(document);
+    expect(defaultApplied.accentColor).toBe('blue');
+    expect(defaultApplied.theme).toBe('light');
+    expect(document.documentElement.getAttribute('data-accent')).toBe('blue');
+    expect(document.documentElement.getAttribute('data-sidebar-theme')).toBe('light');
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+
+    // 2. Contrast mode ('sidebar_dark') -> dark sidebar only, NO global .dark
     storageService.setItem(STORAGE_KEYS.ACCENT_COLOR, 'indigo');
     storageService.setItem(STORAGE_KEYS.DENSITY, 'compact');
-    storageService.setItem(STORAGE_KEYS.THEME, 'dark');
+    storageService.setItem(STORAGE_KEYS.THEME, 'sidebar_dark');
     storageService.setItem(STORAGE_KEYS.ANIMATIONS, 'false');
     storageService.setItem(STORAGE_KEYS.SIDEBAR_STYLE, 'standard');
 
-    const applied = applyAppearanceDomFromStorage(document);
-    expect(applied).toMatchObject({
+    const contrastApplied = applyAppearanceDomFromStorage(document);
+    expect(contrastApplied).toMatchObject({
       accentColor: 'indigo',
       density: 'compact',
-      theme: 'dark',
+      theme: 'sidebar_dark',
       animations: 'off',
       sidebarStyle: 'standard',
     });
@@ -93,7 +102,14 @@ describe('Phase A — Header, Sidebar & MainLayout P0 Security, Cold Boot & Unif
     expect(document.documentElement.getAttribute('data-sidebar-theme')).toBe('dark');
     expect(document.documentElement.classList.contains('dark')).toBe(false);
 
-    // Reverting to light + comfortable + animations on updates data-sidebar-theme cleanly
+    // 3. Full dark mode ('dark') -> BOTH global .dark and dark sidebar active
+    storageService.setItem(STORAGE_KEYS.THEME, 'dark');
+    const darkApplied = applyAppearanceDomFromStorage(document);
+    expect(darkApplied.theme).toBe('dark');
+    expect(document.documentElement.getAttribute('data-sidebar-theme')).toBe('dark');
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+
+    // 4. Reverting to light + comfortable + animations on clears global .dark cleanly
     storageService.setItem(STORAGE_KEYS.THEME, 'light');
     storageService.setItem(STORAGE_KEYS.DENSITY, 'comfortable');
     storageService.setItem(STORAGE_KEYS.ANIMATIONS, 'true');
@@ -449,9 +465,25 @@ describe('Phase A — Header, Sidebar & MainLayout P0 Security, Cold Boot & Unif
     const avatar = container.querySelector('[data-testid="sidebar-user-avatar"]');
     expect(avatar?.className).toContain('bg-accent-main');
     expect(avatar?.className).not.toContain('bg-emerald-700');
+
+    // Official Nexus Brand Icon (pure circular light badge, no orbital rings) & Dual-Tone Sortie & Entrée Rapide icon
+    const brandIcon = container.querySelector('[data-testid="nexus-brand-icon"]');
+    expect(brandIcon).not.toBeNull();
+    expect(brandIcon?.className).toContain('rounded-full');
+    expect(container.querySelector('[data-testid="sidebar-sortie-dualtone-icon"]')).not.toBeNull();
+
+    // Semantic dual-tone executive icons in sidebar
+    expect(container.querySelector('[data-testid="sidebar-validation-center-btn"] svg')?.getAttribute('class')).toContain('text-rose-');
+    expect(container.querySelector('[data-testid="sidebar-nav-shift_weekly_report"] svg')?.getAttribute('class')).toContain('text-amber-');
+    expect(execBtn?.querySelector('svg')?.getAttribute('class')).toContain('text-indigo-');
+    expect(container.querySelector('[data-testid="sidebar-nav-finance"] svg')?.getAttribute('class')).toContain('text-emerald-');
+
+    // No visible CIOB branding in sidebar chrome
+    expect(container.textContent).toContain('NEXUS');
+    expect(container.textContent).not.toContain('CIOB');
   });
 
-  it('Phase B (AppearanceLayoutSelector): dispatches gmao_appearance_changed once per change, updates dark live preview, and resets desktop sidebar collapse on factory reset', async () => {
+  it('Phase B (AppearanceLayoutSelector): dispatches gmao_appearance_changed once per change, supports 3 display modes (Clair / Contraste / Sombre Intégral), defaults to Bleu Nexus, and resets cleanly', async () => {
     storageService.setItem('gmao_desktop_sidebar_collapsed', 'true');
     const eventSpy = vi.fn();
     window.addEventListener('gmao_appearance_changed', eventSpy);
@@ -465,21 +497,35 @@ describe('Phase A — Header, Sidebar & MainLayout P0 Security, Cold Boot & Unif
         );
       });
 
-      // Toggle dark sidebar theme -> exactly 1 event, scoped data-sidebar-theme="dark", no global .dark, preview sidebar turns dark
-      const darkBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Thème Sombre')
-      );
-      expect(darkBtn).toBeDefined();
+      // Default accent is Bleu Nexus ('blue')
+      expect(document.documentElement.getAttribute('data-accent')).toBe('blue');
+
+      // 1. Contrast mode ('sidebar_dark') -> exactly 1 event, dark sidebar only, NO global .dark
+      const contrastBtn = container.querySelector('[data-testid="appearance-theme-sidebar-dark"]') as HTMLButtonElement | null;
+      expect(contrastBtn).not.toBeNull();
+      eventSpy.mockClear();
+      await React.act(async () => {
+        contrastBtn?.click();
+      });
+      expect(eventSpy).toHaveBeenCalledTimes(1);
+      expect(document.documentElement.getAttribute('data-sidebar-theme')).toBe('dark');
+      expect(document.documentElement.classList.contains('dark')).toBe(false);
+      const previewSidebar = container.querySelector('[data-testid="appearance-preview-sidebar"]');
+      expect(previewSidebar?.className).toContain('bg-slate-900');
+
+      // 2. Full Dark mode ('dark') -> exactly 1 event, BOTH global .dark and dark sidebar active
+      const darkBtn = container.querySelector('[data-testid="appearance-theme-dark"]') as HTMLButtonElement | null;
+      expect(darkBtn).not.toBeNull();
       eventSpy.mockClear();
       await React.act(async () => {
         darkBtn?.click();
       });
       expect(eventSpy).toHaveBeenCalledTimes(1);
       expect(document.documentElement.getAttribute('data-sidebar-theme')).toBe('dark');
-      expect(document.documentElement.classList.contains('dark')).toBe(false);
-
-      const previewSidebar = container.querySelector('[data-testid="appearance-preview-sidebar"]');
-      expect(previewSidebar?.className).toContain('bg-slate-900');
+      expect(document.documentElement.classList.contains('dark')).toBe(true);
+      expect(
+        container.querySelector('[data-testid="appearance-live-preview"]')?.getAttribute('data-preview-theme')
+      ).toBe('dark');
 
       // Switch deviceMode -> exactly 1 event (deduplicated from setShellMode)
       const desktopBtn = Array.from(container.querySelectorAll('button')).find((b) =>
@@ -492,7 +538,7 @@ describe('Phase A — Header, Sidebar & MainLayout P0 Security, Cold Boot & Unif
       });
       expect(eventSpy).toHaveBeenCalledTimes(1);
 
-      // Factory reset -> clears desktop sidebar collapse and resets sidebar theme to light
+      // Factory reset -> clears desktop sidebar collapse, resets theme to light, clears .dark, and resets accent to 'blue'
       const resetBtn = Array.from(container.querySelectorAll('button')).find((b) =>
         b.textContent?.includes("Valeurs d'usine")
       );
@@ -504,6 +550,8 @@ describe('Phase A — Header, Sidebar & MainLayout P0 Security, Cold Boot & Unif
       expect(eventSpy).toHaveBeenCalledTimes(1);
       expect(storageService.getItem('gmao_desktop_sidebar_collapsed')).toBe('false');
       expect(document.documentElement.getAttribute('data-sidebar-theme')).toBe('light');
+      expect(document.documentElement.classList.contains('dark')).toBe(false);
+      expect(document.documentElement.getAttribute('data-accent')).toBe('blue');
     } finally {
       window.removeEventListener('gmao_appearance_changed', eventSpy);
     }

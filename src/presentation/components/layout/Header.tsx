@@ -42,6 +42,7 @@ import {
 } from './appearanceBootstrap';
 import TabsCapsuleBar from './TabsCapsuleBar';
 import ShellModeSwitcher from '../common/ShellModeSwitcher';
+import NexusBrandIcon from '../common/icons/NexusBrandIcon';
 import { useTranslation } from '../../../i18n/I18nContext';
 
 // NH-9: Isolated 1Hz Shift Clock component to prevent re-rendering the entire Header every second
@@ -580,7 +581,7 @@ export default function Header({
     if (notificationService.isSupported()) {
       const perm = await notificationService.requestPermission();
       if (perm === 'granted') {
-        notificationService.notify('🔔 Notifications CIOB GMAO', {
+        notificationService.notify('🔔 Notifications NEXUS GMAO', {
           body: 'Les notifications d’alertes de stock et de sauvegarde sont maintenant actives.',
         });
         showToast?.(t('header.notifications_enabled_toast', 'Notifications système actives'), 'success');
@@ -613,7 +614,7 @@ export default function Header({
           {/* Menu Drawer Button: visible exclusively on mobile/tablet (drawer); hidden on desktop */}
           <button
             onClick={() => setMobileMenuOpen(true)}
-            className="flex lg:hidden w-8 h-8 rounded-full bg-white border border-zinc-200/90 items-center justify-center text-zinc-700 hover:text-black hover:border-zinc-300 shadow-xs hover:shadow-md cursor-pointer transition-all shrink-0 focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:outline-hidden"
+            className="flex lg:hidden w-8 h-8 rounded-full bg-white border border-zinc-200/90 items-center justify-center text-zinc-700 hover:text-black hover:border-zinc-300 shadow-xs hover:shadow-md cursor-pointer transition-all shrink-0 focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:outline-hidden"
             aria-label={t('header.open_menu_aria', 'Ouvrir le menu de navigation complet')}
             title={t('header.open_menu_title', 'Menu complet des modules et sections')}
             aria-haspopup="dialog"
@@ -626,7 +627,7 @@ export default function Header({
             <button
               type="button"
               onClick={onToggleDesktopSidebar}
-              className="hidden lg:flex w-8 h-8 rounded-full bg-white/95 hover:bg-emerald-50/80 border border-zinc-200/90 hover:border-emerald-300 items-center justify-center text-zinc-600 hover:text-emerald-700 shadow-2xs hover:shadow-sm cursor-pointer transition-all duration-200 shrink-0 group focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:outline-hidden"
+              className="hidden lg:flex w-8 h-8 rounded-full bg-white/95 hover:bg-accent-subtle border border-zinc-200/90 hover:border-accent-main items-center justify-center text-zinc-600 hover:text-accent-main shadow-2xs hover:shadow-sm cursor-pointer transition-all duration-200 shrink-0 group focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:outline-hidden"
               aria-label={t('nav.open_sidebar', 'Déplier le menu latéral')}
               title={t('nav.open_sidebar', 'Déplier le menu latéral')}
             >
@@ -640,83 +641,27 @@ export default function Header({
             data-testid="header-brand-capsule"
             className={`${
               !isStandardFixed || desktopSidebarCollapsed ? 'flex' : 'flex lg:hidden'
-            } items-center gap-2 px-1.5 xl:px-2.5 py-1 rounded-full bg-white border border-zinc-200/90 shadow-[0_2px_8px_rgba(0,0,0,0.04)] hover:border-emerald-300 hover:shadow-[0_4px_14px_rgba(16,185,129,0.12)] transition-all cursor-pointer shrink-0 group focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:outline-hidden`}
-            title="CIOB GMAO Light - Dashboard"
-            aria-label="Tableau de bord CIOB GMAO Light"
+            } items-center gap-2 px-1.5 xl:px-2.5 py-1 rounded-full bg-white border border-zinc-200/90 shadow-[0_2px_8px_rgba(0,0,0,0.04)] hover:border-accent-main hover:shadow-md transition-all cursor-pointer shrink-0 group focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:outline-hidden`}
+            title="NEXUS GMAO — Tableau de bord"
+            aria-label="Tableau de bord NEXUS GMAO"
           >
-              {/* Dedicated 3D-styled green Excel workbook SVG Icon */}
-              <div className="relative w-7 h-7 rounded-full bg-gradient-to-br from-emerald-500 to-emerald-700 flex items-center justify-center text-white shadow-xs shrink-0 ring-2 ring-emerald-500/20 overflow-hidden group-hover:scale-105 transition-transform">
-                <div className="absolute inset-0 opacity-20 bg-[linear-gradient(to_right,#ffffff_1px,transparent_1px),linear-gradient(to_bottom,#ffffff_1px,transparent_1px)] bg-[size:4px_4px]" />
-                <svg
-                  className="w-3.5 h-3.5 text-white relative z-10"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                >
-                  <rect
-                    x="3"
-                    y="3"
-                    width="18"
-                    height="18"
-                    rx="3.5"
-                    fill="currentColor"
-                    fillOpacity="0.15"
-                    stroke="currentColor"
-                    strokeWidth="1.75"
-                  />
-                  <line
-                    x1="9.5"
-                    y1="3"
-                    x2="9.5"
-                    y2="21"
-                    stroke="currentColor"
-                    strokeWidth="1.2"
-                    strokeOpacity="0.6"
-                    strokeDasharray="1.5 1.5"
-                  />
-                  <line
-                    x1="3"
-                    y1="9.5"
-                    x2="21"
-                    y2="9.5"
-                    stroke="currentColor"
-                    strokeWidth="1.2"
-                    strokeOpacity="0.6"
-                    strokeDasharray="1.5 1.5"
-                  />
-                  <line
-                    x1="3"
-                    y1="15.5"
-                    x2="21"
-                    y2="15.5"
-                    stroke="currentColor"
-                    strokeWidth="1.2"
-                    strokeOpacity="0.6"
-                    strokeDasharray="1.5 1.5"
-                  />
-                  <path
-                    d="M12.5 7.5L18 16.5M18 7.5L12.5 16.5"
-                    stroke="currentColor"
-                    strokeWidth="2.25"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <rect x="5" y="6" width="3" height="1.8" rx="0.5" fill="currentColor" />
-                  <rect x="5" y="11" width="3" height="1.8" rx="0.5" fill="currentColor" />
-                  <rect x="5" y="16" width="3" height="1.8" rx="0.5" fill="currentColor" />
-                </svg>
-              </div>
+              <NexusBrandIcon
+                size="sm"
+                variant="accent"
+                animated
+                className="group-hover:scale-105 transition-transform"
+              />
 
               {/* Brand Title & Subtitle */}
               <div className="text-left leading-tight pr-0.5 hidden xl:block">
                 <div className="font-bold text-[12px] tracking-tight text-zinc-900 flex items-center gap-1">
-                  <span>Ciob PDR</span>
-                  <span className="text-[8.5px] font-extrabold uppercase px-1 py-0.1 rounded-md bg-emerald-500/15 text-emerald-700 border border-emerald-500/25">
-                    XLS
+                  <span>NEXUS</span>
+                  <span className="text-[8.5px] font-extrabold uppercase px-1 py-0.1 rounded-md bg-accent-badge">
+                    GMAO
                   </span>
                 </div>
-                <div className="hidden 2xl:block text-[9.5px] font-semibold text-emerald-700 tracking-tight truncate max-w-[115px]">
-                  {t('header.brand_subtitle', 'Pièces de Rechange')}
+                <div className="hidden 2xl:block text-[9.5px] font-semibold text-accent-main tracking-tight truncate max-w-[125px]">
+                  {t('header.brand_subtitle', 'Maintenance Industrielle')}
                 </div>
               </div>
             </button>
@@ -741,7 +686,7 @@ export default function Header({
             role="navigation"
             aria-label={t('header.breadcrumbs_aria', "Fil d'Ariane (Breadcrumbs)")}
           >
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" aria-hidden="true" />
+            <span className="w-2 h-2 rounded-full bg-accent-main animate-pulse shrink-0" aria-hidden="true" />
             <ol className="flex items-center gap-1.5 text-xs tracking-tight truncate m-0 p-0 list-none">
               {breadcrumbs.map((crumb, idx) => {
                 const isLast = idx === breadcrumbs.length - 1;
@@ -757,7 +702,7 @@ export default function Header({
                         type="button"
                         onClick={(crumb as any).onClick}
                         title={(crumb as any).title || `Aller à ${crumb.label}`}
-                        className="text-zinc-500 hover:text-emerald-700 hover:underline font-semibold cursor-pointer truncate transition-colors focus-visible:outline-hidden"
+                        className="text-zinc-500 hover:text-accent-main hover:underline font-semibold cursor-pointer truncate transition-colors focus-visible:outline-hidden"
                       >
                         {crumb.label}
                       </button>
@@ -837,7 +782,7 @@ export default function Header({
                 <button
                   type="button"
                   onClick={() => setCurrentTab('validation_center')}
-                  className={`h-8 flex items-center gap-1.5 px-2 sm:px-2.5 rounded-full text-xs font-extrabold transition cursor-pointer shrink-0 focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:outline-hidden ${
+                  className={`h-8 flex items-center gap-1.5 px-2 sm:px-2.5 rounded-full text-xs font-extrabold transition cursor-pointer shrink-0 focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:outline-hidden ${
                     isValidationCenterActive
                       ? 'bg-slate-900 text-white border border-slate-900 shadow-sm'
                       : totalPending > 0
@@ -990,12 +935,12 @@ export default function Header({
             <div className="relative hidden sm:block shrink-0" ref={topologyMenuRef} data-testid="header-export-menu">
               <button
                 onClick={() => setTopologyMenuOpen((prev) => !prev)}
-                className="h-8 flex items-center gap-1 px-2 sm:px-2.5 rounded-full bg-slate-900 hover:bg-black text-white text-xs font-bold transition shadow-[0_2px_8px_rgba(0,0,0,0.18)] hover:shadow-md cursor-pointer shrink-0 focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:outline-hidden group"
+                className="h-8 flex items-center gap-1 px-2 sm:px-2.5 rounded-full bg-slate-900 hover:bg-black text-white text-xs font-bold transition shadow-[0_2px_8px_rgba(0,0,0,0.18)] hover:shadow-md cursor-pointer shrink-0 focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:outline-hidden group"
                 title={t('header.export_excel', 'Export externe Type B (Consultation Excel — non réimportable)')}
                 aria-label="Menu d'exportation Excel externe (Type B)"
                 aria-expanded={topologyMenuOpen}
               >
-                <Download size={14} className="text-emerald-400 group-hover:scale-110 transition-transform shrink-0" aria-hidden="true" />
+                <Download size={14} className="text-accent-400 group-hover:scale-110 transition-transform shrink-0" aria-hidden="true" />
                 <span
                   className={`text-[11px] font-mono tracking-tight text-slate-100 ${
                     isInlineTabsActive ? 'hidden 2xl:inline' : 'hidden xl:inline'
@@ -1106,7 +1051,7 @@ export default function Header({
             <button
               onClick={() => fileInputRef.current?.click()}
               data-testid="header-import-btn"
-              className="hidden sm:flex w-8 h-8 rounded-full bg-white border border-zinc-200 items-center justify-center text-zinc-600 hover:text-black hover:border-zinc-300 transition shadow-[0_2px_6px_rgba(0,0,0,0.04)] hover:shadow-md cursor-pointer shrink-0 focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:outline-hidden"
+              className="hidden sm:flex w-8 h-8 rounded-full bg-white border border-zinc-200 items-center justify-center text-zinc-600 hover:text-black hover:border-zinc-300 transition shadow-[0_2px_6px_rgba(0,0,0,0.04)] hover:shadow-md cursor-pointer shrink-0 focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:outline-hidden"
               title={t('header.import_excel', 'Importer un paquet JSON officiel (Type A — UnifiedImportPipeline)')}
               aria-label={t('header.import_excel', 'Importer un paquet JSON officiel Type A')}
             >
@@ -1128,7 +1073,7 @@ export default function Header({
           {/* Standalone Shortcuts icon kept only on ultra-wide (2xl+); always available via F1 & User Menu */}
           <button
             onClick={onOpenShortcuts}
-            className="hidden 2xl:flex w-8 h-8 rounded-full bg-white border border-zinc-200 items-center justify-center text-zinc-600 hover:text-black hover:border-zinc-300 transition shadow-[0_2px_6px_rgba(0,0,0,0.04)] hover:shadow-md cursor-pointer shrink-0 focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:outline-hidden"
+            className="hidden 2xl:flex w-8 h-8 rounded-full bg-white border border-zinc-200 items-center justify-center text-zinc-600 hover:text-black hover:border-zinc-300 transition shadow-[0_2px_6px_rgba(0,0,0,0.04)] hover:shadow-md cursor-pointer shrink-0 focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:outline-hidden"
             title={t('header.shortcuts', 'Raccourcis clavier (F1)')}
             aria-label={t('header.shortcuts', 'Raccourcis clavier (F1)')}
           >
@@ -1149,7 +1094,7 @@ export default function Header({
                   onClick={() => setNotifMenuOpen((prev) => !prev)}
                   aria-expanded={notifMenuOpen}
                   aria-haspopup="menu"
-                  className="w-8 h-8 rounded-full bg-white border border-zinc-200 flex items-center justify-center text-zinc-600 hover:text-black hover:border-zinc-300 transition shadow-[0_2px_6px_rgba(0,0,0,0.04)] hover:shadow-md relative cursor-pointer shrink-0 focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:outline-hidden"
+                  className="w-8 h-8 rounded-full bg-white border border-zinc-200 flex items-center justify-center text-zinc-600 hover:text-black hover:border-zinc-300 transition shadow-[0_2px_6px_rgba(0,0,0,0.04)] hover:shadow-md relative cursor-pointer shrink-0 focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:outline-hidden"
                   title={
                     totalPendingAlerts > 0
                       ? t('header.notifications_pending', `${totalPendingAlerts} élément(s) en attente de validation`, { count: totalPendingAlerts })
@@ -1217,7 +1162,7 @@ export default function Header({
                       onClick={handleEnableBrowserNotifications}
                       className="w-full py-1.5 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-700 text-[11px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
                     >
-                      <Bell size={13} className="text-emerald-600 shrink-0" />
+                      <Bell size={13} className="text-accent-main shrink-0" />
                       <span>{t('header.notifications_enable_browser', 'Activer les alertes navigateur')}</span>
                     </button>
                   </div>
@@ -1240,7 +1185,7 @@ export default function Header({
                 onClick={() => setUserMenuOpen((prev) => !prev)}
                 aria-expanded={userMenuOpen}
                 aria-haspopup="menu"
-                className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-white border border-zinc-200/90 shadow-[0_2px_8px_rgba(0,0,0,0.04)] hover:border-emerald-300 hover:shadow-[0_4px_14px_rgba(16,185,129,0.12)] transition-all cursor-pointer shrink-0 group focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:outline-hidden"
+                className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-white border border-zinc-200/90 shadow-[0_2px_8px_rgba(0,0,0,0.04)] hover:border-accent-main hover:shadow-md transition-all cursor-pointer shrink-0 group focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:outline-hidden"
                 title={
                   currentUser?.personnelId
                     ? `${currentUser.name} (${currentUser.personnelId})`

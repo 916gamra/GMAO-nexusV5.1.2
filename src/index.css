@@ -20,13 +20,30 @@
 
 /* =========================================================================
    60-30-10 COLOR ARCHITECTURE: 10% ACCENT THEME TOKENS
-   - 60% Dominant Canvas: #FAFAF9 / white / slate-50 (unchanged)
-   - 30% Structural: Slate borders, muted text, table headers (unchanged)
-   - 10% Dynamic Accent: Emerald | Blue | Indigo | Slate
-   * CRITICAL: Operational safety colors (amber/rose/green) remain static.
+   - 60% Dominant Canvas: #F8FAFC / #FFFFFF (Light) | #0B1120 / #0F172A (Dark)
+   - 30% Structural: Slate borders, typography, table headers (unchanged)
+   - 10% Dynamic Accent: Bleu Nexus (default) | Vert Usine | Indigo | Ardoise
+   * CRITICAL: Operational safety colors (amber/rose/emerald) remain static.
    ========================================================================= */
 
 :root,
+[data-accent="blue"] {
+  --color-accent-50: #f0f7fe;
+  --color-accent-100: #deedfc;
+  --color-accent-200: #badbf8;
+  --color-accent-300: #8cc3f2;
+  --color-accent-400: #61a8ea;
+  --color-accent-500: #3c8ce0;
+  --color-accent-600: #247ad3;
+  --color-accent-700: #1c68b5;
+  --color-accent-800: #175697;
+  --color-accent-900: #124578;
+  --color-accent-950: #0b2e51;
+  --color-accent-rgb: 60, 140, 224;
+  --color-accent-glow: rgba(60, 140, 224, 0.26);
+  --color-accent-subtle-glow: rgba(60, 140, 224, 0.14);
+}
+
 [data-accent="emerald"] {
   --color-accent-50: #ecfdf5;
   --color-accent-100: #d1fae5;
@@ -42,23 +59,6 @@
   --color-accent-rgb: 5, 150, 105;
   --color-accent-glow: rgba(5, 150, 105, 0.25);
   --color-accent-subtle-glow: rgba(16, 185, 129, 0.08);
-}
-
-[data-accent="blue"] {
-  --color-accent-50: #eff6ff;
-  --color-accent-100: #dbeafe;
-  --color-accent-200: #bfdbfe;
-  --color-accent-300: #93c5fd;
-  --color-accent-400: #60a5fa;
-  --color-accent-500: #3b82f6;
-  --color-accent-600: #2563eb;
-  --color-accent-700: #1d4ed8;
-  --color-accent-800: #1e40af;
-  --color-accent-900: #1e3a8a;
-  --color-accent-950: #172554;
-  --color-accent-rgb: 37, 99, 235;
-  --color-accent-glow: rgba(37, 99, 235, 0.25);
-  --color-accent-subtle-glow: rgba(59, 130, 246, 0.08);
 }
 
 [data-accent="indigo"] {
@@ -112,12 +112,32 @@
   color: var(--color-accent-600) !important;
 }
 
+.dark .text-accent-main {
+  color: var(--color-accent-400) !important;
+}
+
+.hover\:text-accent-main:hover {
+  color: var(--color-accent-600) !important;
+}
+
+.dark .hover\:text-accent-main:hover {
+  color: var(--color-accent-300) !important;
+}
+
 .text-accent-dark {
   color: var(--color-accent-800) !important;
 }
 
+.dark .text-accent-dark {
+  color: var(--color-accent-300) !important;
+}
+
 .bg-accent-subtle {
   background-color: var(--color-accent-50) !important;
+}
+
+.dark .bg-accent-subtle {
+  background-color: color-mix(in srgb, var(--color-accent-500) 14%, transparent) !important;
 }
 
 .bg-accent-badge {
@@ -126,12 +146,26 @@
   border-color: var(--color-accent-200) !important;
 }
 
+.dark .bg-accent-badge {
+  background-color: color-mix(in srgb, var(--color-accent-500) 18%, transparent) !important;
+  color: var(--color-accent-300) !important;
+  border-color: color-mix(in srgb, var(--color-accent-400) 35%, transparent) !important;
+}
+
 .border-accent-main {
   border-color: var(--color-accent-600) !important;
 }
 
+.dark .border-accent-main {
+  border-color: var(--color-accent-400) !important;
+}
+
 .border-accent-subtle {
   border-color: var(--color-accent-200) !important;
+}
+
+.dark .border-accent-subtle {
+  border-color: color-mix(in srgb, var(--color-accent-400) 28%, transparent) !important;
 }
 
 .ring-accent {
@@ -425,6 +459,181 @@ table.border-collapse tbody tr:not(:last-child) > td {
 
 .settings-excel-ui table tbody tr:hover > td {
   background-color: rgba(241, 245, 249, 0.75);
+}
+
+.dark .settings-excel-ui table thead tr > th {
+  background-color: #1e293b;
+  border-bottom-color: #334155;
+  color: #cbd5e1;
+}
+
+.dark .settings-excel-ui table thead tr > th:not(:last-child),
+.dark .settings-excel-ui table tbody tr > td:not(:last-child) {
+  border-right-color: #1e293b !important;
+}
+
+.dark .settings-excel-ui table tbody tr:hover > td {
+  background-color: rgba(30, 41, 59, 0.7);
+}
+
+/* =========================================================================
+   NEXUS FULL DARK MODE — 60-30-10 DEEP INDUSTRIAL SLATE HARMONIZATION
+   Uses :where(.dark) low specificity so explicit dark:* classes always win
+   cleanly without specificity wars or filter:invert hacks.
+   Excludes [data-preview-theme="light"] so live Light/Contrast previews stay
+   accurate inside Appearance settings while Dark Mode is active.
+   ========================================================================= */
+
+:root {
+  --nexus-surface-canvas: #f8fafc;
+  --nexus-surface-card: #ffffff;
+  --nexus-surface-subtle: #f1f5f9;
+  --nexus-surface-elevated: #ffffff;
+  --nexus-border-subtle: #e2e8f0;
+  --nexus-border-strong: #cbd5e1;
+  --nexus-text-primary: #0f172a;
+  --nexus-text-secondary: #334155;
+  --nexus-text-muted: #64748b;
+}
+
+.dark {
+  color-scheme: dark;
+  --nexus-surface-canvas: #0b1120;
+  --nexus-surface-card: #0f172a;
+  --nexus-surface-subtle: #162033;
+  --nexus-surface-elevated: #1e293b;
+  --nexus-border-subtle: #1e293b;
+  --nexus-border-strong: #334155;
+  --nexus-text-primary: #f1f5f9;
+  --nexus-text-secondary: #cbd5e1;
+  --nexus-text-muted: #94a3b8;
+}
+
+/* 60% Neutral Canvas & Cards (excludes explicit light previews and sidebar active pills) */
+:where(.dark) :where(.bg-\[\#FAFAF9\], .bg-slate-100, .bg-zinc-100):not([data-preview-theme="light"]):not([data-preview-theme="light"] *) {
+  background-color: var(--nexus-surface-canvas);
+}
+
+:where(.dark) :where(.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/85, .bg-white\/80):not([data-preview-theme="light"]):not([data-preview-theme="light"] *):not([data-dark-preserve="true"]) {
+  background-color: var(--nexus-surface-card);
+}
+
+:where(.dark) :where(.bg-slate-50, .bg-slate-50\/90, .bg-slate-50\/80, .bg-slate-50\/70, .bg-slate-50\/60, .bg-slate-50\/50, .bg-zinc-50, .bg-zinc-50\/80):not([data-preview-theme="light"]):not([data-preview-theme="light"] *) {
+  background-color: var(--nexus-surface-subtle);
+}
+
+:where(.dark) :where(.bg-slate-200, .bg-slate-200\/80, .bg-slate-200\/90, .bg-zinc-200, .bg-\[\#EFEFEE\]):not([data-preview-theme="light"]):not([data-preview-theme="light"] *) {
+  background-color: var(--nexus-surface-elevated);
+}
+
+/* 30% Structural Borders & Hairlines */
+:where(.dark) :where(.border-slate-200, .border-slate-200\/90, .border-slate-200\/80, .border-slate-100, .border-zinc-200, .border-zinc-200\/90, .border-zinc-200\/80, .border-\[\#E5E5E3\]):not([data-preview-theme="light"]):not([data-preview-theme="light"] *) {
+  border-color: var(--nexus-border-subtle);
+}
+
+:where(.dark) :where(.border-slate-300, .border-zinc-300):not([data-preview-theme="light"]):not([data-preview-theme="light"] *) {
+  border-color: var(--nexus-border-strong);
+}
+
+:where(.dark) :where(.divide-slate-200, .divide-slate-100, .divide-zinc-200):not([data-preview-theme="light"]):not([data-preview-theme="light"] *) > :not(:last-child) {
+  border-color: var(--nexus-border-subtle);
+}
+
+/* 30% Typography Contrast (WCAG AA on Dark Slate) */
+:where(.dark) :where(.text-slate-900, .text-slate-950, .text-zinc-900, .text-zinc-950):not([data-preview-theme="light"]):not([data-preview-theme="light"] *):not([data-dark-preserve="true"]) {
+  color: var(--nexus-text-primary);
+}
+
+:where(.dark) :where(.text-slate-800, .text-slate-700, .text-zinc-800, .text-zinc-700):not([data-preview-theme="light"]):not([data-preview-theme="light"] *):not([data-dark-preserve="true"]) {
+  color: var(--nexus-text-secondary);
+}
+
+:where(.dark) :where(.text-slate-600, .text-slate-500, .text-zinc-600, .text-zinc-500):not([data-preview-theme="light"]):not([data-preview-theme="light"] *):not([data-dark-preserve="true"]) {
+  color: var(--nexus-text-muted);
+}
+
+/* Hover States in Dark Mode */
+:where(.dark) :where(.hover\:bg-slate-50, .hover\:bg-slate-100, .hover\:bg-zinc-100, .hover\:bg-white):not([data-preview-theme="light"]):not([data-preview-theme="light"] *):hover {
+  background-color: var(--nexus-surface-elevated);
+}
+
+/* Semantic Status Soft Pills in Dark Mode (refined translucent tints, never harsh pastel blobs) */
+:where(.dark) :where(.bg-emerald-50, .bg-emerald-50\/60, .bg-emerald-100, .bg-emerald-100\/90):not([data-preview-theme="light"]):not([data-preview-theme="light"] *) {
+  background-color: rgba(16, 185, 129, 0.14);
+}
+:where(.dark) :where(.text-emerald-950, .text-emerald-900, .text-emerald-800, .text-emerald-700):not([data-preview-theme="light"]):not([data-preview-theme="light"] *) {
+  color: #6ee7b7;
+}
+:where(.dark) :where(.border-emerald-200, .border-emerald-200\/80, .border-emerald-300):not([data-preview-theme="light"]):not([data-preview-theme="light"] *) {
+  border-color: rgba(16, 185, 129, 0.3);
+}
+
+:where(.dark) :where(.bg-amber-50, .bg-amber-50\/80, .bg-amber-50\/35, .bg-amber-100, .bg-amber-100\/90):not([data-preview-theme="light"]):not([data-preview-theme="light"] *) {
+  background-color: rgba(245, 158, 11, 0.14);
+}
+:where(.dark) :where(.text-amber-950, .text-amber-900, .text-amber-800, .text-amber-700):not([data-preview-theme="light"]):not([data-preview-theme="light"] *) {
+  color: #fcd34d;
+}
+:where(.dark) :where(.border-amber-200, .border-amber-200\/90, .border-amber-300, .border-amber-300\/90):not([data-preview-theme="light"]):not([data-preview-theme="light"] *) {
+  border-color: rgba(245, 158, 11, 0.32);
+}
+
+:where(.dark) :where(.bg-rose-50, .bg-rose-50\/35, .bg-rose-100):not([data-preview-theme="light"]):not([data-preview-theme="light"] *) {
+  background-color: rgba(244, 63, 94, 0.14);
+}
+:where(.dark) :where(.text-rose-950, .text-rose-900, .text-rose-800, .text-rose-700):not([data-preview-theme="light"]):not([data-preview-theme="light"] *) {
+  color: #fda4af;
+}
+:where(.dark) :where(.border-rose-200, .border-rose-200\/90, .border-rose-300):not([data-preview-theme="light"]):not([data-preview-theme="light"] *) {
+  border-color: rgba(244, 63, 94, 0.32);
+}
+
+:where(.dark) :where(.bg-blue-50, .bg-blue-100, .bg-sky-50, .bg-sky-100):not([data-preview-theme="light"]):not([data-preview-theme="light"] *) {
+  background-color: rgba(59, 130, 246, 0.14);
+}
+:where(.dark) :where(.text-blue-900, .text-blue-800, .text-blue-700, .text-sky-800, .text-sky-700):not([data-preview-theme="light"]):not([data-preview-theme="light"] *) {
+  color: #93c5fd;
+}
+:where(.dark) :where(.border-blue-200, .border-sky-200):not([data-preview-theme="light"]):not([data-preview-theme="light"] *) {
+  border-color: rgba(59, 130, 246, 0.3);
+}
+
+:where(.dark) :where(.bg-indigo-50, .bg-indigo-100, .bg-purple-50, .bg-violet-50):not([data-preview-theme="light"]):not([data-preview-theme="light"] *) {
+  background-color: rgba(99, 102, 241, 0.15);
+}
+:where(.dark) :where(.text-indigo-900, .text-indigo-800, .text-indigo-700, .text-purple-700, .text-violet-700):not([data-preview-theme="light"]):not([data-preview-theme="light"] *) {
+  color: #a5b4fc;
+}
+:where(.dark) :where(.border-indigo-200, .border-purple-200, .border-violet-200):not([data-preview-theme="light"]):not([data-preview-theme="light"] *) {
+  border-color: rgba(99, 102, 241, 0.32);
+}
+
+:where(.dark) :where(.bg-cyan-50, .bg-teal-50, .bg-teal-100\/90):not([data-preview-theme="light"]):not([data-preview-theme="light"] *) {
+  background-color: rgba(6, 182, 212, 0.14);
+}
+:where(.dark) :where(.text-cyan-800, .text-cyan-700, .text-teal-900, .text-teal-700):not([data-preview-theme="light"]):not([data-preview-theme="light"] *) {
+  color: #67e8f9;
+}
+
+/* Native Inputs / Selects / Textareas in Dark Mode */
+:where(.dark) :where(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([data-preview-theme="light"] *) {
+  background-color: #0f172a;
+  border-color: #334155;
+  color: #f1f5f9;
+}
+
+:where(.dark) :where(input, select, textarea)::placeholder {
+  color: #64748b;
+}
+
+:where(.dark) :where(table thead th):not([data-preview-theme="light"] *) {
+  background-color: #162033;
+  color: #cbd5e1;
+  border-color: #1e293b;
+}
+
+:where(.dark) :where(table tbody tr:hover > td):not([data-preview-theme="light"] *) {
+  background-color: rgba(30, 41, 59, 0.55);
 }
 
 /* =========================================================================

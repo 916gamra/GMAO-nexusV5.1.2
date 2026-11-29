@@ -80,7 +80,11 @@ export function DashboardHeaderBanner({
       <div className="absolute -top-12 -right-12 w-48 h-48 bg-blue-500/5 rounded-full blur-2xl pointer-events-none group-hover/header:bg-blue-500/10 transition-colors duration-500" />
 
       <div className="min-w-0 flex-1 flex items-start sm:items-center gap-3.5 relative">
-        <PageHeaderIcon icon={LayoutDashboard} colorClass="text-blue-700" />
+        <PageHeaderIcon
+          icon={LayoutDashboard}
+          colorClass="text-blue-600 dark:text-blue-400"
+          fillClass="fill-blue-500/15"
+        />
 
         <div className="space-y-1">
           <div className="flex items-center gap-2 flex-wrap">

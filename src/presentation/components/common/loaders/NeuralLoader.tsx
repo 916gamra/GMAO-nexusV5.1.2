@@ -7,7 +7,7 @@ import {
   useId,
   memo,
 } from 'react';
-import { ArrowRight, FileSpreadsheet } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import CircuitBrainIcon from '../icons/CircuitBrainIcon';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -173,8 +173,8 @@ const LightExcelParticles = memo(
               top: particle.top,
               width: `${particle.size}px`,
               height: `${particle.size}px`,
-              background: 'radial-gradient(circle, rgba(16, 185, 129, 0.7), transparent)',
-              boxShadow: `0 0 ${particle.size * 3.5}px rgba(5, 150, 105, 0.35)`,
+              background: 'radial-gradient(circle, hsla(var(--nc-primary), 0.72), transparent)',
+              boxShadow: `0 0 ${particle.size * 3.5}px hsla(var(--nc-primary-deep), 0.35)`,
               animation: `neuralFloat ${particle.duration}s ease-in-out infinite`,
               animationDelay: `${particle.delay}s`,
             }}
@@ -634,10 +634,10 @@ NeuralCoreEmblem.displayName = 'NeuralCoreEmblem';
  */
 export function NeuralLoader({
   mode = 'fullscreen',
-  appName = 'CIOB',
-  appAccent = 'GMAO NEXUS',
+  appName = 'NEXUS',
+  appAccent = 'GMAO',
   tagline = 'Maintenance Industrielle & Jumeau Numérique',
-  version = 'CIOB GMAO Nexus v5.0 • Architecture SSOT',
+  version = 'NEXUS GMAO v5.1.2 • Architecture SSOT',
   showSkipButton = true,
   onComplete,
 }: NeuralLoaderProps) {
@@ -709,7 +709,7 @@ export function NeuralLoader({
   return (
     <div
       role="region"
-      aria-label="Présentation d'accueil CIOB GMAO Nexus"
+      aria-label="Présentation d'accueil NEXUS GMAO"
       className={`${
         isFull
           ? 'fixed inset-0 z-[100] p-4 sm:p-8 justify-between'
@@ -718,10 +718,16 @@ export function NeuralLoader({
         isExiting ? 'opacity-0 scale-[1.015] pointer-events-none' : 'opacity-100 scale-100'
       }`}
     >
-      {/* Background Excel Grid Subtle Lines & Ambient Orbs */}
-      <div className="absolute inset-0 opacity-[0.04] pointer-events-none bg-[radial-gradient(#107c41_1px,transparent_1px)] [background-size:20px_20px]" />
-      <div className="absolute -top-32 -right-32 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute -bottom-32 -left-32 w-96 h-96 bg-emerald-400/10 rounded-full blur-3xl pointer-events-none" />
+      {/* Background Technical Grid Subtle Lines & Ambient Orbs */}
+      <div className="absolute inset-0 opacity-[0.04] pointer-events-none bg-[radial-gradient(var(--color-accent-600)_1px,transparent_1px)] [background-size:20px_20px]" />
+      <div
+        className="absolute -top-32 -right-32 w-96 h-96 rounded-full blur-3xl pointer-events-none opacity-15"
+        style={{ background: 'var(--color-accent-500)' }}
+      />
+      <div
+        className="absolute -bottom-32 -left-32 w-96 h-96 rounded-full blur-3xl pointer-events-none opacity-10"
+        style={{ background: 'var(--color-accent-400)' }}
+      />
 
       <LightExcelParticles />
 
@@ -729,9 +735,9 @@ export function NeuralLoader({
       {isFull && (
         <div className="w-full max-w-2xl flex justify-between items-center z-30">
           <div className="flex items-center gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3.5 py-1.5 rounded-full shadow-xs">
-            <FileSpreadsheet className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
+            <CircuitBrainIcon className="w-4 h-4 text-accent-main" />
             <span className="text-[11px] font-mono tracking-wide text-slate-700 dark:text-slate-200 font-bold">
-              Classeur Virtuel GMAO • Jumeau Numérique
+              NEXUS GMAO • Jumeau Numérique Industriel
             </span>
           </div>
 
@@ -739,7 +745,7 @@ export function NeuralLoader({
             <button
               type="button"
               onClick={triggerFinish}
-              className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 hover:text-emerald-800 dark:hover:text-emerald-300 transition bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 px-3.5 py-1.5 rounded-full shadow-xs cursor-pointer font-medium"
+              className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 hover:text-accent-main transition bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 px-3.5 py-1.5 rounded-full shadow-xs cursor-pointer font-medium"
               title="Passer directement à l'inspection système"
             >
               <span>Passer l&apos;intro</span>
@@ -769,7 +775,7 @@ export function NeuralLoader({
           <div className="space-y-1.5 px-6 relative z-30">
             <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
               <span>{appName}</span>{' '}
-              <span className="text-emerald-700 dark:text-emerald-400">
+              <span className="text-accent-main">
                 {appAccent}
               </span>
             </h1>

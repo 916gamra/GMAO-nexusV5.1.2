@@ -201,19 +201,48 @@
 }
 
 /* =========================================================================
-   NEURAL CORE SHOWCASE (EXACT LIGHT MODE SPEC — EMERALD GREEN)
+   NEURAL CORE SHOWCASE (BLEU NEXUS DEFAULT + [data-accent] ADAPTIVE)
    ========================================================================= */
 
-:root {
+:root,
+[data-accent="blue"] {
   --nc-bg: transparent;
-  --nc-primary: 152, 68%, 42%;      /* Emerald Green */
-  --nc-primary-deep: 155, 82%, 31%; /* Deep Emerald for crisp threads & pulses on light bg */
+  --nc-primary: 210, 70%, 55%;      /* Exact NeuralWatermark Sea Blue (#3c8ce0) */
+  --nc-primary-deep: 210, 71%, 48%; /* Crisp luminous Sea Blue for pulses on light bg */
+  --nc-cube-top: rgba(255, 255, 255, 0.94);
+  --nc-cube-bottom: rgba(240, 247, 254, 0.8);
+}
+
+[data-accent="emerald"] {
+  --nc-primary: 152, 68%, 42%;
+  --nc-primary-deep: 155, 82%, 31%;
   --nc-cube-top: rgba(255, 255, 255, 0.92);
   --nc-cube-bottom: rgba(236, 253, 245, 0.75);
 }
 
+[data-accent="indigo"] {
+  --nc-primary: 239, 84%, 62%;
+  --nc-primary-deep: 243, 75%, 48%;
+  --nc-cube-top: rgba(255, 255, 255, 0.92);
+  --nc-cube-bottom: rgba(238, 242, 255, 0.78);
+}
+
+[data-accent="slate"] {
+  --nc-primary: 215, 22%, 48%;
+  --nc-primary-deep: 215, 28%, 32%;
+  --nc-cube-top: rgba(255, 255, 255, 0.92);
+  --nc-cube-bottom: rgba(241, 245, 249, 0.78);
+}
+
 .dark {
   --nc-bg: transparent;
+  --nc-primary: 210, 75%, 64%;
+  --nc-primary-deep: 210, 70%, 55%;
+  --nc-cube-top: rgba(15, 23, 42, 0.94);
+  --nc-cube-bottom: rgba(18, 69, 120, 0.32);
+}
+
+.dark[data-accent="emerald"] {
   --nc-primary: 152, 68%, 48%;
   --nc-primary-deep: 155, 80%, 38%;
   --nc-cube-top: rgba(15, 23, 20, 0.92);

@@ -3,26 +3,29 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CIOB GMAO Light UI Excel</title>
-  <meta name="description" content="Application CIOB GMAO Light UI Excel avec Twin Tables, recalcul dynamique des formules Excel en temps réel et compatibilité 100% Offline">
-  <meta property="og:title" content="CIOB GMAO Light UI Excel">
-  <meta property="og:description" content="Application CIOB GMAO Light UI Excel avec Twin Tables, recalcul dynamique des formules Excel en temps réel et compatibilité 100% Offline">
-  <meta name="theme-color" content="#047857">
+  <title>NEXUS GMAO — Plateforme de Maintenance Industrielle</title>
+  <meta name="description" content="Plateforme NEXUS GMAO de maintenance industrielle, gestion PDR, Twin Tables temps réel et architecture 100% Offline">
+  <meta property="og:title" content="NEXUS GMAO — Plateforme de Maintenance Industrielle">
+  <meta property="og:description" content="Plateforme NEXUS GMAO de maintenance industrielle, gestion PDR, Twin Tables temps réel et architecture 100% Offline">
+  <meta name="theme-color" content="#3c8ce0">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="CIOB GMAO">
+  <meta name="apple-mobile-web-app-title" content="NEXUS GMAO">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://api.dicebear.com https://fonts.gstatic.com https://www.gstatic.com; connect-src 'self' blob: data: https://fonts.googleapis.com https://fonts.gstatic.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self';">
   <script>
     (function() {
       try {
         var theme = localStorage.getItem('gmao_theme') || 'light';
+        var sidebarDark = theme === 'dark' || theme === 'sidebar_dark';
+        document.documentElement.setAttribute('data-theme', theme);
+        document.documentElement.setAttribute('data-sidebar-theme', sidebarDark ? 'dark' : 'light');
         if (theme === 'dark') {
           document.documentElement.classList.add('dark');
         } else {
           document.documentElement.classList.remove('dark');
         }
-        var accent = localStorage.getItem('gmao_accent_color') || 'emerald';
+        var accent = localStorage.getItem('gmao_accent_color') || 'blue';
         document.documentElement.setAttribute('data-accent', accent);
         var density = localStorage.getItem('gmao_density') || 'comfortable';
         document.documentElement.setAttribute('data-density', density);
@@ -228,9 +231,9 @@
 <body class="bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 antialiased min-h-screen">
   <div id="root">
     <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;">
-      <div style="background:#ffffff;border:1px solid #e2e8f0;border-top:4px solid #059669;border-radius:20px;padding:32px 28px;max-width:380px;width:100%;box-shadow:0 12px 32px -8px rgba(15,23,42,0.08);">
-        <div style="width:40px;height:40px;margin:0 auto 16px auto;border:3px solid #d1fae5;border-top-color:#059669;border-radius:50%;animation:gmaoBootSpin 0.8s linear infinite;"></div>
-        <div style="font-size:18px;font-weight:800;color:#0f172a;letter-spacing:-0.02em;">CIOB <span style="color:#047857;">GMAO NEXUS</span></div>
+      <div style="background:#ffffff;border:1px solid #e2e8f0;border-top:4px solid #3c8ce0;border-radius:20px;padding:32px 28px;max-width:380px;width:100%;box-shadow:0 12px 32px -8px rgba(15,23,42,0.08);">
+        <div style="width:40px;height:40px;margin:0 auto 16px auto;border:3px solid #deedfc;border-top-color:#3c8ce0;border-radius:50%;animation:gmaoBootSpin 0.8s linear infinite;"></div>
+        <div style="font-size:18px;font-weight:800;color:#0f172a;letter-spacing:-0.02em;">NEXUS <span style="color:#3c8ce0;">GMAO</span></div>
         <div style="font-size:12px;color:#64748b;margin-top:6px;font-family:monospace;">Initialisation de l’environnement SSOT...</div>
       </div>
     </div>

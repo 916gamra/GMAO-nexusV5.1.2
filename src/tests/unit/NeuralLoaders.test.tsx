@@ -119,7 +119,8 @@ describe('Neural Intro Splash & Route Watermark System', () => {
     });
 
     expect(container.querySelector('[data-testid="real-ssot-splash"]')).toBeNull();
-    expect(container.textContent).toContain('CIOB');
+    expect(container.textContent).toContain('NEXUS');
+    expect(container.textContent).toContain('GMAO');
 
     const skipBtn = container.querySelector('button[type="button"]') as HTMLButtonElement;
     act(() => {
@@ -208,7 +209,7 @@ describe('Neural Intro Splash & Route Watermark System', () => {
     });
 
     // Stage 2: Operational SSOT SplashScreen
-    expect(container.textContent).toContain('CIOB GMAO LIGHT');
+    expect(container.textContent).toContain('NEXUS GMAO');
     const skipSplashBtn = Array.from(container.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Accéder directement')
     ) as HTMLButtonElement;

@@ -366,7 +366,11 @@ export default function MonthlyExecutiveReportView({
 
         <div className="flex items-center gap-3.5 min-w-0 relative z-10">
           <div className="print:hidden">
-            <PageHeaderIcon icon={FileBarChart2} colorClass="text-indigo-600" />
+            <PageHeaderIcon
+              icon={FileBarChart2}
+              colorClass="text-indigo-600 dark:text-indigo-400"
+              fillClass="fill-indigo-500/15"
+            />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2.5 flex-wrap">

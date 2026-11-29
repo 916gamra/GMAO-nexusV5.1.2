@@ -19,10 +19,10 @@ export function AppBootGuard({ children, skipIntro = false }: AppBootGuardProps)
     return (
       <NeuralLoader
         mode="fullscreen"
-        appName="CIOB"
-        appAccent="GMAO NEXUS"
+        appName="NEXUS"
+        appAccent="GMAO"
         tagline="Maintenance Industrielle & Jumeau Numérique"
-        version="CIOB GMAO Nexus v5.0 • Architecture SSOT"
+        version="NEXUS GMAO v5.1.2 • Architecture SSOT"
         onComplete={() => setIsIntroActive(false)}
       />
     );

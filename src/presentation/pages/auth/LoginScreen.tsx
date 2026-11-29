@@ -4,7 +4,6 @@ import {
   Key,
   KeyRound,
   ArrowRight,
-  Store,
   AlertTriangle,
   User,
   Eye,
@@ -34,6 +33,7 @@ import {
   useWorkspaceProfile,
 } from '../../../core/workspace/workspaceProfile';
 import FactoryResetDualKeyModal from '../../components/auth/FactoryResetDualKeyModal';
+import NexusBrandIcon from '../../components/common/icons/NexusBrandIcon';
 
 const ROLE_TILES = [
   {
@@ -165,7 +165,7 @@ export default function LoginScreen() {
   // First-Run Activation Wizard State (when !isSystemActivated)
   const [setupLicenseKey, setSetupLicenseKey] = useState('');
   const [setupLicenseConfirm, setSetupLicenseConfirm] = useState('');
-  const [setupOrganization, setSetupOrganization] = useState('Atelier Industriel CIOB');
+  const [setupOrganization, setSetupOrganization] = useState('Atelier Industriel Nexus');
   const [setupAdminPassword, setSetupAdminPassword] = useState('');
   const [setupAdminConfirm, setSetupAdminConfirm] = useState('');
   const [setupRememberLicense, setSetupRememberLicense] = useState(false);
@@ -423,7 +423,7 @@ export default function LoginScreen() {
       await activateLicenseAndAdmin({
         licenseKey: cleanLic,
         adminPassword: cleanAdminPass,
-        organizationLabel: setupOrganization.trim() || 'Atelier Industriel CIOB',
+        organizationLabel: setupOrganization.trim() || 'Atelier Industriel Nexus',
         rememberLicenseOnDevice: setupRememberLicense,
       });
 
@@ -536,18 +536,30 @@ export default function LoginScreen() {
   return (
     <div className="min-h-screen w-full bg-slate-100 text-slate-800 flex items-center justify-center p-3 sm:p-6 font-sans relative overflow-hidden select-none">
       {/* Background Subtle Grid & Ambient Tones */}
-      <div className="absolute inset-0 opacity-[0.03] pointer-events-none bg-[radial-gradient(#107c41_1px,transparent_1px)] [background-size:20px_20px]" />
-      <div className="absolute -top-32 -right-32 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute -bottom-32 -left-32 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute inset-0 opacity-[0.035] pointer-events-none bg-[radial-gradient(var(--color-accent-600)_1px,transparent_1px)] [background-size:20px_20px]" />
+      <div
+        className="absolute -top-32 -right-32 w-96 h-96 rounded-full blur-3xl pointer-events-none opacity-15"
+        style={{ background: 'var(--color-accent-500)' }}
+      />
+      <div
+        className="absolute -bottom-32 -left-32 w-96 h-96 rounded-full blur-3xl pointer-events-none opacity-10"
+        style={{ background: 'var(--color-accent-700)' }}
+      />
 
       <div className="w-full max-w-xl bg-white border border-slate-200 rounded-3xl shadow-2xl overflow-hidden z-10 flex flex-col my-4">
         {/* Top Header Banner */}
-        <div className="bg-gradient-to-r from-emerald-800 via-emerald-700 to-green-900 p-5 sm:p-6 text-white text-center relative shadow-xs">
+        <div
+          className="p-5 sm:p-6 text-white text-center relative shadow-xs"
+          style={{
+            background:
+              'linear-gradient(135deg, var(--color-accent-800) 0%, var(--color-accent-700) 52%, var(--color-accent-950) 100%)',
+          }}
+        >
           <div className="flex items-center justify-between mb-2 flex-wrap gap-2">
-            <div className="flex items-center gap-2 bg-white/10 border border-white/20 px-3 py-1 rounded-full backdrop-blur-xs">
-              <Store className="w-4 h-4 text-emerald-200" />
+            <div className="flex items-center gap-2 bg-white/12 border border-white/25 pl-1.5 pr-3 py-1 rounded-full backdrop-blur-xs">
+              <NexusBrandIcon size="sm" variant="nexus-blue" className="!w-5 !h-5" />
               <span className="text-[11px] font-mono font-bold text-white tracking-wide">
-                CIOB GMAO NEXUS
+                NEXUS GMAO
               </span>
             </div>
 
@@ -562,7 +574,7 @@ export default function LoginScreen() {
                 </span>
               )}
               <div className="bg-white/15 border border-white/20 px-3 py-1 rounded-full flex items-center gap-1.5 backdrop-blur-xs">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-200" />
+                <ShieldCheck className="w-3.5 h-3.5 text-white/90" />
                 <span className="text-[10px] font-mono font-bold text-white">
                   {isSystemActivated && licenseRecord?.licenseKeyId
                     ? `Double Clé • ${licenseRecord.licenseKeyId}`
@@ -760,8 +772,8 @@ export default function LoginScreen() {
                     type="text"
                     value={setupOrganization}
                     onChange={(e) => setSetupOrganization(e.target.value)}
-                    placeholder="Ex: Atelier Industriel CIOB"
-                    className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-10 pr-4 py-2 text-xs font-mono text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white"
+                    placeholder="Ex: Atelier Industriel Nexus"
+                    className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-10 pr-4 py-2 text-xs font-mono text-slate-900 focus:outline-none focus:border-accent-main focus:bg-white"
                   />
                 </div>
               </div>
@@ -770,13 +782,13 @@ export default function LoginScreen() {
               <div className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/60 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-bold text-slate-800 uppercase font-mono flex items-center gap-1.5">
-                    <KeyRound className="w-3.5 h-3.5 text-emerald-700" />
+                    <KeyRound className="w-3.5 h-3.5 text-accent-main" />
                     <span>Clé 1 : Code d&apos;Activation Local</span>
                   </span>
                   <button
                     type="button"
                     onClick={() => setupLicenseFileInputRef.current?.click()}
-                    className="text-[10.5px] font-bold text-emerald-700 hover:text-emerald-900 bg-white border border-emerald-200 px-2.5 py-1 rounded-lg flex items-center gap-1 cursor-pointer shadow-2xs"
+                    className="text-[10.5px] font-bold text-accent-main hover:opacity-90 bg-white border border-accent-subtle px-2.5 py-1 rounded-lg flex items-center gap-1 cursor-pointer shadow-2xs"
                   >
                     <FileKey className="w-3 h-3" />
                     <span>Charger .lic / .json</span>
@@ -793,8 +805,8 @@ export default function LoginScreen() {
                         setSetupLicenseKey(e.target.value);
                         if (errorMsg) setErrorMsg(null);
                       }}
-                      placeholder="Code d'activation (ex: CIOB-2026-9981)"
-                      className="w-full bg-white border border-slate-300 rounded-xl pl-3.5 pr-9 py-2 text-xs font-mono text-slate-900 focus:outline-none focus:border-emerald-600"
+                      placeholder="Code d'activation (ex: NXS-2026-9981)"
+                      className="w-full bg-white border border-slate-300 rounded-xl pl-3.5 pr-9 py-2 text-xs font-mono text-slate-900 focus:outline-none focus:border-accent-main"
                     />
                     <button
                       type="button"
@@ -943,7 +955,7 @@ export default function LoginScreen() {
                 type="submit"
                 id="btn-setup-pin"
                 disabled={isLoading || !activationChecks.allValid}
-                className="w-full bg-emerald-700 hover:bg-emerald-800 active:bg-emerald-900 text-white font-bold py-3 px-4 rounded-xl text-xs transition shadow-md hover:shadow-lg flex items-center justify-center gap-2 group cursor-pointer disabled:opacity-50"
+                className="w-full bg-accent-main hover:bg-accent-hover text-white font-bold py-3 px-4 rounded-xl text-xs transition shadow-md hover:shadow-lg flex items-center justify-center gap-2 group cursor-pointer disabled:opacity-50"
               >
                 <span>
                   {isLoading
@@ -1536,7 +1548,7 @@ export default function LoginScreen() {
                       !licenseKey.trim() ||
                       !password
                     }
-                    className="w-full bg-emerald-700 hover:bg-emerald-800 active:bg-emerald-900 text-white font-bold py-3 px-4 rounded-xl text-xs transition shadow-md hover:shadow-lg flex items-center justify-center gap-2 group cursor-pointer disabled:opacity-50"
+                    className="w-full bg-accent-main hover:bg-accent-hover text-white font-bold py-3 px-4 rounded-xl text-xs transition shadow-md hover:shadow-lg flex items-center justify-center gap-2 group cursor-pointer disabled:opacity-50"
                   >
                     <span>
                       {isLoading
@@ -1558,7 +1570,7 @@ export default function LoginScreen() {
         {/* Footer info — preserves discreet, intentionally subtle troubleshooting reset control */}
         <div className="p-3 bg-slate-50 border-t border-slate-200 flex flex-col gap-2">
           <div className="text-center text-[11px] text-slate-500 font-mono">
-            CIOB GMAO Nexus • Portail à Double Clé (Clé 1 AND Clé 2)
+            NEXUS GMAO • Portail à Double Clé (Clé 1 AND Clé 2)
           </div>
 
           <button

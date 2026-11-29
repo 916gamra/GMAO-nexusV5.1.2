@@ -4,6 +4,7 @@ import Sidebar from './Sidebar';
 import Header from './Header';
 import TabsCapsuleBar from './TabsCapsuleBar';
 import {
+  applyThemeModeToDocument,
   normalizeTabsCapsuleMode,
   type TabsCapsuleMode,
 } from './appearanceBootstrap';
@@ -81,9 +82,7 @@ export default function MainLayout({
   useEffect(() => {
     const handleAppearanceChanged = (e) => {
       if (e?.detail?.theme !== undefined && typeof document !== 'undefined') {
-        const nextTheme = e.detail.theme === 'dark' ? 'dark' : 'light';
-        document.documentElement.setAttribute('data-sidebar-theme', nextTheme);
-        document.documentElement.classList.remove('dark');
+        applyThemeModeToDocument(e.detail.theme, document);
       }
       if (e?.detail?.sidebarStyle !== undefined) {
         setSidebarStyle(e.detail.sidebarStyle);
@@ -378,23 +377,23 @@ export default function MainLayout({
       onDragLeave={handleDragLeave}
       onDragOver={handleDragOver}
       onDrop={handleDrop}
-      className="min-h-screen bg-[#FAFAF9] text-zinc-900 flex flex-col relative isolate select-none font-sans antialiased"
+      className="min-h-screen bg-[#FAFAF9] dark:bg-slate-950 text-zinc-900 dark:text-slate-100 flex flex-col relative isolate select-none font-sans antialiased"
     >
       {/* Drag & Drop Visual Dropzone Overlay */}
       {isDragOver && (
-        <div className="fixed inset-0 z-50 bg-emerald-950/80 backdrop-blur-md flex flex-col items-center justify-center p-6 text-white text-center animate-in fade-in duration-150 pointer-events-none">
-          <div className="w-24 h-24 rounded-3xl bg-emerald-500/20 border-2 border-dashed border-emerald-400 flex items-center justify-center mb-6 shadow-2xl animate-bounce">
-            <UploadCloud className="w-12 h-12 text-emerald-300" />
+        <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex flex-col items-center justify-center p-6 text-white text-center animate-in fade-in duration-150 pointer-events-none">
+          <div className="w-24 h-24 rounded-3xl bg-accent-main/20 border-2 border-dashed border-accent-400 flex items-center justify-center mb-6 shadow-2xl animate-bounce">
+            <UploadCloud className="w-12 h-12 text-accent-300" />
           </div>
           <h2 className="text-2xl font-black mb-2 tracking-tight">
             Glissez-déposez votre fichier ici
           </h2>
-          <p className="text-sm text-emerald-200/90 max-w-md mb-4">
+          <p className="text-sm text-slate-200/90 max-w-md mb-4">
             Importation automatique et instantanée de vos classeurs Excel (<code>.xlsx</code>, <code>.xls</code>) ou sauvegardes JSON.
           </p>
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-800/60 border border-emerald-500/30 text-xs font-mono text-emerald-200">
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-accent-main/25 border border-accent-400/40 text-xs font-mono text-accent-200">
             <FileSpreadsheet className="w-4 h-4" />
-            <span>Format GMAO Light Twin V2 pris en charge</span>
+            <span>Format NEXUS GMAO (Type A) pris en charge</span>
           </div>
         </div>
       )}
@@ -443,7 +442,7 @@ export default function MainLayout({
             </div>
             
             <p className="text-[9px] text-slate-400 mt-4 text-center font-medium leading-relaxed italic">
-              Veuillez patienter pendant la finalisation de l'opération Excel Twin...
+              Veuillez patienter pendant la finalisation de l&apos;opération NEXUS GMAO...
             </p>
           </div>
         </div>

@@ -2,6 +2,14 @@ import { STORAGE_KEYS } from '../../../infrastructure/persistence/storageKeys';
 import { storageService } from '../../../utils/storageService';
 import { AuthorizationService, type AuthActorInput } from '../../../core/security/AuthorizationService';
 import { isTechnicianRole } from '../../../core/security/technicianScope';
+import {
+  DEFAULT_ACCENT_ID,
+  isSidebarDarkForMode,
+  normalizeAccentColor,
+  normalizeThemeMode,
+  type AccentThemeId,
+  type WorkspaceThemeMode,
+} from '../../theme/themeRegistry';
 
 export type TabsCapsuleMode = 'inline' | 'floating_top' | 'floating_bottom';
 
@@ -14,9 +22,10 @@ export function normalizeTabsCapsuleMode(raw: unknown): TabsCapsuleMode {
 }
 
 export interface AppliedAppearanceDomState {
-  accentColor: string;
+  accentColor: AccentThemeId;
   density: 'comfortable' | 'compact';
-  theme: 'light' | 'dark';
+  theme: WorkspaceThemeMode;
+  sidebarTheme: 'light' | 'dark';
   animations: 'on' | 'off';
   deviceMode: string;
   sidebarStyle: string;
@@ -24,21 +33,47 @@ export interface AppliedAppearanceDomState {
 }
 
 /**
+ * Applies the 3-mode theme architecture (`light` | `sidebar_dark` | `dark`) atomically to <html>:
+ * - `light`: full Light workspace + Light sidebar (`data-theme="light"`, `data-sidebar-theme="light"`, no `.dark`)
+ * - `sidebar_dark`: Light workspace + Dark contrast sidebar (`data-theme="sidebar_dark"`, `data-sidebar-theme="dark"`, no `.dark`)
+ * - `dark`: full Deep Industrial Slate Dark Mode (`data-theme="dark"`, `data-sidebar-theme="dark"`, `.dark` enabled)
+ */
+export function applyThemeModeToDocument(
+  mode: WorkspaceThemeMode,
+  doc: Document | undefined = typeof document !== 'undefined' ? document : undefined
+): void {
+  if (!doc?.documentElement) return;
+  const normalized = normalizeThemeMode(mode);
+  const sidebarDark = isSidebarDarkForMode(normalized);
+  doc.documentElement.setAttribute('data-theme', normalized);
+  doc.documentElement.setAttribute('data-sidebar-theme', sidebarDark ? 'dark' : 'light');
+  if (normalized === 'dark') {
+    doc.documentElement.classList.add('dark');
+  } else {
+    doc.documentElement.classList.remove('dark');
+  }
+}
+
+/**
  * Hydrates root <html> visual attributes from canonical STORAGE_KEYS before React mounts
- * (Cold Boot SSOT) so F5 reloads preserve density, accent, dark sidebar/theme, tabs capsule mode, and animation prefs.
+ * (Cold Boot SSOT) so F5 reloads preserve density, accent, 3-mode theme, tabs capsule mode, and animation prefs.
  */
 export function applyAppearanceDomFromStorage(
   doc: Document | undefined = typeof document !== 'undefined' ? document : undefined
 ): AppliedAppearanceDomState {
-  const accentColor = String(storageService.getItem(STORAGE_KEYS.ACCENT_COLOR) || 'emerald');
+  const accentColor = normalizeAccentColor(
+    storageService.getItem(STORAGE_KEYS.ACCENT_COLOR) || DEFAULT_ACCENT_ID
+  );
   const rawDensity = String(storageService.getItem(STORAGE_KEYS.DENSITY) || 'comfortable');
   const density: 'comfortable' | 'compact' = rawDensity === 'compact' ? 'compact' : 'comfortable';
-  const rawTheme = String(
-    storageService.getItem(STORAGE_KEYS.THEME) ||
-      storageService.getItem(STORAGE_KEYS.SIDEBAR_THEME) ||
-      'light'
-  );
-  const theme: 'light' | 'dark' = rawTheme === 'dark' ? 'dark' : 'light';
+  const storedTheme = storageService.getItem(STORAGE_KEYS.THEME);
+  const storedSidebarTheme = storageService.getItem(STORAGE_KEYS.SIDEBAR_THEME);
+  const theme: WorkspaceThemeMode = storedTheme
+    ? normalizeThemeMode(storedTheme)
+    : storedSidebarTheme === 'dark'
+      ? 'sidebar_dark'
+      : 'light';
+  const sidebarTheme: 'light' | 'dark' = isSidebarDarkForMode(theme) ? 'dark' : 'light';
   const animations: 'on' | 'off' =
     storageService.getItem(STORAGE_KEYS.ANIMATIONS) === 'false' ? 'off' : 'on';
   const deviceMode = String(storageService.getItem(STORAGE_KEYS.DEVICE_MODE) || 'auto');
@@ -53,13 +88,20 @@ export function applyAppearanceDomFromStorage(
     doc.documentElement.setAttribute('data-animations', animations);
     doc.documentElement.setAttribute('data-device-mode', deviceMode);
     doc.documentElement.setAttribute('data-sidebar-style', sidebarStyle);
-    doc.documentElement.setAttribute('data-sidebar-theme', theme);
     doc.documentElement.setAttribute('data-tabs-capsule-mode', tabsCapsuleMode);
-    // Keep workspace strictly coherent in Light UI Excel; dark contrast is scoped to navigation/sidebars via data-sidebar-theme="dark"
-    doc.documentElement.classList.remove('dark');
+    applyThemeModeToDocument(theme, doc);
   }
 
-  return { accentColor, density, theme, animations, deviceMode, sidebarStyle, tabsCapsuleMode };
+  return {
+    accentColor,
+    density,
+    theme,
+    sidebarTheme,
+    animations,
+    deviceMode,
+    sidebarStyle,
+    tabsCapsuleMode,
+  };
 }
 
 /**

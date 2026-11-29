@@ -46,7 +46,16 @@ import {
   useWorkspaceProfile,
   isTabVisibleInWorkspace,
 } from '../../../core/workspace/workspaceProfile';
-import { canViewMakerCheckerValidation } from './appearanceBootstrap';
+import {
+  applyThemeModeToDocument,
+  canViewMakerCheckerValidation,
+} from './appearanceBootstrap';
+import {
+  isSidebarDarkForMode,
+  normalizeThemeMode,
+  type WorkspaceThemeMode,
+} from '../../theme/themeRegistry';
+import NexusBrandIcon from '../common/icons/NexusBrandIcon';
 import { PARENT_MODULES, SIDEBAR_NAV_GROUPS, type ParentModuleDef } from './navConfig';
 import { useTranslation } from '../../../i18n/I18nContext';
 
@@ -55,6 +64,7 @@ interface SidebarItemVisualMeta {
   isSubItem?: boolean;
   l1ColorLight?: string;
   l1ColorDark?: string;
+  dualToneFill?: string;
   labelKey?: string;
   defaultLabel?: string;
   hideForTech?: boolean;
@@ -69,12 +79,16 @@ const SIDEBAR_ITEM_VISUALS: Record<string, SidebarItemVisualMeta> = {
     isSubItem: false,
     l1ColorLight: 'text-blue-600',
     l1ColorDark: 'text-blue-400',
+    dualToneFill: 'fill-blue-500/15',
     labelKey: 'nav.dashboard',
     defaultLabel: 'Dashboard',
   },
   validation_center: {
     icon: ShieldCheck,
     isSubItem: true,
+    l1ColorLight: 'text-rose-600',
+    l1ColorDark: 'text-rose-400',
+    dualToneFill: 'fill-rose-500/15',
     hideForTech: true,
     testId: 'sidebar-validation-center-btn',
     labelKey: 'nav.subtabs.validation_center_short',
@@ -83,6 +97,9 @@ const SIDEBAR_ITEM_VISUALS: Record<string, SidebarItemVisualMeta> = {
   shift_weekly_report: {
     icon: Clock,
     isSubItem: true,
+    l1ColorLight: 'text-amber-600',
+    l1ColorDark: 'text-amber-400',
+    dualToneFill: 'fill-amber-500/15',
     hideForTech: true,
     labelKey: 'nav.subtabs.shift_weekly_report',
     defaultLabel: 'Rapport Vacation / Hebdo',
@@ -90,6 +107,9 @@ const SIDEBAR_ITEM_VISUALS: Record<string, SidebarItemVisualMeta> = {
   executive_report: {
     icon: FileBarChart2,
     isSubItem: true,
+    l1ColorLight: 'text-indigo-600',
+    l1ColorDark: 'text-indigo-400',
+    dualToneFill: 'fill-indigo-500/15',
     labelKey: 'nav.subtabs.executive_report',
     defaultLabel: 'Rapport Mensuel Exécutif',
   },
@@ -98,6 +118,7 @@ const SIDEBAR_ITEM_VISUALS: Record<string, SidebarItemVisualMeta> = {
     isSubItem: true,
     l1ColorLight: 'text-emerald-600',
     l1ColorDark: 'text-emerald-400',
+    dualToneFill: 'fill-emerald-500/15',
     labelKey: 'nav.finance',
     defaultLabel: 'Pilotage Coûts & Budgets',
   },
@@ -296,13 +317,11 @@ export default function MobileSidebarDrawer({
 }: any) {
   const { t } = useTranslation();
   const workspaceProfile = useWorkspaceProfile();
-  // Sidebar Dark / Light Theme state (persisted in storageService — NH-5 unified default 'light')
-  const [sidebarTheme, setSidebarTheme] = useState(() => {
-    return (
-      storageService.getItem(STORAGE_KEYS.SIDEBAR_THEME) ||
-      storageService.getItem(STORAGE_KEYS.THEME) ||
-      'light'
-    );
+  // 3-Mode Workspace Theme state (light | sidebar_dark | dark)
+  const [themeMode, setThemeMode] = useState<WorkspaceThemeMode>(() => {
+    const storedTheme = storageService.getItem(STORAGE_KEYS.THEME);
+    if (storedTheme) return normalizeThemeMode(storedTheme);
+    return storageService.getItem(STORAGE_KEYS.SIDEBAR_THEME) === 'dark' ? 'sidebar_dark' : 'light';
   });
 
   const canAccess = (tabId) => Boolean(currentUser) && AuthorizationService.canAccessTab(currentUser, tabId);
@@ -324,17 +343,13 @@ export default function MobileSidebarDrawer({
 
   useEffect(() => {
     const handleAppearanceChanged = (e) => {
-      if (e?.detail?.theme) {
-        setSidebarTheme(e.detail.theme);
+      if (e?.detail?.theme !== undefined) {
+        setThemeMode(normalizeThemeMode(e.detail.theme));
       }
     };
     window.addEventListener('gmao_appearance_changed', handleAppearanceChanged);
     return () => window.removeEventListener('gmao_appearance_changed', handleAppearanceChanged);
   }, []);
-
-  useEffect(() => {
-    storageService.setItem(STORAGE_KEYS.SIDEBAR_THEME, sidebarTheme);
-  }, [sidebarTheme]);
 
   // Accessibility: Close mobile drawer on Escape key
   useEffect(() => {
@@ -348,12 +363,13 @@ export default function MobileSidebarDrawer({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [mobileMenuOpen, setMobileMenuOpen]);
 
-  // NH-5: Broadcast theme change so FloatingSidebar and AppearanceLayoutSelector stay in sync
+  // NH-5: Broadcast full Light <-> Dark toggle so FloatingSidebar, MainLayout and AppearanceLayoutSelector stay in sync
   const toggleSidebarTheme = () => {
-    setSidebarTheme((prev) => {
-      const next = prev === 'dark' ? 'light' : 'dark';
-      storageService.setItem(STORAGE_KEYS.SIDEBAR_THEME, next);
+    setThemeMode((prev) => {
+      const next: WorkspaceThemeMode = prev === 'dark' ? 'light' : 'dark';
       storageService.setItem(STORAGE_KEYS.THEME, next);
+      storageService.setItem(STORAGE_KEYS.SIDEBAR_THEME, isSidebarDarkForMode(next) ? 'dark' : 'light');
+      applyThemeModeToDocument(next);
       window.dispatchEvent(
         new CustomEvent('gmao_appearance_changed', {
           detail: { theme: next },
@@ -368,7 +384,7 @@ export default function MobileSidebarDrawer({
     setMobileMenuOpen(false);
   };
 
-  const isDark = sidebarTheme === 'dark';
+  const isDark = isSidebarDarkForMode(themeMode);
 
   const isTabRouteActive = (tabName) => {
     if (currentTab === tabName) return true;
@@ -600,7 +616,7 @@ export default function MobileSidebarDrawer({
         }`}
       >
 
-        {/* Brand Header with Dedicated Offline SVG Excel GMAO Icon */}
+        {/* Brand Header with Official NEXUS GMAO Neural Atom Emblem */}
         <div
           id="sidebar-header-brand"
           className={`h-16 px-4 flex items-center justify-between border-b shrink-0 ${
@@ -608,87 +624,17 @@ export default function MobileSidebarDrawer({
           }`}
         >
           <div className="flex items-center gap-3">
-            {/* Custom Modern Excel Icon: 3D-styled green workbook with iconic X and grid */}
-            <div
-              id="excel-brand-logo"
-              className="relative w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-700 flex items-center justify-center text-white shadow-md shrink-0 ring-2 ring-emerald-500/30 overflow-hidden"
-            >
-              {/* Excel Grid Texture Behind */}
-              <div className="absolute inset-0 opacity-20 bg-[linear-gradient(to_right,#ffffff_1px,transparent_1px),linear-gradient(to_bottom,#ffffff_1px,transparent_1px)] bg-[size:5px_5px]" />
-
-              {/* Excel Badge & Symbol */}
-              <svg
-                id="excel-svg-icon"
-                className="w-6 h-6 text-white relative z-10 drop-shadow-xs"
-                viewBox="0 0 24 24"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-              >
-                {/* Excel Workbook Sheet */}
-                <rect
-                  x="3"
-                  y="3"
-                  width="18"
-                  height="18"
-                  rx="3.5"
-                  fill="currentColor"
-                  fillOpacity="0.15"
-                  stroke="currentColor"
-                  strokeWidth="1.75"
-                />
-                {/* Spreadsheet inner division */}
-                <line
-                  x1="9.5"
-                  y1="3"
-                  x2="9.5"
-                  y2="21"
-                  stroke="currentColor"
-                  strokeWidth="1.2"
-                  strokeOpacity="0.6"
-                  strokeDasharray="1.5 1.5"
-                />
-                <line
-                  x1="3"
-                  y1="9.5"
-                  x2="21"
-                  y2="9.5"
-                  stroke="currentColor"
-                  strokeWidth="1.2"
-                  strokeOpacity="0.6"
-                  strokeDasharray="1.5 1.5"
-                />
-                <line
-                  x1="3"
-                  y1="15.5"
-                  x2="21"
-                  y2="15.5"
-                  stroke="currentColor"
-                  strokeWidth="1.2"
-                  strokeOpacity="0.6"
-                  strokeDasharray="1.5 1.5"
-                />
-                {/* The Classic Excel 'X' Symbol in left panel */}
-                <path
-                  d="M12.5 7.5L18 16.5M18 7.5L12.5 16.5"
-                  stroke="currentColor"
-                  strokeWidth="2.25"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                {/* Left Mini Data Bars */}
-                <rect x="5" y="6" width="3" height="1.8" rx="0.5" fill="currentColor" />
-                <rect x="5" y="11" width="3" height="1.8" rx="0.5" fill="currentColor" />
-                <rect x="5" y="16" width="3" height="1.8" rx="0.5" fill="currentColor" />
-              </svg>
+            <div id="nexus-brand-logo">
+              <NexusBrandIcon size="md" variant="accent" animated />
             </div>
             <div>
               <div
                 id="brand-title-text"
-                className={`font-bold text-[15px] tracking-tight leading-tight flex items-center gap-1.5 flex-wrap ${isDark ? 'text-white' : 'text-slate-900'}`}
+                className={`font-black text-[15px] tracking-tight leading-tight flex items-center gap-1.5 flex-wrap ${isDark ? 'text-white' : 'text-slate-900'}`}
               >
-                <span>Ciob PDR</span>
-                <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                  XLS
+                <span>NEXUS</span>
+                <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded-md bg-accent-badge border tracking-wide">
+                  GMAO
                 </span>
                 {workspaceProfile.preset === 'SOLO_EXPERT' && (
                   <span
@@ -703,11 +649,11 @@ export default function MobileSidebarDrawer({
                 )}
               </div>
               <div
-                className={`text-[11px] font-semibold tracking-tight ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}
+                className="text-[11px] font-semibold tracking-tight text-accent-main"
               >
                 {workspaceProfile.preset === 'SOLO_EXPERT'
                   ? 'Solo Expert • Maintenance Terrain'
-                  : t('app.subtitle', 'Pièces de Rechange & GMAO')}
+                  : t('app.subtitle', 'Maintenance Industrielle & PDR')}
               </div>
             </div>
           </div>
@@ -716,7 +662,7 @@ export default function MobileSidebarDrawer({
             type="button"
             data-testid="mobile-drawer-close-btn"
             onClick={() => setMobileMenuOpen(false)}
-            className={`flex lg:hidden group w-8 h-8 rounded-full border items-center justify-center transition-all duration-200 cursor-pointer shrink-0 focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:outline-hidden ${
+            className={`flex lg:hidden group w-8 h-8 rounded-full border items-center justify-center transition-all duration-200 cursor-pointer shrink-0 focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:outline-hidden ${
               isDark
                 ? 'bg-slate-800/80 hover:bg-slate-700/90 border-slate-700/90 hover:border-slate-600 text-slate-300 hover:text-white shadow-2xs'
                 : 'bg-slate-50/95 hover:bg-slate-100 border-slate-200/90 hover:border-slate-300 text-slate-500 hover:text-slate-900 shadow-2xs hover:shadow-xs'
@@ -736,7 +682,7 @@ export default function MobileSidebarDrawer({
                 if (mobileMenuOpen) setMobileMenuOpen(false);
                 onToggleDesktopSidebar();
               }}
-              className={`hidden lg:flex group w-8 h-8 rounded-full border items-center justify-center transition-all duration-200 cursor-pointer shrink-0 focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:outline-hidden ${
+              className={`hidden lg:flex group w-8 h-8 rounded-full border items-center justify-center transition-all duration-200 cursor-pointer shrink-0 focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:outline-hidden ${
                 isDark
                   ? 'bg-slate-800/80 hover:bg-slate-700/90 border-slate-700/90 hover:border-slate-600 text-slate-300 hover:text-white shadow-2xs'
                   : 'bg-slate-50/95 hover:bg-slate-100 border-slate-200/90 hover:border-slate-300 text-slate-500 hover:text-slate-900 shadow-2xs hover:shadow-xs'
@@ -774,6 +720,7 @@ export default function MobileSidebarDrawer({
                 const isActive = isTabRouteActive(child.id);
                 const hasL1Color = Boolean(visual?.l1ColorLight || visual?.l1ColorDark);
                 const IconComp = visual?.icon || parentMod.icon;
+                const onDarkPill = (isDark && !isActive) || (!isDark && isActive);
                 const neutralL2Color = isActive
                   ? isDark
                     ? 'text-slate-900'
@@ -781,6 +728,10 @@ export default function MobileSidebarDrawer({
                   : isDark
                     ? 'text-slate-400'
                     : 'text-slate-500';
+                const semanticIconColor = onDarkPill
+                  ? visual?.l1ColorDark || parentMod.colorDark
+                  : visual?.l1ColorLight || parentMod.color;
+                const dualToneClass = visual?.dualToneFill || '';
                 const labelText = visual?.labelKey
                   ? t(visual.labelKey, visual.defaultLabel || child.label)
                   : child.label;
@@ -790,21 +741,23 @@ export default function MobileSidebarDrawer({
                     key={child.id}
                     type="button"
                     data-testid={visual?.testId || `sidebar-nav-${child.id}`}
+                    data-dark-preserve={isDark && isActive ? 'true' : undefined}
                     onClick={() => navTo(child.id)}
                     className={getTabClass(child.id, isSubItem)}
                   >
                     <span className={`flex items-center ${isSubItem ? 'gap-2' : 'gap-2.5'} min-w-0`}>
                       {visual?.useSortieIcon ? (
                         <SortieEntreeIcon
-                          className="w-3.5 h-3.5 shrink-0 sidebar-l2-icon"
-                          downColor={neutralL2Color}
-                          upColor={neutralL2Color}
+                          data-testid="sidebar-sortie-dualtone-icon"
+                          className="w-4 h-4 shrink-0"
+                          downColor={onDarkPill ? 'text-emerald-400' : 'text-emerald-600'}
+                          upColor={onDarkPill ? 'text-rose-400' : 'text-rose-600'}
                         />
                       ) : (
                         <IconComp
                           className={
                             hasL1Color
-                              ? `w-4 h-4 shrink-0 ${isDark ? visual?.l1ColorDark || parentMod.colorDark : visual?.l1ColorLight || parentMod.color}`
+                              ? `${isSubItem ? 'w-4 h-4' : 'w-4 h-4'} shrink-0 ${semanticIconColor} ${dualToneClass}`.trim()
                               : `w-3.5 h-3.5 shrink-0 sidebar-l2-icon ${neutralL2Color}`
                           }
                         />
@@ -865,7 +818,7 @@ export default function MobileSidebarDrawer({
               className={`font-semibold flex items-center gap-1.5 text-[12px] ${isDark ? 'text-slate-100' : 'text-slate-800'}`}
             >
               <Lightbulb className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-              <span>{t('nav.groups.tip_title', 'Astuce Excel Twin')}</span>
+              <span>{t('nav.groups.tip_title', 'Astuce Nexus GMAO')}</span>
             </div>
             <div
               className={`text-[11px] leading-relaxed ${isDark ? 'text-slate-400' : 'text-slate-500'}`}
@@ -889,8 +842,8 @@ export default function MobileSidebarDrawer({
                 }}
                 className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
                   isDark
-                    ? 'bg-slate-800/80 border-slate-700 text-emerald-400 hover:bg-slate-700'
-                    : 'bg-white border-slate-200 text-emerald-700 hover:bg-emerald-50'
+                    ? 'bg-slate-800/80 border-slate-700 text-accent-400 hover:bg-slate-700'
+                    : 'bg-white border-slate-200 text-accent-main hover:bg-accent-subtle'
                 }`}
                 title={t('header.export_excel', 'Export externe Type B (consultation Excel — non réimportable)')}
               >
@@ -1009,7 +962,7 @@ export default function MobileSidebarDrawer({
                   {currentUser.name}
                 </div>
                 <div
-                  className={`text-[9.5px] font-semibold truncate ${isDark ? 'text-emerald-400' : 'text-accent-main'}`}
+                  className="text-[9.5px] font-semibold truncate text-accent-main"
                 >
                   {currentUser.titleFr || currentUser.role}
                 </div>

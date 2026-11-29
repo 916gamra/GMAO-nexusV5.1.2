@@ -11,7 +11,15 @@ import {
   useWorkspaceProfile,
   isTabVisibleInWorkspace,
 } from '../../../core/workspace/workspaceProfile';
-import { canViewMakerCheckerValidation } from './appearanceBootstrap';
+import {
+  applyThemeModeToDocument,
+  canViewMakerCheckerValidation,
+} from './appearanceBootstrap';
+import {
+  isSidebarDarkForMode,
+  normalizeThemeMode,
+  type WorkspaceThemeMode,
+} from '../../theme/themeRegistry';
 
 const MODULE_THEME = {
   dashboard: {
@@ -239,12 +247,10 @@ export default function FloatingSidebar({
   const canAccessSettings =
     Boolean(currentUser) && AuthorizationService.canAccessTab(currentUser, 'settings');
 
-  const [sidebarTheme, setSidebarTheme] = useState(() => {
-    return (
-      storageService.getItem(STORAGE_KEYS.SIDEBAR_THEME) ||
-      storageService.getItem(STORAGE_KEYS.THEME) ||
-      'light'
-    );
+  const [themeMode, setThemeMode] = useState<WorkspaceThemeMode>(() => {
+    const storedTheme = storageService.getItem(STORAGE_KEYS.THEME);
+    if (storedTheme) return normalizeThemeMode(storedTheme);
+    return storageService.getItem(STORAGE_KEYS.SIDEBAR_THEME) === 'dark' ? 'sidebar_dark' : 'light';
   });
   const [sidebarBehavior, setSidebarBehavior] = useState(() => {
     return storageService.getItem(STORAGE_KEYS.SIDEBAR_BEHAVIOR) || 'push';
@@ -259,17 +265,19 @@ export default function FloatingSidebar({
   const effectiveExpanded = isExpanded;
 
   useEffect(() => {
-    storageService.setItem(STORAGE_KEYS.SIDEBAR_THEME, sidebarTheme);
-  }, [sidebarTheme]);
-
-  useEffect(() => {
     const handleAppearanceChanged = (e) => {
-      const savedTheme =
-        e?.detail?.theme ||
-        storageService.getItem(STORAGE_KEYS.SIDEBAR_THEME) ||
-        storageService.getItem(STORAGE_KEYS.THEME) ||
-        'light';
-      setSidebarTheme(savedTheme);
+      if (e?.detail?.theme !== undefined) {
+        setThemeMode(normalizeThemeMode(e.detail.theme));
+      } else {
+        const storedTheme = storageService.getItem(STORAGE_KEYS.THEME);
+        setThemeMode(
+          storedTheme
+            ? normalizeThemeMode(storedTheme)
+            : storageService.getItem(STORAGE_KEYS.SIDEBAR_THEME) === 'dark'
+              ? 'sidebar_dark'
+              : 'light'
+        );
+      }
       if (e?.detail?.sidebarBehavior !== undefined) {
         setSidebarBehavior(e.detail.sidebarBehavior);
       } else {
@@ -298,12 +306,13 @@ export default function FloatingSidebar({
     };
   }, [effectiveExpanded]);
 
-  // NH-5: Broadcast theme change so MobileSidebarDrawer and AppearanceLayoutSelector stay in sync
+  // NH-5: Broadcast full Light <-> Dark toggle so MobileSidebarDrawer, MainLayout and AppearanceLayoutSelector stay in sync
   const toggleSidebarTheme = () => {
-    setSidebarTheme((prev) => {
-      const next = prev === 'dark' ? 'light' : 'dark';
-      storageService.setItem(STORAGE_KEYS.SIDEBAR_THEME, next);
+    setThemeMode((prev) => {
+      const next: WorkspaceThemeMode = prev === 'dark' ? 'light' : 'dark';
       storageService.setItem(STORAGE_KEYS.THEME, next);
+      storageService.setItem(STORAGE_KEYS.SIDEBAR_THEME, isSidebarDarkForMode(next) ? 'dark' : 'light');
+      applyThemeModeToDocument(next);
       window.dispatchEvent(
         new CustomEvent('gmao_appearance_changed', {
           detail: { theme: next },
@@ -366,7 +375,7 @@ export default function FloatingSidebar({
   }, []);
 
   const activeParent = getParentModuleForTab(currentTab);
-  const isDark = sidebarTheme === 'dark';
+  const isDark = isSidebarDarkForMode(themeMode);
   const isSettings = currentTab === 'settings' || currentTab === 'appearance';
   const activeModuleTheme = isSettings
     ? MODULE_THEME.settings
@@ -469,7 +478,7 @@ export default function FloatingSidebar({
               sidebarBehavior === 'overlay'
                 ? 'w-[46px] h-[46px] rounded-[18px]'
                 : 'w-[54px] h-[54px] rounded-[22px]'
-            } border flex items-center justify-center transition-all duration-300 ease-out cursor-pointer shadow-md hover:shadow-xl hover:scale-105 active:scale-95 focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:outline-hidden ${
+            } border flex items-center justify-center transition-all duration-300 ease-out cursor-pointer shadow-md hover:shadow-xl hover:scale-105 active:scale-95 focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:outline-hidden ${
               isTranslucent
                 ? 'opacity-90 hover:opacity-100'
                 : 'opacity-100'
@@ -500,9 +509,9 @@ export default function FloatingSidebar({
               aria-hidden="true"
             />
 
-            {/* Subtle dock indicator dot at bottom */}
+            {/* Subtle dock indicator dot at bottom (10% dynamic accent) */}
             <span
-              className={`absolute bottom-1.5 w-1.5 h-1.5 rounded-full bg-emerald-500 ring-2 ring-white/80 dark:ring-slate-800 animate-pulse transition-opacity duration-500 ${
+              className={`absolute bottom-1.5 w-1.5 h-1.5 rounded-full bg-accent-main ring-2 ring-white/80 dark:ring-slate-800 transition-opacity duration-500 ${
                 isTranslucent ? 'opacity-65 group-hover:opacity-100' : 'opacity-100'
               }`}
               aria-hidden="true"
@@ -538,7 +547,7 @@ export default function FloatingSidebar({
               role="tooltip"
               className="absolute left-full ml-3 px-3 py-1.5 bg-slate-900/95 border border-slate-800 text-white text-[11px] font-bold rounded-xl opacity-0 pointer-events-none group-hover:opacity-100 transition-all duration-200 whitespace-nowrap z-50 shadow-[0_8px_20px_rgba(0,0,0,0.25)]"
             >
-              {activeLabel} <span className="text-emerald-400 font-normal ml-1">· Navigation</span>
+              {activeLabel} <span className="text-accent-400 font-normal ml-1">· Navigation</span>
             </div>
           </div>
         ) : (
@@ -574,7 +583,7 @@ export default function FloatingSidebar({
                   onClick={() => {
                     handleSelectParent(module);
                   }}
-                  className={`group relative w-10 h-10 shrink-0 rounded-full flex items-center justify-center transition-all duration-300 ease-out cursor-pointer focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:outline-hidden ${
+                  className={`group relative w-10 h-10 shrink-0 rounded-full flex items-center justify-center transition-all duration-300 ease-out cursor-pointer focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:outline-hidden ${
                     isActive
                       ? isDark
                         ? 'z-20 scale-105 bg-slate-700/90 border border-slate-600 shadow-xs'
@@ -670,7 +679,7 @@ export default function FloatingSidebar({
               setCurrentTab('settings');
               setIsExpanded(false);
             }}
-            className={`group relative w-10 h-10 rounded-full flex items-center justify-center transition-all duration-300 cursor-pointer focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:outline-hidden ${
+            className={`group relative w-10 h-10 rounded-full flex items-center justify-center transition-all duration-300 cursor-pointer focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:outline-hidden ${
               isSettings
                 ? isDark
                   ? 'z-20 scale-105 bg-slate-700/90 border border-slate-600 shadow-xs text-amber-300'

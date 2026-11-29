@@ -43,7 +43,7 @@ const TONE_STYLES: Record<
   default: {
     card: 'bg-white border-slate-200/90 shadow-[0_1px_3px_rgba(15,23,42,0.05),0_6px_16px_-6px_rgba(15,23,42,0.06)] hover:shadow-[0_2px_6px_rgba(15,23,42,0.06),0_10px_22px_-8px_rgba(15,23,42,0.08)]',
     header: 'border-slate-100 bg-white',
-    iconColor: 'text-sky-700',
+    iconColor: 'text-accent-main',
     title: 'text-slate-900',
     description: 'text-slate-500',
     footer: 'border-slate-100 bg-slate-50/60',
@@ -124,7 +124,7 @@ export function SettingsSectionCard({
 
 export const SETTINGS_BUTTON_STYLES = {
   primary:
-    'inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-sky-800 hover:bg-sky-900 text-white border border-sky-900 text-xs font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.10),inset_0_1px_0_rgba(255,255,255,0.12)] hover:shadow-[0_3px_8px_-2px_rgba(15,23,42,0.14)] active:translate-y-px active:scale-[0.99] transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:pointer-events-none select-none whitespace-nowrap',
+    'inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-accent-main hover:bg-accent-hover text-white border border-accent-main text-xs font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.10),inset_0_1px_0_rgba(255,255,255,0.12)] hover:shadow-[0_3px_8px_-2px_rgba(15,23,42,0.14)] active:translate-y-px active:scale-[0.99] transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:pointer-events-none select-none whitespace-nowrap',
   secondary:
     'inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-950 border border-slate-200/95 hover:border-slate-300 text-xs font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.05),inset_0_1px_0_rgba(255,255,255,0.9)] hover:shadow-[0_2px_6px_-1px_rgba(15,23,42,0.08)] active:bg-slate-100 active:scale-[0.99] transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:pointer-events-none select-none whitespace-nowrap',
   warning:
@@ -136,7 +136,7 @@ export const SETTINGS_BUTTON_STYLES = {
 };
 
 export const SETTINGS_INPUT_CLASS =
-  'w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white text-xs font-semibold text-slate-900 focus:outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-100 transition-all';
+  'w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white text-xs font-semibold text-slate-900 focus:outline-none focus:border-accent-main focus:ring-2 focus:ring-accent-500/20 transition-all';
 
 interface TabMetaEntry {
   category: 'factory' | 'advanced';
@@ -365,10 +365,10 @@ export function SettingsPageHeader({
   return (
     <div className="mb-6 pb-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-        <Icon className="w-6 h-6 text-sky-700 shrink-0" />
+        <Icon className="w-6 h-6 text-accent-main shrink-0" />
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-[10px] font-black uppercase tracking-wider text-sky-800">
+            <span className="text-[10px] font-black uppercase tracking-wider text-accent-main">
               {categoryLabel}
             </span>
           </div>

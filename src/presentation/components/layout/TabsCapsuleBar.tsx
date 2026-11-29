@@ -150,10 +150,10 @@ export default function TabsCapsuleBar({
           tabIndex={isActive ? 0 : -1}
           onKeyDown={(e) => handleChildTabKeyDown(e, index)}
           onClick={() => setCurrentTab(child.id)}
-          className={`whitespace-nowrap px-2.5 lg:px-3 xl:px-3.5 py-1 rounded-full text-[11px] lg:text-[12px] font-semibold transition-all duration-200 cursor-pointer shrink-0 inline-flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:outline-hidden ${
+          className={`whitespace-nowrap px-2.5 lg:px-3 xl:px-3.5 py-1 rounded-full text-[11px] lg:text-[12px] font-semibold transition-all duration-200 cursor-pointer shrink-0 inline-flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:outline-hidden ${
             isActive
-              ? 'bg-[#111111] text-white shadow-[0_4px_14px_rgba(0,0,0,0.25)] scale-[1.02]'
-              : 'text-zinc-600 hover:text-zinc-950 hover:bg-white/75'
+              ? 'bg-[#111111] dark:bg-accent-main text-white shadow-[0_4px_14px_rgba(0,0,0,0.25)] scale-[1.02]'
+              : 'text-zinc-600 dark:text-slate-300 hover:text-zinc-950 dark:hover:text-white hover:bg-white/75 dark:hover:bg-slate-700/70'
           }`}
         >
           <span>{t(`nav.subtabs.${child.id}`, child.label)}</span>
@@ -256,7 +256,7 @@ export default function TabsCapsuleBar({
           className="hidden md:inline-flex items-center gap-1.5 pl-2 pr-2.5 py-1 rounded-full bg-zinc-100/90 border border-zinc-200/80 text-[11px] font-bold text-zinc-700 shrink-0"
           title={parentLabel}
         >
-          <ParentIcon size={13} className={activeParent.color || 'text-emerald-600'} aria-hidden="true" />
+          <ParentIcon size={13} className={activeParent.color || 'text-accent-main'} aria-hidden="true" />
           <span className="max-w-[120px] truncate">{parentLabel}</span>
           {workspaceProfile.preset === 'SOLO_EXPERT' && (
             <span className="px-1 py-0.2 rounded bg-amber-100 text-amber-800 border border-amber-200 text-[9px] font-extrabold tracking-tight">
@@ -306,7 +306,7 @@ export default function TabsCapsuleBar({
             onClick={() =>
               commitModeChange(isFloatingBottom ? 'floating_top' : 'floating_bottom')
             }
-            className="w-7 h-7 rounded-full bg-zinc-100/90 hover:bg-emerald-50 border border-zinc-200/80 hover:border-emerald-300 flex items-center justify-center text-zinc-600 hover:text-emerald-700 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:outline-hidden"
+            className="w-7 h-7 rounded-full bg-zinc-100/90 dark:bg-slate-800 hover:bg-accent-subtle border border-zinc-200/80 dark:border-slate-700 hover:border-accent-subtle flex items-center justify-center text-zinc-600 dark:text-slate-300 hover:text-accent-main transition cursor-pointer focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:outline-hidden"
             title={
               isFloatingBottom
                 ? t('header.tabs_dock_top', 'Ancrer la capsule en haut (sous la barre supérieure)')
@@ -325,7 +325,7 @@ export default function TabsCapsuleBar({
             type="button"
             data-testid="tabs-capsule-pin-inline"
             onClick={() => commitModeChange('inline')}
-            className="hidden sm:flex w-7 h-7 rounded-full bg-zinc-100/90 hover:bg-slate-200/80 border border-zinc-200/80 flex items-center justify-center text-zinc-500 hover:text-zinc-900 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:outline-hidden"
+            className="hidden sm:flex w-7 h-7 rounded-full bg-zinc-100/90 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 border border-zinc-200/80 dark:border-slate-700 flex items-center justify-center text-zinc-500 dark:text-slate-300 hover:text-zinc-900 dark:hover:text-white transition cursor-pointer focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:outline-hidden"
             title={t('header.tabs_dock_inline', 'Réintégrer la capsule dans la barre supérieure')}
             aria-label={t('header.tabs_dock_inline', 'Réintégrer la capsule dans la barre supérieure')}
           >

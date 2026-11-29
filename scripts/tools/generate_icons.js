@@ -23,7 +23,7 @@ async function generate() {
       bottom: 51,
       left: 51,
       right: 51,
-      background: '#047857'
+      background: '#eef5fc'
     })
     .png()
     .toFile(path.join(process.cwd(), 'public', 'pwa-maskable-512x512.png'));

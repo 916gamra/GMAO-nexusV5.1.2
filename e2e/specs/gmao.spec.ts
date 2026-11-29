@@ -41,7 +41,7 @@ test.describe('CIOB GMAO Nexus v5.1.2 - Core E2E & SSOT Verification (E2E-P2)', 
     expect(openapiJson.info.title).toContain('CIOB GMAO');
 
     await page.goto('/');
-    await expect(page).toHaveTitle(/CIOB GMAO/i);
+    await expect(page).toHaveTitle(/NEXUS GMAO/i);
   });
 
   test('2) Completes two-stage boot sequence (AppBootGuard -> SplashScreen) and displays First-Run License Activation Gate', async ({

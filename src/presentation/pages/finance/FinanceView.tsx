@@ -1097,7 +1097,11 @@ export default function FinanceView({
         <div className="absolute -top-12 -right-12 w-48 h-48 bg-emerald-500/5 rounded-full blur-2xl pointer-events-none group-hover/header:bg-emerald-500/10 transition-colors duration-500" />
 
         <div className="flex items-center gap-3.5 min-w-0 relative z-10">
-          <PageHeaderIcon icon={Landmark} colorClass="text-emerald-700" />
+          <PageHeaderIcon
+            icon={Landmark}
+            colorClass="text-emerald-600 dark:text-emerald-400"
+            fillClass="fill-emerald-500/15"
+          />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="text-lg md:text-xl font-black tracking-tight text-slate-900">

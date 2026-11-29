@@ -400,11 +400,15 @@ export default function ShiftWeeklyReportView({
     <AnimatedPage className="space-y-5 max-w-[2200px] mx-auto pb-14 print:p-0 print:space-y-4">
       {/* 1. Clean Single-Row Floating Header Card (matching UtilisateursView & EquipmentView) */}
       <div className="bg-white border border-slate-200/90 rounded-2xl p-5 md:p-6 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out flex items-center justify-between gap-3 sm:gap-4 w-full relative overflow-hidden group/header print:shadow-none print:border-b-2 print:border-slate-900 print:rounded-none">
-        <div className="absolute -top-12 -right-12 w-48 h-48 bg-emerald-500/5 rounded-full blur-2xl pointer-events-none group-hover/header:bg-emerald-500/10 transition-colors duration-500 print:hidden" />
+        <div className="absolute -top-12 -right-12 w-48 h-48 bg-amber-500/5 rounded-full blur-2xl pointer-events-none group-hover/header:bg-amber-500/10 transition-colors duration-500 print:hidden" />
 
         <div className="flex items-center gap-3.5 min-w-0 relative z-10">
           <div className="print:hidden">
-            <PageHeaderIcon icon={Clock} colorClass="text-emerald-700" />
+            <PageHeaderIcon
+              icon={Clock}
+              colorClass="text-amber-600 dark:text-amber-400"
+              fillClass="fill-amber-500/15"
+            />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2.5 flex-wrap">
@@ -421,7 +425,7 @@ export default function ShiftWeeklyReportView({
                   Mode Solo Expert — Journal Terrain
                 </span>
               )}
-              <span className="px-2.5 py-0.5 rounded-md text-xs font-mono font-bold bg-emerald-50 text-emerald-900 border border-emerald-200">
+              <span className="px-2.5 py-0.5 rounded-md text-xs font-mono font-bold bg-amber-50 text-amber-900 border border-amber-200">
                 {periodLabel} ({report.daysCount} j)
               </span>
             </div>

@@ -1,29 +1,52 @@
 /* =========================================================
-   Neural Watermark & Route Shimmer System
+   NEXUS GMAO — Neural Watermark, Orbit Emblem & Route Shimmer
    100% independent of Tailwind arbitrary animations & --primary
-   Works reliably across Tailwind v3 and v4 in Light & Dark modes
+   Adapts cleanly to [data-accent] in Light Mode & Muted Gold in .dark
    ========================================================= */
 
-:root {
-  --wm-hue: 210 70% 55%; /* Sea Blue (#3b82f6) */
+:root,
+[data-accent="blue"] {
+  --wm-hue: 210 70% 55%; /* Bleu Nexus Sea Blue (#3c8ce0) */
   --wm-color: hsl(210 70% 55%);
   --wm-aura: hsl(210 70% 55% / 0.22);
-  --wm-ring-border: hsl(210 70% 55% / 0.14);
-  --wm-glass-bg: rgba(255, 255, 255, 0.7);
-  --wm-glass-border: rgba(203, 213, 225, 0.6);
+  --wm-ring-border: hsl(210 70% 55% / 0.16);
+  --wm-glass-bg: rgba(255, 255, 255, 0.72);
+  --wm-glass-border: rgba(203, 213, 225, 0.62);
   --wm-glass-shadow: 0 8px 30px rgba(25, 42, 76, 0.08);
   --wm-backdrop: hsl(220 13% 97% / 0.15);
 }
 
-.dark {
+[data-accent="emerald"] {
+  --wm-hue: 158 64% 42%; /* Vert Usine Emerald (#10b981) */
+  --wm-color: hsl(158 64% 42%);
+  --wm-aura: hsl(158 64% 42% / 0.20);
+  --wm-ring-border: hsl(158 64% 42% / 0.16);
+}
+
+[data-accent="indigo"] {
+  --wm-hue: 239 84% 62%; /* Indigo (#6366f1) */
+  --wm-color: hsl(239 84% 62%);
+  --wm-aura: hsl(239 84% 62% / 0.20);
+  --wm-ring-border: hsl(239 84% 62% / 0.16);
+}
+
+[data-accent="slate"] {
+  --wm-hue: 215 22% 46%; /* Ardoise (#475569) */
+  --wm-color: hsl(215 22% 46%);
+  --wm-aura: hsl(215 22% 46% / 0.18);
+  --wm-ring-border: hsl(215 22% 46% / 0.16);
+}
+
+.dark,
+.dark[data-accent] {
   --wm-hue: 32 40% 58%; /* Lustrous Muted Gold (#bd9468) */
   --wm-color: hsl(32 40% 58%);
   --wm-aura: rgba(189, 148, 104, 0.22);
-  --wm-ring-border: rgba(189, 148, 104, 0.16);
-  --wm-glass-bg: rgba(255, 255, 255, 0.05);
-  --wm-glass-border: rgba(189, 148, 104, 0.25);
-  --wm-glass-shadow: 0 8px 32px rgba(189, 148, 104, 0.14);
-  --wm-backdrop: hsl(0 0% 8% / 0.22);
+  --wm-ring-border: rgba(189, 148, 104, 0.18);
+  --wm-glass-bg: rgba(15, 23, 42, 0.72);
+  --wm-glass-border: rgba(189, 148, 104, 0.28);
+  --wm-glass-shadow: 0 8px 32px rgba(189, 148, 104, 0.16);
+  --wm-backdrop: hsl(222 47% 7% / 0.35);
 }
 
 /* --- Explicit @keyframes --- */

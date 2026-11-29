@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect } from 'react';
 import {
   Sun,
   Moon,
+  Contrast,
   Laptop,
   Smartphone,
   Monitor,
@@ -16,24 +17,38 @@ import {
   Sliders,
   Clock,
   Zap,
-  FileSpreadsheet,
 } from 'lucide-react';
 import { storageService } from '../../../utils/storageService';
 import { STORAGE_KEYS } from '../../../infrastructure/persistence/storageKeys';
-import { setShellMode, SHELL_OVERRIDE_STORAGE_KEY } from '../../../core/shell/shellPolicy';
 import {
+  isValidShellMode,
+  setShellMode,
+  SHELL_OVERRIDE_STORAGE_KEY,
+  type ShellMode,
+} from '../../../core/shell/shellPolicy';
+import {
+  applyThemeModeToDocument,
   normalizeTabsCapsuleMode,
   type TabsCapsuleMode,
 } from '../layout/appearanceBootstrap';
+import {
+  ACCENT_THEMES,
+  DEFAULT_ACCENT_ID,
+  isSidebarDarkForMode,
+  normalizeAccentColor,
+  normalizeThemeMode,
+  type AccentThemeId,
+  type WorkspaceThemeMode,
+} from '../../theme/themeRegistry';
+import NexusBrandIcon from '../common/icons/NexusBrandIcon';
 import {
   SettingsSectionCard,
   SETTINGS_BUTTON_STYLES,
 } from '../../pages/settings/components/settingsUi';
 
 /**
- * Composant de sélection et personnalisation de l'apparence
- * Design 100% Light UI Excel & Multi-Device Mode (Auto / Desktop / Mobile)
- * Entièrement Responsive (Mobile, Tablette, PC Bureau & Écrans Larges)
+ * Composant de sélection et personnalisation de l'apparence NEXUS GMAO
+ * Architecture 3 Modes (Clair Intégral / Contraste Barre Sombre / Sombre Intégral) + Règle 60-30-10
  */
 export function AppearanceLayoutSelector({
   onChange,
@@ -45,13 +60,14 @@ export function AppearanceLayoutSelector({
   className?: string;
 }) {
   // 1. Mode de rendu de l'appareil : 'auto' (détection dynamique) | 'desktop' (bureau forcé) | 'mobile' (compagnon terrain)
-  const [deviceMode, setDeviceMode] = useState(() => {
-    return storageService.getItem(STORAGE_KEYS.DEVICE_MODE) || 'auto';
+  const [deviceMode, setDeviceMode] = useState<ShellMode>(() => {
+    const raw = storageService.getItem(STORAGE_KEYS.DEVICE_MODE);
+    return isValidShellMode(raw) ? raw : 'auto';
   });
 
-  // 2. Thème visuel (Par défaut Light UI Excel)
-  const [theme, setTheme] = useState(() => {
-    return storageService.getItem(STORAGE_KEYS.THEME) || 'light';
+  // 2. Thème visuel : 'light' (Clair) | 'sidebar_dark' (Contraste barre sombre) | 'dark' (Sombre intégral)
+  const [theme, setTheme] = useState<WorkspaceThemeMode>(() => {
+    return normalizeThemeMode(storageService.getItem(STORAGE_KEYS.THEME));
   });
 
   // 3. Style du menu latéral : 'floating' (flottant rétractable) | 'standard' (fixe ancré déployé)
@@ -69,9 +85,9 @@ export function AppearanceLayoutSelector({
     return storageService.getItem(STORAGE_KEYS.DENSITY) || 'comfortable';
   });
 
-  // 6. Couleur d'accentuation : 'emerald' | 'blue' | 'indigo' | 'slate'
-  const [accentColor, setAccentColor] = useState(() => {
-    return storageService.getItem(STORAGE_KEYS.ACCENT_COLOR) || 'emerald';
+  // 6. Couleur d'accentuation : 'blue' (Bleu Nexus par défaut) | 'emerald' | 'indigo' | 'slate'
+  const [accentColor, setAccentColor] = useState<AccentThemeId>(() => {
+    return normalizeAccentColor(storageService.getItem(STORAGE_KEYS.ACCENT_COLOR));
   });
 
   // 7. Options ergonomiques additionnelles (Horloge et Animations)
@@ -88,23 +104,21 @@ export function AppearanceLayoutSelector({
     return normalizeTabsCapsuleMode(storageService.getItem(STORAGE_KEYS.TABS_CAPSULE_MODE));
   });
 
-  // Mise à jour des attributs DOM (Thème barre latérale, Densité, Accentuation, Animations, Capsule onglets et Appareil)
+  // Mise à jour des attributs DOM (Thème global/barre latérale, Densité, Accentuation, Animations, Capsule onglets et Appareil)
   const applyDOMPreferences = useCallback(
     (
-      currentDensity,
-      currentAccent,
-      currentDeviceMode,
-      currentSidebarStyle,
-      currentTheme,
+      currentDensity: string,
+      currentAccent: string,
+      currentDeviceMode: string,
+      currentSidebarStyle: string,
+      currentTheme: WorkspaceThemeMode,
       currentAnims = true,
       currentTabsMode: TabsCapsuleMode = 'inline'
     ) => {
       if (typeof document === 'undefined') return;
-      const nextTheme = currentTheme === 'dark' ? 'dark' : 'light';
-      document.documentElement.setAttribute('data-sidebar-theme', nextTheme);
-      document.documentElement.classList.remove('dark');
+      applyThemeModeToDocument(normalizeThemeMode(currentTheme), document);
       document.documentElement.setAttribute('data-density', currentDensity);
-      document.documentElement.setAttribute('data-accent', currentAccent);
+      document.documentElement.setAttribute('data-accent', normalizeAccentColor(currentAccent));
       document.documentElement.setAttribute('data-animations', currentAnims ? 'on' : 'off');
       document.documentElement.setAttribute('data-device-mode', currentDeviceMode);
       document.documentElement.setAttribute('data-sidebar-style', currentSidebarStyle);
@@ -140,12 +154,14 @@ export function AppearanceLayoutSelector({
     const handleExternalAppearanceChange = (e) => {
       const detail = e?.detail;
       if (!detail) return;
-      if (detail.theme !== undefined) setTheme(detail.theme);
-      if (detail.deviceMode !== undefined) setDeviceMode(detail.deviceMode);
+      if (detail.theme !== undefined) setTheme(normalizeThemeMode(detail.theme));
+    if (detail.deviceMode !== undefined && isValidShellMode(detail.deviceMode)) {
+        setDeviceMode(detail.deviceMode);
+      }
       if (detail.sidebarStyle !== undefined) setSidebarStyle(detail.sidebarStyle);
       if (detail.sidebarBehavior !== undefined) setSidebarBehavior(detail.sidebarBehavior);
       if (detail.density !== undefined) setDensity(detail.density);
-      if (detail.accentColor !== undefined) setAccentColor(detail.accentColor);
+      if (detail.accentColor !== undefined) setAccentColor(normalizeAccentColor(detail.accentColor));
       if (detail.animationsEnabled !== undefined) setAnimationsEnabled(Boolean(detail.animationsEnabled));
       if (detail.headerClockEnabled !== undefined) setHeaderClockEnabled(Boolean(detail.headerClockEnabled));
       if (detail.tabsCapsuleMode !== undefined) {
@@ -158,40 +174,44 @@ export function AppearanceLayoutSelector({
 
   // Sauvegarde globale et notification unique de tous les composants (Header, Sidebar, MainLayout)
   const persistAndDispatch = (
-    newDeviceMode,
-    newTheme,
-    newStyle,
-    newBehavior,
-    newDensity,
-    newAccent,
-    newAnims,
-    newClock,
+    newDeviceMode: ShellMode,
+    newTheme: WorkspaceThemeMode,
+    newStyle: string,
+    newBehavior: string,
+    newDensity: string,
+    newAccent: AccentThemeId,
+    newAnims: boolean,
+    newClock: boolean,
     extraDetail: Record<string, unknown> = {},
     newTabsMode: TabsCapsuleMode = tabsCapsuleMode
   ) => {
     const normalizedTabsMode = normalizeTabsCapsuleMode(newTabsMode);
+    const normalizedTheme = normalizeThemeMode(newTheme);
+    const normalizedAccent = normalizeAccentColor(newAccent);
+    const normalizedDeviceMode: ShellMode = isValidShellMode(newDeviceMode) ? newDeviceMode : 'auto';
+    const sidebarThemeValue = isSidebarDarkForMode(normalizedTheme) ? 'dark' : 'light';
     const previousDeviceMode = storageService.getItem(STORAGE_KEYS.DEVICE_MODE) || 'auto';
-    storageService.setItem(STORAGE_KEYS.DEVICE_MODE, newDeviceMode);
-    storageService.setItem(SHELL_OVERRIDE_STORAGE_KEY, newDeviceMode);
-    if (newDeviceMode !== previousDeviceMode || extraDetail.forceShellSync) {
-      setShellMode(newDeviceMode, { emitAppearanceEvent: false });
+    storageService.setItem(STORAGE_KEYS.DEVICE_MODE, normalizedDeviceMode);
+    storageService.setItem(SHELL_OVERRIDE_STORAGE_KEY, normalizedDeviceMode);
+    if (normalizedDeviceMode !== previousDeviceMode || extraDetail.forceShellSync) {
+      setShellMode(normalizedDeviceMode, { emitAppearanceEvent: false });
     }
-    storageService.setItem(STORAGE_KEYS.THEME, newTheme);
-    storageService.setItem(STORAGE_KEYS.SIDEBAR_THEME, newTheme);
+    storageService.setItem(STORAGE_KEYS.THEME, normalizedTheme);
+    storageService.setItem(STORAGE_KEYS.SIDEBAR_THEME, sidebarThemeValue);
     storageService.setItem(STORAGE_KEYS.SIDEBAR_STYLE, newStyle);
     storageService.setItem(STORAGE_KEYS.SIDEBAR_BEHAVIOR, newBehavior);
     storageService.setItem(STORAGE_KEYS.DENSITY, newDensity);
-    storageService.setItem(STORAGE_KEYS.ACCENT_COLOR, newAccent);
+    storageService.setItem(STORAGE_KEYS.ACCENT_COLOR, normalizedAccent);
     storageService.setItem(STORAGE_KEYS.ANIMATIONS, String(newAnims));
     storageService.setItem(STORAGE_KEYS.HEADER_CLOCK, String(newClock));
     storageService.setItem(STORAGE_KEYS.TABS_CAPSULE_MODE, normalizedTabsMode);
 
     applyDOMPreferences(
       newDensity,
-      newAccent,
+      normalizedAccent,
       newDeviceMode,
       newStyle,
-      newTheme,
+      normalizedTheme,
       newAnims,
       normalizedTabsMode
     );
@@ -200,11 +220,11 @@ export function AppearanceLayoutSelector({
       new CustomEvent('gmao_appearance_changed', {
         detail: {
           deviceMode: newDeviceMode,
-          theme: newTheme,
+          theme: normalizedTheme,
           sidebarStyle: newStyle,
           sidebarBehavior: newBehavior,
           density: newDensity,
-          accentColor: newAccent,
+          accentColor: normalizedAccent,
           animationsEnabled: newAnims,
           headerClockEnabled: newClock,
           tabsCapsuleMode: normalizedTabsMode,
@@ -216,11 +236,11 @@ export function AppearanceLayoutSelector({
     if (onChange) {
       onChange({
         deviceMode: newDeviceMode,
-        theme: newTheme,
+        theme: normalizedTheme,
         sidebarStyle: newStyle,
         sidebarBehavior: newBehavior,
         density: newDensity,
-        accentColor: newAccent,
+        accentColor: normalizedAccent,
         animationsEnabled: newAnims,
         headerClockEnabled: newClock,
         tabsCapsuleMode: normalizedTabsMode,
@@ -228,9 +248,10 @@ export function AppearanceLayoutSelector({
     }
   };
 
-  const handleDeviceModeChange = (newMode) => {
-    setDeviceMode(newMode);
-    persistAndDispatch(newMode, theme, sidebarStyle, sidebarBehavior, density, accentColor, animationsEnabled, headerClockEnabled);
+  const handleDeviceModeChange = (newMode: ShellMode) => {
+    const normalized = isValidShellMode(newMode) ? newMode : 'auto';
+    setDeviceMode(normalized);
+    persistAndDispatch(normalized, theme, sidebarStyle, sidebarBehavior, density, accentColor, animationsEnabled, headerClockEnabled);
     if (showToast) {
       if (newMode === 'auto') {
         showToast('Mode Auto (Adaptation intelligente au navigateur) activé', 'success');
@@ -242,14 +263,17 @@ export function AppearanceLayoutSelector({
     }
   };
 
-  const handleThemeChange = (newTheme) => {
-    setTheme(newTheme);
-    persistAndDispatch(deviceMode, newTheme, sidebarStyle, sidebarBehavior, density, accentColor, animationsEnabled, headerClockEnabled);
+  const handleThemeChange = (newTheme: WorkspaceThemeMode) => {
+    const normalized = normalizeThemeMode(newTheme);
+    setTheme(normalized);
+    persistAndDispatch(deviceMode, normalized, sidebarStyle, sidebarBehavior, density, accentColor, animationsEnabled, headerClockEnabled);
     if (showToast) {
-      if (newTheme === 'dark') {
-        showToast('Mode Sombre appliqué à la barre latérale et navigation', 'info');
+      if (normalized === 'dark') {
+        showToast('Thème Sombre Intégral actif (Ardoise industrielle)', 'info');
+      } else if (normalized === 'sidebar_dark') {
+        showToast('Mode Contraste actif (Espace clair + Barre latérale sombre)', 'info');
       } else {
-        showToast('Thème Light UI Excel actif', 'info');
+        showToast('Thème Clair Intégral actif', 'info');
       }
     }
   };
@@ -278,11 +302,13 @@ export function AppearanceLayoutSelector({
     }
   };
 
-  const handleAccentChange = (newAccent) => {
-    setAccentColor(newAccent);
-    persistAndDispatch(deviceMode, theme, sidebarStyle, sidebarBehavior, density, newAccent, animationsEnabled, headerClockEnabled);
+  const handleAccentChange = (newAccent: AccentThemeId) => {
+    const normalized = normalizeAccentColor(newAccent);
+    setAccentColor(normalized);
+    persistAndDispatch(deviceMode, theme, sidebarStyle, sidebarBehavior, density, normalized, animationsEnabled, headerClockEnabled);
     if (showToast) {
-      showToast("Couleur d'accentuation mise à jour", 'info');
+      const def = ACCENT_THEMES.find((item) => item.id === normalized);
+      showToast(`Thème d'accentuation « ${def?.label || normalized} » appliqué`, 'info');
     }
   };
 
@@ -336,7 +362,7 @@ export function AppearanceLayoutSelector({
     setSidebarStyle('floating');
     setSidebarBehavior('push');
     setDensity('comfortable');
-    setAccentColor('emerald');
+    setAccentColor(DEFAULT_ACCENT_ID);
     setAnimationsEnabled(true);
     setHeaderClockEnabled(true);
     setTabsCapsuleMode('inline');
@@ -348,7 +374,7 @@ export function AppearanceLayoutSelector({
       'floating',
       'push',
       'comfortable',
-      'emerald',
+      DEFAULT_ACCENT_ID,
       true,
       true,
       {
@@ -359,12 +385,15 @@ export function AppearanceLayoutSelector({
     );
 
     if (showToast) {
-      showToast("Préférences réinitialisées au standard Light UI Excel", 'success');
+      showToast('Préférences réinitialisées au standard Bleu Nexus', 'success');
     }
   };
 
+  const previewSidebarDark = isSidebarDarkForMode(theme);
+  const previewFullDark = theme === 'dark';
+
   const activeOptionCardClass =
-    'border-sky-700/75 bg-white ring-1 ring-sky-700/15 shadow-[0_2px_8px_-2px_rgba(15,23,42,0.08)]';
+    'border-accent-main bg-white ring-1 ring-accent-500/20 shadow-[0_2px_8px_-2px_rgba(15,23,42,0.08)]';
   const inactiveOptionCardClass =
     'border-slate-200/90 bg-slate-50/70 hover:bg-white hover:border-slate-300 shadow-[0_1px_2px_rgba(15,23,42,0.03)]';
 
@@ -631,7 +660,7 @@ export function AppearanceLayoutSelector({
                 )}
                 <div>
                   <div className="flex items-center gap-1.5 mb-1">
-                    <Layers className="w-3.5 h-3.5 text-emerald-600" />
+                    <Layers className="w-3.5 h-3.5 text-accent-main" />
                     <span className="font-bold text-xs text-slate-900">Flottante Haut</span>
                   </div>
                   <p className="text-[10.5px] text-slate-500 leading-normal">
@@ -656,7 +685,7 @@ export function AppearanceLayoutSelector({
                 )}
                 <div>
                   <div className="flex items-center gap-1.5 mb-1">
-                    <PanelBottom className="w-3.5 h-3.5 text-sky-700" />
+                    <PanelBottom className="w-3.5 h-3.5 text-accent-main" />
                     <span className="font-bold text-xs text-slate-900">Flottante Bas</span>
                   </div>
                   <p className="text-[10.5px] text-slate-500 leading-normal">
@@ -667,47 +696,83 @@ export function AppearanceLayoutSelector({
             </div>
           </SettingsSectionCard>
 
-          {/* SECTION 3 : THÈME VISUEL */}
+          {/* SECTION 3 : THÈME VISUEL (3 MODES : CLAIR / CONTRASTE / SOMBRE INTÉGRAL) */}
           <SettingsSectionCard
-            title="Thème d'affichage de la navigation"
-            description="Contraste visuel pour la barre latérale et les menus."
+            title="Mode d'affichage & Contraste"
+            description="Choisissez entre interface claire, contraste à barre latérale sombre ou mode sombre intégral."
             icon={<Sun className="w-4 h-4" />}
           >
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <button
                 type="button"
+                data-testid="appearance-theme-light"
                 onClick={() => handleThemeChange('light')}
-                className={`flex items-center justify-between p-3.5 rounded-xl border-2 transition-all cursor-pointer ${
+                className={`relative rounded-xl border-2 p-3.5 text-left transition-all cursor-pointer flex flex-col justify-between ${
                   theme === 'light' ? activeOptionCardClass : inactiveOptionCardClass
                 }`}
               >
-                <div className="flex items-center gap-2.5">
-                  <Sun className="w-4 h-4 text-sky-700" />
-                  <div className="text-left">
-                    <span className="block text-xs font-bold text-slate-900">Thème Clair (Standard)</span>
-                    <span className="block text-[10.5px] text-slate-500">Haute lisibilité en atelier</span>
+                {theme === 'light' && (
+                  <div className="absolute top-2.5 right-2.5 flex h-4 w-4 items-center justify-center rounded-full bg-accent-main text-white shadow-xs">
+                    <CheckCircle2 className="h-3 w-3" />
                   </div>
+                )}
+                <div>
+                  <div className="flex items-center gap-1.5 mb-1.5">
+                    <Sun className="w-4 h-4 text-amber-500" />
+                    <span className="font-bold text-xs text-slate-900">Thème Clair</span>
+                  </div>
+                  <p className="text-[10.5px] text-slate-500 leading-normal">
+                    Espace et navigation clairs, haute lisibilité en atelier.
+                  </p>
                 </div>
-                {theme === 'light' && <CheckCircle2 className="w-4 h-4 text-accent-main" />}
               </button>
 
               <button
                 type="button"
-                onClick={() => handleThemeChange('dark')}
-                className={`flex items-center justify-between p-3.5 rounded-xl border-2 transition-all cursor-pointer ${
-                  theme === 'dark'
-                    ? 'border-slate-700 bg-slate-100 ring-2 ring-slate-400/20'
-                    : 'border-slate-200 bg-white hover:border-slate-300'
+                data-testid="appearance-theme-sidebar-dark"
+                onClick={() => handleThemeChange('sidebar_dark')}
+                className={`relative rounded-xl border-2 p-3.5 text-left transition-all cursor-pointer flex flex-col justify-between ${
+                  theme === 'sidebar_dark' ? activeOptionCardClass : inactiveOptionCardClass
                 }`}
               >
-                <div className="flex items-center gap-2.5">
-                  <Moon className="w-4 h-4 text-slate-700" />
-                  <div className="text-left">
-                    <span className="block text-xs font-bold text-slate-900">Thème Sombre</span>
-                    <span className="block text-[10.5px] text-slate-500">Barre latérale sombre</span>
+                {theme === 'sidebar_dark' && (
+                  <div className="absolute top-2.5 right-2.5 flex h-4 w-4 items-center justify-center rounded-full bg-accent-main text-white shadow-xs">
+                    <CheckCircle2 className="h-3 w-3" />
                   </div>
+                )}
+                <div>
+                  <div className="flex items-center gap-1.5 mb-1.5">
+                    <Contrast className="w-4 h-4 text-accent-main" />
+                    <span className="font-bold text-xs text-slate-900">Contraste</span>
+                  </div>
+                  <p className="text-[10.5px] text-slate-500 leading-normal">
+                    Espace de travail clair avec barre latérale sombre.
+                  </p>
                 </div>
-                {theme === 'dark' && <CheckCircle2 className="w-4 h-4 text-slate-800" />}
+              </button>
+
+              <button
+                type="button"
+                data-testid="appearance-theme-dark"
+                onClick={() => handleThemeChange('dark')}
+                className={`relative rounded-xl border-2 p-3.5 text-left transition-all cursor-pointer flex flex-col justify-between ${
+                  theme === 'dark' ? activeOptionCardClass : inactiveOptionCardClass
+                }`}
+              >
+                {theme === 'dark' && (
+                  <div className="absolute top-2.5 right-2.5 flex h-4 w-4 items-center justify-center rounded-full bg-accent-main text-white shadow-xs">
+                    <CheckCircle2 className="h-3 w-3" />
+                  </div>
+                )}
+                <div>
+                  <div className="flex items-center gap-1.5 mb-1.5">
+                    <Moon className="w-4 h-4 text-indigo-500" />
+                    <span className="font-bold text-xs text-slate-900">Sombre Intégral</span>
+                  </div>
+                  <p className="text-[10.5px] text-slate-500 leading-normal">
+                    Interface ardoise profonde 100% adaptée aux postes de nuit.
+                  </p>
+                </div>
               </button>
             </div>
           </SettingsSectionCard>
@@ -718,7 +783,7 @@ export function AppearanceLayoutSelector({
           {/* SECTION 4 : APERÇU INTERACTIF EN DIRECT */}
           <SettingsSectionCard
             title="Aperçu en direct de l'espace de travail"
-            description="Prévisualisation immédiate de l'ergonomie sélectionnée."
+            description="Prévisualisation fidèle du thème (Clair / Contraste / Sombre), du menu et de la palette."
             icon={<Eye className="w-4 h-4" />}
             headerRight={
               <div className="flex items-center gap-2 text-xs text-slate-500 font-mono">
@@ -728,44 +793,76 @@ export function AppearanceLayoutSelector({
               </div>
             }
           >
-
-            {/* Maquette dynamique en Light UI Excel */}
-            <div className="h-56 w-full rounded-xl p-3 relative overflow-hidden border border-slate-200 bg-slate-50/90 text-slate-900 shadow-inner flex flex-col">
-              {/* Barre supérieure simulée (Excel Header) */}
+            {/* Maquette dynamique NEXUS GMAO fidèle aux 3 thèmes */}
+            <div
+              data-testid="appearance-live-preview"
+              data-preview-theme={previewFullDark ? 'dark' : 'light'}
+              className={`h-56 w-full rounded-xl p-3 relative overflow-hidden border shadow-inner flex flex-col transition-colors duration-300 ${
+                previewFullDark
+                  ? 'border-slate-700 bg-[#0b1120] text-slate-100'
+                  : 'border-slate-200 bg-slate-50/90 text-slate-900'
+              }`}
+            >
+              {/* Barre supérieure simulée */}
               <div
-                className={`h-8 flex items-center justify-between gap-2 text-[11px] font-semibold border border-slate-200 bg-white transition-all shrink-0 ${
+                className={`h-8 flex items-center justify-between gap-2 text-[11px] font-semibold border transition-all shrink-0 ${
+                  previewFullDark
+                    ? 'border-slate-800 bg-[#0f172a] text-slate-100'
+                    : 'border-slate-200 bg-white text-slate-900'
+                } ${
                   sidebarStyle === 'standard'
                     ? 'w-full rounded-none px-3 shadow-2xs border-b border-x-0 border-t-0'
                     : 'w-[calc(100%-0.5rem)] mx-auto rounded-full px-3 shadow-xs'
                 }`}
               >
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="w-2 h-2 rounded-full bg-accent-main" />
-                  <span className="font-bold text-slate-900">CIOB GMAO</span>
+                  <NexusBrandIcon size="sm" variant="accent" className="!w-5 !h-5" />
+                  <span className={`font-bold ${previewFullDark ? 'text-slate-100' : 'text-slate-900'}`}>
+                    NEXUS GMAO
+                  </span>
                 </div>
 
                 {/* Inline Tabs Capsule Preview */}
                 {tabsCapsuleMode === 'inline' && (
                   <div
                     data-testid="appearance-preview-tabs-inline"
-                    className="inline-flex items-center gap-0.5 p-0.5 rounded-full bg-zinc-100 border border-zinc-200 text-[8.5px]"
+                    className={`inline-flex items-center gap-0.5 p-0.5 rounded-full border text-[8.5px] ${
+                      previewFullDark
+                        ? 'bg-slate-800 border-slate-700'
+                        : 'bg-zinc-100 border-zinc-200'
+                    }`}
                   >
-                    <span className="px-2 py-0.5 rounded-full bg-zinc-900 text-white font-bold">Stock</span>
-                    <span className="px-1.5 py-0.5 text-zinc-500 font-semibold">Sortie</span>
-                    <span className="px-1.5 py-0.5 text-zinc-500 font-semibold">Types</span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full font-bold text-white ${
+                        previewFullDark ? 'bg-accent-main' : 'bg-zinc-900'
+                      }`}
+                    >
+                      Stock
+                    </span>
+                    <span className={`px-1.5 py-0.5 font-semibold ${previewFullDark ? 'text-slate-300' : 'text-zinc-500'}`}>
+                      Sortie
+                    </span>
+                    <span className={`px-1.5 py-0.5 font-semibold ${previewFullDark ? 'text-slate-300' : 'text-zinc-500'}`}>
+                      Types
+                    </span>
                   </div>
                 )}
 
-                <div className="flex items-center gap-1.5 font-mono text-[10px] text-slate-600 shrink-0">
+                <div className="flex items-center gap-1.5 font-mono text-[10px] shrink-0">
                   {headerClockEnabled && (
-                    <span className="flex items-center gap-1 text-slate-700 font-bold bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
+                    <span
+                      className={`flex items-center gap-1 font-bold px-1.5 py-0.5 rounded border ${
+                        previewFullDark
+                          ? 'text-slate-200 bg-slate-800 border-slate-700'
+                          : 'text-slate-700 bg-slate-100 border-slate-200'
+                      }`}
+                    >
                       <Clock className="w-2.5 h-2.5 text-accent-main" />
                       <span>14:30</span>
                     </span>
                   )}
-                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-accent-subtle text-accent-main border border-accent-subtle font-bold">
-                    <FileSpreadsheet className="w-2.5 h-2.5" />
-                    <span>XLS</span>
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-accent-badge font-bold text-[9px]">
+                    NXS
                   </span>
                 </div>
               </div>
@@ -776,38 +873,55 @@ export function AppearanceLayoutSelector({
                   data-testid="appearance-preview-tabs-floating-top"
                   className="flex justify-center mt-1.5 shrink-0"
                 >
-                  <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/95 border border-zinc-200 shadow-xs text-[8.5px]">
-                    <span className="px-2 py-0.5 rounded-full bg-zinc-900 text-white font-bold">Stock</span>
-                    <span className="px-1.5 py-0.5 text-zinc-600 font-semibold">Sortie</span>
-                    <span className="px-1.5 py-0.5 text-zinc-600 font-semibold">Groupes</span>
-                    <span className="px-1 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold">↓</span>
+                  <div
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border shadow-xs text-[8.5px] ${
+                      previewFullDark
+                        ? 'bg-slate-900 border-slate-700'
+                        : 'bg-white/95 border-zinc-200'
+                    }`}
+                  >
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-white font-bold ${
+                        previewFullDark ? 'bg-accent-main' : 'bg-zinc-900'
+                      }`}
+                    >
+                      Stock
+                    </span>
+                    <span className={`px-1.5 py-0.5 font-semibold ${previewFullDark ? 'text-slate-300' : 'text-zinc-600'}`}>
+                      Sortie
+                    </span>
+                    <span className={`px-1.5 py-0.5 font-semibold ${previewFullDark ? 'text-slate-300' : 'text-zinc-600'}`}>
+                      Groupes
+                    </span>
+                    <span className="px-1 py-0.5 rounded-full bg-accent-subtle text-accent-main font-bold">↓</span>
                   </div>
                 </div>
               )}
 
               {/* Corps de la fenêtre de simulation */}
               <div className="flex flex-1 min-h-0 mt-2 gap-2.5 relative">
-                {/* Menu latéral simulé (reflète fidèlement le thème sombre/clair et le mode flottant/fixe) */}
+                {/* Menu latéral simulé (reflète fidèlement Clair / Contraste / Sombre et Flottant / Fixe) */}
                 <div
                   data-testid="appearance-preview-sidebar"
+                  data-preview-sidebar-dark={previewSidebarDark ? 'true' : 'false'}
                   className={`transition-all duration-300 flex flex-col justify-between p-2 shrink-0 ${
                     sidebarStyle === 'floating'
-                      ? theme === 'dark'
+                      ? previewSidebarDark
                         ? 'w-12 rounded-xl border border-slate-700 bg-slate-900 shadow-md text-slate-100'
                         : 'w-12 rounded-xl border border-accent-subtle bg-white shadow-xs text-accent-main'
-                      : theme === 'dark'
+                      : previewSidebarDark
                         ? 'w-28 rounded-none border-r border-slate-800 bg-slate-900 text-slate-100'
                         : 'w-28 rounded-none border-r border-slate-200 bg-white text-slate-800'
                   } ${sidebarStyle === 'floating' && sidebarBehavior === 'overlay' ? 'absolute top-0 left-0 bottom-0 z-20 shadow-lg' : ''}`}
                 >
                   <div className="space-y-1.5">
-                    <div className="h-2 w-3/4 rounded bg-accent-main opacity-90" />
-                    <div className={`h-1.5 w-full rounded ${theme === 'dark' ? 'bg-slate-700' : 'bg-slate-200'}`} />
-                    <div className={`h-1.5 w-5/6 rounded ${theme === 'dark' ? 'bg-slate-700' : 'bg-slate-200'}`} />
+                    <div className="h-2 w-3/4 rounded bg-accent-main opacity-95" />
+                    <div className={`h-1.5 w-full rounded ${previewSidebarDark ? 'bg-slate-700' : 'bg-slate-200'}`} />
+                    <div className={`h-1.5 w-5/6 rounded ${previewSidebarDark ? 'bg-slate-700' : 'bg-slate-200'}`} />
                   </div>
                   <div
                     className={`h-2 w-full rounded border ${
-                      theme === 'dark'
+                      previewSidebarDark
                         ? 'bg-slate-800 border-slate-700'
                         : 'bg-slate-100 border-slate-200'
                     }`}
@@ -815,25 +929,57 @@ export function AppearanceLayoutSelector({
                 </div>
 
                 {/* Zone de tableau simulée */}
-                <div className="flex-1 rounded-xl p-2.5 space-y-1.5 border border-slate-200 bg-white shadow-2xs relative overflow-hidden">
-                  <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
+                <div
+                  className={`flex-1 rounded-xl p-2.5 space-y-1.5 border shadow-2xs relative overflow-hidden ${
+                    previewFullDark
+                      ? 'border-slate-800 bg-[#0f172a]'
+                      : 'border-slate-200 bg-white'
+                  }`}
+                >
+                  <div
+                    className={`flex items-center justify-between pb-1.5 border-b ${
+                      previewFullDark ? 'border-slate-800' : 'border-slate-100'
+                    }`}
+                  >
                     <div className="flex items-center gap-2">
                       <span className="h-2 w-2 rounded-full bg-accent-main" />
-                      <span className="text-[10px] font-bold text-slate-700 font-mono">STOCK_PDR_ACTIF.XLSX</span>
+                      <span
+                        className={`text-[10px] font-bold font-mono ${
+                          previewFullDark ? 'text-slate-200' : 'text-slate-700'
+                        }`}
+                      >
+                        NEXUS_PDR_SSOT
+                      </span>
                     </div>
-                    <div className="text-[9px] font-mono text-accent-main bg-accent-subtle px-1.5 py-0.5 rounded border border-accent-subtle font-semibold">
+                    <div className="text-[9px] font-mono bg-accent-badge px-1.5 py-0.5 rounded font-semibold">
                       10 000+ Lignes
                     </div>
                   </div>
 
                   {/* Lignes de données */}
                   <div className={density === 'compact' ? 'space-y-1' : 'space-y-1.5'}>
-                    <div className="flex items-center justify-between p-1.5 rounded bg-slate-50 border border-slate-200/80 text-[10px] font-mono">
-                      <span className="font-semibold text-slate-700">ROUL-SKF-6204-2RS</span>
+                    <div
+                      className={`flex items-center justify-between p-1.5 rounded border text-[10px] font-mono ${
+                        previewFullDark
+                          ? 'bg-[#162033] border-slate-700/80'
+                          : 'bg-slate-50 border-slate-200/80'
+                      }`}
+                    >
+                      <span className={`font-semibold ${previewFullDark ? 'text-slate-200' : 'text-slate-700'}`}>
+                        ROUL-SKF-6204-2RS
+                      </span>
                       <span className="font-bold text-accent-main">142 unités</span>
                     </div>
-                    <div className="flex items-center justify-between p-1.5 rounded bg-slate-50 border border-slate-200/80 text-[10px] font-mono">
-                      <span className="font-semibold text-slate-700">JOINT-TOR-NBR-45</span>
+                    <div
+                      className={`flex items-center justify-between p-1.5 rounded border text-[10px] font-mono ${
+                        previewFullDark
+                          ? 'bg-[#162033] border-slate-700/80'
+                          : 'bg-slate-50 border-slate-200/80'
+                      }`}
+                    >
+                      <span className={`font-semibold ${previewFullDark ? 'text-slate-200' : 'text-slate-700'}`}>
+                        JOINT-TOR-NBR-45
+                      </span>
                       <span className="font-bold text-accent-main">85 unités</span>
                     </div>
                   </div>
@@ -844,11 +990,27 @@ export function AppearanceLayoutSelector({
                       data-testid="appearance-preview-tabs-floating-bottom"
                       className="absolute bottom-1.5 inset-x-0 flex justify-center pointer-events-none"
                     >
-                      <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/95 border border-zinc-300 shadow-md text-[8.5px]">
-                        <span className="px-2 py-0.5 rounded-full bg-zinc-900 text-white font-bold">Stock</span>
-                        <span className="px-1.5 py-0.5 text-zinc-600 font-semibold">Sortie</span>
-                        <span className="px-1.5 py-0.5 text-zinc-600 font-semibold">Groupes</span>
-                        <span className="px-1 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold">↑</span>
+                      <div
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border shadow-md text-[8.5px] ${
+                          previewFullDark
+                            ? 'bg-slate-900 border-slate-700'
+                            : 'bg-white/95 border-zinc-300'
+                        }`}
+                      >
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-white font-bold ${
+                            previewFullDark ? 'bg-accent-main' : 'bg-zinc-900'
+                          }`}
+                        >
+                          Stock
+                        </span>
+                        <span className={`px-1.5 py-0.5 font-semibold ${previewFullDark ? 'text-slate-300' : 'text-zinc-600'}`}>
+                          Sortie
+                        </span>
+                        <span className={`px-1.5 py-0.5 font-semibold ${previewFullDark ? 'text-slate-300' : 'text-zinc-600'}`}>
+                          Groupes
+                        </span>
+                        <span className="px-1 py-0.5 rounded-full bg-accent-subtle text-accent-main font-bold">↑</span>
                       </div>
                     </div>
                   )}
@@ -860,7 +1022,7 @@ export function AppearanceLayoutSelector({
           {/* SECTION 5 : DENSITÉ & IDENTITÉ VISUELLE */}
           <SettingsSectionCard
             title="Densité des tableaux & Couleur d'accent"
-            description="Espacement des lignes de données et palette dominante."
+            description="Espacement des lignes et palette d'accentuation 60-30-10 (les couleurs métier OK / Alerte / Critique restent préservées)."
             icon={<Table className="w-4 h-4" />}
           >
             <div className="space-y-4">
@@ -899,32 +1061,31 @@ export function AppearanceLayoutSelector({
                 </button>
               </div>
 
-              {/* Accents */}
+              {/* Accents pilotés par le registre extensible ACCENT_THEMES */}
               <div className="pt-2 border-t border-slate-100">
                 <div className="flex items-center gap-1.5 mb-2">
                   <Sliders className="w-3.5 h-3.5 text-slate-500" />
                   <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
-                    Couleur d'accentuation
+                    Couleur d&apos;accentuation
                   </span>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  {[
-                    { id: 'emerald', label: 'Vert Usine', colorClass: 'bg-emerald-600', borderActive: 'border-emerald-600' },
-                    { id: 'blue', label: 'Bleu', colorClass: 'bg-blue-600', borderActive: 'border-blue-600' },
-                    { id: 'indigo', label: 'Indigo', colorClass: 'bg-indigo-600', borderActive: 'border-indigo-600' },
-                    { id: 'slate', label: 'Ardoise', colorClass: 'bg-slate-700', borderActive: 'border-slate-700' },
-                  ].map((item) => (
+                  {ACCENT_THEMES.map((item) => (
                     <button
                       key={item.id}
                       type="button"
+                      data-testid={`appearance-accent-${item.id}`}
                       onClick={() => handleAccentChange(item.id)}
-                      className={`flex items-center gap-2 p-2 rounded-xl border-2 transition-all cursor-pointer ${
+                      className={`flex items-center gap-2 p-2.5 rounded-xl border-2 transition-all cursor-pointer ${
                         accentColor === item.id
-                          ? `${item.borderActive} bg-slate-50 ring-2 ring-slate-400/20`
+                          ? `${item.borderActiveClass} bg-white ring-2 ring-slate-400/20 shadow-xs`
                           : 'border-slate-200 hover:border-slate-300 bg-white'
                       }`}
                     >
-                      <span className={`w-3.5 h-3.5 rounded-full ${item.colorClass} shrink-0`} />
+                      <span
+                        className={`w-3.5 h-3.5 rounded-full ${item.swatchClass} shrink-0 shadow-2xs`}
+                        aria-hidden="true"
+                      />
                       <span className="text-xs font-semibold text-slate-800 truncate">
                         {item.label}
                       </span>
@@ -976,7 +1137,7 @@ export function AppearanceLayoutSelector({
               {/* Option Animations */}
               <div className="py-2.5 flex items-center justify-between gap-4">
                 <div className="flex items-start gap-3">
-                  <Sliders className="w-4 h-4 text-sky-700 mt-0.5 shrink-0" />
+                  <Sliders className="w-4 h-4 text-accent-main mt-0.5 shrink-0" />
                   <div>
                     <span className="text-xs font-bold text-slate-900 block">
                       Transitions et animations fluides (60fps)
