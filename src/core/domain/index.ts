@@ -18,6 +18,7 @@ export {
   type BlueprintPreventivePlanItem,
   type BlueprintCommonFailureItem,
   type BlueprintPdrItem,
+  type BlueprintTheoreticalElement,
 } from './Blueprint';
 export {
   calculateElementWearHours,

@@ -17,6 +17,7 @@ import {
   BlueprintPreventivePlanItem,
   BlueprintCommonFailureItem,
   BlueprintPdrItem,
+  BlueprintTheoreticalElement,
 } from '../../../../core/domain';
 import { filterActiveMachines } from '../../../../utils/activeMachines';
 
@@ -28,13 +29,13 @@ export interface BlueprintSpecs {
   [key: string]: string | undefined;
 }
 
-export interface BlueprintComponentItem {
+export interface BlueprintComponentItem extends BlueprintTheoreticalElement {
   id_component: string;
   libelle?: string;
   qte?: number;
 }
 
-export interface BlueprintPartItem {
+export interface BlueprintPartItem extends BlueprintTheoreticalElement {
   id_part: string;
   libelle?: string;
   qte?: number;
