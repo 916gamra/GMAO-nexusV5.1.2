@@ -6,13 +6,21 @@ import { test, expect, type Page } from '@playwright/test';
  */
 async function advancePastBootScreens(page: Page): Promise<void> {
   const skipIntroBtn = page.getByRole('button', { name: /Passer l'intro/i });
-  if (await skipIntroBtn.isVisible({ timeout: 4_000 }).catch(() => false)) {
-    await skipIntroBtn.click({ timeout: 3_000 }).catch(() => {});
+  const introAppeared = await skipIntroBtn
+    .waitFor({ state: 'visible', timeout: 6_000 })
+    .then(() => true)
+    .catch(() => false);
+  if (introAppeared) {
+    await skipIntroBtn.click({ timeout: 4_000 }).catch(() => {});
   }
 
   const skipSplashBtn = page.getByRole('button', { name: /Accéder directement/i });
-  if (await skipSplashBtn.isVisible({ timeout: 4_000 }).catch(() => false)) {
-    await skipSplashBtn.click({ timeout: 3_000 }).catch(() => {});
+  const splashAppeared = await skipSplashBtn
+    .waitFor({ state: 'visible', timeout: 5_000 })
+    .then(() => true)
+    .catch(() => false);
+  if (splashAppeared) {
+    await skipSplashBtn.click({ timeout: 4_000 }).catch(() => {});
   }
 }
 
@@ -48,7 +56,11 @@ test.describe('CIOB GMAO Nexus v5.1.2 - Core E2E & SSOT Verification (E2E-P2)', 
 
     // Stage 2: SplashScreen manifest loader (may auto-complete before click finishes)
     const skipSplashBtn = page.getByRole('button', { name: /Accéder directement/i });
-    if (await skipSplashBtn.isVisible({ timeout: 4_000 }).catch(() => false)) {
+    const splashVisible = await skipSplashBtn
+      .waitFor({ state: 'visible', timeout: 4_000 })
+      .then(() => true)
+      .catch(() => false);
+    if (splashVisible) {
       await skipSplashBtn.click({ timeout: 3_000 }).catch(() => {});
     }
 
@@ -68,6 +80,7 @@ test.describe('CIOB GMAO Nexus v5.1.2 - Core E2E & SSOT Verification (E2E-P2)', 
     await advancePastBootScreens(page);
 
     const setupBtn = page.locator('#btn-setup-pin');
+    await expect(setupBtn).toBeVisible({ timeout: 10_000 });
     await expect(setupBtn).toBeDisabled();
 
     // Attempting to use the exact same secret for both License Key and @admin Password must keep button disabled
@@ -164,30 +177,30 @@ test.describe('CIOB GMAO Nexus v5.1.2 - Core E2E & SSOT Verification (E2E-P2)', 
     await expect(page.getByTestId('a2-operational-trust-card')).toBeVisible();
 
     // Step 2: Complete Real Empty Factory Onboarding Wizard (Zone -> Skip Optional -> Machine -> Technician)
-    await expect(page.getByText(/Assistant de Démarrage Usine Vierge/i)).toBeVisible({
-      timeout: 10_000,
-    });
+    const onboardingCard = page.getByTestId('c4-factory-onboarding-wizard');
+    await expect(onboardingCard).toBeVisible({ timeout: 10_000 });
+    await expect(onboardingCard).toContainText(/Guide de Démarrage/i);
 
     // 2a. Zone
-    await page.getByPlaceholder(/Code Zone/i).fill('Z-E2E-01');
-    await page.getByPlaceholder(/Nom de la zone/i).fill('Atelier Pressage E2E');
-    await page.getByRole('button', { name: /Ajouter la Zone/i }).click();
+    await onboardingCard.getByPlaceholder(/Code Zone/i).fill('Z-E2E-01');
+    await onboardingCard.getByPlaceholder(/Nom de la zone/i).fill('Atelier Pressage E2E');
+    await onboardingCard.getByRole('button', { name: /Ajouter la Zone/i }).click();
 
     // 2b. Optional General System Types -> Skip
-    await page.getByRole('button', { name: /Passer cette étape/i }).click();
+    await onboardingCard.getByRole('button', { name: /Passer/i }).click();
 
     // 2c. Production Machine
-    await page.getByPlaceholder(/Code \(ex: PRESSE-01\)/i).fill('PRESSE-E2E-01');
-    await page.getByPlaceholder(/Désignation \(ex: Presse 250T\)/i).fill('Presse Hydraulique 250T');
-    await page.getByRole('button', { name: /^Ajouter$/i }).click();
+    await onboardingCard.getByPlaceholder(/Code \(ex: PRESSE-01\)/i).fill('PRESSE-E2E-01');
+    await onboardingCard.getByPlaceholder(/Désignation \(ex: Presse 250T\)/i).fill('Presse Hydraulique 250T');
+    await onboardingCard.getByRole('button', { name: /^Ajouter$/i }).click();
 
     // 2d. Technician
-    await page.getByPlaceholder(/Matricule \(ex: TECH-01\)/i).fill('TECH-E2E-01');
-    await page.getByPlaceholder(/Nom & Prénom du technicien/i).fill('Karim Technicien');
-    await page.getByRole('button', { name: /Ajouter Tech/i }).click();
+    await onboardingCard.getByPlaceholder(/Matricule \(ex: TECH-01\)/i).fill('TECH-E2E-01');
+    await onboardingCard.getByPlaceholder(/Nom & Prénom du technicien/i).fill('Karim Technicien');
+    await onboardingCard.getByRole('button', { name: /Ajouter Tech/i }).click();
 
     // 2e. Verify minimum baseline achieved & dismiss wizard
-    await expect(page.getByText(/Prêt pour l'exploitation/i)).toBeVisible();
+    await expect(onboardingCard.getByText(/Prêt pour l'exploitation/i)).toBeVisible();
     await page.getByTestId('c4-onboarding-dismiss-btn').click();
 
     // Step 3: Verify refactored StockView renders cleanly
@@ -212,8 +225,15 @@ test.describe('CIOB GMAO Nexus v5.1.2 - Core E2E & SSOT Verification (E2E-P2)', 
 
     // If session requires re-login after reload, authenticate with the same dual-key credentials
     const loginPasswordAfterReload = page.locator('#input-login-password');
-    if (await loginPasswordAfterReload.isVisible({ timeout: 4_000 }).catch(() => false)) {
-      await page.locator('#input-login-license-key').fill(TEST_LICENSE_KEY);
+    const needsRelogin = await loginPasswordAfterReload
+      .waitFor({ state: 'visible', timeout: 4_000 })
+      .then(() => true)
+      .catch(() => false);
+    if (needsRelogin) {
+      const inlineLicenseInput = page.locator('#input-login-license-key');
+      if (await inlineLicenseInput.isVisible()) {
+        await inlineLicenseInput.fill(TEST_LICENSE_KEY);
+      }
       await loginPasswordAfterReload.fill(TEST_ADMIN_PASS);
       await page.locator('#btn-submit-credentials').click();
     }
