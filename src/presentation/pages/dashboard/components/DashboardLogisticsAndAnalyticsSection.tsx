@@ -21,8 +21,11 @@ import {
   Zap,
 } from 'lucide-react';
 
+import type { DashboardWorkspaceProjection } from '../../../../core/domain/DashboardEngine';
+
 export interface DashboardLogisticsAndAnalyticsSectionProps {
   t: (key: string) => string;
+  workspaceProjection?: DashboardWorkspaceProjection;
   isOperatorRole: boolean;
   isReadOnlyUser: boolean;
   canCreateMovement: boolean;
@@ -78,6 +81,7 @@ export interface DashboardLogisticsAndAnalyticsSectionProps {
 
 export function DashboardLogisticsAndAnalyticsSection({
   t,
+  workspaceProjection,
   isOperatorRole,
   isReadOnlyUser,
   canCreateMovement,
@@ -107,14 +111,21 @@ export function DashboardLogisticsAndAnalyticsSection({
   topConsumedArticles,
   machineHealth,
 }: DashboardLogisticsAndAnalyticsSectionProps) {
+  const showPurchaseOrders = workspaceProjection?.showPurchaseOrders ?? true;
+  const showStockWidgets = workspaceProjection?.showStockWidgets ?? true;
   const pct = (value: number) =>
     actionStats.totalActions > 0 ? Math.round((value / actionStats.totalActions) * 100) : 0;
   return (
     <>
       {/* 5. Side-by-Side Logistics Hub: Commandes & Réappro (Left) + Réparations Externes (Right) — Hidden for OPERATEUR (DB-11) */}
       {!isOperatorRole && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
+        <div
+          className={`grid grid-cols-1 ${
+            showPurchaseOrders ? 'lg:grid-cols-2' : 'lg:grid-cols-1'
+          } gap-5 items-stretch`}
+        >
           {/* Left Column: Suivi des Commandes & Réapprovisionnements */}
+          {showPurchaseOrders && (
           <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 space-y-4 flex flex-col justify-between">
             <div className="space-y-4">
               <div className="border-b border-slate-100 pb-3.5 space-y-3">
@@ -327,6 +338,7 @@ export function DashboardLogisticsAndAnalyticsSection({
               )}
             </div>
           </div>
+          )}
 
           {/* Right Column: Matériels en Réparation Externe (Bons de Sortie) */}
           <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 space-y-4 flex flex-col justify-between">
@@ -465,8 +477,12 @@ export function DashboardLogisticsAndAnalyticsSection({
         </div>
       )}
 
-      {/* 6. GMAO Flux Intelligence & Action Distribution (3-Column Grid) */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
+      {/* 6. GMAO Flux Intelligence & Action Distribution */}
+      <div
+        className={`grid grid-cols-1 ${
+          showStockWidgets ? 'lg:grid-cols-3' : 'lg:grid-cols-2'
+        } gap-5 items-stretch`}
+      >
         {/* Actions & Interventions Breakdown */}
         <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-2xs space-y-4">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -476,13 +492,15 @@ export function DashboardLogisticsAndAnalyticsSection({
               </div>
               <div>
                 <h3 className="font-extrabold text-sm text-slate-900 tracking-tight">
-                  Répartition des Interventions
+                  {t('dashboard.analytics.breakdownTitle')}
                 </h3>
-                <p className="text-[11px] text-slate-500">Par type d&apos;action GMAO</p>
+                <p className="text-[11px] text-slate-500">
+                  {t('dashboard.analytics.breakdownSubtitle')}
+                </p>
               </div>
             </div>
             <span className="text-xs font-mono font-bold text-slate-700 bg-slate-100 px-2.5 py-0.5 rounded-full border border-slate-200/60">
-              {actionStats.totalActions} {t('dashboard.analytics.actionsUnit') || 'actions'}
+              {actionStats.totalActions} {t('dashboard.analytics.actionsUnit')}
             </span>
           </div>
 
@@ -492,7 +510,7 @@ export function DashboardLogisticsAndAnalyticsSection({
               <div className="flex items-center justify-between font-medium">
                 <span className="text-rose-700 font-bold flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-rose-500" />
-                  Corrective (Dépannage)
+                  {t('dashboard.analytics.correctiveLabel')}
                 </span>
                 <span className="font-mono font-bold text-slate-800">
                   {actionStats.counts.CORRECTIVE} ({pct(actionStats.counts.CORRECTIVE)}%)
@@ -511,7 +529,7 @@ export function DashboardLogisticsAndAnalyticsSection({
               <div className="flex items-center justify-between font-medium">
                 <span className="text-blue-700 font-bold flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-blue-500" />
-                  Préventive (Systématique)
+                  {t('dashboard.analytics.preventiveLabel')}
                 </span>
                 <span className="font-mono font-bold text-slate-800">
                   {actionStats.counts.PREVENTIVE} ({pct(actionStats.counts.PREVENTIVE)}%)
@@ -530,7 +548,7 @@ export function DashboardLogisticsAndAnalyticsSection({
               <div className="flex items-center justify-between font-medium">
                 <span className="text-purple-700 font-bold flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-purple-500" />
-                  Usage Direct / Consommables
+                  {t('dashboard.analytics.usageLabel')}
                 </span>
                 <span className="font-mono font-bold text-slate-800">
                   {actionStats.counts.USAGE} ({pct(actionStats.counts.USAGE)}%)
@@ -549,7 +567,7 @@ export function DashboardLogisticsAndAnalyticsSection({
               <div className="flex items-center justify-between font-medium">
                 <span className="text-amber-700 font-bold flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-amber-500" />
-                  Améliorative / Travaux Neufs
+                  {t('dashboard.analytics.ameliorativeLabel')}
                 </span>
                 <span className="font-mono font-bold text-slate-800">
                   {actionStats.counts.AMELIORATIVE} ({pct(actionStats.counts.AMELIORATIVE)}%)
@@ -564,96 +582,102 @@ export function DashboardLogisticsAndAnalyticsSection({
             </div>
 
             {/* Reapprovisionnements & Entrees */}
-            <div className="space-y-1">
-              <div className="flex items-center justify-between font-medium">
-                <span className="text-emerald-700 font-bold flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                  Réapprovisionnement Magasin
-                </span>
-                <span className="font-mono font-bold text-slate-800">
-                  {actionStats.counts.REAPPRO} ({pct(actionStats.counts.REAPPRO)}%)
-                </span>
-              </div>
-              <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
-                <div
-                  className="bg-emerald-500 h-full rounded-full transition-all duration-500"
-                  style={{ width: `${pct(actionStats.counts.REAPPRO)}%` }}
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Top 5 Most Consumed Articles */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-2xs space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-amber-50 border border-amber-200/80 flex items-center justify-center shrink-0">
-                <TrendingDown className="w-4 h-4 text-amber-600" />
-              </div>
-              <div>
-                <h3 className="font-extrabold text-sm text-slate-900 tracking-tight">
-                  Top 5 Pièces Consommées
-                </h3>
-                <p className="text-[11px] text-slate-500">Volume total de sorties</p>
-              </div>
-            </div>
-            {canAccessStockTab && onNavigateToStock && (
-              <button
-                onClick={onNavigateToStock}
-                className="text-xs font-bold text-blue-600 hover:text-blue-800 flex items-center gap-0.5 cursor-pointer"
-              >
-                <span>Stock</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-
-          <div className="space-y-2">
-            {topConsumedArticles.length > 0 ? (
-              topConsumedArticles.map((art, idx) => {
-                const rankStyles = [
-                  'bg-amber-100 text-amber-900 border border-amber-300 font-extrabold shadow-2xs',
-                  'bg-slate-200 text-slate-800 border border-slate-300 font-bold',
-                  'bg-orange-100 text-orange-900 border border-orange-200 font-bold',
-                  'bg-slate-100 text-slate-600 border border-slate-200 font-medium',
-                  'bg-slate-100 text-slate-600 border border-slate-200 font-medium',
-                ];
-
-                return (
+            {showStockWidgets && (
+              <div className="space-y-1">
+                <div className="flex items-center justify-between font-medium">
+                  <span className="text-emerald-700 font-bold flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                    {t('dashboard.analytics.reapproLabel')}
+                  </span>
+                  <span className="font-mono font-bold text-slate-800">
+                    {actionStats.counts.REAPPRO} ({pct(actionStats.counts.REAPPRO)}%)
+                  </span>
+                </div>
+                <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
                   <div
-                    key={`top-art-${art.ref ?? ''}-${idx}`}
-                    className="p-2.5 rounded-xl bg-slate-50/90 border border-slate-200/70 hover:border-slate-300 flex items-center justify-between text-xs transition-colors"
-                  >
-                    <div className="space-y-0.5">
-                      <div className="flex items-center gap-1.5">
-                        <span className={`w-5 h-5 rounded-full text-[10px] flex items-center justify-center font-mono ${rankStyles[idx] || rankStyles[4]}`}>
-                          {idx + 1}
-                        </span>
-                        <span className="font-mono font-bold text-slate-900">{art.ref}</span>
-                      </div>
-                      <div className="text-[11px] text-slate-500 truncate max-w-[180px]">
-                        {art.designation}
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <div className="font-mono font-black text-rose-600 text-sm">
-                        -{art.qty} pcs
-                      </div>
-                      <div className="text-[10px] text-slate-400 font-mono">
-                        Reste : {art.stockActuel}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })
-            ) : (
-              <div className="text-xs text-slate-400 text-center py-6">
-                Aucune sortie enregistrée pour le moment.
+                    className="bg-emerald-500 h-full rounded-full transition-all duration-500"
+                    style={{ width: `${pct(actionStats.counts.REAPPRO)}%` }}
+                  />
+                </div>
               </div>
             )}
           </div>
         </div>
+
+        {/* Top 5 Most Consumed Articles (Stock module only) */}
+        {showStockWidgets && (
+          <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-2xs space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-amber-50 border border-amber-200/80 flex items-center justify-center shrink-0">
+                  <TrendingDown className="w-4 h-4 text-amber-600" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-sm text-slate-900 tracking-tight">
+                    {t('dashboard.analytics.topConsumedTitle')}
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    {t('dashboard.analytics.topConsumedSubtitle')}
+                  </p>
+                </div>
+              </div>
+              {canAccessStockTab && onNavigateToStock && (
+                <button
+                  onClick={onNavigateToStock}
+                  className="text-xs font-bold text-blue-600 hover:text-blue-800 flex items-center gap-0.5 cursor-pointer"
+                >
+                  <span>{t('dashboard.analytics.stockLink')}</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              {topConsumedArticles.length > 0 ? (
+                topConsumedArticles.map((art, idx) => {
+                  const rankStyles = [
+                    'bg-amber-100 text-amber-900 border border-amber-300 font-extrabold shadow-2xs',
+                    'bg-slate-200 text-slate-800 border border-slate-300 font-bold',
+                    'bg-orange-100 text-orange-900 border border-orange-200 font-bold',
+                    'bg-slate-100 text-slate-600 border border-slate-200 font-medium',
+                    'bg-slate-100 text-slate-600 border border-slate-200 font-medium',
+                  ];
+
+                  return (
+                    <div
+                      key={`top-art-${art.ref ?? ''}-${idx}`}
+                      className="p-2.5 rounded-xl bg-slate-50/90 border border-slate-200/70 hover:border-slate-300 flex items-center justify-between text-xs transition-colors"
+                    >
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-1.5">
+                          <span className={`w-5 h-5 rounded-full text-[10px] flex items-center justify-center font-mono ${rankStyles[idx] || rankStyles[4]}`}>
+                            {idx + 1}
+                          </span>
+                          <span className="font-mono font-bold text-slate-900">{art.ref}</span>
+                        </div>
+                        <div className="text-[11px] text-slate-500 truncate max-w-[180px]">
+                          {art.designation}
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="font-mono font-black text-rose-600 text-sm">
+                          -{art.qty} {t('dashboard.kpis.piecesUnit')}
+                        </div>
+                        <div className="text-[10px] text-slate-400 font-mono">
+                          {t('dashboard.analytics.remainingShort')} : {art.stockActuel}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              ) : (
+                <div className="text-xs text-slate-400 text-center py-6">
+                  {t('dashboard.analytics.noIssuesYet')}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Top Demanding Machines */}
         <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-2xs space-y-4">
@@ -664,9 +688,11 @@ export function DashboardLogisticsAndAnalyticsSection({
               </div>
               <div>
                 <h3 className="font-extrabold text-sm text-slate-900 tracking-tight">
-                  Machines les Plus Sollicitées
+                  {t('dashboard.analytics.topMachinesTitle')}
                 </h3>
-                <p className="text-[11px] text-slate-500">Nombre d&apos;interventions / dépannages</p>
+                <p className="text-[11px] text-slate-500">
+                  {t('dashboard.analytics.topMachinesSubtitle')}
+                </p>
               </div>
             </div>
             {canAccessMachinesTab && onNavigateToMachines && (
@@ -674,7 +700,7 @@ export function DashboardLogisticsAndAnalyticsSection({
                 onClick={onNavigateToMachines}
                 className="text-xs font-bold text-purple-600 hover:text-purple-800 flex items-center gap-0.5 cursor-pointer"
               >
-                <span>Parc</span>
+                <span>{t('dashboard.analytics.fleetLink')}</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             )}
@@ -697,19 +723,19 @@ export function DashboardLogisticsAndAnalyticsSection({
                       </span>
                     </div>
                     <div className="text-[10.5px] text-slate-400 font-mono">
-                      Zone : {mch.zone}
+                      {t('dashboard.analytics.zoneLabel')} : {mch.zone}
                     </div>
                   </div>
                   <div className="text-right">
                     <span className="px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-900 font-mono font-bold text-xs border border-purple-200/80 shadow-2xs">
-                      {mch.count} interventions
+                      {mch.count} {t('dashboard.analytics.interventionsUnit')}
                     </span>
                   </div>
                 </div>
               ))
             ) : (
               <div className="text-xs text-slate-400 text-center py-6">
-                Aucune machine associée aux sorties.
+                {t('dashboard.analytics.noMachinesYet')}
               </div>
             )}
           </div>

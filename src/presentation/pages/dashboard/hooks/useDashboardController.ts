@@ -19,6 +19,8 @@ import {
   computeExecutiveMaintenanceSummary,
   computeMachineHealthSummary,
   computeDashboardActivityMix,
+  computeFieldPriorities,
+  computeRecentFieldActivities,
   resolveDashboardWorkspaceProjection,
 } from '../../../../core/domain/DashboardEngine';
 import type {
@@ -524,6 +526,27 @@ export function useDashboardController({
     [machines, preventiveTasks, correctiveInterventions, correctiveKpis, todayStr]
   );
 
+  const fieldPriorities = useMemo(
+    () =>
+      computeFieldPriorities({
+        machines,
+        preventiveTasks,
+        correctiveInterventions,
+        todayStr,
+      }),
+    [machines, preventiveTasks, correctiveInterventions, todayStr]
+  );
+
+  const recentFieldActivities = useMemo(
+    () =>
+      computeRecentFieldActivities({
+        preventiveExecutions,
+        correctiveInterventions,
+        mouvements,
+      }),
+    [preventiveExecutions, correctiveInterventions, mouvements]
+  );
+
   const handleOpenOrderForArticle = useCallback(
     (article: AnyRecord) => {
       if (!canCreateMovement) return;
@@ -742,6 +765,8 @@ export function useDashboardController({
     activeTechnicians,
     activeOperationsChefs,
     executiveMaintenanceSummary,
+    fieldPriorities,
+    recentFieldActivities,
     handleOpenOrderForArticle,
     handleOpenNewOrder,
     handleSubmitOrder,

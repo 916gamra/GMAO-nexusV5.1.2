@@ -72,12 +72,18 @@ export {
   computeStockComplianceRate,
   formatRateDisplay,
   resolveValidationStatusUpper,
+  computeFieldPriorities,
+  computeRecentFieldActivities,
   resolveDashboardWorkspaceProjection,
   type DashboardExternalRepairItem,
   type ReconciledExternalRepairsResult,
   type ExecutiveMaintenanceSummary,
   type DashboardMachineHealthSummary,
   type DashboardActivityMix,
+  type FieldPriorityPreventiveItem,
+  type FieldPriorityCorrectiveItem,
+  type DashboardFieldPriorities,
+  type DashboardFieldActivityItem,
   type DashboardWorkspaceProjection,
 } from './DashboardEngine';
 

@@ -597,6 +597,212 @@ export function computeDashboardActivityMix({
   };
 }
 
+export interface FieldPriorityPreventiveItem {
+  id: string;
+  machineCode: string;
+  label: string;
+  frequence: string;
+  dueDate: string;
+  isOverdue: boolean;
+  statusLabel: string;
+}
+
+export interface FieldPriorityCorrectiveItem {
+  id: string;
+  machineCode: string;
+  numBt: string;
+  title: string;
+  statut: string;
+  isLive: boolean;
+  isOpenDi: boolean;
+}
+
+export interface DashboardFieldPriorities {
+  urgentPreventiveTasks: FieldPriorityPreventiveItem[];
+  activeCorrectiveWOs: FieldPriorityCorrectiveItem[];
+  overduePreventiveCount: number;
+  totalUrgentCount: number;
+}
+
+export interface DashboardFieldActivityItem {
+  id: string;
+  kind: 'PREVENTIVE' | 'CORRECTIVE' | 'MOVEMENT';
+  code: string;
+  title: string;
+  meta: string;
+  date: string;
+  badgeText: string;
+  isPositive?: boolean;
+}
+
+/**
+ * Computes actionable shopfloor priorities (overdue & upcoming PM tasks + active Corrective WOs)
+ * so SOLO_EXPERT sees a live operational workboard instead of hidden stock alerts.
+ */
+export function computeFieldPriorities({
+  machines = [],
+  preventiveTasks = [],
+  correctiveInterventions = [],
+  todayStr,
+}: {
+  machines?: AnyRecord[];
+  preventiveTasks?: AnyRecord[];
+  correctiveInterventions?: AnyRecord[];
+  todayStr?: string;
+}): DashboardFieldPriorities {
+  const safeToday = todayStr || new Date().toISOString().split('T')[0];
+  const archivedCodes = new Set<string>();
+  (machines || []).forEach((m) => {
+    if (!m || !isArchivedMachine(m)) return;
+    [m.id_machine_registered, m.id_machine, m.code, m.id]
+      .map((c) => String(c || '').trim().toUpperCase())
+      .filter(Boolean)
+      .forEach((c) => archivedCodes.add(c));
+  });
+
+  const pmCandidates: FieldPriorityPreventiveItem[] = [];
+  (Array.isArray(preventiveTasks) ? preventiveTasks : []).forEach((task, idx) => {
+    if (!task || task.active === false || task.is_active === false) return;
+    const st = String(task.statut || task.status || '').trim().toUpperCase();
+    const etat = String(task.etat || '').trim().toUpperCase();
+    if (st === 'ARCHIVE' || st === 'ARCHIVEE' || st === 'INACTIF' || st === 'ANNULE') return;
+    if (etat === 'FAIT' || st === 'FAIT') return;
+    const mCode = String(task.code_machine || task.id_machine || task.machine_id || '').trim();
+    if (mCode && archivedCodes.has(mCode.toUpperCase())) return;
+
+    const dueDate = String(task.date_prochaine || task.prochaine_echeance || '').trim();
+    const isOverdue =
+      etat === 'EN RETARD' ||
+      st === 'EN_RETARD' ||
+      (/^\d{4}-\d{2}-\d{2}$/.test(dueDate) && dueDate < safeToday);
+
+    pmCandidates.push({
+      id: String(task.id || `pm-${idx}`),
+      machineCode: mCode || 'MACHINE',
+      label: String(task.composant || task.action_libelle || task.tache || 'Contrôle préventif').trim(),
+      frequence: String(task.frequence || '').trim(),
+      dueDate,
+      isOverdue,
+      statusLabel: String(task.etat || (isOverdue ? 'En retard' : 'Planifié')).trim(),
+    });
+  });
+
+  pmCandidates.sort((a, b) => {
+    if (a.isOverdue !== b.isOverdue) return a.isOverdue ? -1 : 1;
+    if (a.dueDate && b.dueDate) return a.dueDate.localeCompare(b.dueDate);
+    return a.dueDate ? -1 : b.dueDate ? 1 : 0;
+  });
+
+  const woCandidates: FieldPriorityCorrectiveItem[] = [];
+  (Array.isArray(correctiveInterventions) ? correctiveInterventions : []).forEach((ci, idx) => {
+    if (!ci) return;
+    const st = String(ci.statut || '').trim().toUpperCase();
+    const val = resolveValidationStatusUpper(ci);
+    if (st === 'CLOTURE' || st === 'ANNULE' || st === 'REJECTED' || val === 'REJECTED') return;
+    if (st === 'EN_ATTENTE_VALIDATION') return;
+    const mCode = String(ci.code_machine || ci.id_machine || ci.id_machine_registered || '').trim();
+    if (mCode && archivedCodes.has(mCode.toUpperCase())) return;
+
+    woCandidates.push({
+      id: String(ci.id || `wo-${idx}`),
+      machineCode: mCode || 'MACHINE',
+      numBt: String(ci.num_bt || ci.code_bt || ci.id || '').trim(),
+      title: String(ci.anomalie || ci.travail_a_faire || ci.description || 'Intervention corrective').trim(),
+      statut: st || 'DEMANDE',
+      isLive: st === 'EN_COURS',
+      isOpenDi: st === 'DEMANDE' || st === 'DEMANDE_CREEE',
+    });
+  });
+
+  woCandidates.sort((a, b) => {
+    const rank = (item: FieldPriorityCorrectiveItem) =>
+      item.isLive ? 0 : item.isOpenDi ? 1 : 2;
+    return rank(a) - rank(b);
+  });
+
+  const overduePreventiveCount = pmCandidates.filter((p) => p.isOverdue).length;
+
+  return {
+    urgentPreventiveTasks: pmCandidates.slice(0, 6),
+    activeCorrectiveWOs: woCandidates.slice(0, 6),
+    overduePreventiveCount,
+    totalUrgentCount: pmCandidates.length + woCandidates.length,
+  };
+}
+
+/**
+ * Builds a unified recent field activity timeline combining Preventive Executions,
+ * Corrective Interventions, and PDR Movements for SOLO_EXPERT.
+ */
+export function computeRecentFieldActivities({
+  preventiveExecutions = [],
+  correctiveInterventions = [],
+  mouvements = [],
+}: {
+  preventiveExecutions?: AnyRecord[];
+  correctiveInterventions?: AnyRecord[];
+  mouvements?: AnyRecord[];
+}): DashboardFieldActivityItem[] {
+  const items: Array<DashboardFieldActivityItem & { sortKey: string }> = [];
+
+  (Array.isArray(preventiveExecutions) ? preventiveExecutions : []).forEach((ex, idx) => {
+    if (!ex || isUnapprovedFieldClaim(ex)) return;
+    const date = String(ex.date_execution || ex.date_realisation || ex.timestamp || '').slice(0, 10);
+    items.push({
+      id: `ex-${ex.id || idx}`,
+      kind: 'PREVENTIVE',
+      code: String(ex.id_machine || ex.code_machine || 'PM').trim(),
+      title: String(ex.composant || ex.action_libelle || 'Exécution préventive').trim(),
+      meta: String(ex.technicien || ex.periodMonth || 'Préventif').trim(),
+      date: date || '—',
+      badgeText: 'PM ✓',
+      isPositive: true,
+      sortKey: String(ex.timestamp || ex.date_execution || ex.date_realisation || ''),
+    });
+  });
+
+  (Array.isArray(correctiveInterventions) ? correctiveInterventions : []).forEach((ci, idx) => {
+    if (!ci || isUnapprovedFieldClaim(ci)) return;
+    const st = String(ci.statut || '').trim().toUpperCase();
+    if (st === 'ANNULE' || st === 'REJECTED') return;
+    const date = String(ci.date_cloture || ci.date_debut || ci.date_creation || ci.date || '').slice(0, 10);
+    items.push({
+      id: `ci-${ci.id || idx}`,
+      kind: 'CORRECTIVE',
+      code: String(ci.code_machine || ci.num_bt || 'BT').trim(),
+      title: String(ci.anomalie || ci.travail_a_faire || 'Intervention corrective').trim(),
+      meta: String(ci.num_bt || ci.technicien || st).trim(),
+      date: date || '—',
+      badgeText: st === 'CLOTURE' ? 'BT ✓' : st === 'EN_COURS' ? 'LIVE' : 'BT',
+      isPositive: st === 'CLOTURE',
+      sortKey: String(ci.updated_at || ci.date_cloture || ci.date_debut || ci.date_creation || ''),
+    });
+  });
+
+  (Array.isArray(mouvements) ? mouvements : []).slice(0, 12).forEach((m, idx) => {
+    if (!m || isUnapprovedFieldClaim(m)) return;
+    const type = String(m.type || '').toLowerCase();
+    if (type === 'commande') return;
+    const isSortie = type.includes('sort');
+    items.push({
+      id: `mvt-${m.id || idx}`,
+      kind: 'MOVEMENT',
+      code: String(m.ref || m.code_bon || 'PDR').trim(),
+      title: String(m.designation || 'Mouvement PDR').trim(),
+      meta: `${m.code_bon || 'Bon'}${m.id_machine_registered ? ` · ${m.id_machine_registered}` : ''}`,
+      date: String(m.date || '').slice(0, 10) || '—',
+      badgeText: `${isSortie ? '-' : '+'}${Number(m.quantite) || 0}`,
+      isPositive: !isSortie,
+      sortKey: String(m.timestamp || m.date || ''),
+    });
+  });
+
+  return items
+    .sort((a, b) => b.sortKey.localeCompare(a.sortKey))
+    .slice(0, 6)
+    .map(({ sortKey: _sortKey, ...rest }) => rest);
+}
+
 /**
  * Pure modular workspace projection for Dashboard (`TEAM_FULL` vs `SOLO_EXPERT`).
  * Never mutates or deletes stored entities — strictly projects UI modules cleanly.

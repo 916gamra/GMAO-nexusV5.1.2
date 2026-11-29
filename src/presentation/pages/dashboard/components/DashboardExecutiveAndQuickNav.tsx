@@ -14,10 +14,14 @@ import {
   Zap,
 } from 'lucide-react';
 import SortieEntreeIcon from '../../../components/common/SortieEntreeIcon';
-import { formatRateDisplay } from '../../../../core/domain/DashboardEngine';
+import {
+  formatRateDisplay,
+  type DashboardWorkspaceProjection,
+} from '../../../../core/domain/DashboardEngine';
 
 export interface DashboardExecutiveAndQuickNavProps {
   t: (key: string) => string;
+  workspaceProjection?: DashboardWorkspaceProjection;
   executiveMaintenanceSummary: {
     pmTotalCount: number;
     pmDoneCount: number;
@@ -67,6 +71,7 @@ export interface DashboardExecutiveAndQuickNavProps {
 
 export function DashboardExecutiveAndQuickNav({
   t,
+  workspaceProjection,
   executiveMaintenanceSummary,
   machineHealth,
   pendingOrdersCount,
@@ -97,6 +102,8 @@ export function DashboardExecutiveAndQuickNav({
   onNavigateToUsers,
   onNavigateToSettings,
 }: DashboardExecutiveAndQuickNavProps) {
+  const showStockWidgets = workspaceProjection?.showStockWidgets ?? true;
+  const showTeamManagementNav = workspaceProjection?.showTeamManagementNav ?? true;
   const resolvedAvailabilityRate =
     machineHealth.availabilityRate !== undefined
       ? machineHealth.availabilityRate
@@ -105,7 +112,8 @@ export function DashboardExecutiveAndQuickNav({
       : null;
   return (
     <>
-      {/* 2.5 Executive Maintenance & Reliability Pulse Strip */}
+      {/* 2.5 Executive Maintenance & Reliability Pulse Strip (shown when Stock KPIs occupy top row; in SOLO_EXPERT top KPIs already display these 4 operational axes) */}
+      {showStockWidgets && (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div
           onClick={canAccessPreventiveTab ? onNavigateToPreventive : undefined}
@@ -215,6 +223,7 @@ export function DashboardExecutiveAndQuickNav({
           </div>
         </div>
       </div>
+      )}
 
       {/* 3. Accès Rapide aux Modules GMAO */}
       <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-2xs space-y-3.5">
@@ -268,7 +277,7 @@ export function DashboardExecutiveAndQuickNav({
             </button>
           )}
 
-          {canAccessStockTab && (
+          {canAccessStockTab && showStockWidgets && (
             <button
               onClick={onNavigateToStock}
               className="p-3.5 rounded-xl bg-slate-50/90 hover:bg-blue-50/80 border border-slate-200/80 hover:border-blue-300 text-left shadow-2xs hover:shadow-xs hover:-translate-y-0.5 transition-all duration-200 space-y-1.5 cursor-pointer group"
@@ -333,7 +342,7 @@ export function DashboardExecutiveAndQuickNav({
             </button>
           )}
 
-          {canAccessUsersTab && (
+          {canAccessUsersTab && showTeamManagementNav && (
             <button
               onClick={onNavigateToUsers}
               className="p-3.5 rounded-xl bg-slate-50/90 hover:bg-indigo-50/80 border border-slate-200/80 hover:border-indigo-300 text-left shadow-2xs hover:shadow-xs hover:-translate-y-0.5 transition-all duration-200 space-y-1.5 cursor-pointer group"
@@ -346,7 +355,7 @@ export function DashboardExecutiveAndQuickNav({
             </button>
           )}
 
-          {canAccessSettingsTab && (
+          {canAccessSettingsTab && showStockWidgets && (
             <button
               onClick={() => onNavigateToSettings?.()}
               className="p-3.5 rounded-xl bg-slate-50/90 hover:bg-slate-100 border border-slate-200/80 hover:border-slate-300 text-left shadow-2xs hover:shadow-xs hover:-translate-y-0.5 transition-all duration-200 space-y-1.5 cursor-pointer group"

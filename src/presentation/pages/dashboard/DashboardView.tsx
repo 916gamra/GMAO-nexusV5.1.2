@@ -53,6 +53,7 @@ export default function DashboardView(props: DashboardViewProps) {
         isOperatorRole={ctrl.isOperatorRole}
         isViewerRole={ctrl.isViewerRole}
         techBadgeLabel={ctrl.techScope.badgeLabel}
+        workspaceProjection={ctrl.workspaceProjection}
         canManageSettings={ctrl.canManageSettings}
         canCreateMovement={ctrl.canCreateMovement}
         canExportData={ctrl.canExportData}
@@ -60,11 +61,13 @@ export default function DashboardView(props: DashboardViewProps) {
         canAccessCorrectiveTab={ctrl.canAccessCorrectiveTab}
         canAccessCorrectiveDiTab={ctrl.canAccessCorrectiveDiTab}
         canAccessSortieTab={ctrl.canAccessSortieTab}
+        canAccessNexusTab={ctrl.canAccessNexusTab}
         onToggleOnboarding={() => ctrl.setForceShowOnboarding((prev) => !prev)}
         onOpenFormulas={() => ctrl.setShowFormulasModal(true)}
         onOpenNewOrder={ctrl.handleOpenNewOrder}
         onNavigateToPreventive={onNavigateToPreventive}
         onNavigateToCorrective={onNavigateToCorrective}
+        onNavigateToNexus={onNavigateToNexus}
         onNavigateToSortie={onNavigateToSortie}
         onExportExcel={onExportExcel}
       />
@@ -94,6 +97,7 @@ export default function DashboardView(props: DashboardViewProps) {
 
           <DashboardTrustAndRadarStrip
             t={ctrl.t}
+            workspaceProjection={ctrl.workspaceProjection}
             syncTrust={ctrl.syncTrust}
             isSyncBusy={ctrl.isSyncBusy}
             canSyncLan={ctrl.canSyncLan}
@@ -130,12 +134,21 @@ export default function DashboardView(props: DashboardViewProps) {
             stockKPIs={ctrl.stockKPIs}
             types={ctrl.types}
             machineHealth={ctrl.machineHealth}
+            workspaceProjection={ctrl.workspaceProjection}
+            executiveMaintenanceSummary={ctrl.executiveMaintenanceSummary}
+            pendingExternalRepairsCount={ctrl.pendingExternalRepairs.length}
+            overdueRepairsCount={ctrl.overdueRepairs.length}
+            totalSortieQty={ctrl.actionStats.totalSortieQty}
             onNavigateToStock={ctrl.canAccessStockTab ? onNavigateToStock : undefined}
             onNavigateToMachines={ctrl.canAccessMachinesTab ? onNavigateToMachines : undefined}
+            onNavigateToPreventive={ctrl.canAccessPreventiveTab ? onNavigateToPreventive : undefined}
+            onNavigateToCorrective={ctrl.canAccessCorrectiveTab ? onNavigateToCorrective : undefined}
+            onNavigateToSortie={ctrl.canAccessSortieTab ? onNavigateToSortie : undefined}
           />
 
           <DashboardExecutiveAndQuickNav
             t={ctrl.t}
+            workspaceProjection={ctrl.workspaceProjection}
             executiveMaintenanceSummary={ctrl.executiveMaintenanceSummary}
             machineHealth={ctrl.machineHealth}
             pendingOrdersCount={ctrl.pendingOrders.length}
@@ -169,6 +182,9 @@ export default function DashboardView(props: DashboardViewProps) {
 
           <DashboardWatchlistAndFeed
             t={ctrl.t}
+            workspaceProjection={ctrl.workspaceProjection}
+            fieldPriorities={ctrl.fieldPriorities}
+            recentFieldActivities={ctrl.recentFieldActivities}
             alertAndRuptureItems={ctrl.alertAndRuptureItems}
             isWatchlistReady={ctrl.isWatchlistReady}
             mouvements={ctrl.mouvements}
@@ -177,14 +193,19 @@ export default function DashboardView(props: DashboardViewProps) {
             canCreateMovement={ctrl.canCreateMovement}
             canAccessStockTab={ctrl.canAccessStockTab}
             canAccessSortieTab={ctrl.canAccessSortieTab}
+            canAccessPreventiveTab={ctrl.canAccessPreventiveTab}
+            canAccessCorrectiveTab={ctrl.canAccessCorrectiveTab}
             onNavigateToStock={onNavigateToStock}
             onNavigateToSortie={onNavigateToSortie}
+            onNavigateToPreventive={onNavigateToPreventive}
+            onNavigateToCorrective={onNavigateToCorrective}
             onOpenOrderForArticle={ctrl.handleOpenOrderForArticle}
             onQuickSortie={onQuickSortie}
           />
 
           <DashboardLogisticsAndAnalyticsSection
             t={ctrl.t}
+            workspaceProjection={ctrl.workspaceProjection}
             isOperatorRole={ctrl.isOperatorRole}
             isReadOnlyUser={ctrl.isReadOnlyUser}
             canCreateMovement={ctrl.canCreateMovement}
@@ -235,7 +256,7 @@ export default function DashboardView(props: DashboardViewProps) {
       )}
 
       <DashboardPurchaseOrderModal
-        open={ctrl.showOrderModal && ctrl.canCreateMovement}
+        open={ctrl.showOrderModal && ctrl.canCreateMovement && ctrl.workspaceProjection.showPurchaseOrders}
         selectedArticleForOrder={ctrl.selectedArticleForOrder}
         orderForm={ctrl.orderForm}
         setOrderForm={ctrl.setOrderForm}
@@ -247,7 +268,7 @@ export default function DashboardView(props: DashboardViewProps) {
       />
 
       <DashboardFormulasModal
-        open={ctrl.showFormulasModal}
+        open={ctrl.showFormulasModal && ctrl.workspaceProjection.showExcelFormulasButton}
         formulaTab={ctrl.formulaTab}
         setFormulaTab={ctrl.setFormulaTab}
         onClose={() => ctrl.setShowFormulasModal(false)}
