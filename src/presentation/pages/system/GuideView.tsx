@@ -36,11 +36,14 @@ import {
 } from '../../../core/workspace/workspaceProfile';
 import {
   canNavigateToGuideTab,
+  consumeGuideDeepLink,
   executeGuideTabNavigation,
   findGuideDocForTab,
   getQuickTrackForUser,
+  GUIDE_DEEP_LINK_EVENT,
   resolveGuideInternalHref,
   SOLO_EXPERT_QUICK_TRACK,
+  type GuideDeepLinkTarget,
 } from './guideNavigation';
 
 interface GuideViewProps {
@@ -949,37 +952,103 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
     executeGuideTabNavigation(currentUser, rawTabId, onNavigateToTab);
   };
 
-  const handleSelectDocByTab = async (tabId: string, preferredGroupId?: string | null) => {
-    const targetGroup = preferredGroupId || TAB_TO_GROUP_MAP[tabId] || 'all';
-    const docsNow = await ensureGroupLoaded(targetGroup);
-    if (!isMountedRef.current) return;
-
-    let targetDoc = findGuideDocForTab(
-      docsNow,
-      tabId,
-      preferredGroupId ?? selectedGroupId,
-      audienceFilter
-    );
-
-    if (!targetDoc && targetGroup !== 'all') {
-      const allLoaded = await ensureGroupLoaded('all');
+  const handleSelectDocByTab = useCallback(
+    async (
+      tabId: string,
+      preferredGroupId?: string | null,
+      preferredAudience: 'all' | 'user' | 'developer' = audienceFilter
+    ) => {
+      const targetGroup = preferredGroupId || TAB_TO_GROUP_MAP[tabId] || 'all';
+      const docsNow = await ensureGroupLoaded(targetGroup);
       if (!isMountedRef.current) return;
-      targetDoc = findGuideDocForTab(
-        allLoaded,
+
+      let targetDoc = findGuideDocForTab(
+        docsNow,
         tabId,
         preferredGroupId ?? selectedGroupId,
-        audienceFilter
+        preferredAudience
       );
-    }
 
-    if (targetDoc) {
-      setSelectedGroupId(targetDoc.groupId);
-      setSelectedDocId(targetDoc.id);
-      scrollCardIntoStripCenter(targetDoc.groupId);
-    } else {
-      handleOpenScreen(tabId);
+      if (!targetDoc && targetGroup !== 'all') {
+        const allLoaded = await ensureGroupLoaded('all');
+        if (!isMountedRef.current) return;
+        targetDoc = findGuideDocForTab(
+          allLoaded,
+          tabId,
+          preferredGroupId ?? selectedGroupId,
+          preferredAudience
+        );
+      }
+
+      if (targetDoc) {
+        if (preferredAudience !== 'all' && audienceFilter !== 'all' && audienceFilter !== preferredAudience) {
+          setAudienceFilter('all');
+        }
+        setSelectedGroupId(targetDoc.groupId);
+        setSelectedDocId(targetDoc.id);
+        scrollCardIntoStripCenter(targetDoc.groupId);
+      } else {
+        executeGuideTabNavigation(currentUser, tabId, onNavigateToTab);
+      }
+    },
+    [audienceFilter, currentUser, ensureGroupLoaded, onNavigateToTab, selectedGroupId]
+  );
+
+  const applyGuideDeepLink = useCallback(
+    async (target: GuideDeepLinkTarget) => {
+      if (target.audience) {
+        setAudienceFilter(target.audience);
+      }
+      const preferredGroup =
+        target.groupId || (target.tabId ? TAB_TO_GROUP_MAP[target.tabId] : undefined) || 'all';
+      const docsNow = await ensureGroupLoaded(preferredGroup);
+      if (!isMountedRef.current) return;
+
+      if (target.docId) {
+        let exact = docsNow.find((d) => d.id === target.docId);
+        if (!exact && preferredGroup !== 'all') {
+          const allLoaded = await ensureGroupLoaded('all');
+          if (!isMountedRef.current) return;
+          exact = allLoaded.find((d) => d.id === target.docId);
+        }
+        if (exact) {
+          setSelectedGroupId(exact.groupId);
+          setSelectedDocId(exact.id);
+          scrollCardIntoStripCenter(exact.groupId);
+          return;
+        }
+      }
+
+      if (target.tabId) {
+        await handleSelectDocByTab(target.tabId, preferredGroup, target.audience ?? 'user');
+        return;
+      }
+
+      if (target.groupId) {
+        setSelectedGroupId(target.groupId);
+        scrollCardIntoStripCenter(target.groupId);
+        const firstDoc = docsNow.find((d) => d.groupId === target.groupId);
+        if (firstDoc) setSelectedDocId(firstDoc.id);
+      }
+    },
+    [ensureGroupLoaded, handleSelectDocByTab]
+  );
+
+  useEffect(() => {
+    const pending = consumeGuideDeepLink();
+    if (pending) {
+      void applyGuideDeepLink(pending);
     }
-  };
+    const handleEvent = (ev: Event) => {
+      const custom = ev as CustomEvent<GuideDeepLinkTarget>;
+      const detail = consumeGuideDeepLink() || custom.detail;
+      if (detail) {
+        void applyGuideDeepLink(detail);
+      }
+    };
+    window.addEventListener(GUIDE_DEEP_LINK_EVENT, handleEvent);
+    return () => window.removeEventListener(GUIDE_DEEP_LINK_EVENT, handleEvent);
+  }, [applyGuideDeepLink]);
 
   const handleOpenMarkdownHref = async (href: string) => {
     let resolved = resolveGuideInternalHref(allDocs, href, activeDoc);

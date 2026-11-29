@@ -583,3 +583,72 @@ export function getQuickTrackForUser(
   };
 }
 
+export interface GuideDeepLinkTarget {
+  docId?: string;
+  tabId?: string;
+  groupId?: string;
+  audience?: 'all' | 'user' | 'developer';
+}
+
+export const GUIDE_DEEP_LINK_EVENT = 'gmao:guide_deep_link';
+
+/**
+ * Persists a one-shot deep-link target for GuideView (mirroring `STORAGE_KEYS.SETTINGS_TARGET_TAB`)
+ * and emits a window event in case GuideView is already mounted.
+ */
+export function requestGuideDeepLink(target: GuideDeepLinkTarget): boolean {
+  const clean: GuideDeepLinkTarget = {
+    ...(target.docId?.trim() ? { docId: target.docId.trim() } : {}),
+    ...(target.tabId?.trim() ? { tabId: target.tabId.trim() } : {}),
+    ...(target.groupId?.trim() ? { groupId: target.groupId.trim() } : {}),
+    ...(target.audience ? { audience: target.audience } : {}),
+  };
+
+  if (!clean.docId && !clean.tabId && !clean.groupId) {
+    return false;
+  }
+
+  try {
+    storageService.setItem(STORAGE_KEYS.GUIDE_TARGET_DOC, clean);
+  } catch {
+    return false;
+  }
+
+  if (typeof window !== 'undefined') {
+    try {
+      window.dispatchEvent(new CustomEvent(GUIDE_DEEP_LINK_EVENT, { detail: clean }));
+    } catch {
+      // ignore non-DOM environments
+    }
+  }
+  return true;
+}
+
+/**
+ * Reads and immediately consumes any pending deep-link target for GuideView.
+ */
+export function consumeGuideDeepLink(): GuideDeepLinkTarget | null {
+  try {
+    const raw = storageService.getItem(STORAGE_KEYS.GUIDE_TARGET_DOC);
+    if (!raw) return null;
+    storageService.removeItem(STORAGE_KEYS.GUIDE_TARGET_DOC);
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return null;
+    }
+    const obj = parsed as Record<string, unknown>;
+    const docId = typeof obj.docId === 'string' ? obj.docId.trim() : undefined;
+    const tabId = typeof obj.tabId === 'string' ? obj.tabId.trim() : undefined;
+    const groupId = typeof obj.groupId === 'string' ? obj.groupId.trim() : undefined;
+    const audience =
+      obj.audience === 'user' || obj.audience === 'developer' || obj.audience === 'all'
+        ? obj.audience
+        : undefined;
+    if (!docId && !tabId && !groupId) return null;
+    return { docId, tabId, groupId, audience };
+  } catch {
+    return null;
+  }
+}
+
+

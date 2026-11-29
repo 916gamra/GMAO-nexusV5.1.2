@@ -85,10 +85,13 @@ export default function DashboardView(props: DashboardViewProps) {
         <div className="space-y-5">
           {ctrl.canManageSettings && (
             <FactoryOnboardingWizard
-              onNavigateToZones={onNavigateToZones}
-              onNavigateToMachines={onNavigateToMachines}
-              onNavigateToUsers={onNavigateToUsers}
-              onNavigateToPreventive={onNavigateToPreventive}
+              onNavigateToZones={ctrl.canAccessZonesTab ? onNavigateToZones : undefined}
+              onNavigateToMachines={ctrl.canAccessMachinesTab ? onNavigateToMachines : undefined}
+              onNavigateToUsers={ctrl.canAccessUsersTab ? onNavigateToUsers : undefined}
+              onNavigateToPreventive={ctrl.canAccessPreventiveTab ? onNavigateToPreventive : undefined}
+              onNavigateToCorrective={ctrl.canAccessCorrectiveTab ? onNavigateToCorrective : undefined}
+              onNavigateToNexus={ctrl.canAccessNexusTab ? onNavigateToNexus : undefined}
+              onNavigateToGuide={ctrl.canAccessGuideTab ? onNavigateToGuide : undefined}
               showToast={showToast}
               forceOpen={ctrl.forceShowOnboarding}
               onCloseForceOpen={() => ctrl.setForceShowOnboarding(false)}

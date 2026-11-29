@@ -5,82 +5,90 @@ groupTitle: Pilotage, Finance, Validation Maker-Checker & Système
 docType: architecture
 audience: developer
 tabId: dashboard
-title: Spécification Technique — Tableau de Bord & Moteur d'Agrégation
-summary: Architecture logicielle du tableau de bord exécutif. Mécanismes d'agrégation $O(N)$, gestion du cache multi-niveaux L1/L2/L3, souscription réactive au store Zustand useGmaoStore, formules de disponibilité et zéro injection fantôme en mode usine vide.
+title: Spécification Technique — Tableau de Bord, Moteur DashboardEngine & Guidance Contextuelle
+summary: Architecture logicielle du tableau de bord exécutif et Solo Expert. Pipeline pur DashboardEngine.ts, réconciliation SSOT sortiesExterne, projection modulaire TEAM_FULL vs SOLO_EXPERT, système d'assistance contextuelle partagé (ContextualGuideCard + guidanceRegistry) et deep-linking #guide.
 relatedTabs:
   - dashboard
-  - finance
+  - nexus
   - validation_center
+  - preventive
+  - corrective_bt
 ---
 
 # 💻 Spécification Développeur : Tableau de Bord & Moteur d'Agrégation (`#dashboard`)
 
-> **Public :** Développeurs Full-Stack, Ingénieurs Performance & Modèles IA.  
+> **Public :** Développeurs Full-Stack, Ingénieurs Performance & Mainteneurs.  
 > **Composant source :** `src/presentation/pages/dashboard/DashboardView.tsx`  
-> **Services associés :** `FinancialCalculationService.ts`, `CorrectiveCalculationService.ts`, `StockCalculationService.ts`, `MultiLevelCacheManager.ts`.
+> **Contrôleur :** `src/presentation/pages/dashboard/hooks/useDashboardController.ts`  
+> **Moteur pur :** `src/core/domain/DashboardEngine.ts`  
+> **Guidance partagée :** `src/core/guidance/guidanceRegistry.ts` & `src/presentation/components/common/ContextualGuideCard.tsx`
 
 ---
 
-## 1. Modèle d'Agrégation Réactive & Pipeline de Données
+## 1. Pipeline d'Agrégation Pur (`DashboardEngine.ts`)
 
-Le `DashboardView` ne stocke aucun état métier persistant propre. Il agit comme une **projection fonctionnelle pure** de l'état unifié `useGmaoStore` :
+Le `DashboardView` agit comme une **projection fonctionnelle pure** de `useGmaoStore` et du profil actif (`useWorkspaceProfile`), sans état métier persistant dupliqué :
 
 ```text
-useGmaoStore (Zustand SSOT)
-  ├── machines
-  ├── stockItems (rawStock)
-  ├── mouvements
-  ├── correctiveInterventions
-  ├── preventiveExecutions
-  └── fiscalBudgetConfig
+useGmaoStore (Zustand SSOT) + useWorkspaceProfile()
+  ├── machines & zones
+  ├── stockItems (rawStock) & mouvements
+  ├── sortiesExterne (STORAGE_KEYS.SORTIE_EXTERNE)
+  ├── preventiveTasks & preventiveExecutions
+  ├── correctiveInterventions & sortieDemands
+  └── serverSyncService (LAN Trust)
          │
          ▼
-[ Pipeline d'Agrégation Mémoïsé (useMemo) ]
-  ├── 1. Filtrage Actifs : filterActiveMachines(machines)
-  ├── 2. Calcul Stocks : IncrementalStockIndex.getStockActuel()
-  ├── 3. Métriques Fiabilité : MTTR / MTBF / Disponibilité Do
-  ├── 4. Synthèse Budgétaire : Total Consommé vs Budget Annuel
-  └── 5. File d'Attente : selectValidationCenterQueues()
+[ DashboardEngine.ts — Fonctions Pures Testées ]
+  ├── 1. reconcileExternalRepairs()         ➔ SSOT sortiesExterne (supprime les miroirs retournés)
+  ├── 2. computeExecutiveMaintenanceSummary() ➔ Sépare DI / EN_ATTENTE_VALIDATION / BT / Live / MTTR
+  ├── 3. computeMachineHealthSummary()      ➔ Santé parc actif + Top Machines (PM + CM + sorties dédupliquées)
+  ├── 4. computeDashboardActivityMix()      ➔ Mix réel d'activité (y compris interventions sans PDR)
+  ├── 5. computeFieldPriorities()           ➔ Priorités terrain du jour (PM en retard + BT actifs)
+  ├── 6. computeRecentFieldActivities()     ➔ Fil chronologique unifié (PM + BT + PDR)
+  └── 7. resolveDashboardWorkspaceProjection() ➔ Projection UI TEAM_FULL vs SOLO_EXPERT
          │
          ▼
-[ Rendu Graphique & Alerting ]
+[ Rendu Modulaire RBAC + Workspace Profile ]
 ```
 
 ---
 
-## 2. Formules Mathématiques Implémentées
+## 2. Invariants Mathématiques & Honnêteté d'Usine Vierge
 
-### 2.1 Disponibilité Opérationnelle Globale ($D_o$)
-$$\text{MTTR} = \frac{\sum \text{Durée Arrêts Curatifs (Heures)}}{\text{Nombre de Pannes}}$$
-$$\text{MTBF} = \frac{\text{Temps d'Ouverture Total} - \sum \text{Durée Arrêts Curatifs}}{\text{Nombre de Pannes}}$$
-$$D_o = \begin{cases} 
-100\% & \text{si Nombre de Pannes} = 0 \\
-\frac{\text{MTBF}}{\text{MTBF} + \text{MTTR}} \times 100\% & \text{sinon}
-\end{cases}$$
-
-### 2.2 Valorisation Totale du Stock Magasin ($V_{\text{stock}}$)
-$$V_{\text{stock}} = \sum_{i \in \text{Articles}} \left( \text{stockActuel}_i \times \text{PUMP}_i \right)$$
-- Calculé sans latence via `IncrementalStockIndex` en complexité $O(N)$ où $N$ est le nombre d'articles en stock.
-
-### 2.3 Taux de Réalisation Préventif ($T_{\text{prev}}$)
-$$T_{\text{prev}} = \frac{\text{Nombre de Visites Réalisées Horodatées}}{\text{Nombre Total de Visites Programmées (S1..S52)}} \times 100\%$$
+- **Zéro taux factice (`null` ➔ `—`) :**
+  - Si `totalMachines === 0`, `availabilityRate = null` (affiché `—`, jamais `100%` ni `0%`).
+  - Si `pmTotalCount === 0`, `pmComplianceRate = null` (affiché `—`).
+  - Si `totalArticles === 0`, `computeStockComplianceRate` retourne `null` (affiché `—`).
+- **Réconciliation des Réparations Externes :**
+  - Source primaire : `sortiesExterne` évalué par `SortieExterneService.isWorkshopOrderOpen(etat)`.
+  - Tout miroir présent dans `mouvements` partageant le même `code_bon` ou `id` est dédupliqué pour éviter les dossiers fantômes après retour atelier.
+- **Séparation stricte DI vs Validation Maker-Checker :**
+  - `openDiCount` compte uniquement `DEMANDE` / `DEMANDE_CREEE`.
+  - `EN_ATTENTE_VALIDATION` / `PENDING_VALIDATION` est isolé dans `pendingValidationBtCount` et dans le Radar de Validation.
+- **Zéro double comptage dans le Mix d'Activité :**
+  - Les interventions correctives et exécutions préventives sont comptées directement même sans sortie PDR ; les mouvements liés au même `code_bon` / `num_bt` ne sont pas recomptés une seconde fois.
 
 ---
 
-## 3. Stratégie de Caching Multi-Niveaux (L1 / L2 / L3)
+## 3. Projection Modulaire `TEAM_FULL` vs `SOLO_EXPERT`
 
-Pour garantir un rendu à 60 FPS même avec plus de 10 000 mouvements :
-- **L1 (In-Memory React `useMemo`) :** Les calculs dérivés de la vue sont invalidés uniquement si les tableaux de références (`machines`, `mouvements`, `stockItems`) changent d'identité mémoire.
-- **L2 (Cache Applicatif `CacheService`) :** Les agrégations lourdes (historique 12 mois) sont étiquetées avec le tag `[dashboard]`.
-- **L3 (IndexedDB Tier) :** Sauvegarde locale asynchrone pour un démarrage instantané hors-ligne.
-- **Invalidation :** Toute écriture via `DataGateway` ou `onAddMouvement` émet un événement d'invalidation sélective ciblant le tag `[dashboard]`.
+`resolveDashboardWorkspaceProjection(workspaceProfile, pendingValidationTotal)` projette l'interface **sans jamais supprimer ni altérer aucune collection du store** :
 
----
-
-## 4. Gestion des Cas Limites (Edge Cases)
-
-| Cas Limite | Comportement Attendu | Implémentation |
+| Zone UI | `TEAM_FULL` | `SOLO_EXPERT` |
 | :--- | :--- | :--- |
-| **Usine Vide (`START_MODE === 'empty'`)** | Tous les compteurs affichent `0` ou `0.00 DA`. Aucune division par zéro. | Garde `if (totalPannes === 0) return 100;` sur le calcul de disponibilité. |
-| **Machine sans Compteur Horomètre** | N'apparaît pas dans la jauge d'alerte des compteurs. | Filtrage sur `m.type_compteur && m.type_compteur !== 'AUCUN'`. |
-| **Mouvements Orphelins** | Ignorés du calcul de consommation par machine. | Jointure sécurisée avec vérification d'existence dans `filterActiveMachines`. |
+| **KPIs Supérieurs (4 cartes)** | Stock (Réf., Solde, Ruptures) + Parc Machines | Parc Machines, Préventif (`%`), Correctif (`MTTR`), Réparations Externes & Flux PDR |
+| **Bandeau Executive Pulse** | Visible (4 mini-cartes) | Masqué (déjà synthétisé dans les 4 KPIs supérieurs, zéro doublon) |
+| **Trust & Radar Strip** | Bandeau LAN + Radar Maker-Checker complet | Masqué si sain ; alerte compacte `solo-operational-trust-strip` si dossiers résiduels `PENDING_VALIDATION > 0` |
+| **Section Centrale** | Watchlist Ruptures Stock + Derniers Mouvements | **Priorités Terrain du Jour** (`PM` + `DI/BT`) + **Activité Mécano Récente** |
+| **Hub Logistique** | Commandes PO + Réparations Externes (`2 cols`) | Réparations Externes uniquement (`1 col` étendue) |
+| **Section Analytique** | Répartition (avec Réappro) + Top 5 PDR + Top Machines (`3 cols`) | Répartition (sans Réappro) + Top Machines (`2 cols`) |
+
+---
+
+## 4. Système d'Assistance Contextuelle Partagé & Deep-Linking `#guide`
+
+- **Registre centralisé (`src/core/guidance/guidanceRegistry.ts`) :** définit les parcours pédagogiques multilingues (`FR / AR / EN`) adaptés par mode (`TEAM_FULL` vs `SOLO_EXPERT`) pour chaque surface (`dashboard_onboarding`, `nexus_hub`, `preventive_plan`, `corrective_hub`).
+- **Composant réutilisable (`src/presentation/components/common/ContextualGuideCard.tsx`) :** affiche la philosophie du mode, la chaîne causale de bout en bout, le stepper interactif, les 3 cartes pédagogiques (*Pourquoi ?*, *Ce que cela débloque*, *Note d'ingénierie*), un slot d'action inline (`renderStepAction`) et des liens directs vers `#guide`.
+- **Deep-Linking `#guide` (`STORAGE_KEYS.GUIDE_TARGET_DOC`) :** `requestGuideDeepLink()` stocke une cible à usage unique consommée immédiatement par `GuideView.tsx` (`consumeGuideDeepLink()` + événement `gmao:guide_deep_link`) pour ouvrir exactement le groupe et le document demandés.
+- **Audit Trail (`FactoryOnboardingWizard.tsx`) :** chaque création rapide (Zone, Machine, Technicien) journalise un événement immuable (`ZONE_CREATED`, `MACHINE_CREATED`, `TECHNICIAN_CREATED`) via `appendAuditEvent`.

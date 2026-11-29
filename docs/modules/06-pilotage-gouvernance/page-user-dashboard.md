@@ -5,69 +5,60 @@ groupTitle: Pilotage, Finance, Validation Maker-Checker & Système
 docType: page
 audience: user
 tabId: dashboard
-title: Tableau de Bord & Pilotage Stratégique
-subtitle: Vue d'ensemble opérationnelle, indicateurs clés de performance (KPIs), taux de disponibilité et alertes d'atelier
-summary: Guide d'utilisation de la tour de contrôle GMAO. Décrit les indicateurs de performance industrielle, le suivi en direct des pannes critiques, la valeur du stock magasin et les alertes d'entretien.
+title: Tableau de Bord & Pilotage Opérationnel (Équipe & Solo Expert)
+subtitle: Tour de contrôle GMAO adaptative — indicateurs temps réel, priorités terrain, logistique et guide de démarrage interactif
+summary: Guide d'utilisation du Tableau de Bord en mode Équipe Complète (TEAM_FULL) et en mode Ingénieur Solo Expert (SOLO_EXPERT). Explique les KPIs, le suivi des priorités, les réparations externes et la carte d'aide interactive.
 relatedTabs:
-  - finance
-  - validation_center
-  - corrective_bt
+  - nexus
   - preventive
+  - corrective_bt
+  - validation_center
+  - settings_workspace_modes
 ---
 
-# 📊 Guide Utilisateur : Tableau de Bord Exécutif (`#dashboard`)
+# 📊 Guide Utilisateur : Tableau de Bord Opérationnel (`#dashboard`)
 
 > **Module :** Pilotage & Gouvernance  
 > **Identifiant d'accès :** `#dashboard`  
-> **Public cible :** Directeurs d'Usine, Responsables Maintenance, Chefs de Production, Contrôleurs de Gestion.
+> **Modes supportés :** `TEAM_FULL` (Équipe Complète · Maker-Checker) et `SOLO_EXPERT` (Exécution Directe · `SOLO_DIRECT`).
 
 ---
 
-## 1. Rôle et Objectif de la Tour de Contrôle
+## 1. Une Tour de Contrôle Adaptée à Votre Mode d'Exploitation
 
-Le **Tableau de Bord Exécutif** est l'écran d'accueil stratégique de la GMAO. Il synthétise en temps réel la santé globale de l'appareil de production, l'efficacité des équipes de maintenance et les flux logistiques du magasin.
+Le **Tableau de Bord** s'adapte automatiquement à la philosophie de travail choisie dans **Paramètres ➔ Modes d'Exploitation** sans jamais effacer vos données :
 
-Il permet aux décideurs de répondre instantanément à trois questions vitales :
-1. *Nos machines produisent-elles avec le niveau de fiabilité attendu (Disponibilité / MTBF) ?*
-2. *Quel est l'encours des pannes non résolues et des validations en attente ?*
-3. *Où en sommes-nous de la consommation du budget annuel de maintenance ?*
+### 1.1 Mode Équipe Complète (`TEAM_FULL`)
+Conçu pour une organisation multi-rôles (Direction, Responsable Maintenance, Magasinier, Techniciens, Opérateurs) :
+- **4 KPIs Magasin & Parc :** Références PDR, Solde physique, Alertes/Ruptures critiques et Disponibilité du Parc Machines.
+- **Bandeau Executive Pulse :** Conformité Préventive (`%`), Charge Corrective active (`DI` / `BT` / `Live`), `MTTR` moyen et Flux Logistiques ouverts.
+- **Radar de Validation (Maker-Checker) :** centralise les clôtures BT, exécutions préventives et demandes PDR en attente d'approbation superviseur.
+- **Watchlist Ruptures & Commandes PO :** suivi direct des articles sous seuil, création de commandes d'achat et validation de réception.
 
----
-
-## 2. Décryptage des Cartes d'Indicateurs Clés (KPI Cards)
-
-En haut de l'écran, les cartes synthétiques offrent une lecture rapide de la performance :
-
-- 🟢 **Taux de Disponibilité ($D_o$) :** Pourcentage du temps durant lequel le parc machine était opérationnel. Une valeur supérieure à 95% indique un excellent niveau de fiabilité.
-- ⏱️ **Temps Moyen Entre Pannes (MTBF) :** Nombre moyen d'heures de bon fonctionnement entre deux défaillances. Plus ce chiffre est élevé, plus les équipements sont fiables.
-- 🔧 **Temps Moyen de Réparation (MTTR) :** Durée moyenne requise par les techniciens pour dépanner une machine arrêtée. Un chiffre bas traduit une réactivité élevée.
-- 📦 **Valeur du Stock Magasin :** Montant financier global des pièces de rechange immobilisées en rayon (valorisé au Coût Moyen PUMP).
-- 📋 **Taux de Réalisation Préventif :** Pourcentage des visites systématiques du calendrier 52 semaines validées dans les délais.
-- ⚠️ **File de Validation Maker-Checker :** Nombre d'interventions terrain et de sorties de pièces en attente d'approbation par les superviseurs.
+### 1.2 Mode Ingénieur Solo Expert (`SOLO_EXPERT`)
+Conçu pour un ingénieur ou technicien autonome en exécution directe (`SOLO_DIRECT`) :
+- **4 KPIs Maintenance Directe :** Parc Machines Actif, Conformité Préventive (avec compteur de retards), Maintenance Corrective (`DI` / `Live` / `MTTR`) et Réparations Externes & Flux PDR.
+- **Priorités Terrain du Jour :** remplace les alertes magasin par un tableau d'action immédiat listant vos tâches préventives en retard/à venir et vos pannes actives (`LIVE` / `DI` / `BT`) avec boutons d'exécution directe.
+- **Activité Mécano Récente :** fil chronologique unifié des exécutions préventives, bons de travail et sorties PDR.
+- **Interface épurée :** les commandes d'achat, le Top 5 Stock et le Radar Maker-Checker sont masqués (une bannière compacte n'apparaît que s'il reste d'anciens dossiers en attente issus d'une session Équipe précédente).
 
 ---
 
-## 3. Sections Analytiques et Graphiques
+## 2. Indicateurs Fiables & Honnêteté Usine Vierge
 
-### 3.1 Alertes Immédiates & Urgences de Production
-- Bandeau dynamique signalant les pannes critiques (`P1 / Arrêt Ligne`) en cours.
-- Clic direct sur l'alerte pour ouvrir immédiatement le bon de travail concerné dans l'atelier.
-
-### 3.2 Jauge de Consommation Budgétaire
-- Affiche la dotation financière annuelle allouée au service maintenance vs les dépenses réelles engagées à ce jour.
-- Un code couleur préventif avertit des risques de dépassement :
-  - 🟢 *Normal :* Consommation alignée sur le prorata temporis du mois.
-  - 🟡 *Attention (Orange) :* Consommation atteignant le seuil d'alerte défini dans les paramètres.
-  - 🔴 *Dépassement (Rouge) :* Dépenses réelles supérieures à la dotation prévue.
-
-### 3.3 Top 5 des Machines les plus Sollicitées en Dépannage
-- Graphique de Pareto simplifié pointant les 5 machines ayant cumulé le plus d'arrêts au cours du mois.
-- Permet au chef d'atelier de focaliser les ressources d'amélioration continue sur les goulets d'étranglement réels de l'usine.
+- Lorsqu'une usine démarre à vide (`0` machine ou `0` tâche préventive), les taux de disponibilité, conformité préventive et santé stock affichent **`—`** (et non un faux `100%` ou `0%`).
+- Le compteur des **Réparations Externes** lit directement le registre officiel des sorties ateliers (`Sorties Externes / Bobinage`) : dès qu'une pièce ou un moteur revient d'atelier, il disparaît immédiatement de la liste des retours en attente.
+- La **Répartition des Interventions** inclut toutes vos interventions préventives et correctives réelles, même lorsqu'aucune pièce de rechange n'a été consommée.
 
 ---
 
-## 4. Bonnes Pratiques pour la Direction
+## 3. Carte d'Aide Rapide & Guide de Démarrage Contextuel
 
-1. **Revue Quotidienne du Matin :** Utiliser le tableau de bord lors du point d'équipe quotidien de 08h00 pour arbitrer les priorités de la journée.
-2. **Contrôle du Sas de Validation :** S'assurer que le compteur *En Attente de Validation* ne dépasse jamais 5 dossiers pour éviter les retards dans la tenue de l'inventaire.
-3. **Export des Indicateurs :** En fin de mois, utiliser le bouton d'export Excel pour communiquer les performances aux comités de direction.
+Au premier démarrage sur une usine vierge — ou à tout moment en cliquant sur **« Guide & Démarrage »** dans l'en-tête du Tableau de Bord — une carte de guidage pédagogique vous accompagne :
+- **Compréhension globale :** un bandeau de philosophie et une chaîne logique visuelle expliquent l'enchaînement exact du système (`Zones ➔ Machines ➔ Équipe / Exécution ➔ Préventif & Correctif ➔ Nexus`).
+- **Explications détaillées par étape :** chaque étape indique *Pourquoi cette étape compte*, *Ce qu'elle débloque* et une *Note d'ingénierie*.
+- **Création rapide auditée :** créez directement vos premières Zones, Machines ou Techniciens sans quitter le Tableau de Bord (chaque création est journalisée dans le registre d'audit).
+- **Prérequis adaptés au mode :**
+  - En **`TEAM_FULL`** : 3 étapes obligatoires (`Zone`, `Machine active`, `Technicien`).
+  - En **`SOLO_EXPERT`** : 2 étapes suffisent (`Zone`, `Machine active`) ; l'ajout d'intervenants reste optionnel.
+- **Liens directs vers le `#guide` :** chaque étape et le pied de carte proposent des liens en 1 clic ouvrant directement la page de documentation correspondante dans le Guide Utilisateur.
