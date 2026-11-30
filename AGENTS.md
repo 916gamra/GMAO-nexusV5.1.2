@@ -35,6 +35,10 @@
    - Respect `X-GMAO-API-TOKEN` authentication, `ALLOWED_ENTITIES` allowlist, fail-closed RBAC role guards (`AuthorizationService.tsx` / `serverRbacPolicy.ts` / `x-gmao-role`), serialized atomic disk writes (`writeQueue`: `.tmp` → `rename`), and `version` / `409 Conflict` checks.
 9. **Minimal Diffs:**
    - Change only what the task requires. No drive-by refactors, no unrequested UI redesigns, no hardcoded secrets.
+10. **NEXUS GMAO Visual Identity, 60-30-10 Accent Engine & 3-Mode Display:**
+   - Visible UI branding is **NEXUS GMAO** (do **not** rename `metadata.json`, `package.json`, `STORAGE_KEYS`, `data/ciob_gmao.db`, or test-pinned internal/OpenAPI strings).
+   - Official app emblem (`NexusBrandIcon.tsx` / `public/icon.svg`): pure circular (`rounded-full`) frosted light-glass badge with clean `CircuitBrainIcon` in Sea Blue (`#3c8ce0` / `var(--color-accent-500)`) and **zero orbital rings/atoms**.
+   - Default accent is `Bleu Nexus` (`'blue'`, calibrated to `hsl(210, 70%, 55%)` = `#3c8ce0` / `#247ad3` matching `NeuralWatermark`) via `src/presentation/theme/themeRegistry.ts`, preserving `Vert Usine` (`'emerald'`), `Indigo`, and `Ardoise`, alongside the 3-mode display architecture (`light | sidebar_dark | dark`). Operational safety colors (Emerald/Amber/Rose) stay static.
 
 ---
 
@@ -42,6 +46,7 @@
 
 | Need | Authoritative File | Rule |
 | :--- | :--- | :--- |
+| **Session Continuity, Recent Changes & GitHub Exclusions** | [`AGENT_HANDOFF.md`](./AGENT_HANDOFF.md) | Read at the start of a migrated/new session to restore exact visual/theme invariants, `.gitignore` rules, and test-pinned boundaries. |
 | **Implemented Capabilities & Code Pointers** | [`CAPABILITIES_AND_STRENGTHS.md`](./CAPABILITIES_AND_STRENGTHS.md) | Read when verifying existing features, services, or automated test coverage. |
 | **Architecture & ADR Decisions** | [`ARCHITECTURE.md`](./ARCHITECTURE.md) | Read when reviewing system boundaries, 3-Tier Asset/Blueprint architecture, or ADRs (`ADR-01` to `ADR-10`). |
 | **Canonical Storage Keys & FK Schema** | [`docs/DATA_SSOT.md`](./docs/DATA_SSOT.md) | Read when touching persistence, `STORAGE_KEYS`, migrations, or entity relationships. |
