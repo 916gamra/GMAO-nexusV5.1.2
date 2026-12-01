@@ -21,6 +21,10 @@ import {
   EMPTY_FISCAL_BUDGET,
   DEMO_FISCAL_BUDGET,
 } from '../domain/finance/entities/FinancialBudget';
+import {
+  EMPTY_ISO14224_CUSTOM_CODES,
+  normalizeIso14224CustomCodes,
+} from '../domain/corrective/iso14224FailureCatalog';
 import type { GmaoStoreSetters } from '../types/store';
 import type { IAuditEvent } from '../types/audit';
 import {
@@ -232,6 +236,7 @@ export const DataGateway = {
   saveCorrectiveIntervenants: CorrectiveRepo.saveCorrectiveIntervenants.bind(CorrectiveRepo),
   saveWorkshopOrders: CorrectiveRepo.saveWorkshopOrders.bind(CorrectiveRepo),
   saveNeedRequests: CorrectiveRepo.saveNeedRequests.bind(CorrectiveRepo),
+  saveIso14224CustomCodes: CorrectiveRepo.saveIso14224CustomCodes.bind(CorrectiveRepo),
 
   // ==========================================
   // 5. PERSONNEL & USERS (delegated to PersonnelRepo)
@@ -691,6 +696,7 @@ export const DataGateway = {
     this.saveCorrectiveIntervenants([]);
     this.saveWorkshopOrders([]);
     this.saveNeedRequests([]);
+    this.saveIso14224CustomCodes({ ...EMPTY_ISO14224_CUSTOM_CODES });
 
     this.savePersonnel([], [], []);
     try {
@@ -742,6 +748,9 @@ export const DataGateway = {
     if (setters.setCorrectiveIntervenants) setters.setCorrectiveIntervenants([]);
     if (setters.setWorkshopOrders) setters.setWorkshopOrders([]);
     if (setters.setNeedRequests) setters.setNeedRequests([]);
+    if (setters.setIso14224CustomCodes) {
+      setters.setIso14224CustomCodes({ modes: [], causes: [], actions: [] });
+    }
 
     if (setters.setUsers) setters.setUsers([]);
     if (setters.setTechnicians) setters.setTechnicians([]);
@@ -800,6 +809,7 @@ export const DataGateway = {
       [STORAGE_KEYS.CORRECTIVE_INTERVENANTS]: [],
       [STORAGE_KEYS.WORKSHOP_ORDERS]: [],
       [STORAGE_KEYS.NEED_REQUESTS]: [],
+      [STORAGE_KEYS.ISO14224_CUSTOM_CODES]: { modes: [], causes: [], actions: [] },
       [STORAGE_KEYS.PERSONNEL]: [],
       [STORAGE_KEYS.TECHNICIANS]: [],
       [STORAGE_KEYS.OPERATIONS]: [],
@@ -895,6 +905,7 @@ export const DataGateway = {
     const correctiveIntervenants = (Array.isArray(serverData.correctiveIntervenants)
       ? serverData.correctiveIntervenants
       : []) as CorrectiveIntervenantEntry[];
+    const iso14224CustomCodes = normalizeIso14224CustomCodes(serverData.iso14224CustomCodes);
     const users = (Array.isArray(serverData.users) ? serverData.users : []) as IUserRecord[];
     const technicians = (Array.isArray(serverData.technicians)
       ? serverData.technicians
@@ -1001,6 +1012,7 @@ export const DataGateway = {
     this.saveCorrectiveIntervenants(correctiveIntervenants);
     this.saveWorkshopOrders(workshopOrders);
     this.saveNeedRequests(needRequests);
+    this.saveIso14224CustomCodes(iso14224CustomCodes);
     this.savePersonnel(users, technicians, operations);
     try {
       const authSvc = new AuthService();
@@ -1080,6 +1092,7 @@ export const DataGateway = {
         correctivePanneCategories,
         correctiveTravauxAFaire,
         correctiveIntervenants,
+        iso14224CustomCodes,
         workshopOrders,
         needRequests,
         users,
@@ -1122,6 +1135,7 @@ export const DataGateway = {
       if (setters.setCorrectivePanneCategories) setters.setCorrectivePanneCategories(correctivePanneCategories);
       if (setters.setCorrectiveTravauxAFaire) setters.setCorrectiveTravauxAFaire(correctiveTravauxAFaire);
       if (setters.setCorrectiveIntervenants) setters.setCorrectiveIntervenants(correctiveIntervenants);
+      if (setters.setIso14224CustomCodes) setters.setIso14224CustomCodes(iso14224CustomCodes);
       if (setters.setUsers) setters.setUsers(users);
       if (setters.setTechnicians) setters.setTechnicians(technicians);
       if (setters.setOperations) setters.setOperations(operations);
@@ -1802,11 +1816,15 @@ export const DataGateway = {
         this.saveCorrectiveIntervenants([]);
         this.saveWorkshopOrders([]);
         this.saveNeedRequests([]);
+        this.saveIso14224CustomCodes({ ...EMPTY_ISO14224_CUSTOM_CODES });
         if (setters.setCorrectiveInterventions) setters.setCorrectiveInterventions([]);
         if (setters.setCorrectiveActionsByPanne) setters.setCorrectiveActionsByPanne({});
         if (setters.setCorrectivePanneCategories) setters.setCorrectivePanneCategories({});
         if (setters.setCorrectiveTravauxAFaire) setters.setCorrectiveTravauxAFaire([]);
         if (setters.setCorrectiveIntervenants) setters.setCorrectiveIntervenants([]);
+        if (setters.setIso14224CustomCodes) {
+          setters.setIso14224CustomCodes({ modes: [], causes: [], actions: [] });
+        }
         if (setters.setWorkshopOrders) setters.setWorkshopOrders([]);
         if (setters.setNeedRequests) setters.setNeedRequests([]);
         indexedDBService.clear('interventions').catch(() => false);

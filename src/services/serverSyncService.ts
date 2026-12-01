@@ -407,6 +407,27 @@ export const serverSyncService = {
       : Array.isArray(store.intervenants)
       ? store.intervenants
       : storageService.getItem(STORAGE_KEYS.CORRECTIVE_INTERVENANTS) || [];
+    const rawIso14224CustomCodes =
+      store.iso14224CustomCodes &&
+      typeof store.iso14224CustomCodes === 'object' &&
+      !Array.isArray(store.iso14224CustomCodes)
+        ? store.iso14224CustomCodes
+        : storageService.getItem(STORAGE_KEYS.ISO14224_CUSTOM_CODES) || {
+            modes: [],
+            causes: [],
+            actions: [],
+          };
+    const iso14224CustomCodes = {
+      modes: Array.isArray((rawIso14224CustomCodes as any).modes)
+        ? (rawIso14224CustomCodes as any).modes
+        : [],
+      causes: Array.isArray((rawIso14224CustomCodes as any).causes)
+        ? (rawIso14224CustomCodes as any).causes
+        : [],
+      actions: Array.isArray((rawIso14224CustomCodes as any).actions)
+        ? (rawIso14224CustomCodes as any).actions
+        : [],
+    };
     const workshopOrders = Array.isArray(store.workshopOrders)
       ? store.workshopOrders
       : storageService.getItem(STORAGE_KEYS.WORKSHOP_ORDERS) || [];
@@ -543,6 +564,7 @@ export const serverSyncService = {
       correctivePanneCategories,
       correctiveTravauxAFaire,
       correctiveIntervenants,
+      iso14224CustomCodes,
       workshopOrders,
       needRequests,
       users,

@@ -10,6 +10,8 @@ import type {
 import type { CorrectiveInterventionItem } from '../../../../types/store';
 import type { TechnicianSuitabilityEvaluation } from '../../../../domain/workforce/workforceCapacityService';
 import type { SpareReservationEvaluation } from '../../../../domain/stock/stockReservationService';
+import type { Iso14224SubsystemCode } from '../../../../domain/corrective/iso14224FailureCatalog';
+import { Iso14224CodingBar } from './Iso14224CodingBar';
 
 export interface DemandesNewFormState {
   code_machine: string;
@@ -26,6 +28,11 @@ export interface DemandesNewFormState {
   travail_a_faire: string;
   arret_machine: boolean;
   requires_loto: boolean;
+  subsystem_code?: Iso14224SubsystemCode | '';
+  failure_mode_code?: string;
+  failure_cause_code?: string;
+  maintenance_action_code?: string;
+  cause_racine?: string;
 }
 
 export interface DemandesConvertFormState {
@@ -451,6 +458,33 @@ export default function DemandesInterventionModals({
                   </select>
                 </div>
               </div>
+
+              {/* ISO 14224 4-Axis Failure Coding (Wave 1 — Cascading FMEA) */}
+              <Iso14224CodingBar
+                compact
+                testIdPrefix="di-iso14224"
+                subtitle="Optionnel — filtré automatiquement par organe/composant et type de panne"
+                componentId={newForm.id_composant}
+                componentName={newForm.nom_composant}
+                typePanne={newForm.type_panne}
+                value={{
+                  subsystem_code: newForm.subsystem_code || '',
+                  failure_mode_code: newForm.failure_mode_code || '',
+                  failure_cause_code: newForm.failure_cause_code || '',
+                  maintenance_action_code: newForm.maintenance_action_code || '',
+                }}
+                onChange={(next, meta) => {
+                  setNewForm({
+                    ...newForm,
+                    subsystem_code: next.subsystem_code || '',
+                    failure_mode_code: next.failure_mode_code || '',
+                    failure_cause_code: next.failure_cause_code || '',
+                    maintenance_action_code: next.maintenance_action_code || '',
+                    ...(meta.causeLabel ? { cause_racine: meta.causeLabel } : {}),
+                    ...(!newForm.anomalie && meta.modeLabel ? { anomalie: meta.modeLabel } : {}),
+                  });
+                }}
+              />
 
               {/* Demandeur & Urgence */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

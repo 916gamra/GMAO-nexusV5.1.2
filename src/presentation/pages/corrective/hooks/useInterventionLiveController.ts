@@ -32,6 +32,11 @@ import type { IMachine, IMouvement, IStockItem, ITechnician, IWarehouseItem } fr
 import type { CorrectiveInterventionItem, CorrectivePdrConsumedItem } from '../../../../types/store';
 import type { BlueprintStockItemInput } from '../../../../core/domain/Blueprint';
 import type { ToastState } from '../../../../hooks/useAppViewController';
+import {
+  normalizeIso14224Code,
+  normalizeIso14224Subsystem,
+  type Iso14224SubsystemCode,
+} from '../../../../domain/corrective/iso14224FailureCatalog';
 
 export type LivePieceUsedItem = CorrectivePdrConsumedItem & {
   unite?: string;
@@ -62,6 +67,11 @@ export interface LiveInterventionFormState {
   statut_composant_cloture: string;
   intervenant?: string;
   technicien_matricule?: string;
+  subsystem_code?: Iso14224SubsystemCode | '';
+  failure_mode_code?: string;
+  failure_cause_code?: string;
+  maintenance_action_code?: string;
+  cause_racine?: string;
 }
 
 export type LiveWarehouseOption = IWarehouseItem & {
@@ -162,6 +172,11 @@ const EMPTY_FORM_STATE: LiveInterventionFormState = {
   statut_composant_cloture: 'En service',
   intervenant: '',
   technicien_matricule: '',
+  subsystem_code: '',
+  failure_mode_code: '',
+  failure_cause_code: '',
+  maintenance_action_code: '',
+  cause_racine: '',
 };
 
 /**
@@ -473,6 +488,11 @@ export function useInterventionLiveController({
       technicien_matricule: String(
         activeIntervention.technicien_matricule || activeIntervention.id_technician || ''
       ),
+      subsystem_code: normalizeIso14224Subsystem(activeIntervention.subsystem_code) || '',
+      failure_mode_code: normalizeIso14224Code(activeIntervention.failure_mode_code),
+      failure_cause_code: normalizeIso14224Code(activeIntervention.failure_cause_code),
+      maintenance_action_code: normalizeIso14224Code(activeIntervention.maintenance_action_code),
+      cause_racine: String(activeIntervention.cause_racine || ''),
     });
     setTravailSearch(String(activeIntervention.travail_a_faire || ''));
   }, [activeIntervention]);
@@ -718,6 +738,10 @@ export function useInterventionLiveController({
     if (workshopQuickForm.suspendBtAfterCreate && typeof onUpdateIntervention === 'function') {
       onUpdateIntervention(activeIntervention.id, {
         ...formState,
+        subsystem_code: formState.subsystem_code || undefined,
+        failure_mode_code: formState.failure_mode_code || undefined,
+        failure_cause_code: formState.failure_cause_code || undefined,
+        maintenance_action_code: formState.maintenance_action_code || undefined,
         intervention_nature: 'ATELIER',
         id_sortie_atelier: String(created.id),
         code_sortie_atelier: created.code,
@@ -992,8 +1016,17 @@ export function useInterventionLiveController({
       activeIntervention.technicien_matricule ||
       '';
 
+    const cleanSubsystem = normalizeIso14224Subsystem(effectiveForm.subsystem_code);
+    const cleanMode = normalizeIso14224Code(effectiveForm.failure_mode_code);
+    const cleanCause = normalizeIso14224Code(effectiveForm.failure_cause_code);
+    const cleanAction = normalizeIso14224Code(effectiveForm.maintenance_action_code);
+
     const normalizedFormState = {
       ...effectiveForm,
+      subsystem_code: cleanSubsystem,
+      failure_mode_code: cleanMode || undefined,
+      failure_cause_code: cleanCause || undefined,
+      maintenance_action_code: cleanAction || undefined,
       ...(selectedNature ? { intervention_nature: selectedNature } : {}),
       ...(selectedTechName ? { intervenant: selectedTechName } : {}),
       ...(resolvedMatricule

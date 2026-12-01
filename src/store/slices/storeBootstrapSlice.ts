@@ -584,6 +584,27 @@ export function getInitialCorrective() {
     allowDemoFallback: false,
     demoSeed: [],
   });
+  const rawIso14224CustomCodes = loadCollection(STORAGE_KEYS.ISO14224_CUSTOM_CODES, {
+    allowDemoFallback: false,
+    demoSeed: { modes: [], causes: [], actions: [] },
+    emptyDefault: { modes: [], causes: [], actions: [] },
+  });
+  const iso14224CustomCodes =
+    rawIso14224CustomCodes &&
+    typeof rawIso14224CustomCodes === 'object' &&
+    !Array.isArray(rawIso14224CustomCodes)
+      ? {
+          modes: Array.isArray((rawIso14224CustomCodes as any).modes)
+            ? (rawIso14224CustomCodes as any).modes
+            : [],
+          causes: Array.isArray((rawIso14224CustomCodes as any).causes)
+            ? (rawIso14224CustomCodes as any).causes
+            : [],
+          actions: Array.isArray((rawIso14224CustomCodes as any).actions)
+            ? (rawIso14224CustomCodes as any).actions
+            : [],
+        }
+      : { modes: [], causes: [], actions: [] };
   const activeLiveId = storageService.getItem(ACTIVE_LIVE_KEY) || null;
   return {
     interventions,
@@ -591,6 +612,7 @@ export function getInitialCorrective() {
     panneCategories,
     travauxAFaire,
     intervenants,
+    iso14224CustomCodes,
     workshopOrders,
     needRequests,
     activeLiveId,

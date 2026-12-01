@@ -21,6 +21,7 @@ import {
   Radio,
   Lock,
   ShieldCheck,
+  Cpu,
 } from 'lucide-react';
 import { exportTypeBWorkbook } from '../../../utils/safeExcelExport';
 import { Logger } from '../../../core/logger/LoggerService';
@@ -57,6 +58,15 @@ import {
   canStartWorkWithLoto,
 } from '../../../domain/corrective/lotoService';
 import BtValidationReviewModal from './components/BtValidationReviewModal';
+import {
+  Iso14224CodeBadges,
+  Iso14224CodingBar,
+  type Iso14224CodingValue,
+} from './components/Iso14224CodingBar';
+import {
+  normalizeIso14224Code,
+  normalizeIso14224Subsystem,
+} from '../../../domain/corrective/iso14224FailureCatalog';
 import { useCurrency } from '../../../utils/currencyService';
 import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
 
@@ -106,6 +116,57 @@ export default function BonsTravailTab({
   const [reviewPieces, setReviewPieces] = useState<any[]>([]);
   const [reviewSkipStockDeduction, setReviewSkipStockDeduction] = useState(false);
   const [reviewNote, setReviewNote] = useState('');
+  const [reviewIsoCodes, setReviewIsoCodes] = useState<Iso14224CodingValue>({
+    subsystem_code: '',
+    failure_mode_code: '',
+    failure_cause_code: '',
+    maintenance_action_code: '',
+  });
+  const [reviewCauseRacine, setReviewCauseRacine] = useState('');
+
+  // Quick ISO 14224 Coding Modal State (for direct coding on any BT)
+  const [isoModalBt, setIsoModalBt] = useState<any | null>(null);
+  const [isoModalValue, setIsoModalValue] = useState<Iso14224CodingValue>({
+    subsystem_code: '',
+    failure_mode_code: '',
+    failure_cause_code: '',
+    maintenance_action_code: '',
+  });
+  const [isoModalCauseLabel, setIsoModalCauseLabel] = useState('');
+
+  const openQuickIsoModal = (bt: any) => {
+    setIsoModalBt(bt);
+    setIsoModalValue({
+      subsystem_code: normalizeIso14224Subsystem(bt?.subsystem_code) || '',
+      failure_mode_code: normalizeIso14224Code(bt?.failure_mode_code),
+      failure_cause_code: normalizeIso14224Code(bt?.failure_cause_code),
+      maintenance_action_code: normalizeIso14224Code(bt?.maintenance_action_code),
+    });
+    setIsoModalCauseLabel(String(bt?.cause_racine || ''));
+  };
+
+  const handleSaveQuickIso = () => {
+    if (!isoModalBt || typeof onUpdateIntervention !== 'function') {
+      setIsoModalBt(null);
+      return;
+    }
+    const cleanSub = normalizeIso14224Subsystem(isoModalValue.subsystem_code);
+    const cleanMode = normalizeIso14224Code(isoModalValue.failure_mode_code);
+    const cleanCause = normalizeIso14224Code(isoModalValue.failure_cause_code);
+    const cleanAction = normalizeIso14224Code(isoModalValue.maintenance_action_code);
+    onUpdateIntervention(isoModalBt.id, {
+      subsystem_code: cleanSub,
+      failure_mode_code: cleanMode || undefined,
+      failure_cause_code: cleanCause || undefined,
+      maintenance_action_code: cleanAction || undefined,
+      ...(isoModalCauseLabel ? { cause_racine: isoModalCauseLabel } : {}),
+    });
+    showToast?.(
+      `Codification ISO 14224 enregistrée pour ${isoModalBt.num_bt || isoModalBt.id}`,
+      'success'
+    );
+    setIsoModalBt(null);
+  };
 
   const reviewReconciliation = useMemo(() => {
     if (!reviewModalBt) return null;
@@ -151,6 +212,13 @@ export default function BonsTravailTab({
     setReviewPieces(initialPieces);
     setReviewSkipStockDeduction(Boolean(rec?.exactMovementMatch));
     setReviewNote(bt?.validation_note || '');
+    setReviewIsoCodes({
+      subsystem_code: normalizeIso14224Subsystem(bt?.subsystem_code) || '',
+      failure_mode_code: normalizeIso14224Code(bt?.failure_mode_code),
+      failure_cause_code: normalizeIso14224Code(bt?.failure_cause_code),
+      maintenance_action_code: normalizeIso14224Code(bt?.maintenance_action_code),
+    });
+    setReviewCauseRacine(String(bt?.cause_racine || ''));
   };
 
   const handleReviewDecision = (decision: 'APPROVED' | 'NEEDS_CLARIFICATION' | 'REJECTED') => {
@@ -223,6 +291,10 @@ export default function BonsTravailTab({
 
     const reviewFn = onReviewValidation || storeReviewValidation;
     if (typeof reviewFn === 'function') {
+      const cleanSub = normalizeIso14224Subsystem(reviewIsoCodes.subsystem_code);
+      const cleanMode = normalizeIso14224Code(reviewIsoCodes.failure_mode_code);
+      const cleanCause = normalizeIso14224Code(reviewIsoCodes.failure_cause_code);
+      const cleanAction = normalizeIso14224Code(reviewIsoCodes.maintenance_action_code);
       const result = reviewFn(
         reviewModalBt.id,
         {
@@ -230,6 +302,11 @@ export default function BonsTravailTab({
           action_realisee: reviewActionRealisee,
           travail_a_faire: reviewActionRealisee,
           intervention_nature: reviewNature || reviewModalBt.intervention_nature || '',
+          subsystem_code: cleanSub,
+          failure_mode_code: cleanMode || undefined,
+          failure_cause_code: cleanCause || undefined,
+          maintenance_action_code: cleanAction || undefined,
+          ...(reviewCauseRacine ? { cause_racine: reviewCauseRacine } : {}),
           pieces_utilisees: reviewPieces,
           pieces_proposees: reviewPieces,
           skipStockDeduction: reviewSkipStockDeduction,
@@ -705,9 +782,33 @@ export default function BonsTravailTab({
         icon: AlertTriangle,
         sortable: true,
         render: (bt) => (
-          <span className="font-bold text-slate-900 max-w-xs truncate block" title={bt.anomalie}>
-            {bt.anomalie || t('corrective.common.unspecified', '—')}
-          </span>
+          <div className="space-y-1 max-w-xs">
+            <div className="flex items-center gap-1.5">
+              <span className="font-bold text-slate-900 truncate block" title={bt.anomalie}>
+                {bt.anomalie || t('corrective.common.unspecified', '—')}
+              </span>
+              {(canExecuteBt || canValidateBt) && typeof onUpdateIntervention === 'function' && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openQuickIsoModal(bt);
+                  }}
+                  data-testid={`bt-iso-edit-btn-${bt.id}`}
+                  title="Codifier ISO 14224 (Mode · Cause · Action)"
+                  className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition shrink-0 cursor-pointer"
+                >
+                  <Cpu className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+            <Iso14224CodeBadges
+              subsystem_code={bt.subsystem_code}
+              failure_mode_code={bt.failure_mode_code}
+              failure_cause_code={bt.failure_cause_code}
+              maintenance_action_code={bt.maintenance_action_code}
+            />
+          </div>
         ),
       },
       {
@@ -1795,6 +1896,13 @@ export default function BonsTravailTab({
                     {bt.anomalie || t('corrective.common.unspecified', '—')}
                   </div>
 
+                  <Iso14224CodeBadges
+                    subsystem_code={bt.subsystem_code}
+                    failure_mode_code={bt.failure_mode_code}
+                    failure_cause_code={bt.failure_cause_code}
+                    maintenance_action_code={bt.maintenance_action_code}
+                  />
+
                   <div className="text-[11px] text-slate-600 line-clamp-2">
                     {bt.travail_a_faire || bt.action_realisee || 'Intervention standard'}
                   </div>
@@ -1893,6 +2001,11 @@ export default function BonsTravailTab({
         setReviewNature={setReviewNature}
         reviewActionRealisee={reviewActionRealisee}
         setReviewActionRealisee={setReviewActionRealisee}
+        reviewIsoCodes={reviewIsoCodes}
+        setReviewIsoCodes={(next, meta) => {
+          setReviewIsoCodes(next);
+          if (meta?.causeLabel) setReviewCauseRacine(meta.causeLabel);
+        }}
         reviewPieces={reviewPieces}
         setReviewPieces={setReviewPieces}
         stockItems={stockItems}
@@ -1905,6 +2018,79 @@ export default function BonsTravailTab({
         setReviewNote={setReviewNote}
         handleReviewDecision={handleReviewDecision}
       />
+
+      {/* Quick ISO 14224 Coding Modal (for any BT) */}
+      {isoModalBt && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          data-testid="bt-quick-iso-modal"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          onClick={() => setIsoModalBt(null)}
+        >
+          <div
+            className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/70">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-xs">
+                  <Cpu className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-slate-900">
+                    Codification ISO 14224 — {isoModalBt.num_bt || isoModalBt.id}
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Machine <b className="font-mono text-slate-800">{isoModalBt.code_machine}</b> •{' '}
+                    {isoModalBt.anomalie || 'Intervention'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsoModalBt(null)}
+                className="w-8 h-8 rounded-full border border-slate-200 bg-white hover:bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5">
+              <Iso14224CodingBar
+                testIdPrefix="bt-quick-iso"
+                subtitle="Sélection en cascade Mode ➔ Cause Racine ➔ Action (< 15s)"
+                componentId={isoModalBt.id_composant}
+                componentName={isoModalBt.nom_composant}
+                typePanne={isoModalBt.type_panne}
+                value={isoModalValue}
+                onChange={(next, meta) => {
+                  setIsoModalValue(next);
+                  if (meta?.causeLabel) setIsoModalCauseLabel(meta.causeLabel);
+                }}
+              />
+            </div>
+
+            <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsoModalBt(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                data-testid="bt-quick-iso-save-btn"
+                onClick={handleSaveQuickIso}
+                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+              >
+                Enregistrer les codes ISO 14224
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

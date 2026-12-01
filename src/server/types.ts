@@ -31,6 +31,7 @@ export const ALLOWED_ENTITIES = [
   'correctivePanneCategories',
   'correctiveTravauxAFaire',
   'correctiveIntervenants',
+  'iso14224CustomCodes',
   'users',
   'technicians',
   'operations',
@@ -59,6 +60,7 @@ export type AllowedEntityKey = (typeof ALLOWED_ENTITIES)[number];
 export type DictionaryEntityKey =
   | 'correctiveActionsByPanne'
   | 'correctivePanneCategories'
+  | 'iso14224CustomCodes'
   | 'financialBudgets'
   | 'currencyConfig';
 export type ArrayEntityKey = Exclude<AllowedEntityKey, DictionaryEntityKey>;
@@ -68,6 +70,7 @@ export const ALLOWED_ENTITY_SET = new Set<string>(ALLOWED_ENTITIES);
 export const OBJECT_ENTITY_SET = new Set<string>([
   'correctiveActionsByPanne',
   'correctivePanneCategories',
+  'iso14224CustomCodes',
   'financialBudgets',
   'currencyConfig',
 ]);

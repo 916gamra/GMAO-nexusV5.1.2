@@ -472,6 +472,8 @@ export interface ICompTemplate {
   id_group?: string;
   id_groupe?: string;
   type?: string;
+  domaine_technique?: TechnicalDomain | string;
+  fmea_profile_code?: string;
   mode_reparation_defaut?: ComponentDefaultRepairMode | string;
   tension_nominale?: string;
   courant_nominal_a?: number | string;

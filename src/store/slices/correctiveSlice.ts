@@ -32,6 +32,14 @@ import {
   validateLotoDeconsignation,
   canStartWorkWithLoto,
 } from '../../domain/corrective/lotoService';
+import {
+  canManageIso14224CustomCodes,
+  normalizeIso14224Code,
+  normalizeIso14224CustomCodes,
+  validateAndCreateCustomIsoCode,
+  type Iso14224CodeCategory,
+  type Iso14224CustomCodesStore,
+} from '../../domain/corrective/iso14224FailureCatalog';
 import { storageService } from '../../utils/storageService';
 import { STORAGE_KEYS } from '../../infrastructure/persistence/storageKeys';
 import { loadBaselineCorrectiveData } from '../../utils/baselineCorrective';
@@ -76,6 +84,10 @@ export type CorrectiveSliceKeys = Pick<
   | 'setCorrectiveTravauxAFaire'
   | 'correctiveIntervenants'
   | 'setCorrectiveIntervenants'
+  | 'iso14224CustomCodes'
+  | 'setIso14224CustomCodes'
+  | 'handleAddIso14224CustomCode'
+  | 'handleDeleteIso14224CustomCode'
   | 'activeLiveInterventionId'
   | 'setActiveLiveInterventionId'
   | 'handleGetCorrectiveActionsForPanne'
@@ -436,6 +448,7 @@ export function createCorrectiveSlice(set: StoreSet, get: StoreGet): CorrectiveS
     correctivePanneCategories: initialCorrective.panneCategories as Record<string, string[]>,
     correctiveTravauxAFaire: initialCorrective.travauxAFaire as string[],
     correctiveIntervenants: initialCorrective.intervenants as CorrectiveIntervenantEntry[],
+    iso14224CustomCodes: normalizeIso14224CustomCodes(initialCorrective.iso14224CustomCodes),
     activeLiveInterventionId: initialCorrective.activeLiveId as string | number | null,
     workshopOrders: initialCorrective.workshopOrders as IWorkshopOrder[],
     needRequests: initialCorrective.needRequests as INeedRequest[],
@@ -474,6 +487,85 @@ export function createCorrectiveSlice(set: StoreSet, get: StoreGet): CorrectiveS
       const next = resolveUpdate(updater, prev);
       DataGateway.saveCorrectiveIntervenants(next);
       set({ correctiveIntervenants: next });
+    },
+
+    setIso14224CustomCodes: (updater: StateUpdater<Iso14224CustomCodesStore>) => {
+      const prev = normalizeIso14224CustomCodes(get().iso14224CustomCodes);
+      const next = normalizeIso14224CustomCodes(resolveUpdate(updater, prev));
+      DataGateway.saveIso14224CustomCodes(next);
+      set({ iso14224CustomCodes: next });
+    },
+
+    handleAddIso14224CustomCode: (input) => {
+      const actor = resolveActiveActorContext();
+      const effectiveRole = normalizeSessionRole(input?.actorRole);
+      const result = validateAndCreateCustomIsoCode(
+        {
+          ...input,
+          actorRole: effectiveRole,
+          actorName: input?.actorName || actor.actorName,
+        },
+        get().iso14224CustomCodes
+      );
+      if (!result.ok || !('entry' in result)) {
+        Logger.warn(
+          `[CorrectiveSlice] Rejected ISO 14224 custom code: ${'error' in result ? result.error : 'Unknown error'}`
+        );
+        return result;
+      }
+      get().setIso14224CustomCodes(result.nextStore);
+      get().appendAuditEvent?.({
+        actorId: actor.actorId,
+        actorName: input?.actorName || actor.actorName,
+        actorRole: effectiveRole || actor.actorRole,
+        actionType: 'ISO14224_CUSTOM_CODE_ADDED',
+        entityType: 'ISO14224_CATALOG',
+        entityId: `${input.category.toUpperCase()}:${result.entry.code}`,
+        before: null,
+        after: {
+          category: input.category,
+          code: result.entry.code,
+          label: result.entry.label,
+        },
+      });
+      return result;
+    },
+
+    handleDeleteIso14224CustomCode: (
+      category: Iso14224CodeCategory,
+      code: string,
+      actorRole?: string
+    ) => {
+      const effectiveRole = normalizeSessionRole(actorRole);
+      if (!canManageIso14224CustomCodes(effectiveRole)) {
+        Logger.warn('[CorrectiveSlice] RBAC blocked handleDeleteIso14224CustomCode');
+        return false;
+      }
+      const cleanCode = normalizeIso14224Code(code);
+      if (!cleanCode) return false;
+      const current = normalizeIso14224CustomCodes(get().iso14224CustomCodes);
+      const bucketKey: keyof Iso14224CustomCodesStore =
+        category === 'mode' ? 'modes' : category === 'cause' ? 'causes' : 'actions';
+      const existing = current[bucketKey].find((item) => item.code === cleanCode);
+      if (!existing) return false;
+
+      const nextStore: Iso14224CustomCodesStore = {
+        ...current,
+        [bucketKey]: current[bucketKey].filter((item) => item.code !== cleanCode),
+      };
+      get().setIso14224CustomCodes(nextStore);
+      const actor = resolveActiveActorContext();
+      get().appendAuditEvent?.({
+        actorId: actor.actorId,
+        actorName: actor.actorName,
+        actorRole: effectiveRole || actor.actorRole,
+        actionType: 'ISO14224_CUSTOM_CODE_DELETED',
+        entityType: 'ISO14224_CATALOG',
+        entityId: `${category.toUpperCase()}:${cleanCode}`,
+        before: { category, code: existing.code, label: existing.label },
+        after: null,
+      });
+      return true;
     },
 
     setActiveLiveInterventionId: (id: string | number | null) => {

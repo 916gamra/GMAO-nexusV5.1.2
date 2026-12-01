@@ -2,6 +2,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { INTERVENTION_NATURE_OPTIONS } from '../../../components/common/ValidationStatusBadge';
 import { InterventionLiveHandoffPanels } from './InterventionLiveHandoffPanels';
+import { Iso14224CodingBar } from './Iso14224CodingBar';
 import type { CorrectiveInterventionItem, SortieExterneItem } from '../../../../types/store';
 import type { IWorkshopOrder, WorkshopOrderStatus } from '../../../../domain/corrective/workshopOrderService';
 import type { INeedRequest, NeedRequestStatus } from '../../../../domain/corrective/needRequestService';
@@ -162,6 +163,32 @@ export function InterventionLiveDiagnosticStep({
           })}
         </div>
       </div>
+
+      {/* ISO 14224 4-Axis Failure Coding (Wave 1 — Cascading FMEA) */}
+      <Iso14224CodingBar
+        compact
+        testIdPrefix="live-iso14224"
+        subtitle="Codification rapide en cascade (< 15s) pour le Pareto des causes racines"
+        componentId={formState.id_composant || activeIntervention.id_composant}
+        componentName={formState.nom_composant || (activeIntervention.nom_composant as string | undefined)}
+        typePanne={activeIntervention.type_panne}
+        value={{
+          subsystem_code: formState.subsystem_code || '',
+          failure_mode_code: formState.failure_mode_code || '',
+          failure_cause_code: formState.failure_cause_code || '',
+          maintenance_action_code: formState.maintenance_action_code || '',
+        }}
+        onChange={(next, meta) => {
+          setFormState((p) => ({
+            ...p,
+            subsystem_code: next.subsystem_code || '',
+            failure_mode_code: next.failure_mode_code || '',
+            failure_cause_code: next.failure_cause_code || '',
+            maintenance_action_code: next.maintenance_action_code || '',
+            ...(meta.causeLabel ? { cause_racine: meta.causeLabel } : {}),
+          }));
+        }}
+      />
 
       <InterventionLiveHandoffPanels
         activeIntervention={activeIntervention}

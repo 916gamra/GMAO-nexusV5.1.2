@@ -225,6 +225,10 @@ export default function InterventionLiveTab(props: InterventionLiveTabProps) {
           onClick={() => {
             props.onUpdateIntervention?.(activeIntervention.id, {
               ...formState,
+              subsystem_code: formState.subsystem_code || undefined,
+              failure_mode_code: formState.failure_mode_code || undefined,
+              failure_cause_code: formState.failure_cause_code || undefined,
+              maintenance_action_code: formState.maintenance_action_code || undefined,
               statut: 'EN_ATTENTE_PDR',
             });
             props.setActiveLiveId?.(null);

@@ -40,6 +40,7 @@ export const STORAGE_KEYS = {
   CORRECTIVE_DI_PRESET: 'gmao_corrective_di_preset_v1',
   WORKSHOP_ORDERS: 'gmao_workshop_orders_v1',
   NEED_REQUESTS: 'gmao_need_requests_v1',
+  ISO14224_CUSTOM_CODES: 'gmao_iso14224_custom_codes_v1',
 
   // 5. Personnel & Users
   PERSONNEL: 'gmao_personnel_users_v2',
@@ -147,6 +148,7 @@ export const IDB_PRIMARY_KEYS: ReadonlySet<string> = new Set<string>([
   STORAGE_KEYS.CORRECTIVE_INTERVENANTS,
   STORAGE_KEYS.WORKSHOP_ORDERS,
   STORAGE_KEYS.NEED_REQUESTS,
+  STORAGE_KEYS.ISO14224_CUSTOM_CODES,
   STORAGE_KEYS.PERSONNEL,
   STORAGE_KEYS.TECHNICIANS,
   STORAGE_KEYS.OPERATIONS,

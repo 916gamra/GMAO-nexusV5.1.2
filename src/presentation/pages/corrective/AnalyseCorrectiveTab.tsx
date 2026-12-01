@@ -14,6 +14,8 @@ import {
   Clock,
   Activity,
   FileSpreadsheet,
+  Cpu,
+  Info,
 } from 'lucide-react';
 import { exportTypeBWorkbook } from '../../../utils/safeExcelExport';
 import { AvailabilityCalculationService } from '../../../domain/services/AvailabilityCalculationService';
@@ -51,6 +53,7 @@ export default function AnalyseCorrectiveTab({
   const { symbol } = useCurrency();
   const workspaceProfile = useWorkspaceProfile();
   const storePreventiveTasks = useGmaoStore((s) => s.preventiveTasks || []);
+  const iso14224CustomCodes = useGmaoStore((s) => s.iso14224CustomCodes);
   const { user } = useAuth();
   const canManagePreventive =
     Boolean(user) && AuthorizationService.hasPermission(user, 'preventive.manage');
@@ -220,6 +223,15 @@ export default function AnalyseCorrectiveTab({
       }
     );
   }, [filteredInterventions, paretoDimension, stockMap, machineMap, technicianMap]);
+
+  // ISO 14224 Root Cause Pareto (strictly on official interventions; uncoded count reported transparently)
+  const iso14224RootCausePareto = useMemo(() => {
+    return CorrectiveCalculationService.computeIso14224RootCausePareto(filteredInterventions, {
+      customCodes: iso14224CustomCodes,
+      limit: 12,
+      metric: paretoDimension === 'DOWNTIME' ? 'DOWNTIME' : 'COUNT',
+    });
+  }, [filteredInterventions, iso14224CustomCodes, paretoDimension]);
 
   // Breakdown by Type Panne (E, H, P, M, etc.)
   const typePanneBreakdown = useMemo(() => {
@@ -571,6 +583,20 @@ export default function AnalyseCorrectiveTab({
           {
             name: 'Pareto_Machines_3D',
             jsonRows: formatExportRows(dynamicParetoMachines, 'Code_Machine'),
+          },
+          {
+            name: 'Pareto_Causes_ISO14224',
+            jsonRows: iso14224RootCausePareto.items.map((r, idx) => ({
+              Rang: idx + 1,
+              Code_Cause_ISO14224: r.code,
+              Libelle_Cause_Racine: r.label,
+              Occurrences_BT: r.count,
+              Arret_Minutes: r.downtimeMinutes,
+              Arret_Heures: r.downtimeHours,
+              Part_Pct_Codifiees: r.percentage,
+              Cumul_Pct: r.cumulativePercentage,
+              Zone_ABC: r.isPareto80 ? 'A (80%)' : 'B/C',
+            })),
           },
         ],
       });
@@ -1114,6 +1140,126 @@ export default function AnalyseCorrectiveTab({
             )}
           </div>
         </div>
+      </div>
+
+      {/* 3.5. Pareto des Causes Racines (ISO 14224) */}
+      <div
+        data-testid="iso14224-root-cause-pareto-card"
+        className="bg-white rounded-3xl border border-slate-200/90 p-6 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] space-y-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-blue-500/10 border border-blue-200 flex items-center justify-center text-blue-700 shadow-2xs">
+              <Cpu className="w-4 h-4 text-blue-700" />
+            </div>
+            <div>
+              <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
+                Pareto des Causes Racines (ISO 14224)
+              </h3>
+              <p className="text-[11px] text-slate-400">
+                {paretoDimension === 'DOWNTIME'
+                  ? "Classement ISO 14224 par Temps d'Arrêt cumulé — Interventions officielles codifiées uniquement"
+                  : 'Classement ISO 14224 par fréquence des causes racines — Loi 80/20'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              data-testid="iso14224-coverage-badge"
+              className="px-2.5 py-1 rounded-full text-[10.5px] font-mono font-bold bg-blue-50 text-blue-800 border border-blue-200"
+            >
+              Codifiées : {iso14224RootCausePareto.codedCount}/{iso14224RootCausePareto.totalOfficialCount}{' '}
+              ({iso14224RootCausePareto.coveragePct}%)
+            </span>
+            {iso14224RootCausePareto.uncodedCount > 0 && (
+              <span
+                data-testid="iso14224-uncoded-badge"
+                title="Les interventions historiques sans code cause ISO 14224 sont exclues du dénominateur des pourcentages pour préserver l'intégrité du Pareto."
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-mono font-bold bg-amber-50 text-amber-800 border border-amber-200"
+              >
+                <Info className="w-3 h-3 shrink-0" />
+                {iso14224RootCausePareto.uncodedCount} historique(s) non codifiée(s)
+              </span>
+            )}
+          </div>
+        </div>
+
+        {iso14224RootCausePareto.items.length === 0 ? (
+          <div
+            data-testid="iso14224-pareto-empty"
+            className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-5 text-center space-y-1.5"
+          >
+            <p className="text-xs font-bold text-slate-700">
+              Aucune cause racine ISO 14224 codifiée sur le périmètre sélectionné.
+            </p>
+            <p className="text-[11px] text-slate-500">
+              Utilisez le bloc « Codification ISO 14224 (AMDEC) » lors de la création d&apos;une DI, dans l&apos;onglet Intervention Live ou lors de la validation d&apos;un BT pour alimenter ce Pareto.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3.5">
+            {iso14224RootCausePareto.items.map((item, idx) => {
+              const primaryMetricText =
+                paretoDimension === 'DOWNTIME'
+                  ? CorrectiveCalculationService.formatDurationHuman(item.downtimeMinutes)
+                  : `${item.count} BT`;
+              return (
+                <div
+                  key={`${item.code}-${idx}`}
+                  data-testid={`iso14224-pareto-row-${item.code}`}
+                  className="space-y-1.5 text-xs"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-slate-800 flex items-center gap-1.5 min-w-0">
+                      <span className="w-4 h-4 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center text-[10px] font-mono font-bold shrink-0">
+                        {idx + 1}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded font-mono text-[10px] font-black bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
+                        {item.code}
+                      </span>
+                      <span className="truncate" title={item.label}>
+                        {item.label}
+                      </span>
+                      {item.isPareto80 && (
+                        <span className="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
+                          Zone A (80%)
+                        </span>
+                      )}
+                    </span>
+                    <div className="flex items-center gap-2 font-mono text-[11px] shrink-0">
+                      <span className="font-black text-slate-900">{primaryMetricText}</span>
+                      <span className="text-slate-400">({item.percentage}%)</span>
+                      <span className="font-bold text-blue-700">
+                        Cumul: {item.cumulativePercentage}%
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 text-[10px] font-mono text-slate-500 pl-5">
+                    <span>{item.count} occurrence(s)</span>
+                    <span>•</span>
+                    <span>
+                      Arrêt : {CorrectiveCalculationService.formatDurationHuman(item.downtimeMinutes)} (
+                      {item.downtimeHours}h)
+                    </span>
+                  </div>
+
+                  <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden flex">
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ${
+                        item.isPareto80
+                          ? 'bg-gradient-to-r from-blue-600 to-cyan-500'
+                          : 'bg-slate-400'
+                      }`}
+                      style={{ width: `${Math.min(100, item.percentage)}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* 4. Secondary Breakdown: Type Panne & Techniciens */}

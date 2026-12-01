@@ -50,6 +50,13 @@ import type {
   LotoConsignPayload,
   LotoDeconsignPayload,
 } from '../domain/corrective/lotoService';
+import type {
+  Iso14224CodeCategory,
+  Iso14224CustomCodesStore,
+  Iso14224SubsystemCode,
+  CreateCustomIsoCodeInput,
+  CreateCustomIsoCodeResult,
+} from '../domain/corrective/iso14224FailureCatalog';
 
 export type StateUpdater<T> = T | ((prev: T) => T);
 
@@ -248,6 +255,11 @@ export interface CorrectiveInterventionItem {
   priorite?: string;
   travail_a_faire?: string;
   action_realisee?: string;
+  // ISO 14224 4-Axis Failure Coding (Wave 1 — strictly optional for legacy compatibility)
+  subsystem_code?: Iso14224SubsystemCode;
+  failure_mode_code?: string;
+  failure_cause_code?: string;
+  maintenance_action_code?: string;
   intervention_nature?: 'REPLACE' | 'ATELIER' | 'REPAIR' | 'CLEAN' | 'ADJUST' | 'INSPECT' | 'OTHER' | string;
   stock_effect?: string;
   statut?: string;
@@ -634,6 +646,14 @@ export interface GmaoStoreState {
   setCorrectiveTravauxAFaire: (travaux: StateUpdater<string[]>) => void;
   correctiveIntervenants: CorrectiveIntervenantEntry[];
   setCorrectiveIntervenants: (intervenants: StateUpdater<CorrectiveIntervenantEntry[]>) => void;
+  iso14224CustomCodes: Iso14224CustomCodesStore;
+  setIso14224CustomCodes: (codes: StateUpdater<Iso14224CustomCodesStore>) => void;
+  handleAddIso14224CustomCode: (input: CreateCustomIsoCodeInput) => CreateCustomIsoCodeResult;
+  handleDeleteIso14224CustomCode: (
+    category: Iso14224CodeCategory,
+    code: string,
+    actorRole?: string
+  ) => boolean;
   activeLiveInterventionId: string | number | null;
   setActiveLiveInterventionId: (id: string | number | null) => void;
   handleGetCorrectiveActionsForPanne: (anomalie: string) => string[];
@@ -853,6 +873,7 @@ export interface GmaoStoreSetters {
   setCorrectivePanneCategories?: (categories: Record<string, string[]>) => void;
   setCorrectiveTravauxAFaire?: (travaux: string[]) => void;
   setCorrectiveIntervenants?: (intervenants: CorrectiveIntervenantEntry[]) => void;
+  setIso14224CustomCodes?: (codes: Iso14224CustomCodesStore) => void;
   setWorkshopOrders?: (orders: IWorkshopOrder[]) => void;
   setNeedRequests?: (requests: INeedRequest[]) => void;
   applyRemoteStateUpdate?: (remoteState: Record<string, unknown>) => void;

@@ -42,7 +42,15 @@ import {
 import ValidationStatusBadge from '../../components/common/ValidationStatusBadge';
 import { evaluateBatchSpareAllocation } from '../../../domain/stock/stockReservationService';
 import { evaluateTechniciansForIntervention } from '../../../domain/workforce/workforceCapacityService';
-import DemandesInterventionModals from './components/DemandesInterventionModals';
+import {
+  normalizeIso14224Code,
+  normalizeIso14224Subsystem,
+  type Iso14224SubsystemCode,
+} from '../../../domain/corrective/iso14224FailureCatalog';
+import DemandesInterventionModals, {
+  type DemandesNewFormState,
+} from './components/DemandesInterventionModals';
+import { Iso14224CodeBadges } from './components/Iso14224CodingBar';
 
 export default function DemandesInterventionTab({
   interventions = [],
@@ -221,7 +229,7 @@ export default function DemandesInterventionTab({
   }, [technicians, intervenants]);
 
   // Form State for new DI
-  const [newForm, setNewForm] = useState({
+  const [newForm, setNewForm] = useState<DemandesNewFormState>({
     code_machine: allMachineOptions[0]?.code || allMachineOptions[0]?.id_machine_registered || '',
     id_composant: '',
     nom_composant: '',
@@ -236,6 +244,11 @@ export default function DemandesInterventionTab({
     travail_a_faire: '',
     arret_machine: true,
     requires_loto: false,
+    subsystem_code: '' as Iso14224SubsystemCode | '',
+    failure_mode_code: '',
+    failure_cause_code: '',
+    maintenance_action_code: '',
+    cause_racine: '',
   });
 
   useEffect(() => {
@@ -707,14 +720,33 @@ export default function DemandesInterventionTab({
       return;
     }
 
+    const cleanSub = normalizeIso14224Subsystem(newForm.subsystem_code);
+    const cleanMode = normalizeIso14224Code(newForm.failure_mode_code);
+    const cleanCause = normalizeIso14224Code(newForm.failure_cause_code);
+    const cleanAction = normalizeIso14224Code(newForm.maintenance_action_code);
+
     const created = onAddDemande({
       ...newForm,
+      subsystem_code: cleanSub,
+      failure_mode_code: cleanMode || undefined,
+      failure_cause_code: cleanCause || undefined,
+      maintenance_action_code: cleanAction || undefined,
+      ...(newForm.cause_racine ? { cause_racine: newForm.cause_racine } : {}),
       statut: 'DEMANDE',
       date_demande: new Date().toISOString().split('T')[0],
       heure_demande: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
     });
 
     showToast?.(`Demande d'intervention enregistrée pour ${created?.code_machine || newForm.code_machine}`, 'success');
+    setNewForm((prev) => ({
+      ...prev,
+      subsystem_code: '',
+      failure_mode_code: '',
+      failure_cause_code: '',
+      maintenance_action_code: '',
+      cause_racine: '',
+      travail_a_faire: '',
+    }));
     setShowCreateModal(false);
   };
 
@@ -924,6 +956,12 @@ export default function DemandesInterventionTab({
             <span className="font-bold text-slate-900 truncate block" title={di.anomalie}>
               {di.anomalie || t('corrective.common.unspecified', 'Non spécifiée')}
             </span>
+            <Iso14224CodeBadges
+              subsystem_code={di.subsystem_code}
+              failure_mode_code={di.failure_mode_code}
+              failure_cause_code={di.failure_cause_code}
+              maintenance_action_code={di.maintenance_action_code}
+            />
             {(di.source === 'AUTO_DI_PREVENTIF' || di.source_preventive_execution_id) && (
               <span
                 data-testid={`di-auto-prev-badge-${di.id}`}

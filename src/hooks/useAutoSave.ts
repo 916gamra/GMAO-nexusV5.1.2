@@ -51,6 +51,7 @@ export function useAutoSave(state, debounceMs = 1000, onStateChange = null) {
     correctivePanneCategories,
     correctiveTravauxAFaire,
     correctiveIntervenants,
+    iso14224CustomCodes,
     workshopOrders,
     needRequests,
   } = state;
@@ -104,6 +105,7 @@ export function useAutoSave(state, debounceMs = 1000, onStateChange = null) {
       correctivePanneCategories,
       correctiveTravauxAFaire,
       correctiveIntervenants,
+      iso14224CustomCodes,
       workshopOrders,
       needRequests,
     };
@@ -159,6 +161,7 @@ export function useAutoSave(state, debounceMs = 1000, onStateChange = null) {
       if (correctivePanneCategories !== undefined) canonicalBatch[STORAGE_KEYS.CORRECTIVE_PANNE_CATEGORIES] = correctivePanneCategories;
       if (correctiveTravauxAFaire !== undefined) canonicalBatch[STORAGE_KEYS.CORRECTIVE_TRAVAUX] = correctiveTravauxAFaire;
       if (correctiveIntervenants !== undefined) canonicalBatch[STORAGE_KEYS.CORRECTIVE_INTERVENANTS] = correctiveIntervenants;
+      if (iso14224CustomCodes !== undefined) canonicalBatch[STORAGE_KEYS.ISO14224_CUSTOM_CODES] = iso14224CustomCodes;
       if (workshopOrders !== undefined) canonicalBatch[STORAGE_KEYS.WORKSHOP_ORDERS] = workshopOrders;
       if (needRequests !== undefined) canonicalBatch[STORAGE_KEYS.NEED_REQUESTS] = needRequests;
 
@@ -224,6 +227,7 @@ export function useAutoSave(state, debounceMs = 1000, onStateChange = null) {
     correctivePanneCategories,
     correctiveTravauxAFaire,
     correctiveIntervenants,
+    iso14224CustomCodes,
     workshopOrders,
     needRequests,
     onStateChange,

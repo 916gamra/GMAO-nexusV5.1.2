@@ -10,6 +10,10 @@ import type {
 } from '../../types/store';
 import type { IWorkshopOrder } from '../../domain/corrective/workshopOrderService';
 import type { INeedRequest } from '../../domain/corrective/needRequestService';
+import {
+  normalizeIso14224CustomCodes,
+  type Iso14224CustomCodesStore,
+} from '../../domain/corrective/iso14224FailureCatalog';
 
 export interface CorrectiveInterventionRefLike {
   code_machine?: string;
@@ -97,6 +101,12 @@ export const CorrectiveRepo = {
   saveNeedRequests<T = INeedRequest>(list: ReadonlyArray<T> = []): T[] {
     const clean = Array.isArray(list) ? [...list] : [];
     storageService.setItem(STORAGE_KEYS.NEED_REQUESTS, clean);
+    return clean;
+  },
+
+  saveIso14224CustomCodes(raw: unknown): Iso14224CustomCodesStore {
+    const clean = normalizeIso14224CustomCodes(raw);
+    storageService.setItem(STORAGE_KEYS.ISO14224_CUSTOM_CODES, clean);
     return clean;
   },
 };

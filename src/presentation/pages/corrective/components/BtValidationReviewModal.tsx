@@ -13,6 +13,11 @@ import { INTERVENTION_NATURE_OPTIONS } from '../../../components/common/Validati
 import { SortieExterneService } from '../../../../application/services/SortieExterneService';
 import { useCurrency } from '../../../../utils/currencyService';
 import { useWorkspaceProfile } from '../../../../core/workspace/workspaceProfile';
+import {
+  Iso14224CodingBar,
+  type Iso14224CodingMeta,
+  type Iso14224CodingValue,
+} from './Iso14224CodingBar';
 
 export interface BtValidationReviewModalProps {
   reviewModalBt: any;
@@ -23,6 +28,8 @@ export interface BtValidationReviewModalProps {
   setReviewNature: (val: string) => void;
   reviewActionRealisee: string;
   setReviewActionRealisee: (val: string) => void;
+  reviewIsoCodes?: Iso14224CodingValue;
+  setReviewIsoCodes?: (next: Iso14224CodingValue, meta?: Iso14224CodingMeta) => void;
   reviewPieces: Array<{ ref: string; designation: string; quantite: number }>;
   setReviewPieces: React.Dispatch<
     React.SetStateAction<Array<{ ref: string; designation: string; quantite: number }>>
@@ -49,6 +56,8 @@ export default function BtValidationReviewModal({
   setReviewNature,
   reviewActionRealisee,
   setReviewActionRealisee,
+  reviewIsoCodes,
+  setReviewIsoCodes,
   reviewPieces,
   setReviewPieces,
   stockItems,
@@ -298,6 +307,20 @@ export default function BtValidationReviewModal({
               />
             </div>
           </div>
+
+          {/* ISO 14224 4-Axis Failure Coding (Supervisor verification / completion before closure) */}
+          {reviewIsoCodes && setReviewIsoCodes && (
+            <Iso14224CodingBar
+              compact
+              testIdPrefix="review-iso14224"
+              subtitle="Vérifiez ou complétez les codes ISO 14224 avant clôture officielle"
+              componentId={reviewModalBt.id_composant}
+              componentName={reviewModalBt.nom_composant}
+              typePanne={reviewModalBt.type_panne}
+              value={reviewIsoCodes}
+              onChange={(next, meta) => setReviewIsoCodes(next, meta)}
+            />
+          )}
 
           {/* Proposed PDR List & Stock Verification */}
           <div className="p-4 rounded-2xl bg-cyan-50/50 border border-cyan-200/80 space-y-3">

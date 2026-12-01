@@ -116,7 +116,18 @@ When starting work in the migrated project, verify the new workspace in this ord
 
 ---
 
-## 7. User Working Style & Engineering Expectations
+## 7. Next Planned Evolution Roadmap
+
+- **4-Wave Industrial Standards Roadmap:** [`docs/INDUSTRIAL_STANDARDS_ROADMAP.md`](./docs/INDUSTRIAL_STANDARDS_ROADMAP.md)
+  - Wave 1: `ISO 14224` 4-Axis Failure Coding & FMEA Cascading + Root Cause Pareto.
+  - Wave 2: `EN 13306` PM Task Schema (`RUNNING/SHUTDOWN`, `acceptance_criteria`, `iso_activity_code`) + `CompTemplate` Smart Inheritance & Master Update.
+  - Wave 3: `IEC 81346` Sub-Systems (`SYS-CTRL/PWR/MECH/UTIL`), Fixed `functional_tag`, & Atomic Asset Swap.
+  - Wave 4: Item-Level `MTBF ➔ PM` math (`0.8 × MTBF`), `Auto-Criticality (ABC)` proposals, & `ISO 22745 / eCl@ss` `Noun-Modifier` duplicate guard.
+  - **Rule:** Execute one wave at a time, 100% backward-compatible, with dedicated unit tests and full quality gates after each wave.
+
+---
+
+## 8. User Working Style & Engineering Expectations
 
 - **Language:** Explain clearly in Modern Standard Arabic (**فصحى واضحة**); keep code, identifiers, DB terms, and technical concepts in English.
 - **Style:** Direct, analytical, concise, zero filler/praise, zero patchwork/hacky fixes ("ممنوع الغش أو الحلول الترقيعية").

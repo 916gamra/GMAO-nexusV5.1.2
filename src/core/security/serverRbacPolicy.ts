@@ -26,6 +26,7 @@ export const ADMIN_ONLY_ENTITIES = new Set<string>([
   'authAccounts',
   'financialBudgets',
   'currencyConfig',
+  'iso14224CustomCodes',
 ]);
 
 export const STOCK_LEDGER_ENTITIES = new Set<string>([

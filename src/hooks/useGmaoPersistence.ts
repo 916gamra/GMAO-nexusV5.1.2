@@ -114,6 +114,18 @@ export function useGmaoPersistence({
           }
         }
 
+        const currentIso = state?.iso14224CustomCodes;
+        const idbIso = idbSnap.iso14224CustomCodes;
+        const countIsoEntries = (obj: any) =>
+          obj && typeof obj === 'object'
+            ? (Array.isArray(obj.modes) ? obj.modes.length : 0) +
+              (Array.isArray(obj.causes) ? obj.causes.length : 0) +
+              (Array.isArray(obj.actions) ? obj.actions.length : 0)
+            : 0;
+        if (countIsoEntries(currentIso) === 0 && countIsoEntries(idbIso) > 0) {
+          patch.iso14224CustomCodes = idbIso;
+        }
+
         if (Object.keys(patch).length > 0 && settersRef.current?.applyRemoteStateUpdate) {
           settersRef.current.applyRemoteStateUpdate(patch);
         }

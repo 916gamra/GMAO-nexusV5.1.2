@@ -1,4 +1,9 @@
 import { normalizeDateToYMD } from '../../../utils/datePeriodUtils';
+import {
+  getMergedIso14224Catalog,
+  normalizeIso14224Code,
+  type Iso14224CustomCodesStore,
+} from '../iso14224FailureCatalog';
 
 const UNAPPROVED_STATUSES = new Set([
   'PENDING_VALIDATION',
@@ -716,6 +721,109 @@ export class CorrectiveCalculationService {
       };
     });
   }
+
+  /**
+   * Computes the ISO 14224 Root Cause Pareto strictly on official interventions.
+   * Uncoded legacy records (missing `failure_cause_code`) are counted separately in `uncodedCount`
+   * so they never dilute or distort the coded cause percentages.
+   */
+  static computeIso14224RootCausePareto(
+    interventions: any[] = [],
+    options: {
+      customCodes?: Iso14224CustomCodesStore | null;
+      limit?: number;
+      metric?: 'COUNT' | 'DOWNTIME';
+    } = {}
+  ): Iso14224RootCauseParetoResult {
+    const official = (interventions || []).filter((item) => isOfficialIntervention(item));
+    const totalOfficialCount = official.length;
+    const { causes } = getMergedIso14224Catalog(options.customCodes);
+    const labelByCode = new Map<string, string>(causes.map((c) => [c.code, c.label]));
+
+    const buckets = new Map<
+      string,
+      { code: string; label: string; count: number; downtimeMinutes: number }
+    >();
+
+    let codedCount = 0;
+    let uncodedCount = 0;
+    let totalCodedDowntimeMinutes = 0;
+
+    for (const item of official) {
+      const code = normalizeIso14224Code(item?.failure_cause_code);
+      if (!code) {
+        uncodedCount += 1;
+        continue;
+      }
+      codedCount += 1;
+      const downtimeMins = CorrectiveCalculationService.resolveDowntimeMinutes(item);
+      totalCodedDowntimeMinutes += downtimeMins;
+
+      const label = labelByCode.get(code) || String(item?.cause_racine || code).trim() || code;
+      const existing = buckets.get(code);
+      if (existing) {
+        existing.count += 1;
+        existing.downtimeMinutes += downtimeMins;
+      } else {
+        buckets.set(code, {
+          code,
+          label,
+          count: 1,
+          downtimeMinutes: downtimeMins,
+        });
+      }
+    }
+
+    const metric = options.metric || 'COUNT';
+    const extractMetric = (b: { count: number; downtimeMinutes: number }) =>
+      metric === 'DOWNTIME' ? b.downtimeMinutes : b.count;
+
+    const sorted = Array.from(buckets.values()).sort((a, b) => {
+      const diff = extractMetric(b) - extractMetric(a);
+      if (diff !== 0) return diff;
+      if (b.count !== a.count) return b.count - a.count;
+      if (b.downtimeMinutes !== a.downtimeMinutes) return b.downtimeMinutes - a.downtimeMinutes;
+      return a.code.localeCompare(b.code);
+    });
+
+    const grandTotalMetric = sorted.reduce((sum, b) => sum + extractMetric(b), 0);
+    const limit = options.limit ?? 12;
+    const round1 = (v: number) => Math.round((Number(v) || 0) * 10) / 10;
+
+    let runningMetric = 0;
+    const items: Iso14224RootCauseParetoItem[] = sorted.slice(0, limit).map((b) => {
+      const metricVal = extractMetric(b);
+      const priorCumPct = grandTotalMetric > 0 ? (runningMetric / grandTotalMetric) * 100 : 0;
+      runningMetric += metricVal;
+      const percentage = grandTotalMetric > 0 ? (metricVal / grandTotalMetric) * 100 : 0;
+      const cumulativePercentage =
+        grandTotalMetric > 0 ? (runningMetric / grandTotalMetric) * 100 : 0;
+      const roundedDowntime = Math.round(b.downtimeMinutes);
+
+      return {
+        code: b.code,
+        label: b.label,
+        count: b.count,
+        downtimeMinutes: roundedDowntime,
+        downtimeHours: round1(roundedDowntime / 60),
+        percentage: round1(percentage),
+        cumulativePercentage: round1(cumulativePercentage),
+        isPareto80: metricVal > 0 && priorCumPct < 80,
+      };
+    });
+
+    const coveragePct =
+      totalOfficialCount > 0 ? round1((codedCount / totalOfficialCount) * 100) : 0;
+
+    return {
+      items,
+      codedCount,
+      uncodedCount,
+      totalOfficialCount,
+      coveragePct,
+      totalCodedDowntimeMinutes: Math.round(totalCodedDowntimeMinutes),
+    };
+  }
 }
 
 export const DEFAULT_LABOR_HOURLY_RATE = 35;
@@ -761,6 +869,26 @@ export interface Pareto3DItem {
   percentage: number;
   cumulativePercentage: number;
   isPareto80: boolean;
+}
+
+export interface Iso14224RootCauseParetoItem {
+  code: string;
+  label: string;
+  count: number;
+  downtimeMinutes: number;
+  downtimeHours: number;
+  percentage: number;
+  cumulativePercentage: number;
+  isPareto80: boolean;
+}
+
+export interface Iso14224RootCauseParetoResult {
+  items: Iso14224RootCauseParetoItem[];
+  codedCount: number;
+  uncodedCount: number;
+  totalOfficialCount: number;
+  coveragePct: number;
+  totalCodedDowntimeMinutes: number;
 }
 
 export default CorrectiveCalculationService;

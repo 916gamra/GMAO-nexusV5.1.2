@@ -72,6 +72,7 @@ export const useGmaoStore = create<GmaoStoreState>((set, get) => {
         setCorrectivePanneCategories: get().setCorrectivePanneCategories,
         setCorrectiveTravauxAFaire: get().setCorrectiveTravauxAFaire,
         setCorrectiveIntervenants: get().setCorrectiveIntervenants,
+        setIso14224CustomCodes: get().setIso14224CustomCodes,
         setWorkshopOrders: get().setWorkshopOrders,
         setNeedRequests: get().setNeedRequests,
         setAuditEvents: (events: IAuditEvent[]) => set({ auditEvents: events }),
@@ -116,6 +117,7 @@ export const useGmaoStore = create<GmaoStoreState>((set, get) => {
         setCorrectivePanneCategories: get().setCorrectivePanneCategories,
         setCorrectiveTravauxAFaire: get().setCorrectiveTravauxAFaire,
         setCorrectiveIntervenants: get().setCorrectiveIntervenants,
+        setIso14224CustomCodes: get().setIso14224CustomCodes,
         setWorkshopOrders: get().setWorkshopOrders,
         setNeedRequests: get().setNeedRequests,
         setAuditEvents: (events: IAuditEvent[]) => set({ auditEvents: events }),
@@ -160,6 +162,7 @@ export const useGmaoStore = create<GmaoStoreState>((set, get) => {
         setCorrectivePanneCategories: get().setCorrectivePanneCategories,
         setCorrectiveTravauxAFaire: get().setCorrectiveTravauxAFaire,
         setCorrectiveIntervenants: get().setCorrectiveIntervenants,
+        setIso14224CustomCodes: get().setIso14224CustomCodes,
         setWorkshopOrders: get().setWorkshopOrders,
         setNeedRequests: get().setNeedRequests,
       }),
@@ -203,6 +206,7 @@ export const useGmaoStore = create<GmaoStoreState>((set, get) => {
         setCorrectivePanneCategories: get().setCorrectivePanneCategories,
         setCorrectiveTravauxAFaire: get().setCorrectiveTravauxAFaire,
         setCorrectiveIntervenants: get().setCorrectiveIntervenants,
+        setIso14224CustomCodes: get().setIso14224CustomCodes,
         setWorkshopOrders: get().setWorkshopOrders,
         setNeedRequests: get().setNeedRequests,
       }),
@@ -303,6 +307,18 @@ export const useGmaoStore = create<GmaoStoreState>((set, get) => {
       if (Array.isArray(remoteState.correctiveIntervenants)) {
         updates.correctiveIntervenants = remoteState.correctiveIntervenants;
         updates.intervenants = remoteState.correctiveIntervenants;
+      }
+      if (
+        remoteState.iso14224CustomCodes &&
+        typeof remoteState.iso14224CustomCodes === 'object' &&
+        !Array.isArray(remoteState.iso14224CustomCodes)
+      ) {
+        const rawIso = remoteState.iso14224CustomCodes as Record<string, unknown>;
+        updates.iso14224CustomCodes = {
+          modes: Array.isArray(rawIso.modes) ? rawIso.modes : [],
+          causes: Array.isArray(rawIso.causes) ? rawIso.causes : [],
+          actions: Array.isArray(rawIso.actions) ? rawIso.actions : [],
+        };
       }
       if (Array.isArray(remoteState.workshopOrders)) {
         updates.workshopOrders = remoteState.workshopOrders;
@@ -488,6 +504,10 @@ export const useCorrectiveSlice = () =>
     setCorrectiveTravauxAFaire: state.setCorrectiveTravauxAFaire,
     correctiveIntervenants: state.correctiveIntervenants,
     setCorrectiveIntervenants: state.setCorrectiveIntervenants,
+    iso14224CustomCodes: state.iso14224CustomCodes,
+    setIso14224CustomCodes: state.setIso14224CustomCodes,
+    handleAddIso14224CustomCode: state.handleAddIso14224CustomCode,
+    handleDeleteIso14224CustomCode: state.handleDeleteIso14224CustomCode,
     activeLiveInterventionId: state.activeLiveInterventionId,
     setActiveLiveInterventionId: state.setActiveLiveInterventionId,
     handleGetCorrectiveActionsForPanne: state.handleGetCorrectiveActionsForPanne,

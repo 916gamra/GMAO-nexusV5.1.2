@@ -187,6 +187,9 @@ export function useStateSync(setters: Record<string, any> = {}, validators: Reco
         if (fresh.correctiveIntervenants && typeof currentSetters.setCorrectiveIntervenants === 'function') {
           currentSetters.setCorrectiveIntervenants(fresh.correctiveIntervenants);
         }
+        if (fresh.iso14224CustomCodes && typeof currentSetters.setIso14224CustomCodes === 'function') {
+          currentSetters.setIso14224CustomCodes(fresh.iso14224CustomCodes);
+        }
 
         Logger.info(`[useStateSync] State synchronized across tabs via ${isBroadcast ? 'BroadcastChannel' : 'StorageEvent'}`);
       } catch (err) {
