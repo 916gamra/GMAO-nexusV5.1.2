@@ -28,6 +28,9 @@ import type {
   IWarehouseItem,
   ValidationWorkflowStatus,
   PdrGroup,
+  IsoActivityCode,
+  En13306StrategyType,
+  PreventiveMachineCondition,
 } from './domain';
 import type {
   PreventiveExecutionRecord,
@@ -121,6 +124,16 @@ export interface PreventiveTaskItem {
   compteur_prochain_declenchement?: number;
   compteur_unite?: MeterUnit | string;
   type_declencheur?: 'CALENDRIER' | 'COMPTEUR' | 'HYBRIDE' | string;
+  // EN 13306 / ISO 14224 Preventive Task Card Standards & CompTemplate Inheritance (Wave 2 — optional)
+  iso_activity_code?: IsoActivityCode;
+  strategy_type?: En13306StrategyType;
+  machine_condition?: PreventiveMachineCondition;
+  acceptance_criteria?: string;
+  inherited_from_comp_template_id?: string;
+  inherited_template_task_id?: string;
+  inherited_component_id?: string;
+  inheritance_key?: string;
+  is_customized_override?: boolean;
   updated_at?: string;
   [key: string]: unknown;
 }
@@ -135,8 +148,25 @@ export interface IPreventiveActionCatalogItem {
   icone?: string;
   duree_standard?: number | string;
   outils?: string[] | string;
+  // EN 13306 defaults (Wave 2 — optional)
+  iso_activity_code?: IsoActivityCode;
+  strategy_type?: En13306StrategyType;
+  machine_condition?: PreventiveMachineCondition;
+  acceptance_criteria?: string;
   created_at?: string;
   [key: string]: unknown;
+}
+
+export interface CompTemplateMasterUpdateResult {
+  ok: boolean;
+  error?: string;
+  templateId: string;
+  affectedMachinesCount: number;
+  matchedComponentsCount: number;
+  createdCount: number;
+  skippedExistingCount: number;
+  protectedCustomizedCount: number;
+  createdTaskIds: string[];
 }
 
 export interface IPreventiveGuideCatalogItem {
@@ -588,6 +618,10 @@ export interface GmaoStoreState {
     planData: Partial<IPreventivePlanCatalogItem> & Record<string, unknown>,
     taskItems: Array<Partial<PreventiveTaskItem> & Record<string, unknown>>
   ) => { plan: IPreventivePlanCatalogItem; tasks: PreventiveTaskItem[] };
+  handlePropagateCompTemplatePmTasks: (
+    templateId: string,
+    options?: { actorRole?: string }
+  ) => CompTemplateMasterUpdateResult;
   handleAddAction: (
     actionData: Partial<IPreventiveActionCatalogItem> & Record<string, unknown>
   ) => IPreventiveActionCatalogItem[];

@@ -30,9 +30,11 @@ import {
   Boxes,
   FolderTree,
   AlertTriangle,
+  CalendarClock,
 } from 'lucide-react';
 import { isWarehouseComponent } from '../../../core/domain/EntrepotItem';
 import { exportTypeBCsv } from '../../../utils/safeExcelExport';
+import CompTemplatePmPlanModal from './components/CompTemplatePmPlanModal';
 
 export default function CompTemplateView({
   compGroups = [],
@@ -74,6 +76,7 @@ export default function CompTemplateView({
   const [showFormulasModal, setShowFormulasModal] = useState(false);
   const [toEdit, setToEdit] = useState(null);
   const [toDelete, setToDelete] = useState(null);
+  const [pmPlanTemplate, setPmPlanTemplate] = useState(null);
   const [activeActionMenuId, setActiveActionMenuId] = useState(null);
   const [sortField, setSortField] = useState('id_templates');
   const [sortOrder, setSortOrder] = useState('asc');
@@ -498,6 +501,35 @@ export default function CompTemplateView({
         },
       },
       {
+        key: 'pm_standard',
+        label: 'PLAN PM & SLOTS (EN 13306)',
+        colLetter: 'E',
+        icon: CalendarClock,
+        sortable: false,
+        render: (item) => {
+          const pmCount = Array.isArray(item.default_pm_tasks) ? item.default_pm_tasks.length : 0;
+          const slotCount = Array.isArray(item.default_pdr_slots) ? item.default_pdr_slots.length : 0;
+          return (
+            <button
+              type="button"
+              onClick={() => setPmPlanTemplate(item)}
+              data-testid={`btn-open-pm-plan-${item.id_templates || item.id_template || item.id}`}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-bold transition cursor-pointer shadow-2xs ${
+                pmCount > 0 || slotCount > 0
+                  ? 'bg-indigo-50 text-indigo-800 border-indigo-200 hover:bg-indigo-100'
+                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200'
+              }`}
+              title="Configurer le Plan PM Standard (EN 13306), Slots PDR & Master Update"
+            >
+              <CalendarClock className="w-3.5 h-3.5 text-indigo-600" />
+              <span>PM: {pmCount}</span>
+              <span className="text-slate-300">·</span>
+              <span>Slots: {slotCount}</span>
+            </button>
+          );
+        },
+      },
+      {
         key: 'actions',
         label: '•••',
         colLetter: '',
@@ -546,6 +578,17 @@ export default function CompTemplateView({
                     </div>
                   </div>
                   <div className="space-y-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveActionMenuId(null);
+                        setPmPlanTemplate(item);
+                      }}
+                      className="w-full px-2.5 py-2 rounded-xl text-xs font-semibold text-indigo-800 hover:bg-indigo-50 flex items-center gap-2 transition cursor-pointer group"
+                    >
+                      <CalendarClock className="w-3.5 h-3.5 text-indigo-600 group-hover:scale-110 transition-transform" />
+                      <span>Plan PM Standard &amp; Master Update</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => {
@@ -1476,6 +1519,23 @@ export default function CompTemplateView({
           </div>
         </div>
       )}
+      {/* Plan PM Standard & Slots PDR Modal (EN 13306 + Master Update) */}
+      <CompTemplatePmPlanModal
+        template={pmPlanTemplate}
+        onClose={() => setPmPlanTemplate(null)}
+        canEditTemplate={canEditStock}
+        onSaveTemplate={(updated) => {
+          const targetId =
+            pmPlanTemplate?.id_templates ||
+            updated.id_templates ||
+            updated.id_template ||
+            updated.id;
+          if (onUpdateCompTemplate && targetId) {
+            onUpdateCompTemplate(targetId, updated);
+          }
+          setPmPlanTemplate(updated);
+        }}
+      />
     </AnimatedPage>
   );
 }

@@ -7,7 +7,16 @@ import {
   Trash2,
   Gauge,
   Pencil,
+  Power,
+  Play,
+  ShieldCheck,
 } from 'lucide-react';
+import {
+  EN13306_STRATEGY_META,
+  ISO_ACTIVITY_CATALOG,
+  ISO_ACTIVITY_LIST,
+  MACHINE_CONDITION_META,
+} from '../../../../application/services/preventive/ComponentTemplateInheritanceService';
 import PrintWorkOrderModal from './PrintWorkOrderModal';
 import SystemGeneralRoundModal, {
   type RoundStockEntry,
@@ -190,6 +199,10 @@ export default function TabMainModals({
     id_zone: '',
     pdr_ref: '',
     consigne: '',
+    iso_activity_code: '',
+    strategy_type: '',
+    machine_condition: '',
+    acceptance_criteria: '',
   });
 
   useEffect(() => {
@@ -203,6 +216,10 @@ export default function TabMainModals({
       id_zone: String((selectedTaskForEdit as any).id_zone || (selectedTaskForEdit as any).zone || ''),
       pdr_ref: String((selectedTaskForEdit as any).pdr_ref || ''),
       consigne: String((selectedTaskForEdit as any).consigne || (selectedTaskForEdit as any).observations || ''),
+      iso_activity_code: String((selectedTaskForEdit as any).iso_activity_code || ''),
+      strategy_type: String((selectedTaskForEdit as any).strategy_type || ''),
+      machine_condition: String((selectedTaskForEdit as any).machine_condition || ''),
+      acceptance_criteria: String((selectedTaskForEdit as any).acceptance_criteria || ''),
     });
   }, [selectedTaskForEdit]);
 
@@ -268,6 +285,73 @@ export default function TabMainModals({
                 )}
               </div>
             )}
+
+            {/* EN 13306 / ISO 14224 Task Card Standard Banner (Condition Machine & Acceptance Criteria) */}
+            {(selectedTaskForValidation.machine_condition ||
+              selectedTaskForValidation.acceptance_criteria ||
+              selectedTaskForValidation.iso_activity_code ||
+              selectedTaskForValidation.strategy_type) && (() => {
+              const cond = selectedTaskForValidation.machine_condition as 'RUNNING' | 'SHUTDOWN' | undefined;
+              const iso = selectedTaskForValidation.iso_activity_code as keyof typeof ISO_ACTIVITY_CATALOG | undefined;
+              const strat = selectedTaskForValidation.strategy_type as keyof typeof EN13306_STRATEGY_META | undefined;
+              const criteria = String(selectedTaskForValidation.acceptance_criteria || '').trim();
+              const isShutdown = cond === 'SHUTDOWN';
+              return (
+                <div
+                  data-testid="execution-modal-en13306-card"
+                  className={`p-3.5 rounded-2xl border text-xs space-y-2 ${
+                    isShutdown
+                      ? 'bg-rose-50/80 border-rose-200'
+                      : 'bg-emerald-50/60 border-emerald-200'
+                  }`}
+                >
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {cond && MACHINE_CONDITION_META[cond] && (
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-black text-[10.5px] border ${MACHINE_CONDITION_META[cond].badgeClass}`}
+                        >
+                          {isShutdown ? <Power className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+                          {isShutdown
+                            ? 'ARRÊT MACHINE REQUIS (SHUTDOWN) — Consignation LOTO recommandée'
+                            : 'EXÉCUTION EN MARCHE AUTORISÉE (RUNNING)'}
+                        </span>
+                      )}
+                      {iso && ISO_ACTIVITY_CATALOG[iso] && (
+                        <span
+                          className={`px-2 py-0.5 rounded-md font-mono font-black text-[10px] border ${ISO_ACTIVITY_CATALOG[iso].badgeClass}`}
+                        >
+                          ISO 14224 : {iso} ({ISO_ACTIVITY_CATALOG[iso].shortLabel})
+                        </span>
+                      )}
+                      {strat && EN13306_STRATEGY_META[strat] && (
+                        <span
+                          className={`px-2 py-0.5 rounded-md font-bold text-[10px] border ${EN13306_STRATEGY_META[strat].badgeClass}`}
+                        >
+                          EN 13306 : {EN13306_STRATEGY_META[strat].shortLabel}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  {criteria && (
+                    <div className="bg-white/95 rounded-xl border border-emerald-200/80 px-3 py-2 flex items-center gap-2">
+                      <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 block">
+                          Critère d&apos;acceptation (EN 13306)
+                        </span>
+                        <span
+                          data-testid="execution-modal-acceptance-criteria"
+                          className="font-mono font-black text-xs text-emerald-950"
+                        >
+                          {criteria}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             <form onSubmit={handleConfirmValidation} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
@@ -952,6 +1036,10 @@ export default function TabMainModals({
                   id_zone: editDraft.id_zone.trim(),
                   pdr_ref: editDraft.pdr_ref.trim(),
                   consigne: editDraft.consigne.trim(),
+                  iso_activity_code: editDraft.iso_activity_code || undefined,
+                  strategy_type: editDraft.strategy_type || undefined,
+                  machine_condition: editDraft.machine_condition || undefined,
+                  acceptance_criteria: editDraft.acceptance_criteria.trim() || undefined,
                 });
               }}
               className="space-y-4 text-xs"
@@ -1091,6 +1179,66 @@ export default function TabMainModals({
                       );
                     })}
                   </select>
+                </div>
+              </div>
+
+              {/* EN 13306 / ISO 14224 Standard Fields */}
+              <div className="p-3.5 rounded-2xl bg-indigo-50/40 border border-indigo-200/70 space-y-3">
+                <div className="text-[10.5px] font-black uppercase tracking-wider text-indigo-900">
+                  Standard EN 13306 / ISO 14224 (Optionnel)
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Activité ISO 14224</label>
+                    <select
+                      value={editDraft.iso_activity_code}
+                      onChange={(e) => setEditDraft({ ...editDraft, iso_activity_code: e.target.value })}
+                      className="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl font-bold text-slate-800"
+                    >
+                      <option value="">-- Non défini --</option>
+                      {ISO_ACTIVITY_LIST.map((a) => (
+                        <option key={a.code} value={a.code}>
+                          {a.code} — {a.shortLabel}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Stratégie EN 13306</label>
+                    <select
+                      value={editDraft.strategy_type}
+                      onChange={(e) => setEditDraft({ ...editDraft, strategy_type: e.target.value })}
+                      className="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl font-bold text-slate-800"
+                    >
+                      <option value="">-- Non défini --</option>
+                      <option value="SYSTEMATIC">SYSTEMATIC (Systématique)</option>
+                      <option value="CBM">CBM (Conditionnelle)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Condition Machine</label>
+                    <select
+                      value={editDraft.machine_condition}
+                      onChange={(e) => setEditDraft({ ...editDraft, machine_condition: e.target.value })}
+                      className="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl font-bold text-slate-800"
+                    >
+                      <option value="">-- Non défini --</option>
+                      <option value="RUNNING">En marche (RUNNING)</option>
+                      <option value="SHUTDOWN">Arrêt requis (SHUTDOWN)</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    Critère d&apos;acceptation (ex: I &lt;= 15 A · T &lt; 70°C) :
+                  </label>
+                  <input
+                    type="text"
+                    value={editDraft.acceptance_criteria}
+                    onChange={(e) => setEditDraft({ ...editDraft, acceptance_criteria: e.target.value })}
+                    placeholder="Ex: I <= 15 A | T < 70°C | Vib < 2.8 mm/s"
+                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-mono text-slate-900"
+                  />
                 </div>
               </div>
 

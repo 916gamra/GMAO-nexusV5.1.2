@@ -16,11 +16,19 @@ import {
   X,
   Grid,
   Table,
+  Power,
+  Play,
 } from 'lucide-react';
 import Action3DButton from '../../../components/common/Action3DButton';
 import PageHeaderIcon from '../../../components/common/PageHeaderIcon';
 import TablePaginationCard from '../../../components/common/TablePaginationCard';
 import { confirmAction } from '../../../../utils/confirmAction';
+import {
+  EN13306_STRATEGY_META,
+  ISO_ACTIVITY_CATALOG,
+  ISO_ACTIVITY_LIST,
+  MACHINE_CONDITION_META,
+} from '../../../../application/services/preventive/ComponentTemplateInheritanceService';
 
 const ICON_MAP = {
   Eye: Eye,
@@ -114,6 +122,10 @@ export default function TabActions({
     icone: 'Eye',
     duree_standard: '15 min',
     outils: '',
+    iso_activity_code: '',
+    strategy_type: '',
+    machine_condition: '',
+    acceptance_criteria: '',
   });
 
   const filteredActions = useMemo(() => {
@@ -124,7 +136,9 @@ export default function TabActions({
         act.code.toLowerCase().includes(q) ||
         act.libelle.toLowerCase().includes(q) ||
         (act.ref && act.ref.toLowerCase().includes(q)) ||
-        (act.description && act.description.toLowerCase().includes(q))
+        (act.description && act.description.toLowerCase().includes(q)) ||
+        (act.iso_activity_code && act.iso_activity_code.toLowerCase().includes(q)) ||
+        (act.acceptance_criteria && act.acceptance_criteria.toLowerCase().includes(q))
       );
     });
   }, [actions, search]);
@@ -148,6 +162,10 @@ export default function TabActions({
       icone: 'Eye',
       duree_standard: '15 min',
       outils: '',
+      iso_activity_code: '',
+      strategy_type: '',
+      machine_condition: '',
+      acceptance_criteria: '',
     });
     setIsModalOpen(true);
   };
@@ -162,6 +180,10 @@ export default function TabActions({
       icone: act.icone || 'Eye',
       duree_standard: act.duree_standard || '15 min',
       outils: act.outils || '',
+      iso_activity_code: act.iso_activity_code || '',
+      strategy_type: act.strategy_type || '',
+      machine_condition: act.machine_condition || '',
+      acceptance_criteria: act.acceptance_criteria || '',
     });
     setIsModalOpen(true);
   };
@@ -170,10 +192,19 @@ export default function TabActions({
     e.preventDefault();
     if (!formData.code || !formData.libelle) return;
 
+    const payload = {
+      ...formData,
+      iso_activity_code: formData.iso_activity_code || undefined,
+      strategy_type: formData.strategy_type || undefined,
+      machine_condition: formData.machine_condition || undefined,
+      acceptance_criteria: formData.acceptance_criteria.trim() || undefined,
+      couleur: formData.code[0]?.toLowerCase() || 'blue',
+    };
+
     if (editingAction) {
-      onUpdateAction(editingAction.id, { ...formData, couleur: formData.code[0]?.toLowerCase() || 'blue' });
+      onUpdateAction(editingAction.id, payload);
     } else {
-      onAddAction({ ...formData, couleur: formData.code[0]?.toLowerCase() || 'blue' });
+      onAddAction(payload);
     }
     setIsModalOpen(false);
   };
@@ -323,6 +354,33 @@ export default function TabActions({
                     {act.description || 'Aucune consigne rédigée.'}
                   </p>
 
+                  {/* EN 13306 / ISO 14224 Badges */}
+                  {(act.iso_activity_code || act.strategy_type || act.machine_condition || act.acceptance_criteria) && (
+                    <div className="flex items-center gap-1.5 flex-wrap mb-3">
+                      {act.iso_activity_code && ISO_ACTIVITY_CATALOG[act.iso_activity_code] && (
+                        <span className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-black border ${ISO_ACTIVITY_CATALOG[act.iso_activity_code].badgeClass}`}>
+                          {act.iso_activity_code}
+                        </span>
+                      )}
+                      {act.strategy_type && EN13306_STRATEGY_META[act.strategy_type] && (
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${EN13306_STRATEGY_META[act.strategy_type].badgeClass}`}>
+                          {EN13306_STRATEGY_META[act.strategy_type].shortLabel}
+                        </span>
+                      )}
+                      {act.machine_condition && MACHINE_CONDITION_META[act.machine_condition] && (
+                        <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold border ${MACHINE_CONDITION_META[act.machine_condition].badgeClass}`}>
+                          {act.machine_condition === 'SHUTDOWN' ? <Power className="w-2.5 h-2.5" /> : <Play className="w-2.5 h-2.5" />}
+                          {MACHINE_CONDITION_META[act.machine_condition].shortLabel}
+                        </span>
+                      )}
+                      {act.acceptance_criteria && (
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-900 border border-emerald-200 font-mono text-[10px] font-bold">
+                          {act.acceptance_criteria}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
                   {/* Métier Details */}
                   <div className="grid grid-cols-2 gap-2 text-xs">
                     <div className="flex items-center gap-1.5 text-slate-600">
@@ -337,7 +395,7 @@ export default function TabActions({
                 </div>
 
                 <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[10.5px] text-slate-400 font-mono">
-                  <span>Code ISO: {act.code}</span>
+                  <span>Code ISO: {act.iso_activity_code || act.code}</span>
                   <span className="text-[10px] font-sans font-bold text-slate-400">
                     {['C', 'N', 'G', 'V'].includes(act.code) ? 'Standard AFNOR' : 'Action personnalisée'}
                   </span>
@@ -617,6 +675,64 @@ export default function TabActions({
                     onChange={(e) => setFormData({ ...formData, outils: e.target.value })}
                     placeholder="ex: Pompe à graisse, Clé 13"
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                  />
+                </div>
+              </div>
+
+              {/* EN 13306 / ISO 14224 Defaults */}
+              <div className="p-3 rounded-2xl bg-indigo-50/40 border border-indigo-200/70 space-y-2.5">
+                <div className="text-[10.5px] font-black uppercase tracking-wider text-indigo-900">
+                  Attributs EN 13306 / ISO 14224 (Optionnel)
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Activité ISO</label>
+                    <select
+                      value={formData.iso_activity_code}
+                      onChange={(e) => setFormData({ ...formData, iso_activity_code: e.target.value })}
+                      className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl font-bold"
+                    >
+                      <option value="">-- Aucun --</option>
+                      {ISO_ACTIVITY_LIST.map((a) => (
+                        <option key={a.code} value={a.code}>
+                          {a.code} — {a.shortLabel}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Stratégie</label>
+                    <select
+                      value={formData.strategy_type}
+                      onChange={(e) => setFormData({ ...formData, strategy_type: e.target.value })}
+                      className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl font-bold"
+                    >
+                      <option value="">-- Aucune --</option>
+                      <option value="SYSTEMATIC">SYSTEMATIC</option>
+                      <option value="CBM">CBM</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Condition</label>
+                    <select
+                      value={formData.machine_condition}
+                      onChange={(e) => setFormData({ ...formData, machine_condition: e.target.value })}
+                      className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl font-bold"
+                    >
+                      <option value="">-- Aucune --</option>
+                      <option value="RUNNING">En marche (RUNNING)</option>
+                      <option value="SHUTDOWN">Arrêt requis (SHUTDOWN)</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Critère d&apos;acceptation standard :</label>
+                  <input
+                    type="text"
+                    value={formData.acceptance_criteria}
+                    onChange={(e) => setFormData({ ...formData, acceptance_criteria: e.target.value })}
+                    placeholder="Ex: T < 70°C · Vib < 2.8 mm/s"
+                    className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-xl font-mono"
                   />
                 </div>
               </div>

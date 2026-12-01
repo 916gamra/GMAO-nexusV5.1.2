@@ -19,10 +19,17 @@ import {
   Gauge,
   Pencil,
   Trash2,
+  Power,
+  Play,
 } from 'lucide-react';
 import TablePaginationCard from '../../../components/common/TablePaginationCard';
 import { useI18n } from '../../../../i18n/I18nContext';
 import { computeTaskCycleStatus } from '../../../../domain/preventive/preventiveScheduleEngine';
+import {
+  EN13306_STRATEGY_META,
+  ISO_ACTIVITY_CATALOG,
+  MACHINE_CONDITION_META,
+} from '../../../../application/services/preventive/ComponentTemplateInheritanceService';
 import { useCurrency } from '../../../../utils/currencyService';
 import { useWorkspaceProfile } from '../../../../core/workspace/workspaceProfile';
 
@@ -318,9 +325,44 @@ export default function DetailedTaskListView({
         <td className="py-2.5 px-3.5 border-r border-slate-200/70">
           <div className="flex items-start gap-1.5">
             <Layers className="w-3.5 h-3.5 text-indigo-500 shrink-0 mt-0.5" />
-            <div className="min-w-0">
-              <span className="font-bold text-slate-900 block text-xs">{tItem.composant}</span>
-              {tItem.consigne && (
+            <div className="min-w-0 space-y-1">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="font-bold text-slate-900 text-xs">{tItem.composant}</span>
+                {tItem.machine_condition && MACHINE_CONDITION_META[tItem.machine_condition] && (
+                  <span
+                    className={`inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[9.5px] font-bold border ${MACHINE_CONDITION_META[tItem.machine_condition].badgeClass}`}
+                    title={MACHINE_CONDITION_META[tItem.machine_condition].label}
+                  >
+                    {tItem.machine_condition === 'SHUTDOWN' ? (
+                      <Power className="w-2.5 h-2.5" />
+                    ) : (
+                      <Play className="w-2.5 h-2.5" />
+                    )}
+                    {MACHINE_CONDITION_META[tItem.machine_condition].shortLabel}
+                  </span>
+                )}
+                {tItem.strategy_type && EN13306_STRATEGY_META[tItem.strategy_type] && (
+                  <span
+                    className={`px-1.5 py-0.2 rounded text-[9.5px] font-bold border ${EN13306_STRATEGY_META[tItem.strategy_type].badgeClass}`}
+                  >
+                    {EN13306_STRATEGY_META[tItem.strategy_type].shortLabel}
+                  </span>
+                )}
+                {tItem.inherited_from_comp_template_id && (
+                  <span
+                    className="px-1.5 py-0.2 rounded text-[9.5px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200"
+                    title={`Hérité du modèle composant ${tItem.inherited_from_comp_template_id}`}
+                  >
+                    {tItem.inherited_from_comp_template_id}
+                  </span>
+                )}
+              </div>
+              {tItem.acceptance_criteria && (
+                <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50/90 text-emerald-900 border border-emerald-200 font-mono text-[10px] font-bold">
+                  <span>Critère : {tItem.acceptance_criteria}</span>
+                </div>
+              )}
+              {tItem.consigne && !tItem.acceptance_criteria && (
                 <span className="text-[11px] text-slate-500 block max-w-xs truncate">{tItem.consigne}</span>
               )}
             </div>
@@ -328,10 +370,20 @@ export default function DetailedTaskListView({
         </td>
 
         <td className="py-2.5 px-3 text-center border-r border-slate-200/70 whitespace-nowrap">
-          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-mono font-bold text-[10.5px] border ${actionMeta.bg}`}>
-            <span className={`w-1.5 h-1.5 rounded-full ${actionMeta.dot || 'bg-indigo-600'}`} />
-            {tItem.action_code}
-          </span>
+          <div className="flex flex-col items-center gap-1">
+            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-mono font-bold text-[10.5px] border ${actionMeta.bg}`}>
+              <span className={`w-1.5 h-1.5 rounded-full ${actionMeta.dot || 'bg-indigo-600'}`} />
+              {tItem.action_code}
+            </span>
+            {tItem.iso_activity_code && ISO_ACTIVITY_CATALOG[tItem.iso_activity_code] && (
+              <span
+                className={`px-1.5 py-0.2 rounded font-mono text-[9.5px] font-black border ${ISO_ACTIVITY_CATALOG[tItem.iso_activity_code].badgeClass}`}
+                title={`ISO 14224 : ${ISO_ACTIVITY_CATALOG[tItem.iso_activity_code].label}`}
+              >
+                {tItem.iso_activity_code}
+              </span>
+            )}
+          </div>
         </td>
 
         <td className="py-2.5 px-3 font-semibold text-slate-700 border-r border-slate-200/70 whitespace-nowrap">

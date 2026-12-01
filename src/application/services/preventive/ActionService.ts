@@ -41,6 +41,7 @@ export class ActionService {
     const seq = String(current.length + 1).padStart(3, '0');
 
     const newAction: IPreventiveActionCatalogItem = {
+      ...actionData,
       id: actionData.id ?? `ACT-${code}-${shortLib}-${seq}`,
       action_id: `ACT-${code}-${shortLib}-${seq}`,
       code,
@@ -51,6 +52,10 @@ export class ActionService {
       color: actionData.color || '#3b82f6',
       symbole: actionData.symbole || code,
       duree_estimee_min: Number(actionData.duree_estimee_min) || 30,
+      ...(actionData.iso_activity_code ? { iso_activity_code: actionData.iso_activity_code } : {}),
+      ...(actionData.strategy_type ? { strategy_type: actionData.strategy_type } : {}),
+      ...(actionData.machine_condition ? { machine_condition: actionData.machine_condition } : {}),
+      ...(actionData.acceptance_criteria ? { acceptance_criteria: actionData.acceptance_criteria } : {}),
       active: true,
       created_at: new Date().toISOString(),
     };

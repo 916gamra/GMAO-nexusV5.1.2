@@ -461,6 +461,30 @@ export interface ICompFamily {
   [key: string]: unknown;
 }
 
+export type IsoActivityCode = 'INS' | 'MON' | 'LUB' | 'CLN' | 'ADJ' | 'RPL';
+export type En13306StrategyType = 'SYSTEMATIC' | 'CBM';
+export type PreventiveMachineCondition = 'RUNNING' | 'SHUTDOWN';
+
+export interface ICompTemplatePdrSlot {
+  slot_code: string;
+  label: string;
+  default_pdr_ref?: string;
+  qte?: number;
+}
+
+export interface ICompTemplatePmTask {
+  id: string;
+  titre: string;
+  iso_activity_code: IsoActivityCode;
+  strategy_type: En13306StrategyType;
+  machine_condition: PreventiveMachineCondition;
+  frequence?: string;
+  compteur_seuil_intervalle?: number;
+  duree_estimee?: string;
+  acceptance_criteria_template?: string;
+  default_pdr_refs?: Array<{ ref: string; qte: number }>;
+}
+
 export interface ICompTemplate {
   id?: string | number;
   id_template?: string;
@@ -481,6 +505,8 @@ export interface ICompTemplate {
   type_fixation?: string;
   specs?: Record<string, unknown>;
   description?: string;
+  default_pdr_slots?: ICompTemplatePdrSlot[];
+  default_pm_tasks?: ICompTemplatePmTask[];
   [key: string]: unknown;
 }
 

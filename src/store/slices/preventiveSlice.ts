@@ -12,6 +12,11 @@ import {
   computeNextDueDateForMode,
   resolvePreventiveLaborRate,
 } from '../../domain/preventive/preventiveScheduleEngine';
+import {
+  canPropagateCompTemplatePm,
+  previewMasterUpdatePropagation,
+  resolveCompTemplateId,
+} from '../../application/services/preventive/ComponentTemplateInheritanceService';
 import { storageService } from '../../utils/storageService';
 import { STORAGE_KEYS } from '../../infrastructure/persistence/storageKeys';
 import { safeId } from '../../utils/safeId';
@@ -181,6 +186,7 @@ export type PreventiveSliceKeys = Pick<
   | 'handleReviewPreventiveExecutionValidation'
   | 'handleDeletePreventiveExecution'
   | 'handleCreatePlanWithTasks'
+  | 'handlePropagateCompTemplatePmTasks'
   | 'handleAddAction'
   | 'handleUpdateAction'
   | 'handleDeleteAction'
@@ -332,10 +338,34 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
         return;
       }
       const prevTask = (get().preventiveTasks || []).find((t) => String(t.id) === String(id));
+      const specOverrideKeys = [
+        'titre',
+        'composant',
+        'consigne',
+        'action_code',
+        'iso_activity_code',
+        'strategy_type',
+        'machine_condition',
+        'acceptance_criteria',
+        'frequence',
+        'compteur_seuil_intervalle',
+        'duree_estimee',
+        'pdr_ref',
+        'pdr_requises',
+      ];
+      const touchesInheritedSpec =
+        Boolean(prevTask?.inherited_from_comp_template_id) &&
+        specOverrideKeys.some((key) => Object.prototype.hasOwnProperty.call(updates || {}, key));
+
       get().setPreventiveTasks((prev) =>
         (prev || []).map((t) =>
           String(t.id) === String(id)
-            ? { ...t, ...updates, updated_at: new Date().toISOString() }
+            ? {
+                ...t,
+                ...updates,
+                ...(touchesInheritedSpec ? { is_customized_override: true } : {}),
+                updated_at: new Date().toISOString(),
+              }
             : t
         )
       );
@@ -1269,6 +1299,99 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
         },
       });
       return res;
+    },
+
+    handlePropagateCompTemplatePmTasks: (templateId, options = {}) => {
+      const normalizedTargetId = String(templateId || '').trim();
+      const hasExplicitRole = Object.prototype.hasOwnProperty.call(options || {}, 'actorRole');
+      const resolvedRole = hasExplicitRole
+        ? String(options?.actorRole || '').trim().toUpperCase()
+        : resolvePreventiveRole();
+
+      if (hasExplicitRole ? !canPropagateCompTemplatePm(resolvedRole) : Boolean(resolvedRole) && !canPropagateCompTemplatePm(resolvedRole)) {
+        Logger.warn('[PreventiveSlice] RBAC blocked handlePropagateCompTemplatePmTasks', {
+          templateId: normalizedTargetId,
+          resolvedRole,
+        });
+        return {
+          ok: false,
+          error: 'Accès refusé : seuls ADMIN et RESPONSABLE_MAINTENANCE peuvent propager un plan PM standard.',
+          templateId: normalizedTargetId,
+          affectedMachinesCount: 0,
+          matchedComponentsCount: 0,
+          createdCount: 0,
+          skippedExistingCount: 0,
+          protectedCustomizedCount: 0,
+          createdTaskIds: [],
+        };
+      }
+
+      const templates = get().compTemplates || [];
+      const template = templates.find(
+        (tpl) => resolveCompTemplateId(tpl).toUpperCase() === normalizedTargetId.toUpperCase()
+      );
+      if (!template) {
+        return {
+          ok: false,
+          error: `Modèle de composant introuvable : ${normalizedTargetId}`,
+          templateId: normalizedTargetId,
+          affectedMachinesCount: 0,
+          matchedComponentsCount: 0,
+          createdCount: 0,
+          skippedExistingCount: 0,
+          protectedCustomizedCount: 0,
+          createdTaskIds: [],
+        };
+      }
+
+      const existingTasks = get().preventiveTasks || [];
+      const preview = previewMasterUpdatePropagation(
+        template,
+        get().machines || [],
+        get().warehouseItems || [],
+        existingTasks
+      );
+
+      const createdTaskIds = preview.tasksToCreate.map((t) => String(t.id));
+      if (preview.tasksToCreate.length > 0) {
+        get().setPreventiveTasks([...existingTasks, ...preview.tasksToCreate]);
+      }
+
+      const actor = resolveActiveActorContext();
+      get().appendAuditEvent({
+        actorId: actor.actorId,
+        actorName: actor.actorName,
+        actorRole: resolvedRole || actor.actorRole,
+        actionType: 'COMP_TEMPLATE_PM_MASTER_UPDATE',
+        entityType: 'COMP_TEMPLATE',
+        entityId: preview.templateId,
+        before: {
+          existingPreventiveTasksCount: existingTasks.length,
+          templateTasksCount: preview.templateTasksCount,
+        },
+        after: {
+          affectedMachinesCount: preview.affectedMachinesCount,
+          matchedComponentsCount: preview.matchedComponentsCount,
+          createdCount: preview.tasksToCreate.length,
+          skippedExistingCount: preview.skippedExistingCount,
+          protectedCustomizedCount: preview.protectedCustomizedCount,
+          createdTaskIds,
+        },
+        meta: {
+          summary: `Master Update PM (${preview.templateId}) : +${preview.tasksToCreate.length} tâche(s) sur ${preview.affectedMachinesCount} machine(s), ${preview.protectedCustomizedCount} personnalisée(s) protégée(s).`,
+        },
+      });
+
+      return {
+        ok: true,
+        templateId: preview.templateId,
+        affectedMachinesCount: preview.affectedMachinesCount,
+        matchedComponentsCount: preview.matchedComponentsCount,
+        createdCount: preview.tasksToCreate.length,
+        skippedExistingCount: preview.skippedExistingCount,
+        protectedCustomizedCount: preview.protectedCustomizedCount,
+        createdTaskIds,
+      };
     },
 
     handleAddAction: (actionData) => {

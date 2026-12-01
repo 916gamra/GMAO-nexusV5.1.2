@@ -29,6 +29,8 @@ import {
   BarChart3,
   ChevronDown,
   ChevronUp,
+  Power,
+  Play,
 } from 'lucide-react';
 import CustomSelect from '../../../components/common/CustomSelect';
 import { GmaoKpiCard, GmaoKpiGrid } from '../../../components/common/GmaoKpiCard';
@@ -235,6 +237,7 @@ export default function TabMainView({
   const [selectedWeek, setSelectedWeek] = useState('ALL');
   const [selectedStatus, setSelectedStatus] = useState('ALL');
   const [selectedTech, setSelectedTech] = useState('ALL');
+  const [selectedMachineCondition, setSelectedMachineCondition] = useState<'ALL' | 'SHUTDOWN' | 'RUNNING'>('ALL');
   const [orphanFilter, setOrphanFilter] = useState('ALL'); // 'ALL' | 'ORPHAN_ONLY' | 'LINKED_ONLY'
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
 
@@ -268,6 +271,16 @@ export default function TabMainView({
     });
     return { prod, sysGen };
   }, [tasksWithOrphanFlag, machineMap]);
+
+  const machineConditionCounts = useMemo(() => {
+    let shutdown = 0;
+    let running = 0;
+    tasksWithOrphanFlag.forEach((t) => {
+      if (t.machine_condition === 'SHUTDOWN') shutdown += 1;
+      else if (t.machine_condition === 'RUNNING') running += 1;
+    });
+    return { shutdown, running };
+  }, [tasksWithOrphanFlag]);
 
   // Matrix range selector
   const [weekRange, setWeekRange] = useState('S1-S16');
@@ -422,6 +435,10 @@ export default function TabMainView({
           'etat',
           'ref_plan',
           'id_bt',
+          'iso_activity_code',
+          'strategy_type',
+          'machine_condition',
+          'acceptance_criteria',
         ],
         deferredSearchQuery
       );
@@ -442,13 +459,15 @@ export default function TabMainView({
       const matchStat = selectedStatus === 'ALL' || effectiveEtat === selectedStatus;
       const matchTech = selectedTech === 'ALL' || norm(t.responsable) === norm(selectedTech);
       const matchWeek = selectedWeek === 'ALL' || (t.planning && Boolean(t.planning[selectedWeek]));
+      const matchCondition =
+        selectedMachineCondition === 'ALL' || t.machine_condition === selectedMachineCondition;
 
       if (orphanFilter === 'ORPHAN_ONLY' && !t._isOrphan) return false;
       if (orphanFilter === 'LINKED_ONLY' && t._isOrphan) return false;
 
-      return matchSearch && matchAssetClass && matchZone && matchMach && matchBlueprint && matchAct && matchFreq && matchStat && matchTech && matchWeek;
+      return matchSearch && matchAssetClass && matchZone && matchMach && matchBlueprint && matchAct && matchFreq && matchStat && matchTech && matchWeek && matchCondition;
     });
-  }, [tasksWithOrphanFlag, deferredSearchQuery, selectedAssetClass, selectedZone, selectedMachine, selectedBlueprint, machines, selectedAction, selectedFrequence, selectedStatus, selectedTech, selectedWeek, machineMap, orphanFilter]);
+  }, [tasksWithOrphanFlag, deferredSearchQuery, selectedAssetClass, selectedZone, selectedMachine, selectedBlueprint, machines, selectedAction, selectedFrequence, selectedStatus, selectedTech, selectedWeek, selectedMachineCondition, machineMap, orphanFilter]);
 
   const stats = useMemo(() => {
     const analytics = computePreventiveAnalytics({
@@ -486,9 +505,10 @@ export default function TabMainView({
     if (selectedWeek !== 'ALL') count++;
     if (selectedStatus !== 'ALL') count++;
     if (selectedTech !== 'ALL') count++;
+    if (selectedMachineCondition !== 'ALL') count++;
     if (orphanFilter !== 'ALL') count++;
     return count;
-  }, [searchQuery, selectedAssetClass, selectedZone, selectedMachine, selectedBlueprint, selectedAction, selectedFrequence, selectedWeek, selectedStatus, selectedTech, orphanFilter]);
+  }, [searchQuery, selectedAssetClass, selectedZone, selectedMachine, selectedBlueprint, selectedAction, selectedFrequence, selectedWeek, selectedStatus, selectedTech, selectedMachineCondition, orphanFilter]);
 
   const hasActiveFilters = activeFiltersCount > 0;
 
@@ -503,6 +523,7 @@ export default function TabMainView({
     setSelectedWeek('ALL');
     setSelectedStatus('ALL');
     setSelectedTech('ALL');
+    setSelectedMachineCondition('ALL');
     setOrphanFilter('ALL');
   }, []);
 
@@ -1485,6 +1506,79 @@ export default function TabMainView({
           )}
         </div>
 
+        {/* EN 13306 MACHINE CONDITION FILTER BAR (Travaux nécessitant arrêt vs En marche) */}
+        <div
+          className="flex items-center gap-1.5 overflow-x-auto pb-0.5 text-xs no-scrollbar"
+          data-testid="preventive-machine-condition-filter-bar"
+        >
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1 mr-1 shrink-0">
+            <Power className="w-3 h-3 text-rose-500" />
+            Condition Machine (EN 13306) :
+          </span>
+          <button
+            type="button"
+            onClick={() => setSelectedMachineCondition('ALL')}
+            data-testid="filter-machine-condition-all"
+            className={`h-7 px-2.5 rounded-lg text-xs transition-all flex items-center gap-1.5 cursor-pointer shrink-0 ${
+              selectedMachineCondition === 'ALL'
+                ? 'bg-slate-900 text-white shadow-xs font-bold'
+                : 'bg-slate-100/80 hover:bg-slate-200/80 text-slate-700 font-medium'
+            }`}
+          >
+            <span>Toutes conditions</span>
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              setSelectedMachineCondition(selectedMachineCondition === 'SHUTDOWN' ? 'ALL' : 'SHUTDOWN')
+            }
+            data-testid="filter-machine-condition-shutdown"
+            className={`h-7 px-2.5 rounded-lg text-xs transition-all flex items-center gap-1.5 cursor-pointer shrink-0 ${
+              selectedMachineCondition === 'SHUTDOWN'
+                ? 'bg-rose-600 text-white shadow-xs font-bold'
+                : 'bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 font-semibold'
+            }`}
+            title="Filtrer les tâches nécessitant un arrêt machine (coordination fenêtre d'arrêt avec la Production)"
+          >
+            <Power className="w-3 h-3" />
+            <span>Travaux nécessitant arrêt (SHUTDOWN)</span>
+            <span
+              className={`px-1.5 py-0.2 rounded text-[10px] font-mono font-bold ${
+                selectedMachineCondition === 'SHUTDOWN'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-white text-rose-700 border border-rose-200'
+              }`}
+            >
+              {machineConditionCounts.shutdown}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              setSelectedMachineCondition(selectedMachineCondition === 'RUNNING' ? 'ALL' : 'RUNNING')
+            }
+            data-testid="filter-machine-condition-running"
+            className={`h-7 px-2.5 rounded-lg text-xs transition-all flex items-center gap-1.5 cursor-pointer shrink-0 ${
+              selectedMachineCondition === 'RUNNING'
+                ? 'bg-emerald-600 text-white shadow-xs font-bold'
+                : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-semibold'
+            }`}
+            title="Filtrer les tâches réalisables machine en marche (sans arrêt de production)"
+          >
+            <Play className="w-3 h-3" />
+            <span>En marche (RUNNING)</span>
+            <span
+              className={`px-1.5 py-0.2 rounded text-[10px] font-mono font-bold ${
+                selectedMachineCondition === 'RUNNING'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-white text-emerald-700 border border-emerald-200'
+              }`}
+            >
+              {machineConditionCounts.running}
+            </span>
+          </button>
+        </div>
+
         {/* QUICK ORPHAN FILTER BAR (Shown ONLY when orphanCount > 0 or orphanFilter is active) */}
         {!isTechUser && (orphanCount > 0 || orphanFilter !== 'ALL') && (
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 text-xs no-scrollbar">
@@ -1790,6 +1884,37 @@ export default function TabMainView({
                   type="button"
                   onClick={() => setSelectedAssetClass('ALL')}
                   className="text-indigo-500 hover:text-indigo-800 cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            )}
+
+            {selectedMachineCondition !== 'ALL' && (
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-medium ${
+                  selectedMachineCondition === 'SHUTDOWN'
+                    ? 'bg-rose-50 text-rose-900 border-rose-200'
+                    : 'bg-emerald-50 text-emerald-900 border-emerald-200'
+                }`}
+              >
+                {selectedMachineCondition === 'SHUTDOWN' ? (
+                  <Power className="w-3 h-3 text-rose-600" />
+                ) : (
+                  <Play className="w-3 h-3 text-emerald-600" />
+                )}
+                <span>
+                  Condition :{' '}
+                  <b>
+                    {selectedMachineCondition === 'SHUTDOWN'
+                      ? 'Arrêt requis (SHUTDOWN)'
+                      : 'En marche (RUNNING)'}
+                  </b>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedMachineCondition('ALL')}
+                  className="opacity-70 hover:opacity-100 cursor-pointer"
                 >
                   <X className="w-3 h-3" />
                 </button>

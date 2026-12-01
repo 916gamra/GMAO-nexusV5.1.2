@@ -469,6 +469,7 @@ export const usePreventiveSlice = () =>
     handleReviewPreventiveExecutionValidation: state.handleReviewPreventiveExecutionValidation,
     handleDeletePreventiveExecution: state.handleDeletePreventiveExecution,
     handleCreatePlanWithTasks: state.handleCreatePlanWithTasks,
+    handlePropagateCompTemplatePmTasks: state.handlePropagateCompTemplatePmTasks,
     handleAddAction: state.handleAddAction,
     handleUpdateAction: state.handleUpdateAction,
     handleDeleteAction: state.handleDeleteAction,
