@@ -2058,6 +2058,7 @@ export default function BonsTravailTab({
 
             <div className="p-5">
               <Iso14224CodingBar
+                compact
                 testIdPrefix="bt-quick-iso"
                 subtitle="Sélection en cascade Mode ➔ Cause Racine ➔ Action (< 15s)"
                 componentId={isoModalBt.id_composant}
