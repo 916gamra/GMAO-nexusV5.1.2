@@ -60,6 +60,39 @@ import type {
   CreateCustomIsoCodeInput,
   CreateCustomIsoCodeResult,
 } from '../domain/corrective/iso14224FailureCatalog';
+import type {
+  IAssetSwapHistoryEntry,
+  AtomicSwapOutgoingStatus,
+} from './domain';
+
+export interface AtomicComponentSwapInput {
+  machineId: string;
+  outgoingItemId: string;
+  incomingItemId: string;
+  outgoingNextStatus: AtomicSwapOutgoingStatus;
+  functionalTag?: string;
+  subsystemCode?: Iso14224SubsystemCode;
+  reason?: string;
+  actor?: string;
+  actorId?: string;
+  actorRole?: string;
+  isSoloExpert?: boolean;
+  dateIso?: string;
+  fournisseurExterne?: string;
+  natureTravail?: string;
+}
+
+export interface AtomicComponentSwapResult {
+  ok: boolean;
+  error?: string;
+  functionalTag?: string;
+  subsystemCode?: Iso14224SubsystemCode;
+  installCounter?: number;
+  outgoingItemId?: string;
+  incomingItemId?: string;
+  sortieCreatedCode?: string;
+  inheritedPmTasksCount?: number;
+}
 
 export type StateUpdater<T> = T | ((prev: T) => T);
 
@@ -79,11 +112,15 @@ export interface MachineElement {
   criticalite?: string;
   duree_vie_estimee_heures?: number;
   heures_actuelles?: number;
+  compteur_installation?: number;
   date_installation?: string;
   technicien?: string;
   statut?: string;
   emplacement_machine?: string;
   parent_component_key?: string;
+  subsystem_code?: Iso14224SubsystemCode;
+  functional_tag?: string;
+  swap_history?: IAssetSwapHistoryEntry[];
   remarques?: string;
   _source?: string;
   [key: string]: unknown;
@@ -517,6 +554,9 @@ export interface GmaoStoreState {
   ) => { updatedCount: number };
   deleteMachineElement: (id: string) => void;
   duplicateBOMToTwins: (sourceMachineId: string, targetMachineIds: string[]) => number;
+  handleExecuteAtomicComponentSwap: (
+    input: AtomicComponentSwapInput
+  ) => AtomicComponentSwapResult;
   isValidMachineFamilies: (arr: IMachineFamily[]) => boolean;
   isValidMachineTemplates: (arr: IMachineTemplate[]) => boolean;
 

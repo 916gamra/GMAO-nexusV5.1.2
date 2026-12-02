@@ -77,6 +77,9 @@ export default function InterventionLiveTab(props: InterventionLiveTabProps) {
     handleSelectPdr,
     handleAddPieceToList,
     handleRemovePieceFromList,
+    canCaptureBomInLive,
+    activeMachineBomRefs,
+    handleCapturePdrToBom,
     machineComponents,
     machineParts,
     linkedWorkshopOrders,
@@ -187,6 +190,10 @@ export default function InterventionLiveTab(props: InterventionLiveTabProps) {
       handleSelectPdr={handleSelectPdr}
       handleAddPieceToList={handleAddPieceToList}
       handleRemovePieceFromList={handleRemovePieceFromList}
+      machineCode={activeIntervention.code_machine}
+      canCaptureBomInLive={canCaptureBomInLive}
+      activeMachineBomRefs={activeMachineBomRefs}
+      onCapturePdrToBom={handleCapturePdrToBom}
     />
   );
 

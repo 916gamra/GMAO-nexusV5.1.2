@@ -171,6 +171,7 @@ export function useGmaoState() {
     updateMachineElementsBatch: store.updateMachineElementsBatch,
     deleteMachineElement: store.deleteMachineElement,
     duplicateBOMToTwins: store.duplicateBOMToTwins,
+    handleExecuteAtomicComponentSwap: store.handleExecuteAtomicComponentSwap,
     isValidMachineFamilies: store.isValidMachineFamilies,
     isValidMachineTemplates: store.isValidMachineTemplates,
 

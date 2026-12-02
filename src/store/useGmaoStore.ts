@@ -397,6 +397,7 @@ export const useMachineSlice = () =>
     updateMachineElementsBatch: state.updateMachineElementsBatch,
     deleteMachineElement: state.deleteMachineElement,
     duplicateBOMToTwins: state.duplicateBOMToTwins,
+    handleExecuteAtomicComponentSwap: state.handleExecuteAtomicComponentSwap,
     isValidMachineFamilies: state.isValidMachineFamilies,
     isValidMachineTemplates: state.isValidMachineTemplates,
   }));

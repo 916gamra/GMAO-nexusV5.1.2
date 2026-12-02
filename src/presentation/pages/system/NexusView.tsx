@@ -4,7 +4,7 @@ import {
   GitBranch, Wrench, Boxes, Plus, Trash2, Edit2, Copy, AlertTriangle, CheckCircle2,
   Search, FileSpreadsheet, Zap, MapPin, Cpu, ShieldAlert, Sparkles, Package,
   RefreshCw, History, ExternalLink, Layers, UserCheck, Upload, Download, CalendarPlus, GitCompare,
-  Table2, FolderTree,
+  Table2, FolderTree, ArrowLeftRight, Tag,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { confirmAction } from '../../../utils/confirmAction';
@@ -25,24 +25,39 @@ import {
   computeFleetHealthRadar,
   buildBlueprintPromotionPatch,
   buildNexusHierarchyTree,
+  buildNexusSubsystemTree,
 } from '../../../core/domain';
 import { useAuth } from '../../../context/AuthContext';
 import { useTranslation } from '../../../i18n/I18nContext';
 import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
 import { AuthorizationService } from '../../../core/security/AuthorizationService';
 import { isTechnicianRole } from '../../../core/security/technicianScope';
-import { NexusModals, downloadNexusTemplateExcel, exportNexusBomExcel } from './components/NexusModals';
+import {
+  NexusModals,
+  downloadNexusTemplateExcel,
+  exportNexusBomExcel,
+  type NexusElementFormData,
+} from './components/NexusModals';
+import { AssetSwapModal } from './components/AssetSwapModal';
 import { NexusFleetRadar } from './components/NexusFleetRadar';
 import { NexusTreeView } from './components/NexusTreeView';
 import { DataGateway } from '../../../application/DataGateway';
 import { storageService } from '../../../utils/storageService';
 import { STORAGE_KEYS } from '../../../infrastructure/persistence/storageKeys';
+import { useGmaoStore } from '../../../store/useGmaoStore';
+import { canExecuteAtomicComponentSwap } from '../../../application/services/warehouse/AssetSwapService';
+import {
+  normalizeIso14224Subsystem,
+  type Iso14224SubsystemCode,
+} from '../../../domain/corrective/iso14224FailureCatalog';
 import type {
   IBlueprint, ICompTemplate, IMachine, IMachineFamily, IMachineTemplate,
   IMouvement, IPartDesignation, IPartType, IStockItem, ITechnician, IWarehouseItem, IZone,
 } from '../../../types/domain';
 import type { IMeterReading } from '../../../types/meter';
 import type {
+  AtomicComponentSwapInput,
+  AtomicComponentSwapResult,
   CorrectiveInterventionItem,
   MachineElement,
   PreventiveTaskItem,
@@ -80,6 +95,7 @@ export interface NexusViewProps {
   ) => { updatedCount: number };
   onDeleteMachineElement?: (id: string) => void;
   onDuplicateBOMToTwins?: (sourceMachineId: string, targetMachineIds: string[]) => number | void;
+  onExecuteAtomicComponentSwap?: (input: AtomicComponentSwapInput) => AtomicComponentSwapResult;
   onUpdateWarehouseItem?: (idOrCode: string | number, updatedItem: IWarehouseItem) => void;
   onUpdateBlueprint?: (idOrObj: any, updated?: any) => void;
   onNavigateToQuickSortie?: (preset?: Record<string, unknown>) => void;
@@ -121,6 +137,7 @@ export default function NexusView({
   onUpdateMachineElementsBatch,
   onDeleteMachineElement,
   onDuplicateBOMToTwins,
+  onExecuteAtomicComponentSwap,
   onUpdateWarehouseItem,
   onUpdateBlueprint,
   onNavigateToQuickSortie,
@@ -148,6 +165,16 @@ export default function NexusView({
     Boolean(user) &&
     !isTechUser &&
     AuthorizationService.hasPermission(user, 'machine.edit');
+
+  const canSwapComponent =
+    Boolean(user) &&
+    !isTechUser &&
+    canExecuteAtomicComponentSwap(user, workspace.isSoloExpert);
+
+  const storeExecuteAtomicComponentSwap = useGmaoStore(
+    (s) => s.handleExecuteAtomicComponentSwap
+  );
+  const executeAtomicSwap = onExecuteAtomicComponentSwap || storeExecuteAtomicComponentSwap;
 
   const canReplaceViaSortie =
     Boolean(user) &&
@@ -194,10 +221,12 @@ export default function NexusView({
   const [machineSearch, setMachineSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('ALL'); // 'ALL' | 'PDR' | 'COMPONENT' | 'PART' | 'CRITICAL' | 'CRITICAL_NO_PM' | 'ALERT'
   const [viewMode, setViewMode] = useState<'TABLE' | 'TREE'>('TABLE');
+  const [groupBySubsystem, setGroupBySubsystem] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isGapModalOpen, setIsGapModalOpen] = useState(false);
   const [editingElement, setEditingElement] = useState<any>(null);
+  const [swapTargetElement, setSwapTargetElement] = useState<any>(null);
 
   // NEX-3: Active technicians only
   const activeTechnicians = useMemo(
@@ -248,7 +277,7 @@ export default function NexusView({
   );
 
   // Formulaire d'ajout / modification d'un élément
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<NexusElementFormData>({
     element_type: 'PDR',
     ref_element: '',
     designation: '',
@@ -260,6 +289,8 @@ export default function NexusView({
     date_installation: new Date().toISOString().split('T')[0],
     emplacement_machine: '',
     parent_component_key: '',
+    subsystem_code: '',
+    functional_tag: '',
     technicien: '',
     statut: 'OPERATIONNEL',
     remarques: '',
@@ -473,7 +504,11 @@ export default function NexusView({
         const matchDesig = (item.designation || '').toLowerCase().includes(q);
         const matchLoc = (item.emplacement_machine || '').toLowerCase().includes(q);
         const matchParent = (item.parent_component_key || '').toLowerCase().includes(q);
-        if (!matchRef && !matchDesig && !matchLoc && !matchParent) return false;
+        const matchTag = (item.functional_tag || '').toLowerCase().includes(q);
+        const matchSubsys = (item.subsystem_code || '').toLowerCase().includes(q);
+        if (!matchRef && !matchDesig && !matchLoc && !matchParent && !matchTag && !matchSubsys) {
+          return false;
+        }
       }
 
       return true;
@@ -621,6 +656,23 @@ export default function NexusView({
     [displayedElements, currentMachineElements]
   );
 
+  // Wave 3 (IEC 81346): Groupement optionnel par Sous-Systèmes (SYS-CTRL / SYS-PWR / SYS-MECH / SYS-UTIL)
+  const subsystemTree = useMemo(
+    () => buildNexusSubsystemTree(displayedElements, currentMachineElements),
+    [displayedElements, currentMachineElements]
+  );
+
+  const existingFunctionalTags = useMemo(() => {
+    const tags: string[] = [];
+    for (const w of warehouseItems || []) {
+      if (w?.functional_tag) tags.push(String(w.functional_tag));
+    }
+    for (const el of machineElementsLedger || []) {
+      if (el?.functional_tag) tags.push(String(el.functional_tag));
+    }
+    return tags;
+  }, [warehouseItems, machineElementsLedger]);
+
   // KPI globaux et pour la machine active
   const kpis = useMemo(() => {
     const totalMounted = currentMachineElements.length;
@@ -747,6 +799,8 @@ export default function NexusView({
       date_installation: new Date().toISOString().split('T')[0],
       emplacement_machine: '',
       parent_component_key: '',
+      subsystem_code: '',
+      functional_tag: '',
       technicien: defaultMachineTechnician,
       statut: 'OPERATIONNEL',
       remarques: '',
@@ -770,6 +824,10 @@ export default function NexusView({
       date_installation: element.date_installation || new Date().toISOString().split('T')[0],
       emplacement_machine: element.emplacement_machine || '',
       parent_component_key: element.parent_component_key || '',
+      subsystem_code: (normalizeIso14224Subsystem(element.subsystem_code) || '') as
+        | Iso14224SubsystemCode
+        | '',
+      functional_tag: String(element.functional_tag || ''),
       technicien:
         element.technicien && element.technicien !== 'tech'
           ? element.technicien
@@ -816,12 +874,17 @@ export default function NexusView({
       editingElement && editedHours !== prevEffectiveHours
     );
 
+    const normalizedSubsys = normalizeIso14224Subsystem(formData.subsystem_code);
+    const cleanFunctionalTag = String(formData.functional_tag || '').trim().toUpperCase();
+
     const payload: Record<string, any> = {
       ...formData,
       ref_element: cleanRef,
       unite: formData.unite.trim() || 'U',
       emplacement_machine:
         formData.emplacement_machine || formData.parent_component_key || '',
+      subsystem_code: normalizedSubsys || undefined,
+      functional_tag: cleanFunctionalTag || undefined,
       heures_actuelles: editedHours,
     };
 
@@ -862,6 +925,8 @@ export default function NexusView({
           date_installation: payload.date_installation,
           emplacement: payload.emplacement_machine || targetWh.emplacement,
           emplacement_machine: payload.emplacement_machine,
+          subsystem_code: normalizedSubsys,
+          functional_tag: cleanFunctionalTag || undefined,
           technician: payload.technicien,
           technicien: payload.technicien,
           status: mappedWhStatus,
@@ -2185,6 +2250,7 @@ export default function NexusView({
                   </button>
                   <button
                     type="button"
+                    data-testid="nexus-view-tree-btn"
                     onClick={() => setViewMode('TREE')}
                     className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer ${
                       viewMode === 'TREE'
@@ -2196,6 +2262,23 @@ export default function NexusView({
                     <span>{t('nexus.actions.viewTree')}</span>
                   </button>
                 </div>
+
+                {viewMode === 'TREE' && (
+                  <button
+                    type="button"
+                    data-testid="nexus-group-subsystem-btn"
+                    onClick={() => setGroupBySubsystem((prev) => !prev)}
+                    title="Grouper l'arborescence selon les sous-systèmes normalisés IEC 81346"
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition cursor-pointer shrink-0 ${
+                      groupBySubsystem
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Layers className="w-3.5 h-3.5" />
+                    <span>IEC 81346</span>
+                  </button>
+                )}
 
                 <div className="relative flex-1 sm:w-56">
                   <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -2248,8 +2331,11 @@ export default function NexusView({
             ) : viewMode === 'TREE' ? (
               <NexusTreeView
                 tree={hierarchyTree}
+                subsystemTree={subsystemTree}
+                groupBySubsystem={groupBySubsystem}
                 showStockInventory={workspace.showStockInventory}
                 canManageNexus={canManageNexus}
+                canSwapComponent={canSwapComponent}
                 canReplaceViaSortie={canReplaceViaSortie}
                 canTriggerCorrective={canTriggerCorrective}
                 canManagePreventive={canManagePreventive}
@@ -2261,6 +2347,7 @@ export default function NexusView({
                 onTriggerCorrective={handleTriggerCorrectiveFromElement}
                 onTriggerPreventive={(el) => handleTriggerPreventiveFromElement(el)}
                 onEditElement={handleOpenEditModal}
+                onSwapComponent={(el) => setSwapTargetElement(el)}
               />
             ) : (
               <div className="overflow-x-auto border border-slate-200 rounded-xl">
@@ -2336,14 +2423,27 @@ export default function NexusView({
                             </div>
                           </td>
 
-                          {/* Organe Parent & Emplacement */}
+                          {/* Organe Parent & Emplacement / IEC 81346 Tag */}
                           <td className="py-3 px-3 text-slate-600 font-medium">
-                            <div className="space-y-0.5">
-                              {item.parent_component_key && (
-                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-50 text-purple-800 border border-purple-200">
-                                  {t('nexus.table.parentBadge', { key: item.parent_component_key })}
-                                </span>
-                              )}
+                            <div className="space-y-1">
+                              <div className="flex items-center gap-1 flex-wrap">
+                                {item.subsystem_code && (
+                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-sky-50 text-sky-800 border border-sky-200">
+                                    {item.subsystem_code}
+                                  </span>
+                                )}
+                                {item.functional_tag && (
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-900 text-white">
+                                    <Tag className="w-2.5 h-2.5" />
+                                    {item.functional_tag}
+                                  </span>
+                                )}
+                                {item.parent_component_key && (
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-50 text-purple-800 border border-purple-200">
+                                    {t('nexus.table.parentBadge', { key: item.parent_component_key })}
+                                  </span>
+                                )}
+                              </div>
                               <div className="text-[11px] text-slate-600">
                                 {item.emplacement_machine || t('nexus.table.unspecifiedLocation')}
                               </div>
@@ -2537,6 +2637,22 @@ export default function NexusView({
                                 </button>
                               )}
 
+                              {/* Wave 3: Permutation Atomique (Atomic Asset Swap) sur COMPONENT monté */}
+                              {canSwapComponent &&
+                                item._source === 'ENTREPOT' &&
+                                item.element_type === 'COMPONENT' && (
+                                  <button
+                                    type="button"
+                                    data-testid={`nexus-swap-btn-${item.ref_element}`}
+                                    onClick={() => setSwapTargetElement(item)}
+                                    title="Permuter cet organe (Atomic Asset Swap IEC 81346)"
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[10px] font-bold transition cursor-pointer"
+                                  >
+                                    <ArrowLeftRight className="w-3 h-3" />
+                                    <span>Swap</span>
+                                  </button>
+                                )}
+
                               {/* Édition */}
                               {canManageNexus && (
                                 <button
@@ -2632,11 +2748,28 @@ export default function NexusView({
         handleSaveElement={handleSaveElement}
         referenceOptions={referenceOptions}
         machineOrganes={machineOrganes}
+        existingFunctionalTags={existingFunctionalTags}
         defaultMachineTechnician={defaultMachineTechnician}
         activeTechnicians={activeTechnicians}
         showStockInventory={workspace.showStockInventory}
         showBlueprints={workspace.showBlueprints}
         isSoloExpert={workspace.isSoloExpert}
+      />
+
+      <AssetSwapModal
+        isOpen={Boolean(swapTargetElement)}
+        onClose={() => setSwapTargetElement(null)}
+        activeMachine={activeMachine}
+        outgoingElement={swapTargetElement}
+        warehouseItems={warehouseItems}
+        allMachineElements={currentMachineElements}
+        meterReadings={meterReadings}
+        actorName={String(user?.name || user?.nom || user?.username || 'Responsable')}
+        actorId={String(user?.id || user?.personnelId || user?.code || 'system')}
+        actorRole={String(user?.role || '')}
+        isSoloExpert={workspace.isSoloExpert}
+        onConfirmSwap={executeAtomicSwap}
+        showToast={showToast}
       />
     </AnimatedPage>
   );

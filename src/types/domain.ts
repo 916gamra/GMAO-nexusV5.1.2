@@ -4,6 +4,22 @@
  */
 
 export type { IMeterReading, MeterReadingSource, MeterUnit } from './meter';
+import type { Iso14224SubsystemCode } from '../domain/corrective/iso14224FailureCatalog';
+
+export type AssetSwapHistoryAction = 'MOUNT' | 'UNMOUNT' | 'SWAP_OUT' | 'SWAP_IN';
+
+export type AtomicSwapOutgoingStatus = 'EN_BOBINAGE' | 'EN_RESERVE' | 'REFORME';
+
+export interface IAssetSwapHistoryEntry {
+  date: string;
+  action: AssetSwapHistoryAction;
+  machine_id: string;
+  functional_tag: string;
+  subsystem_code?: Iso14224SubsystemCode;
+  counterpart_item_id?: string;
+  reason?: string;
+  actor?: string;
+}
 
 export type AlertStatus = 'OK' | 'ALERTE' | 'RUPTURE';
 
@@ -532,6 +548,10 @@ export interface IEntrepotComponent {
   status?: string;
   statut?: string;
   quantite?: number;
+  subsystem_code?: Iso14224SubsystemCode;
+  functional_tag?: string;
+  compteur_installation?: number;
+  swap_history?: IAssetSwapHistoryEntry[];
   historique_bobinage?: Array<Record<string, unknown>>;
   [key: string]: unknown;
 }
@@ -630,6 +650,12 @@ export interface IWarehouseItem {
   courant_nominal_a?: number | string;
   indice_protection?: string;
   type_fixation?: string;
+  subsystem_code?: Iso14224SubsystemCode;
+  functional_tag?: string;
+  compteur_installation?: number;
+  date_installation?: string;
+  date_montage?: string;
+  swap_history?: IAssetSwapHistoryEntry[];
   historique_bobinage?: Array<Record<string, unknown>>;
   policy_tags?: MaterialPolicyTag[];
   [key: string]: unknown;

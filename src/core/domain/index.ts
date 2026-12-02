@@ -32,6 +32,7 @@ export {
   computeFleetHealthRadar,
   buildBlueprintPromotionPatch,
   buildNexusHierarchyTree,
+  buildNexusSubsystemTree,
   type NexusWearComputation,
   type DiscoveredMachinePdr,
   type NexusWorkspaceProjection,
@@ -43,6 +44,9 @@ export {
   type BlueprintPromotionResult,
   type NexusHierarchyGroup,
   type NexusHierarchyTree,
+  type NexusSubsystemBucketCode,
+  type NexusSubsystemGroup,
+  type NexusSubsystemTree,
 } from './NexusEngine';
 export { Machine } from './Machine';
 export { CompTemplate } from './CompTemplate';

@@ -16,6 +16,15 @@ import { sanitizeSpreadsheetCell } from '../../../../utils/spreadsheetSanitize';
 import type { IMachine, ITechnician, IZone } from '../../../../types/domain';
 import type { MachineElement } from '../../../../types/store';
 import type { BlueprintLedgerElement } from '../../../../core/domain/Blueprint';
+import {
+  ISO14224_SUBSYSTEMS,
+  type Iso14224SubsystemCode,
+} from '../../../../domain/corrective/iso14224FailureCatalog';
+import {
+  generateFunctionalTag,
+  inferElementTagPrefix,
+  inferSubsystemCodeFromElement,
+} from '../../../../application/services/warehouse/AssetSwapService';
 
 /**
  * Sanitizes every cell value inside an array of row objects before `XLSX.utils.json_to_sheet`,
@@ -44,6 +53,8 @@ export interface NexusElementFormData {
   date_installation: string;
   emplacement_machine: string;
   parent_component_key: string;
+  subsystem_code: Iso14224SubsystemCode | '';
+  functional_tag: string;
   technicien: string;
   statut: string;
   remarques: string;
@@ -85,6 +96,7 @@ export interface NexusModalsProps {
   handleSaveElement: (e: React.FormEvent) => void;
   referenceOptions: Array<{ ref: string; designation: string; stock: number }>;
   machineOrganes: BlueprintLedgerElement[];
+  existingFunctionalTags?: string[];
   defaultMachineTechnician: string;
   activeTechnicians: ITechnician[];
   showStockInventory?: boolean;
@@ -110,6 +122,7 @@ export function NexusModals({
   handleSaveElement,
   referenceOptions,
   machineOrganes,
+  existingFunctionalTags = [],
   defaultMachineTechnician,
   activeTechnicians,
   showStockInventory = true,
@@ -645,6 +658,84 @@ export function NexusModals({
                 </div>
               </div>
 
+              {/* Wave 3 (IEC 81346): Sous-Système & Tag Fonctionnel */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-slate-50/90 border border-slate-200">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    Sous-Système IEC 81346 (Optionnel)
+                  </label>
+                  <select
+                    value={formData.subsystem_code}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        subsystem_code: e.target.value as Iso14224SubsystemCode | '',
+                      })
+                    }
+                    className="w-full p-2 rounded-lg border border-slate-200 bg-white focus:outline-hidden focus:border-emerald-500 font-mono text-xs"
+                  >
+                    <option value="">— Non classé (Hérité) —</option>
+                    {ISO14224_SUBSYSTEMS.map((sub) => (
+                      <option key={sub.code} value={sub.code}>
+                        {sub.code} — {sub.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    Tag Fonctionnel IEC 81346 (Optionnel)
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      placeholder="Ex: MAC01-PWR-M01"
+                      value={formData.functional_tag}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          functional_tag: e.target.value.toUpperCase(),
+                        })
+                      }
+                      className="w-full p-2 rounded-lg border border-slate-200 bg-white focus:outline-hidden focus:border-emerald-500 font-mono text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const sub =
+                          formData.subsystem_code ||
+                          inferSubsystemCodeFromElement({
+                            designation: formData.designation,
+                            ref_element: formData.ref_element,
+                            element_type: formData.element_type,
+                          });
+                        const tag = generateFunctionalTag(
+                          activeMachine.id_machine_registered,
+                          sub,
+                          inferElementTagPrefix({
+                            designation: formData.designation,
+                            ref_element: formData.ref_element,
+                            element_type: formData.element_type,
+                          }),
+                          existingFunctionalTags
+                        );
+                        setFormData((prev) => ({
+                          ...prev,
+                          subsystem_code: prev.subsystem_code || sub,
+                          functional_tag: tag,
+                        }));
+                      }}
+                      title="Générer un Tag Fonctionnel IEC 81346 unique"
+                      className="px-2.5 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 font-bold text-[11px] inline-flex items-center gap-1 shrink-0 transition cursor-pointer"
+                    >
+                      <Sparkles className="w-3 h-3 text-blue-600" />
+                      <span>Auto</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
               <div className="grid grid-cols-2 gap-3">
                 {/* Emplacement machine */}
                 <div>
@@ -838,6 +929,8 @@ export function exportNexusBomExcel({
         'Référence Élément': item.ref_element,
         Désignation: item.designation,
         'Organe Parent': item.parent_component_key || '—',
+        'Sous-Système IEC': item.subsystem_code || '—',
+        'Tag Fonctionnel': item.functional_tag || '—',
         'Emplacement Machine': item.emplacement_machine || '—',
         'Qté Montée': item.qte_montee,
         Unité: item.unite || 'U',
@@ -876,6 +969,8 @@ export function exportNexusBomExcel({
         'Référence Élément': item.ref_element,
         Désignation: item.designation,
         'Organe Parent': item.parent_component_key || '—',
+        'Sous-Système IEC': item.subsystem_code || '—',
+        'Tag Fonctionnel': item.functional_tag || '—',
         'Emplacement Machine': item.emplacement_machine || '—',
         'Qté Montée': item.qte_montee,
         Unité: item.unite || 'U',

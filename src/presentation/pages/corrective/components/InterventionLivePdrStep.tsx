@@ -1,5 +1,9 @@
-import type { Dispatch, SetStateAction } from 'react';
-import { Package, Plus, Trash2 } from 'lucide-react';
+import { useState, type Dispatch, type SetStateAction } from 'react';
+import { CheckCircle2, Layers, Package, Plus, Trash2 } from 'lucide-react';
+import {
+  ISO14224_SUBSYSTEMS,
+  type Iso14224SubsystemCode,
+} from '../../../../domain/corrective/iso14224FailureCatalog';
 import type {
   LiveInterventionFormState,
   LivePieceUsedItem,
@@ -17,6 +21,16 @@ interface InterventionLivePdrStepProps {
   handleSelectPdr: (item: LiveRankedStockItem) => void;
   handleAddPieceToList: () => void;
   handleRemovePieceFromList: (refToRemove: string) => void;
+  machineCode?: string;
+  canCaptureBomInLive?: boolean;
+  activeMachineBomRefs?: Set<string>;
+  onCapturePdrToBom?: (piece: {
+    ref: string;
+    designation?: string;
+    quantite?: number;
+    unite?: string;
+    subsystem_code?: Iso14224SubsystemCode | '';
+  }) => boolean;
 }
 
 export function InterventionLivePdrStep({
@@ -30,13 +44,27 @@ export function InterventionLivePdrStep({
   handleSelectPdr,
   handleAddPieceToList,
   handleRemovePieceFromList,
+  machineCode,
+  canCaptureBomInLive = false,
+  activeMachineBomRefs,
+  onCapturePdrToBom,
 }: InterventionLivePdrStepProps) {
+  const [bomSubsystemOverride, setBomSubsystemOverride] = useState<Iso14224SubsystemCode | ''>('');
+  const effectiveBomSubsys = (bomSubsystemOverride || formState.subsystem_code || '') as
+    | Iso14224SubsystemCode
+    | '';
+
+  const isRefInBom = (ref: string): boolean => {
+    const clean = String(ref || '').trim().toUpperCase();
+    return Boolean(clean && activeMachineBomRefs?.has(clean));
+  };
+
   return (
     <div className="p-4 rounded-2xl bg-cyan-50/50 border border-cyan-200/80 space-y-3">
       <div className="flex items-center justify-between">
         <span className="text-xs font-black uppercase tracking-wider text-cyan-950 flex items-center gap-1.5">
           <Package className="w-4 h-4 text-cyan-700" />
-          Pièce de Rechange Utilisée (Col L) & Sortie Magasin
+          Pièce de Rechange Utilisée (Col L) &amp; Sortie Magasin
         </span>
         <span className="text-[10px] font-mono text-cyan-800 bg-cyan-100 px-2 py-0.5 rounded-full font-bold">
           Liaison Stock_Actuel
@@ -97,43 +125,100 @@ export function InterventionLivePdrStep({
             </div>
           )}
 
-          {/* Real-time Selected PDR Confirmation & Stock Badge */}
+          {/* Real-time Selected PDR Confirmation & Stock Badge + Wave 3 Bottom-Up BOM Capture */}
           {formState.pdr_ref && (
-            <div className="mt-2 p-2.5 rounded-xl bg-cyan-50/70 border border-cyan-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="font-mono font-bold text-cyan-950 bg-white px-2 py-0.5 rounded border border-cyan-300">
-                  {formState.pdr_ref}
-                </span>
-                <span className="font-semibold text-slate-800 truncate">
-                  {formState.pdr_designation}
-                </span>
+            <div className="mt-2 p-2.5 rounded-xl bg-cyan-50/70 border border-cyan-200 text-xs space-y-2">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="font-mono font-bold text-cyan-950 bg-white px-2 py-0.5 rounded border border-cyan-300 shrink-0">
+                    {formState.pdr_ref}
+                  </span>
+                  <span className="font-semibold text-slate-800 truncate">
+                    {formState.pdr_designation}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span
+                    className={`font-mono font-bold text-[11px] px-2 py-0.5 rounded border ${
+                      Number(formState.pdr_quantite) > Number(formState.pdr_stock_actuel)
+                        ? 'bg-amber-100 text-amber-900 border-amber-300'
+                        : 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                    }`}
+                  >
+                    Stock: {formState.pdr_stock_actuel ?? 0}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFormState((prev) => ({
+                        ...prev,
+                        pdr_ref: '',
+                        pdr_designation: '',
+                        pdr_stock_actuel: undefined,
+                      }));
+                      setPdrSearch('');
+                    }}
+                    className="text-[11px] text-slate-400 hover:text-rose-600 font-bold underline cursor-pointer"
+                  >
+                    Effacer
+                  </button>
+                </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <span
-                  className={`font-mono font-bold text-[11px] px-2 py-0.5 rounded border ${
-                    Number(formState.pdr_quantite) > Number(formState.pdr_stock_actuel)
-                      ? 'bg-amber-100 text-amber-900 border-amber-300'
-                      : 'bg-emerald-100 text-emerald-900 border-emerald-300'
-                  }`}
+
+              {canCaptureBomInLive && typeof onCapturePdrToBom === 'function' && (
+                <div
+                  data-testid="live-bottomup-bom-bar"
+                  className="pt-2 border-t border-cyan-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                 >
-                  Stock: {formState.pdr_stock_actuel ?? 0}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFormState((prev) => ({
-                      ...prev,
-                      pdr_ref: '',
-                      pdr_designation: '',
-                      pdr_stock_actuel: undefined,
-                    }));
-                    setPdrSearch('');
-                  }}
-                  className="text-[11px] text-slate-400 hover:text-rose-600 font-bold underline cursor-pointer"
-                >
-                  Effacer
-                </button>
-              </div>
+                  {isRefInBom(formState.pdr_ref) ? (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>Déjà référencée dans le BOM Nexus de {machineCode || 'la machine'}</span>
+                    </span>
+                  ) : (
+                    <>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <Layers className="w-3.5 h-3.5 text-blue-700 shrink-0" />
+                        <span className="text-[11px] font-semibold text-slate-700">
+                          Hors BOM {machineCode || ''} · Sous-système IEC 81346 :
+                        </span>
+                        <select
+                          data-testid="live-bom-subsystem-select"
+                          value={effectiveBomSubsys}
+                          onChange={(e) =>
+                            setBomSubsystemOverride(e.target.value as Iso14224SubsystemCode | '')
+                          }
+                          className="py-1 px-2 rounded-lg border border-blue-200 bg-white font-mono text-[10.5px] font-bold text-slate-800 focus:outline-hidden focus:border-blue-500"
+                        >
+                          <option value="">Auto (Détection)</option>
+                          {ISO14224_SUBSYSTEMS.map((sub) => (
+                            <option key={sub.code} value={sub.code}>
+                              {sub.code} — {sub.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <button
+                        type="button"
+                        data-testid="live-capture-bom-btn"
+                        onClick={() =>
+                          onCapturePdrToBom({
+                            ref: formState.pdr_ref,
+                            designation: formState.pdr_designation,
+                            quantite: formState.pdr_quantite,
+                            unite: formState.pdr_unite,
+                            subsystem_code: effectiveBomSubsys,
+                          })
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] transition cursor-pointer shrink-0"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>Lier au BOM Nexus (1 clic)</span>
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -181,32 +266,61 @@ export function InterventionLivePdrStep({
             </span>
           </div>
           <div className="space-y-1.5">
-            {formState.pieces_utilisees.map((piece: LivePieceUsedItem) => (
-              <div
-                key={piece.ref}
-                className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-cyan-50/70 border border-cyan-200/80 text-xs"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="font-mono font-bold text-cyan-950 bg-white px-2 py-0.5 rounded border border-cyan-300">
-                    {piece.ref}
-                  </span>
-                  <span className="font-medium text-slate-700 truncate">{piece.designation}</span>
+            {formState.pieces_utilisees.map((piece: LivePieceUsedItem) => {
+              const inBom = isRefInBom(piece.ref);
+              return (
+                <div
+                  key={piece.ref}
+                  className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-cyan-50/70 border border-cyan-200/80 text-xs flex-wrap"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-mono font-bold text-cyan-950 bg-white px-2 py-0.5 rounded border border-cyan-300">
+                      {piece.ref}
+                    </span>
+                    <span className="font-medium text-slate-700 truncate">{piece.designation}</span>
+                    {inBom && (
+                      <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                        BOM OK
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {canCaptureBomInLive &&
+                      typeof onCapturePdrToBom === 'function' &&
+                      !inBom && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onCapturePdrToBom({
+                              ref: piece.ref,
+                              designation: piece.designation,
+                              quantite: piece.quantite,
+                              unite: String(piece.unite || piece.unit || 'U'),
+                              subsystem_code: effectiveBomSubsys,
+                            })
+                          }
+                          title="Ajouter cette PDR au BOM Nexus de la machine en 1 clic"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[10px] font-bold transition cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>BOM</span>
+                        </button>
+                      )}
+                    <span className="font-mono font-black text-cyan-900 bg-cyan-100 px-2 py-0.5 rounded">
+                      × {piece.quantite} {String(piece.unite || piece.unit || 'Pièce')}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemovePieceFromList(piece.ref)}
+                      className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer transition"
+                      title="Retirer de la liste"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="font-mono font-black text-cyan-900 bg-cyan-100 px-2 py-0.5 rounded">
-                    × {piece.quantite} {String(piece.unite || piece.unit || 'Pièce')}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleRemovePieceFromList(piece.ref)}
-                    className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer transition"
-                    title="Retirer de la liste"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
@@ -256,3 +370,4 @@ export function InterventionLivePdrStep({
     </div>
   );
 }
+

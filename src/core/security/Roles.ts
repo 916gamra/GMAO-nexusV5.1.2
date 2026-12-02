@@ -12,8 +12,10 @@ export const ROLES = Object.freeze({
   VIEWER: 'VIEWER',
 });
 
+export type CanonicalRole = (typeof ROLES)[keyof typeof ROLES];
+
 // Legacy aliases gracefully mapped to Canonical Roles
-const ROLE_ALIASES = Object.freeze({
+const ROLE_ALIASES: Readonly<Record<string, CanonicalRole>> = Object.freeze({
   'ADMIN': ROLES.ADMIN,
   'ADMINISTRATEUR': ROLES.ADMIN,
   'RESPONSABLE': ROLES.RESPONSABLE_MAINTENANCE,
@@ -35,10 +37,10 @@ const ROLE_ALIASES = Object.freeze({
 
 /**
  * Normalizes any role string to its Canonical Role representation
- * @param {string} raw - raw role string
- * @returns {string} canonical role
+ * @param raw - raw role string
+ * @returns canonical role
  */
-export function normalizeRole(raw) {
+export function normalizeRole(raw: unknown): CanonicalRole {
   if (!raw || typeof raw !== 'string') return ROLES.VIEWER;
   const clean = raw.trim().toUpperCase();
   return ROLE_ALIASES[clean] || ROLES.VIEWER;
@@ -47,7 +49,7 @@ export function normalizeRole(raw) {
 /**
  * Checks if a given role matches or has equivalent privileges
  */
-export function isRoleMatch(userRole, targetRole) {
+export function isRoleMatch(userRole: unknown, targetRole: unknown): boolean {
   return normalizeRole(userRole) === normalizeRole(targetRole);
 }
 

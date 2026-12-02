@@ -2,7 +2,14 @@ import { DataGateway } from '../../application/DataGateway';
 import { isSystemGeneralMachine } from '../../utils/activeMachines';
 import { safeId } from '../../utils/safeId';
 import { buildUnifiedMachineNexusElements } from '../../core/domain/Blueprint';
-import type { GmaoStoreState, MachineElement, StateUpdater } from '../../types/store';
+import { executeAtomicComponentSwap } from '../../application/services/warehouse/AssetSwapService';
+import type {
+  AtomicComponentSwapInput,
+  AtomicComponentSwapResult,
+  GmaoStoreState,
+  MachineElement,
+  StateUpdater,
+} from '../../types/store';
 import type {
   IMachine,
   IMachineFamily,
@@ -61,6 +68,7 @@ export type AssetNexusSliceKeys = Pick<
   | 'updateMachineElementsBatch'
   | 'deleteMachineElement'
   | 'duplicateBOMToTwins'
+  | 'handleExecuteAtomicComponentSwap'
   | 'isValidMachineFamilies'
   | 'isValidMachineTemplates'
   | 'warehouseItems'
@@ -629,6 +637,8 @@ export function createAssetNexusSlice(set: StoreSet, get: StoreGet): AssetNexusS
             _partDesignationId: _omitPartDes,
             wear_source: _omitWearSource,
             compteur_installation: _omitInstallCounter,
+            functional_tag: _omitFunctionalTag,
+            swap_history: _omitSwapHistory,
             ...baseFields
           } = srcEl as Record<string, unknown>;
 
@@ -665,6 +675,101 @@ export function createAssetNexusSlice(set: StoreSet, get: StoreGet): AssetNexusS
       }
 
       return newEntries.length;
+    },
+
+    handleExecuteAtomicComponentSwap: (
+      input: AtomicComponentSwapInput
+    ): AtomicComponentSwapResult => {
+      const state = get();
+      const targetMachNorm = String(input?.machineId || '').trim().toUpperCase();
+      const targetMachine = (state.machines || []).find((m) => {
+        const code = String(m?.id_machine_registered || m?.id || '').trim().toUpperCase();
+        return code === targetMachNorm;
+      });
+
+      const outcome = executeAtomicComponentSwap({
+        machine: targetMachine,
+        outgoingItemId: input.outgoingItemId,
+        incomingItemId: input.incomingItemId,
+        outgoingNextStatus: input.outgoingNextStatus,
+        warehouseItems: state.warehouseItems || [],
+        machineElementsLedger: state.machineElementsLedger || [],
+        meterReadings: state.meterReadings || [],
+        functionalTag: input.functionalTag,
+        subsystemCode: input.subsystemCode,
+        reason: input.reason,
+        actor: input.actor,
+        actorRole: input.actorRole,
+        isSoloExpert: input.isSoloExpert,
+        dateIso: input.dateIso,
+        fournisseurExterne: input.fournisseurExterne,
+        natureTravail: input.natureTravail,
+      });
+
+      if (!outcome.ok || !outcome.updatedIncoming || !outcome.updatedOutgoing || !outcome.functionalTag) {
+        return {
+          ok: false,
+          error: outcome.error || 'Permutation atomique refusée.',
+        };
+      }
+
+      // 1. Atomic commit of warehouseItems & machineElementsLedger (rawStock untouched)
+      get().setWarehouseItems(outcome.nextWarehouseItems);
+      if (outcome.nextLedger !== state.machineElementsLedger) {
+        get().setMachineElementsLedger(outcome.nextLedger);
+      }
+
+      // 2. Optional linked SortieExterne dossier when outgoingNextStatus === 'EN_BOBINAGE'
+      let sortieCreatedCode: string | undefined;
+      if (outcome.sortieExternePayload && typeof get().handleAddSortieExterne === 'function') {
+        const createdSortie = get().handleAddSortieExterne(outcome.sortieExternePayload);
+        sortieCreatedCode = createdSortie?.code;
+      }
+
+      // 3. Wave 2 synergy: idempotently inherit CompTemplate EN 13306 PM tasks for newly mounted component
+      let inheritedPmTasksCount = 0;
+      if (typeof get().handleInheritPmTasksForMountedComponent === 'function') {
+        const inheritRes = get().handleInheritPmTasksForMountedComponent(outcome.updatedIncoming, {
+          actorName: input.actor,
+          actorRole: input.actorRole,
+          source: 'ATOMIC_ASSET_SWAP',
+        });
+        inheritedPmTasksCount = inheritRes?.createdCount ?? 0;
+      }
+
+      // 4. Immutable institutional audit event (`ASSET_SWAP`)
+      get().appendAuditEvent?.({
+        actionType: 'ASSET_SWAP',
+        entityType: 'WAREHOUSE_ITEM',
+        entityId: outcome.functionalTag,
+        actorId: input.actorId,
+        actorName: input.actor,
+        actorRole: input.actorRole,
+        before: outcome.auditBefore ?? null,
+        after: {
+          ...(outcome.auditAfter || {}),
+          ...(sortieCreatedCode ? { sortie_externe_code: sortieCreatedCode } : {}),
+          inherited_pm_tasks_count: inheritedPmTasksCount,
+        },
+        meta: {
+          summary: `Permutation atomique ${outcome.functionalTag} (${input.machineId}) : ${input.outgoingItemId} → ${input.incomingItemId} [${input.outgoingNextStatus}]`,
+        },
+      });
+
+      return {
+        ok: true,
+        functionalTag: outcome.functionalTag,
+        subsystemCode: outcome.subsystemCode,
+        installCounter: outcome.installCounter,
+        outgoingItemId: String(
+          outcome.updatedOutgoing.id_warehouse_item || outcome.updatedOutgoing.id || input.outgoingItemId
+        ),
+        incomingItemId: String(
+          outcome.updatedIncoming.id_warehouse_item || outcome.updatedIncoming.id || input.incomingItemId
+        ),
+        sortieCreatedCode,
+        inheritedPmTasksCount,
+      };
     },
 
     isValidMachineFamilies: (arr: IMachineFamily[]) =>

@@ -1,4 +1,9 @@
 import { filterActiveMachines } from '../../utils/activeMachines';
+import {
+  normalizeIso14224Subsystem,
+  type Iso14224SubsystemCode,
+} from '../../domain/corrective/iso14224FailureCatalog';
+import type { IAssetSwapHistoryEntry } from '../../types/domain';
 
 export interface BlueprintPreventivePlanItem {
   id: string;
@@ -156,6 +161,9 @@ export interface BlueprintWarehouseItemInput {
   emplacement_machine?: string;
   technician?: string;
   technicien?: string;
+  subsystem_code?: Iso14224SubsystemCode;
+  functional_tag?: string;
+  swap_history?: IAssetSwapHistoryEntry[];
   remarques?: string;
 }
 
@@ -218,6 +226,9 @@ export interface BlueprintLedgerElement {
   date_installation?: string;
   emplacement_machine?: string;
   parent_component_key?: string;
+  subsystem_code?: Iso14224SubsystemCode;
+  functional_tag?: string;
+  swap_history?: IAssetSwapHistoryEntry[];
   id_composant?: string;
   composant?: string;
   id_part?: string;
@@ -946,6 +957,13 @@ export function buildUnifiedMachineNexusElements(
           : {}),
         date_installation: w.date_installation || w.date_montage || '',
         emplacement_machine: w.emplacement || w.emplacement_machine || 'Monté (Entrepôt)',
+        ...(normalizeIso14224Subsystem(w.subsystem_code)
+          ? { subsystem_code: normalizeIso14224Subsystem(w.subsystem_code) }
+          : {}),
+        ...(w.functional_tag ? { functional_tag: String(w.functional_tag).trim() } : {}),
+        ...(Array.isArray(w.swap_history) && w.swap_history.length > 0
+          ? { swap_history: w.swap_history }
+          : {}),
         technicien: w.technician || w.technicien || 'Entrepôt',
         statut: mappedStatut,
         remarques: w.remarques || '',

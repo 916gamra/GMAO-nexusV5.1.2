@@ -3,7 +3,16 @@ import { CorrectiveCalculationService } from '../../../../domain/corrective/serv
 import { StockCalculationService } from '../../../../domain/pdr/services/StockCalculationService';
 import { stockIndexStore } from '../../../../application/StockIndexStore';
 import { isWarehouseComponent, isWarehousePart } from '../../../../core/domain/EntrepotItem';
-import { rankStockItemsByMachineBom } from '../../../../core/domain';
+import {
+  buildUnifiedMachineNexusElements,
+  rankStockItemsByMachineBom,
+  resolveInstallationCounter,
+} from '../../../../core/domain';
+import {
+  generateFunctionalTag,
+  inferElementTagPrefix,
+  inferSubsystemCodeFromElement,
+} from '../../../../application/services/warehouse/AssetSwapService';
 import { useGmaoStore } from '../../../../store/useGmaoStore';
 import { useAuth } from '../../../../context/AuthContext';
 import {
@@ -253,9 +262,15 @@ export function useInterventionLiveController({
     Boolean(user) &&
     !isReadOnlyUser &&
     AuthorizationService.hasPermission(user, 'workshop.create');
+  const canCaptureBomInLive =
+    Boolean(user) &&
+    !isReadOnlyUser &&
+    AuthorizationService.hasPermission(user, 'machine.update');
 
   const blueprints = useGmaoStore((s) => s.blueprints);
   const machineElementsLedger = useGmaoStore((s) => s.machineElementsLedger);
+  const addMachineElement = useGmaoStore((s) => s.addMachineElement);
+  const meterReadings = useGmaoStore((s) => s.meterReadings || []);
   const storeRawStock = useGmaoStore((s) => s.rawStock || []);
   const storeMouvements = useGmaoStore((s) => s.mouvements || []);
   const storePreventiveExecutions = useGmaoStore((s) => s.preventiveExecutions || []);
@@ -974,6 +989,111 @@ export function useInterventionLiveController({
     }));
   };
 
+  // Wave 3 (IEC 81346): Active machine BOM index for explicit Bottom-Up BOM Capture
+  const activeMachineBomElements = useMemo(() => {
+    const machCode = String(activeIntervention?.code_machine || '').trim();
+    if (!machCode) return [];
+    return buildUnifiedMachineNexusElements(machCode, machineElementsLedger, warehouseItems);
+  }, [activeIntervention?.code_machine, machineElementsLedger, warehouseItems]);
+
+  const activeMachineBomRefs = useMemo(() => {
+    const set = new Set<string>();
+    for (const el of activeMachineBomElements) {
+      const r = String(el?.ref_element || el?.ref || '').trim().toUpperCase();
+      if (r) set.add(r);
+    }
+    return set;
+  }, [activeMachineBomElements]);
+
+  const handleCapturePdrToBom = (piece: {
+    ref: string;
+    designation?: string;
+    quantite?: number;
+    unite?: string;
+    subsystem_code?: Iso14224SubsystemCode | '';
+  }): boolean => {
+    if (!activeIntervention || !canCaptureBomInLive) {
+      showToast?.(
+        'Action non autorisée : vous ne disposez pas de la permission de mise à jour du BOM machine.',
+        'error'
+      );
+      return false;
+    }
+    const machineCode = String(activeIntervention.code_machine || '').trim();
+    const cleanRef = String(piece?.ref || '').trim();
+    if (!machineCode || !cleanRef) {
+      showToast?.('Référence PDR ou machine cible invalide.', 'warning');
+      return false;
+    }
+    if (activeMachineBomRefs.has(cleanRef.toUpperCase())) {
+      showToast?.(
+        `L'article ${cleanRef} est déjà présent dans le BOM Nexus de ${machineCode}.`,
+        'info'
+      );
+      return false;
+    }
+
+    const chosenSubsys: Iso14224SubsystemCode =
+      normalizeIso14224Subsystem(piece.subsystem_code) ||
+      normalizeIso14224Subsystem(formState.subsystem_code) ||
+      inferSubsystemCodeFromElement({
+        ref_element: cleanRef,
+        designation: piece.designation,
+        element_type: 'PDR',
+      });
+
+    const existingTags: string[] = [];
+    for (const el of machineElementsLedger || []) {
+      if (el?.functional_tag) existingTags.push(String(el.functional_tag));
+    }
+    for (const w of warehouseItems || []) {
+      if (w?.functional_tag) existingTags.push(String(w.functional_tag));
+    }
+
+    const generatedTag = generateFunctionalTag(
+      machineCode,
+      chosenSubsys,
+      inferElementTagPrefix({
+        ref_element: cleanRef,
+        designation: piece.designation,
+        element_type: 'PDR',
+      }),
+      existingTags
+    );
+
+    const today = new Date().toISOString().split('T')[0];
+    const targetMachine = machineMap.get(machineCode);
+    const installCounter = resolveInstallationCounter(targetMachine, meterReadings, today);
+    const parentKey = String(formState.id_composant || formState.id_part || '').trim();
+
+    addMachineElement({
+      id_machine_registered: machineCode,
+      element_type: 'PDR',
+      ref_element: cleanRef,
+      designation: String(piece.designation || cleanRef).trim(),
+      qte_montee: Math.max(1, Number(piece.quantite) || 1),
+      unite: String(piece.unite || 'U').trim() || 'U',
+      criticalite: 'MAJEURE',
+      duree_vie_estimee_heures: 5000,
+      heures_actuelles: 0,
+      ...(installCounter !== undefined ? { compteur_installation: installCounter } : {}),
+      date_installation: today,
+      subsystem_code: chosenSubsys,
+      functional_tag: generatedTag,
+      emplacement_machine: generatedTag,
+      parent_component_key: parentKey,
+      technicien: getTechnicianBadgeLabel(user, technicians),
+      statut: 'OPERATIONNEL',
+      remarques: `Capture Bottom-Up BT ${activeIntervention.num_bt || activeIntervention.id}`,
+    });
+
+    showToast?.(
+      `PDR ${cleanRef} ajoutée au BOM Nexus de ${machineCode} (${chosenSubsys} · ${generatedTag}).`,
+      'success'
+    );
+    return true;
+  };
+
   const executeClotureOrSubmit = (overridePatch?: Partial<LiveInterventionFormState>): boolean => {
     if (!activeIntervention) {
       showToast?.('Aucune intervention active sélectionnée', 'warning');
@@ -1326,6 +1446,9 @@ export function useInterventionLiveController({
     handleSelectPdr,
     handleAddPieceToList,
     handleRemovePieceFromList,
+    canCaptureBomInLive,
+    activeMachineBomRefs,
+    handleCapturePdrToBom,
     machineComponents,
     machineParts,
     linkedWorkshopOrders,

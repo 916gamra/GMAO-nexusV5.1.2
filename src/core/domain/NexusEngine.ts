@@ -13,6 +13,11 @@ import type {
   MachineElement,
   PreventiveTaskItem,
 } from '../../types/store';
+import {
+  ISO14224_SUBSYSTEMS,
+  normalizeIso14224Subsystem,
+  type Iso14224SubsystemCode,
+} from '../../domain/corrective/iso14224FailureCatalog';
 
 export interface NexusWearComputation {
   hours: number;
@@ -1150,4 +1155,106 @@ export function buildNexusHierarchyTree(
     standalonePdrs,
   };
 }
+
+export type NexusSubsystemBucketCode = Iso14224SubsystemCode | 'UNASSIGNED';
+
+export interface NexusSubsystemGroup {
+  code: NexusSubsystemBucketCode;
+  label: string;
+  description: string;
+  totalElements: number;
+  tree: NexusHierarchyTree;
+}
+
+export interface NexusSubsystemTree {
+  subsystems: NexusSubsystemGroup[];
+  assignedCount: number;
+  unassignedCount: number;
+}
+
+/**
+ * Wave 3 (IEC 81346): Groups displayed BOM elements by standardized Sub-Systems
+ * (`SYS-CTRL`, `SYS-PWR`, `SYS-MECH`, `SYS-UTIL`) plus a backward-compatible `UNASSIGNED`
+ * bucket for legacy records without `subsystem_code`.
+ * Child PDRs without an explicit `subsystem_code` inherit their mounted parent organe's subsystem.
+ */
+export function buildNexusSubsystemTree(
+  displayedElements: BlueprintLedgerElement[] = [],
+  allMachineElements: BlueprintLedgerElement[] = displayedElements
+): NexusSubsystemTree {
+  const parentSubsystemLookup = new Map<string, Iso14224SubsystemCode>();
+  for (const el of allMachineElements || []) {
+    const subsys = normalizeIso14224Subsystem(el?.subsystem_code);
+    if (!subsys) continue;
+    const t = String(el?.element_type || '').trim().toUpperCase();
+    if (t !== 'COMPONENT' && t !== 'PART') continue;
+    for (const candidate of [
+      el.ref_element,
+      el.designation,
+      el.functional_tag,
+      el._compTemplateId,
+      el._partDesignationId,
+    ]) {
+      const k = normalizeParentLookupKey(candidate);
+      if (k && !parentSubsystemLookup.has(k)) {
+        parentSubsystemLookup.set(k, subsys);
+      }
+    }
+  }
+
+  const buckets = new Map<NexusSubsystemBucketCode, BlueprintLedgerElement[]>();
+  for (const def of ISO14224_SUBSYSTEMS) {
+    buckets.set(def.code, []);
+  }
+  buckets.set('UNASSIGNED', []);
+
+  let assignedCount = 0;
+  let unassignedCount = 0;
+
+  for (const el of displayedElements || []) {
+    let resolved: Iso14224SubsystemCode | undefined = normalizeIso14224Subsystem(el?.subsystem_code);
+    if (!resolved && el?.parent_component_key) {
+      resolved = parentSubsystemLookup.get(normalizeParentLookupKey(el.parent_component_key));
+    }
+    if (resolved) {
+      buckets.get(resolved)!.push(el);
+      assignedCount++;
+    } else {
+      buckets.get('UNASSIGNED')!.push(el);
+      unassignedCount++;
+    }
+  }
+
+  const subsystems: NexusSubsystemGroup[] = [];
+
+  for (const def of ISO14224_SUBSYSTEMS) {
+    const items = buckets.get(def.code) || [];
+    if (items.length === 0) continue;
+    subsystems.push({
+      code: def.code,
+      label: def.label,
+      description: def.description,
+      totalElements: items.length,
+      tree: buildNexusHierarchyTree(items, allMachineElements),
+    });
+  }
+
+  const unassignedItems = buckets.get('UNASSIGNED') || [];
+  if (unassignedItems.length > 0) {
+    subsystems.push({
+      code: 'UNASSIGNED',
+      label: 'Non classé (Hérité)',
+      description: 'Éléments montés sans sous-système IEC 81346 assigné',
+      totalElements: unassignedItems.length,
+      tree: buildNexusHierarchyTree(unassignedItems, allMachineElements),
+    });
+  }
+
+  return {
+    subsystems,
+    assignedCount,
+    unassignedCount,
+  };
+}
+
 
