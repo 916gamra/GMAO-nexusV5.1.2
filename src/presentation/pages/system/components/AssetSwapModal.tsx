@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   Cpu,
   Gauge,
-  PackageCheck,
   ShieldCheck,
   Sparkles,
   Wrench,
