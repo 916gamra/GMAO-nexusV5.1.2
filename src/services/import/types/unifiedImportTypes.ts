@@ -431,6 +431,7 @@ export interface EntrepotBomCompTemplateRow {
   specs?: Record<string, unknown>;
   description?: string;
   fmea_profile_code?: string;
+  default_subsystem_code?: string;
   default_pm_tasks?: ICompTemplate['default_pm_tasks'];
   default_pdr_slots?: ICompTemplate['default_pdr_slots'];
   [key: string]: unknown;
@@ -471,6 +472,7 @@ export interface EntrepotBomPartDesignationRow {
   dimensions_brut?: string;
   traitement_thermique?: string;
   policy_tags?: string | MaterialPolicyTag[];
+  default_subsystem_code?: string;
   [key: string]: unknown;
 }
 

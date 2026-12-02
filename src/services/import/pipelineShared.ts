@@ -168,6 +168,8 @@ export const FORBIDDEN_ENTREPOT_BOM_ROW_KEYS = [
   'quantite',
   'mouvements',
   'historique_bobinage',
+  'functional_tag',
+  'swap_history',
   'password',
   'passwordHash',
   'pin',

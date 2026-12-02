@@ -48,6 +48,8 @@
       "courant_nominal_a": 8.8,
       "indice_protection": "IP55",
       "type_fixation": "B3 Pattes",
+      "fmea_profile_code": "MOTOR_ELECTRIC",
+      "default_subsystem_code": "SYS-PWR",
       "specs": {
         "puissance": "4.0KW",
         "vitesse": "1430 tr/min",
@@ -102,6 +104,7 @@
       "matiere_nuance": "Polyuréthane Armé Kevlar",
       "ref_plan": "PLN-MEC-204-B",
       "dimensions_brut": "1250 x 50 x 4 mm",
+      "default_subsystem_code": "SYS-MECH",
       "policy_tags": ["REPLACING", "REPAIRABLE"]
     },
     {
@@ -114,6 +117,7 @@
       "matiere_nuance": "Acier 42CrMo4 (Cl. 10.9)",
       "ref_plan": "PLN-FIX-101-A",
       "dimensions_brut": "Ø16 x 120 mm",
+      "default_subsystem_code": "SYS-MECH",
       "policy_tags": ["REPLACING", "MODIFYING"]
     }
   ]

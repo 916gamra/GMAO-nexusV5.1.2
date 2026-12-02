@@ -13,6 +13,15 @@ import {
   buildUnifiedMachineNexusElements,
 } from '../../core/domain';
 import { useGmaoStore } from '../../store/useGmaoStore';
+import {
+  exportEntrepotBomBundle,
+  getEntrepotBomOfficialTemplate,
+  validateAndCommitEntrepotBomBundle,
+} from '../../services/import/bundles/entrepotBomBundle';
+import {
+  buildTypeAExcelWorkbookBuffer,
+  parseTypeAExcelWorkbook,
+} from '../../services/import/typeAExcelBridge';
 import type { ICompTemplate, IMachine, IMeterReading, IStockItem, IWarehouseItem } from '../../types/domain';
 import type { MachineElement } from '../../types/store';
 
@@ -481,6 +490,92 @@ describe('Wave 3 — IEC 81346 Sub-Systems, Functional Location Tag & Atomic Ass
       const legacyBucket = subsystemTree.subsystems.find((b) => b.code === 'UNASSIGNED');
       expect(legacyBucket?.totalElements).toBe(1);
       expect(legacyBucket?.tree.standalonePdrs[0].ref_element).toBe('COUR-B52');
+    });
+  });
+
+  describe('5. Type A ENTREPOT_BOM Round-Trip (JSON + Excel), Fail-Closed Validation & Template Inheritance', () => {
+    it('preserves default_subsystem_code across ENTREPOT_BOM JSON & Type A .xlsx round-trips', () => {
+      const template = getEntrepotBomOfficialTemplate();
+      const commitReport = validateAndCommitEntrepotBomBundle(template, {
+        mode: 'MERGE',
+        origin: 'JSON_BUNDLE',
+        dryRun: false,
+        actorRole: 'ADMIN',
+      });
+      expect(commitReport.success).toBe(true);
+      expect(commitReport.committed).toBe(true);
+
+      const state = useGmaoStore.getState();
+      const motTpl = state.compTemplates.find(
+        (t) => t.id_template === 'TPL-MOT-3PH-40KW-1430-001'
+      );
+      expect(motTpl?.default_subsystem_code).toBe('SYS-PWR');
+
+      const mecPart = state.partDesignations.find((p) => p.ref === 'MEC-01');
+      expect(mecPart?.default_subsystem_code).toBe('SYS-MECH');
+
+      // Reverse export -> Type A .xlsx -> parse -> dryRun validate
+      const exported = exportEntrepotBomBundle();
+      expect(exported.compTemplates[0].default_subsystem_code).toBe('SYS-PWR');
+      expect(exported.partDesignations[0].default_subsystem_code).toBe('SYS-MECH');
+
+      const xlsxBuffer = buildTypeAExcelWorkbookBuffer('ENTREPOT_BOM', exported);
+      const parsed = parseTypeAExcelWorkbook(xlsxBuffer);
+      expect(parsed.ok).toBe(true);
+      expect(parsed.bundleType).toBe('ENTREPOT_BOM');
+
+      const dryReport = validateAndCommitEntrepotBomBundle(parsed.payload as any, {
+        mode: 'MERGE',
+        origin: 'EXCEL',
+        dryRun: true,
+        actorRole: 'ADMIN',
+      });
+      expect(dryReport.success).toBe(true);
+      expect(dryReport.staging.nextCompTemplates[0].default_subsystem_code).toBe('SYS-PWR');
+      expect(dryReport.staging.nextPartDesignations[0].default_subsystem_code).toBe('SYS-MECH');
+    });
+
+    it('rejects invalid default_subsystem_code and forbids physical functional_tag / swap_history inside Level 2 ENTREPOT_BOM', () => {
+      const template = getEntrepotBomOfficialTemplate();
+      const badReport = validateAndCommitEntrepotBomBundle(
+        {
+          ...template,
+          compTemplates: [
+            {
+              ...template.compTemplates![0],
+              default_subsystem_code: 'SYS-INVALID',
+            },
+          ],
+          partDesignations: [
+            {
+              ...template.partDesignations![0],
+              functional_tag: 'DET01-MECH-TR01',
+              swap_history: [],
+            } as any,
+          ],
+        },
+        { dryRun: true, actorRole: 'ADMIN' }
+      );
+
+      expect(badReport.success).toBe(false);
+      expect(
+        badReport.rejected.some(
+          (r) => r.stage === '06_COMP_TEMPLATES' && r.code === 'SCHEMA_MISMATCH'
+        )
+      ).toBe(true);
+      expect(
+        badReport.rejected.some(
+          (r) => r.stage === '06_PART_DESIGNATIONS' && r.code === 'FORBIDDEN_BUNDLE_FIELD'
+        )
+      ).toBe(true);
+    });
+
+    it('respects CompTemplate default_subsystem_code in inferSubsystemCodeFromElement before heuristics', () => {
+      const inferred = inferSubsystemCodeFromElement(
+        { designation: 'Bloc générique sans mot-clé' },
+        { default_subsystem_code: 'SYS-UTIL' }
+      );
+      expect(inferred).toBe('SYS-UTIL');
     });
   });
 });

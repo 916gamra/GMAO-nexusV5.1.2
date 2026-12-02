@@ -14,6 +14,8 @@
     "date_installation": "2025-06-15",
     "technicien": "tech",
     "statut": "OPERATIONNEL",
+    "subsystem_code": "SYS-MECH",
+    "functional_tag": "DET01-MECH-B01",
     "emplacement_machine": "Palier arbre principal gauche",
     "remarques": "Graissage lithium haute température requis toutes les 500h"
   },
@@ -32,6 +34,8 @@
     "date_installation": "2025-08-20",
     "technicien": "tech",
     "statut": "OPERATIONNEL",
+    "subsystem_code": "SYS-MECH",
+    "functional_tag": "DET01-MECH-TR01",
     "emplacement_machine": "Transmission moteur-broche",
     "remarques": "Tension contrôlée à 85Hz au tensiomètre optique"
   },
@@ -50,6 +54,8 @@
     "date_installation": "2024-11-10",
     "technicien": "admin",
     "statut": "OPERATIONNEL",
+    "subsystem_code": "SYS-UTIL",
+    "functional_tag": "DET01-UTIL-VLV01",
     "emplacement_machine": "Bloc de commande serrage hydraulique",
     "remarques": "Pression de consigne 140 bars"
   },
@@ -68,6 +74,8 @@
     "date_installation": "2025-01-12",
     "technicien": "tech",
     "statut": "A_REMPLACER",
+    "subsystem_code": "SYS-MECH",
+    "functional_tag": "PRH01-MECH-P01",
     "emplacement_machine": "Sortie réducteur coulisseau",
     "remarques": "Micro-suintement d'huile détecté lors du dernier contrôle"
   },
@@ -86,6 +94,8 @@
     "date_installation": "2024-09-05",
     "technicien": "tech",
     "statut": "OPERATIONNEL",
+    "subsystem_code": "SYS-CTRL",
+    "functional_tag": "PRH01-CTRL-SEN01",
     "emplacement_machine": "Points hauts et bas course vérin",
     "remarques": "Distance de détection réglée à 5mm"
   },

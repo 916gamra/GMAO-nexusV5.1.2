@@ -72,19 +72,28 @@ export function resolveMachineCode(machine: Partial<IMachine> | null | undefined
  * Infers a sensible IEC 81346 subsystem suggestion from an element's designation/type.
  * Never mutates persisted records silently — strictly used as an opt-in suggestion or default during explicit swap/capture.
  */
-export function inferSubsystemCodeFromElement(item?: {
-  subsystem_code?: unknown;
-  designation?: unknown;
-  ref_element?: unknown;
-  ref?: unknown;
-  nature?: unknown;
-  id_family?: unknown;
-  id_template?: unknown;
-  id_templates?: unknown;
-  element_type?: unknown;
-} | null): Iso14224SubsystemCode {
+export function inferSubsystemCodeFromElement(
+  item?: {
+    subsystem_code?: unknown;
+    default_subsystem_code?: unknown;
+    designation?: unknown;
+    ref_element?: unknown;
+    ref?: unknown;
+    nature?: unknown;
+    id_family?: unknown;
+    id_template?: unknown;
+    id_templates?: unknown;
+    element_type?: unknown;
+  } | null,
+  templateHint?: { default_subsystem_code?: unknown } | null
+): Iso14224SubsystemCode {
   const existing = normalizeIso14224Subsystem(item?.subsystem_code);
   if (existing) return existing;
+
+  const fromTemplate =
+    normalizeIso14224Subsystem(item?.default_subsystem_code) ||
+    normalizeIso14224Subsystem(templateHint?.default_subsystem_code);
+  if (fromTemplate) return fromTemplate;
 
   const text = [
     item?.designation,

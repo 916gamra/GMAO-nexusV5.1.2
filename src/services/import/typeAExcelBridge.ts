@@ -238,7 +238,7 @@ export const TYPE_A_WORKBOOK_SPECS: Record<
   },
   ENTREPOT_BOM: {
     enumsNote:
-      'policy_tags / default_policy_tags: REPLACING | REPAIRABLE | MODIFYING (séparés par virgule) ; specs_json: objet JSON ; niveau 2 sans instances entrepôt ni BOM machine',
+      'policy_tags / default_policy_tags: REPLACING | REPAIRABLE | MODIFYING (séparés par virgule) ; default_subsystem_code (IEC 81346): SYS-CTRL | SYS-PWR | SYS-MECH | SYS-UTIL ; specs_json: objet JSON ; niveau 2 sans instances entrepôt ni BOM machine',
     sheets: [
       {
         sheetName: 'COMP_GROUPS',
@@ -278,6 +278,8 @@ export const TYPE_A_WORKBOOK_SPECS: Record<
           'courant_nominal_a',
           'indice_protection',
           'type_fixation',
+          'fmea_profile_code',
+          'default_subsystem_code',
           'specs_json',
           'description',
         ],
@@ -319,6 +321,7 @@ export const TYPE_A_WORKBOOK_SPECS: Record<
           'ref_plan',
           'dimensions_brut',
           'traitement_thermique',
+          'default_subsystem_code',
           'policy_tags',
         ],
       },
@@ -645,6 +648,8 @@ export function buildTypeAExcelWorkbookBuffer(
       courant_nominal_a: t.courant_nominal_a ?? '',
       indice_protection: cleanCellStr(t.indice_protection),
       type_fixation: cleanCellStr(t.type_fixation),
+      fmea_profile_code: cleanCellStr(t.fmea_profile_code),
+      default_subsystem_code: cleanCellStr(t.default_subsystem_code),
       specs_json:
         t.specs && typeof t.specs === 'object' && !Array.isArray(t.specs)
           ? JSON.stringify(t.specs)
@@ -682,6 +687,7 @@ export function buildTypeAExcelWorkbookBuffer(
       ref_plan: cleanCellStr(pd.ref_plan),
       dimensions_brut: cleanCellStr(pd.dimensions_brut),
       traitement_thermique: cleanCellStr(pd.traitement_thermique),
+      default_subsystem_code: cleanCellStr(pd.default_subsystem_code),
       policy_tags: Array.isArray(pd.policy_tags)
         ? pd.policy_tags.join(', ')
         : cleanCellStr(pd.policy_tags || 'REPLACING'),
@@ -1396,6 +1402,12 @@ export function parseTypeAExcelWorkbook(buffer: ArrayBuffer | Uint8Array): Parse
         ...(cleanCellStr(r.type_fixation)
           ? { type_fixation: cleanCellStr(r.type_fixation) }
           : {}),
+        ...(cleanCellStr(r.fmea_profile_code)
+          ? { fmea_profile_code: cleanCellStr(r.fmea_profile_code) }
+          : {}),
+        ...(cleanCellStr(r.default_subsystem_code)
+          ? { default_subsystem_code: cleanCellStr(r.default_subsystem_code) }
+          : {}),
         ...(specsParsed.specs ? { specs: specsParsed.specs } : {}),
         ...(cleanCellStr(r.description) ? { description: cleanCellStr(r.description) } : {}),
       });
@@ -1459,6 +1471,9 @@ export function parseTypeAExcelWorkbook(buffer: ArrayBuffer | Uint8Array): Parse
             : {}),
           ...(cleanCellStr(r.traitement_thermique)
             ? { traitement_thermique: cleanCellStr(r.traitement_thermique) }
+            : {}),
+          ...(cleanCellStr(r.default_subsystem_code)
+            ? { default_subsystem_code: cleanCellStr(r.default_subsystem_code) }
             : {}),
           policy_tags: parsePdrExcelPolicyTags(r.policy_tags),
         };

@@ -9,6 +9,7 @@ import {
   IPartType,
 } from '../../../types/domain';
 import { normalizeCompTemplatePmTasks } from '../../../application/services/preventive/ComponentTemplateInheritanceService';
+import { normalizeIso14224Subsystem } from '../../../domain/corrective/iso14224FailureCatalog';
 import entrepotBomOfficialTemplate from '../../../../templates/import/ENTREPOT_BOM.template.json';
 import {
   AcceptedStageRecord,
@@ -642,7 +643,26 @@ export function validateAndCommitEntrepotBomBundle(
       effectiveGroupKey = resolvedGroupKey;
     }
 
+    const rawDefaultSubsystem = cleanStr(row.default_subsystem_code);
+    const normalizedDefaultSubsystem = rawDefaultSubsystem
+      ? normalizeIso14224Subsystem(rawDefaultSubsystem)
+      : undefined;
+    if (rawDefaultSubsystem && !normalizedDefaultSubsystem) {
+      rejected.push({
+        stage: '06_COMP_TEMPLATES',
+        entity: 'COMP_TEMPLATES',
+        row: rowNum,
+        identifier: key,
+        code: 'SCHEMA_MISMATCH',
+        message: `Ligne ${rowNum} (COMP_TEMPLATES [${key}]) : default_subsystem_code invalide ('${rawDefaultSubsystem}'). Valeurs IEC 81346 autorisées : SYS-CTRL, SYS-PWR, SYS-MECH, SYS-UTIL.`,
+        blocking: true,
+      });
+      return;
+    }
+
     const prev = workingCompTemplatesMap.get(key);
+    const effectiveDefaultSubsystem =
+      normalizedDefaultSubsystem ?? normalizeIso14224Subsystem(prev?.default_subsystem_code);
     const nextRecord: ICompTemplate = {
       ...(prev || {}),
       id: key,
@@ -686,6 +706,7 @@ export function validateAndCommitEntrepotBomBundle(
       ...(cleanStr(row.fmea_profile_code ?? prev?.fmea_profile_code)
         ? { fmea_profile_code: cleanStr(row.fmea_profile_code ?? prev?.fmea_profile_code) }
         : {}),
+      ...(effectiveDefaultSubsystem ? { default_subsystem_code: effectiveDefaultSubsystem } : {}),
       ...(Array.isArray(row.default_pm_tasks)
         ? { default_pm_tasks: normalizeCompTemplatePmTasks(row.default_pm_tasks) }
         : Array.isArray(prev?.default_pm_tasks)
@@ -702,7 +723,8 @@ export function validateAndCommitEntrepotBomBundle(
       if (
         prev.libelle === nextRecord.libelle &&
         normKey(prev.id_family) === resolvedFamilyKey &&
-        (prev.ref || '') === (nextRecord.ref || '')
+        (prev.ref || '') === (nextRecord.ref || '') &&
+        (prev.default_subsystem_code || '') === (nextRecord.default_subsystem_code || '')
       ) {
         ctUnchanged++;
       } else {
@@ -1170,7 +1192,26 @@ export function validateAndCommitEntrepotBomBundle(
       }
     }
 
+    const rawPartSubsystem = cleanStr(row.default_subsystem_code);
+    const normalizedPartSubsystem = rawPartSubsystem
+      ? normalizeIso14224Subsystem(rawPartSubsystem)
+      : undefined;
+    if (rawPartSubsystem && !normalizedPartSubsystem) {
+      rejected.push({
+        stage: '06_PART_DESIGNATIONS',
+        entity: 'PART_DESIGNATIONS',
+        row: rowNum,
+        identifier: key,
+        code: 'SCHEMA_MISMATCH',
+        message: `Ligne ${rowNum} (PART_DESIGNATIONS [${rawRef}]) : default_subsystem_code invalide ('${rawPartSubsystem}'). Valeurs IEC 81346 autorisées : SYS-CTRL, SYS-PWR, SYS-MECH, SYS-UTIL.`,
+        blocking: true,
+      });
+      return;
+    }
+
     const prev = workingPartDesignationsMap.get(key);
+    const effectivePartSubsystem =
+      normalizedPartSubsystem ?? normalizeIso14224Subsystem(prev?.default_subsystem_code);
     const nextRecord: IPartDesignation = {
       ...(prev || {}),
       id_part: rawRef,
@@ -1208,6 +1249,7 @@ export function validateAndCommitEntrepotBomBundle(
             ),
           }
         : {}),
+      ...(effectivePartSubsystem ? { default_subsystem_code: effectivePartSubsystem } : {}),
       policy_tags:
         row.policy_tags !== undefined
           ? normalizeBomPolicyTags(row.policy_tags)
@@ -1218,7 +1260,8 @@ export function validateAndCommitEntrepotBomBundle(
       if (
         prev.designation === nextRecord.designation &&
         normKey(prev.id_type || prev.type) === resolvedTypeKey &&
-        (prev.matiere_nuance || '') === (nextRecord.matiere_nuance || '')
+        (prev.matiere_nuance || '') === (nextRecord.matiere_nuance || '') &&
+        (prev.default_subsystem_code || '') === (nextRecord.default_subsystem_code || '')
       ) {
         pdUnchanged++;
       } else {
@@ -1527,6 +1570,9 @@ export function exportEntrepotBomBundle(snapshot?: {
         ...(t.specs && typeof t.specs === 'object' ? { specs: t.specs } : {}),
         ...(t.description ? { description: cleanStr(t.description) } : {}),
         ...(t.fmea_profile_code ? { fmea_profile_code: cleanStr(t.fmea_profile_code) } : {}),
+        ...(normalizeIso14224Subsystem(t.default_subsystem_code)
+          ? { default_subsystem_code: normalizeIso14224Subsystem(t.default_subsystem_code) }
+          : {}),
         ...(Array.isArray(t.default_pm_tasks) && t.default_pm_tasks.length > 0
           ? { default_pm_tasks: normalizeCompTemplatePmTasks(t.default_pm_tasks) }
           : {}),
@@ -1570,6 +1616,9 @@ export function exportEntrepotBomBundle(snapshot?: {
         ...(pd.dimensions_brut ? { dimensions_brut: cleanStr(pd.dimensions_brut) } : {}),
         ...(pd.traitement_thermique
           ? { traitement_thermique: cleanStr(pd.traitement_thermique) }
+          : {}),
+        ...(normalizeIso14224Subsystem(pd.default_subsystem_code)
+          ? { default_subsystem_code: normalizeIso14224Subsystem(pd.default_subsystem_code) }
           : {}),
         policy_tags: Array.isArray(pd.policy_tags) ? pd.policy_tags : ['REPLACING'],
       };

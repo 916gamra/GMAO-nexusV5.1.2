@@ -22,6 +22,7 @@
       "alimentation": "Triphasé 380V"
     },
     "fmea_profile_code": "MOTOR_ELECTRIC",
+    "default_subsystem_code": "SYS-PWR",
     "default_pm_tasks": [
       {
         "id": "TPL-PM-MOT3PH40-GRAISS",
@@ -175,6 +176,7 @@
       "alimentation": "Triphasé 380V"
     },
     "fmea_profile_code": "MOTOR_ELECTRIC",
+    "default_subsystem_code": "SYS-PWR",
     "default_pm_tasks": [
       {
         "id": "TPL-PM-MOT01-LUB",
@@ -229,6 +231,7 @@
       "alimentation": "Triphasé 380V"
     },
     "fmea_profile_code": "MOTOR_ELECTRIC",
+    "default_subsystem_code": "SYS-PWR",
     "default_pm_tasks": [
       {
         "id": "TPL-PM-MOT02-LUB",
@@ -309,6 +312,7 @@
       "alimentation": "Triphasé 380V"
     },
     "fmea_profile_code": "MOTOR_ELECTRIC",
+    "default_subsystem_code": "SYS-PWR",
     "default_pm_tasks": [
       {
         "id": "TPL-PM-MOT05-LUB",
@@ -458,6 +462,7 @@
       "alimentation": "Triphasé 380V"
     },
     "fmea_profile_code": "MOTOR_ELECTRIC",
+    "default_subsystem_code": "SYS-PWR",
     "default_pm_tasks": [
       {
         "id": "TPL-PM-MOT11-LUB",
@@ -665,6 +670,7 @@
       "alimentation": "Triphasé 380V"
     },
     "fmea_profile_code": "MOTOR_ELECTRIC",
+    "default_subsystem_code": "SYS-PWR",
     "default_pm_tasks": [
       {
         "id": "TPL-PM-MOT41-LUB",

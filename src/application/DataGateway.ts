@@ -571,7 +571,9 @@ export const DataGateway = {
     if (setters.setTemplates) setters.setTemplates(nextTemplates);
     if (setters.setBlueprints) setters.setBlueprints(savedBlueprints);
     if (setters.setZones) setters.setZones(nextZones);
-    if (setters.setMachineElementsLedger) setters.setMachineElementsLedger(seedMachineBomLedger);
+    if (setters.setMachineElementsLedger) {
+      setters.setMachineElementsLedger(seedMachineBomLedger as MachineElement[]);
+    }
 
     if (setters.setPdrGroups) setters.setPdrGroups(typedPdrGroups);
     if (setters.setTypes) setters.setTypes(typedStockTypes);
@@ -600,7 +602,9 @@ export const DataGateway = {
     if (setters.setTechnicians) setters.setTechnicians(nextTechnicians);
     if (setters.setOperations) setters.setOperations(nextOperations);
 
-    if (setters.setWarehouseItems) setters.setWarehouseItems(seedWarehouseItems);
+    if (setters.setWarehouseItems) {
+      setters.setWarehouseItems(seedWarehouseItems as IWarehouseItem[]);
+    }
     if (setters.setEntrepotComponents) setters.setEntrepotComponents(seedEntrepotComponents);
     if (setters.setCompGroups) setters.setCompGroups(finalCompGroups);
     if (setters.setCompFamilies) setters.setCompFamilies(finalCompFamilies);
@@ -1423,7 +1427,9 @@ export const DataGateway = {
         if (setters.setGeneralSystemTypes) setters.setGeneralSystemTypes(nextGeneralSystemTypes);
         if (setters.setMachines) setters.setMachines(nextMachines);
         if (setters.setBlueprints) setters.setBlueprints(savedBlueprints);
-        if (setters.setMachineElementsLedger) setters.setMachineElementsLedger(seedMachineBomLedger);
+        if (setters.setMachineElementsLedger) {
+          setters.setMachineElementsLedger(seedMachineBomLedger as MachineElement[]);
+        }
         break;
       }
 
@@ -1464,7 +1470,9 @@ export const DataGateway = {
         this.savePartGroups(nextPartGroups);
         this.savePartTypes(nextPartTypes);
         this.savePartDesignations(nextPartDesignations);
-        if (setters.setWarehouseItems) setters.setWarehouseItems(seedWarehouseItems);
+        if (setters.setWarehouseItems) {
+          setters.setWarehouseItems(seedWarehouseItems as IWarehouseItem[]);
+        }
         if (setters.setEntrepotComponents) setters.setEntrepotComponents(seedEntrepotComponents);
         if (setters.setCompGroups) setters.setCompGroups(nextCompGroups);
         if (setters.setCompFamilies) setters.setCompFamilies(nextCompFamilies);

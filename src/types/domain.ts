@@ -447,6 +447,7 @@ export interface IPartDesignation {
   dimensions_brut?: string;
   traitement_thermique?: string;
   policy_tags?: MaterialPolicyTag[];
+  default_subsystem_code?: Iso14224SubsystemCode;
   [key: string]: unknown;
 }
 
@@ -514,6 +515,7 @@ export interface ICompTemplate {
   type?: string;
   domaine_technique?: TechnicalDomain | string;
   fmea_profile_code?: string;
+  default_subsystem_code?: Iso14224SubsystemCode;
   mode_reparation_defaut?: ComponentDefaultRepairMode | string;
   tension_nominale?: string;
   courant_nominal_a?: number | string;
