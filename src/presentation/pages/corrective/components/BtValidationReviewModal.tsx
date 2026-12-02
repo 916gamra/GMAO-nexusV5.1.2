@@ -310,16 +310,37 @@ export default function BtValidationReviewModal({
 
           {/* ISO 14224 4-Axis Failure Coding (Supervisor verification / completion before closure) */}
           {reviewIsoCodes && setReviewIsoCodes && (
-            <Iso14224CodingBar
-              compact
-              testIdPrefix="review-iso14224"
-              subtitle="Vérifiez ou complétez les codes ISO 14224 avant clôture officielle"
-              componentId={reviewModalBt.id_composant}
-              componentName={reviewModalBt.nom_composant}
-              typePanne={reviewModalBt.type_panne}
-              value={reviewIsoCodes}
-              onChange={(next, meta) => setReviewIsoCodes(next, meta)}
-            />
+            <div className="space-y-2">
+              {workspaceProfile.preset === 'TEAM_FULL' &&
+                (!reviewIsoCodes.failure_mode_code || !reviewIsoCodes.failure_cause_code) && (
+                  <div
+                    data-testid="review-iso14224-governance-warning"
+                    className="px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 flex items-center justify-between gap-2 text-[11px]"
+                  >
+                    <span className="font-semibold flex items-center gap-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                      Gouvernance Équipe Complète (ISO 14224) : renseignez le Mode et la Cause racine pour alimenter le Pareto fiabilité sans BT non codé.
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-mono font-bold text-[10px] shrink-0">
+                      Recommandé avant clôture
+                    </span>
+                  </div>
+                )}
+              <Iso14224CodingBar
+                compact
+                testIdPrefix="review-iso14224"
+                subtitle={
+                  workspaceProfile.preset === 'TEAM_FULL'
+                    ? 'Gouvernance Équipe Complète : vérifiez ou complétez les codes ISO 14224 avant clôture officielle'
+                    : 'Mode Solo Expert : codification ISO 14224 optionnelle (alimente le Pareto Causes Racines)'
+                }
+                componentId={reviewModalBt.id_composant}
+                componentName={reviewModalBt.nom_composant}
+                typePanne={reviewModalBt.type_panne}
+                value={reviewIsoCodes}
+                onChange={(next, meta) => setReviewIsoCodes(next, meta)}
+              />
+            </div>
           )}
 
           {/* Proposed PDR List & Stock Verification */}

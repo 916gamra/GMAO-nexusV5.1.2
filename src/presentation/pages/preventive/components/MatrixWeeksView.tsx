@@ -668,9 +668,36 @@ export default function MatrixWeeksView({
                                       Globale
                                     </span>
                                   )}
+                                  {task.machine_condition === 'SHUTDOWN' && (
+                                    <span
+                                      className="text-[9px] font-black uppercase bg-rose-100 text-rose-800 px-1 py-0.2 rounded border border-rose-200"
+                                      title="Travaux nécessitant arrêt machine (SHUTDOWN)"
+                                    >
+                                      Arrêt
+                                    </span>
+                                  )}
+                                  {task.strategy_type === 'CONDITION_BASED' && (
+                                    <span
+                                      className="text-[9px] font-mono font-black uppercase bg-amber-100 text-amber-800 px-1 py-0.2 rounded border border-amber-200"
+                                      title="Maintenance conditionnelle (CBM)"
+                                    >
+                                      CBM
+                                    </span>
+                                  )}
+                                  {task.inherited_from_comp_template_id && (
+                                    <span
+                                      className="text-[9px] font-mono font-bold bg-indigo-50 text-indigo-700 px-1 py-0.2 rounded border border-indigo-200"
+                                      title={`Héritée du modèle ${task.inherited_from_comp_template_id}`}
+                                    >
+                                      Modèle
+                                    </span>
+                                  )}
                                 </div>
-                                <span className="text-[10.5px] text-slate-400 block truncate max-w-[150px] mt-0.5">
-                                  {task.type_intervention}
+                                <span
+                                  className="text-[10.5px] text-slate-400 block truncate max-w-[150px] mt-0.5"
+                                  title={task.acceptance_criteria ? `Critère : ${task.acceptance_criteria}` : task.type_intervention}
+                                >
+                                  {task.acceptance_criteria ? `✓ ${task.acceptance_criteria}` : task.type_intervention}
                                 </span>
                               </td>
 

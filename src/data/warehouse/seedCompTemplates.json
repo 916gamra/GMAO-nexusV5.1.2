@@ -20,7 +20,49 @@
       "V": "380V",
       "type_moteur": "Triphasé",
       "alimentation": "Triphasé 380V"
-    }
+    },
+    "fmea_profile_code": "MOTOR_ELECTRIC",
+    "default_pm_tasks": [
+      {
+        "id": "TPL-PM-MOT3PH40-GRAISS",
+        "titre": "Graissage paliers moteur triphasé 4.0KW",
+        "action_code": "G",
+        "iso_activity_code": "LUB",
+        "strategy_type": "TIME_BASED",
+        "machine_condition": "RUNNING",
+        "type_declencheur": "CALENDRIER",
+        "frequence": "Mensuel",
+        "duree_estimee_min": 15,
+        "acceptance_criteria_template": "Appoint 15g graisse SKF LGMT3 ; température palier < 65°C"
+      },
+      {
+        "id": "TPL-PM-MOT3PH40-VIB",
+        "titre": "Contrôle vibratoire & isolement bobinage 4.0KW",
+        "action_code": "C",
+        "iso_activity_code": "INS",
+        "strategy_type": "CONDITION_BASED",
+        "machine_condition": "SHUTDOWN",
+        "type_declencheur": "COMPTEUR",
+        "seuil_compteur": 500,
+        "unite_compteur": "heures",
+        "duree_estimee_min": 25,
+        "acceptance_criteria_template": "Vibration RMS < 2.8 mm/s (ISO 10816) ; Isolement > 50 MΩ sous 500V DC"
+      }
+    ],
+    "default_pdr_slots": [
+      {
+        "slot_code": "ROULEMENT_AV",
+        "label": "Roulement côté entraînement (DE)",
+        "pdr_ref": "RLM-6205",
+        "qte_defaut": 1
+      },
+      {
+        "slot_code": "ROULEMENT_AR",
+        "label": "Roulement côté ventilateur (NDE)",
+        "pdr_ref": "RLM-6205",
+        "qte_defaut": 1
+      }
+    ]
   },
   {
     "id_template": "TPL-MOT-3PH-75KW-2910-001",
@@ -131,7 +173,42 @@
       "dimension": "",
       "type_moteur": "Asynchrone",
       "alimentation": "Triphasé 380V"
-    }
+    },
+    "fmea_profile_code": "MOTOR_ELECTRIC",
+    "default_pm_tasks": [
+      {
+        "id": "TPL-PM-MOT01-LUB",
+        "titre": "Graissage périodique roulements moteur asynchrone 10A",
+        "action_code": "G",
+        "iso_activity_code": "LUB",
+        "strategy_type": "TIME_BASED",
+        "machine_condition": "RUNNING",
+        "type_declencheur": "CALENDRIER",
+        "frequence": "Mensuel",
+        "duree_estimee_min": 15,
+        "acceptance_criteria_template": "Température palier < 65°C et absence de bruit de roulement"
+      },
+      {
+        "id": "TPL-PM-MOT01-CLEAN",
+        "titre": "Dépoussiérage ouïes de ventilation & serrage bornier",
+        "action_code": "N",
+        "iso_activity_code": "CLN",
+        "strategy_type": "TIME_BASED",
+        "machine_condition": "SHUTDOWN",
+        "type_declencheur": "CALENDRIER",
+        "frequence": "Trimestriel",
+        "duree_estimee_min": 20,
+        "acceptance_criteria_template": "Ailettes dégagées à 100% ; couple serrage bornier conforme"
+      }
+    ],
+    "default_pdr_slots": [
+      {
+        "slot_code": "ROULEMENT_AV",
+        "label": "Roulement avant",
+        "pdr_ref": "RLM-6205",
+        "qte_defaut": 1
+      }
+    ]
   },
   {
     "id_template": "TPL-MOT-ASYNC-002",
@@ -150,7 +227,30 @@
       "dimension": "",
       "type_moteur": "Asynchrone",
       "alimentation": "Triphasé 380V"
-    }
+    },
+    "fmea_profile_code": "MOTOR_ELECTRIC",
+    "default_pm_tasks": [
+      {
+        "id": "TPL-PM-MOT02-LUB",
+        "titre": "Graissage paliers moteur asynchrone 4,0KW",
+        "action_code": "G",
+        "iso_activity_code": "LUB",
+        "strategy_type": "TIME_BASED",
+        "machine_condition": "RUNNING",
+        "type_declencheur": "CALENDRIER",
+        "frequence": "Mensuel",
+        "duree_estimee_min": 15,
+        "acceptance_criteria_template": "Graissage 12g ; vibration < 2.5 mm/s"
+      }
+    ],
+    "default_pdr_slots": [
+      {
+        "slot_code": "ROULEMENT_AV",
+        "label": "Roulement avant",
+        "pdr_ref": "RLM-6205",
+        "qte_defaut": 1
+      }
+    ]
   },
   {
     "id_template": "TPL-MOT-ASYNC-003",
@@ -207,7 +307,42 @@
       "dimension": "",
       "type_moteur": "Asynchrone",
       "alimentation": "Triphasé 380V"
-    }
+    },
+    "fmea_profile_code": "MOTOR_ELECTRIC",
+    "default_pm_tasks": [
+      {
+        "id": "TPL-PM-MOT05-LUB",
+        "titre": "Graissage paliers moteur asynchrone 2,2KW",
+        "action_code": "G",
+        "iso_activity_code": "LUB",
+        "strategy_type": "TIME_BASED",
+        "machine_condition": "RUNNING",
+        "type_declencheur": "CALENDRIER",
+        "frequence": "Mensuel",
+        "duree_estimee_min": 15,
+        "acceptance_criteria_template": "Température palier < 60°C ; niveau sonore normal"
+      },
+      {
+        "id": "TPL-PM-MOT05-INS",
+        "titre": "Contrôle vibratoire et alignement poulie 2,2KW",
+        "action_code": "C",
+        "iso_activity_code": "INS",
+        "strategy_type": "CONDITION_BASED",
+        "machine_condition": "SHUTDOWN",
+        "type_declencheur": "CALENDRIER",
+        "frequence": "Trimestriel",
+        "duree_estimee_min": 25,
+        "acceptance_criteria_template": "Vibration < 2.8 mm/s ; flèche courroie conforme"
+      }
+    ],
+    "default_pdr_slots": [
+      {
+        "slot_code": "PALIER_AUTO",
+        "label": "Palier auto-aligneur UCP",
+        "pdr_ref": "paliers01",
+        "qte_defaut": 1
+      }
+    ]
   },
   {
     "id_template": "TPL-MOT-ASYNC-006",
@@ -321,7 +456,43 @@
       "dimension": "",
       "type_moteur": "Asynchrone",
       "alimentation": "Triphasé 380V"
-    }
+    },
+    "fmea_profile_code": "MOTOR_ELECTRIC",
+    "default_pm_tasks": [
+      {
+        "id": "TPL-PM-MOT11-LUB",
+        "titre": "Graissage roulements moteur asynchrone 7,5KW 920 tr/min",
+        "action_code": "G",
+        "iso_activity_code": "LUB",
+        "strategy_type": "TIME_BASED",
+        "machine_condition": "RUNNING",
+        "type_declencheur": "CALENDRIER",
+        "frequence": "Mensuel",
+        "duree_estimee_min": 15,
+        "acceptance_criteria_template": "Injection 20g graisse haute température ; T° < 65°C"
+      },
+      {
+        "id": "TPL-PM-MOT11-TEST",
+        "titre": "Mesure isolement stator & serrage bornes puissance 7,5KW",
+        "action_code": "V",
+        "iso_activity_code": "TST",
+        "strategy_type": "CONDITION_BASED",
+        "machine_condition": "SHUTDOWN",
+        "type_declencheur": "COMPTEUR",
+        "seuil_compteur": 600,
+        "unite_compteur": "heures",
+        "duree_estimee_min": 30,
+        "acceptance_criteria_template": "Isolement > 100 MΩ ; déséquilibre courant inter-phases < 5%"
+      }
+    ],
+    "default_pdr_slots": [
+      {
+        "slot_code": "ROULEMENT_AV",
+        "label": "Roulement avant 6206",
+        "pdr_ref": "RLM-6206",
+        "qte_defaut": 1
+      }
+    ]
   },
   {
     "id_template": "TPL-MOT-ASYNC-012",
@@ -492,7 +663,49 @@
       "dimension": "11",
       "type_moteur": "Asynchrone",
       "alimentation": "Triphasé 380V"
-    }
+    },
+    "fmea_profile_code": "MOTOR_ELECTRIC",
+    "default_pm_tasks": [
+      {
+        "id": "TPL-PM-MOT41-LUB",
+        "titre": "Graissage paliers moteur principal 13KW 18CV",
+        "action_code": "G",
+        "iso_activity_code": "LUB",
+        "strategy_type": "TIME_BASED",
+        "machine_condition": "RUNNING",
+        "type_declencheur": "CALENDRIER",
+        "frequence": "Mensuel",
+        "duree_estimee_min": 20,
+        "acceptance_criteria_template": "Graissage 25g SKF LGMT3 ; température palier < 70°C"
+      },
+      {
+        "id": "TPL-PM-MOT41-CBM",
+        "titre": "Analyse vibratoire & contrôle isolement moteur 13KW",
+        "action_code": "C",
+        "iso_activity_code": "INS",
+        "strategy_type": "CONDITION_BASED",
+        "machine_condition": "SHUTDOWN",
+        "type_declencheur": "COMPTEUR",
+        "seuil_compteur": 500,
+        "unite_compteur": "heures",
+        "duree_estimee_min": 35,
+        "acceptance_criteria_template": "Vitesse vibratoire globale < 2.8 mm/s RMS ; R isolement > 100 MΩ"
+      }
+    ],
+    "default_pdr_slots": [
+      {
+        "slot_code": "ROULEMENT_AV",
+        "label": "Roulement principal côté poulie",
+        "pdr_ref": "RLM-22210",
+        "qte_defaut": 1
+      },
+      {
+        "slot_code": "ROULEMENT_AR",
+        "label": "Roulement arrière côté ventilateur",
+        "pdr_ref": "RLM-6206",
+        "qte_defaut": 1
+      }
+    ]
   },
   {
     "id_template": "TPL-MOT-ASYNC-074",

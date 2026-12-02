@@ -288,4 +288,59 @@ describe('Wave 1 — ISO 14224 4-Axis Failure Coding, FMEA Cascading & Root Caus
     expect(diCoded.failure_cause_code).toBe('LUB');
     expect(diCoded.maintenance_action_code).toBe('LUB');
   });
+
+  it('8) round-trips iso14224CustomCodes in LOCAL_FOLDER_SSOT (config/system_flags.json) and populates Root Cause Pareto in Demo Data', async () => {
+    const { serializeLiveStateToFolderFiles, hydrateLiveStateFromFolderFiles } = await import(
+      '../../application/folderStore/folderDataSerializer'
+    );
+    const { getFolderFilesForStorageKey } = await import(
+      '../../application/folderStore/folderStructure'
+    );
+
+    // 1. Verify STORAGE_KEYS.ISO14224_CUSTOM_CODES maps to config/system_flags.json
+    const mappedSpecs = getFolderFilesForStorageKey(STORAGE_KEYS.ISO14224_CUSTOM_CODES);
+    expect(mappedSpecs.map((s) => s.path)).toContain('config/system_flags.json');
+
+    // 2. Add a custom ISO code and serialize live state to folder files
+    useGmaoStore.getState().handleAddIso14224CustomCode({
+      category: 'mode',
+      code: 'ARC_EL',
+      label: 'Amorçage arc électrique bornier',
+      actorRole: 'ADMIN',
+      actorName: 'Admin',
+    });
+
+    const folderEntries = serializeLiveStateToFolderFiles();
+    const fileMap = new Map<string, string>();
+    for (const entry of folderEntries) {
+      if (!entry.isDirectory && typeof entry.content === 'string') {
+        fileMap.set(entry.path, entry.content);
+      }
+    }
+
+    const systemFlagsRaw = fileMap.get('config/system_flags.json');
+    expect(systemFlagsRaw).toBeDefined();
+    const parsedFlags = JSON.parse(systemFlagsRaw!);
+    expect(parsedFlags.iso14224CustomCodes?.modes).toHaveLength(1);
+    expect(parsedFlags.iso14224CustomCodes.modes[0].code).toBe('ARC_EL');
+
+    // 3. Wipe factory state and hydrate back from folder files
+    await DataGateway.clearAllForRealFactory(useGmaoStore.getState());
+    expect(useGmaoStore.getState().iso14224CustomCodes.modes).toHaveLength(0);
+
+    const report = hydrateLiveStateFromFolderFiles(fileMap);
+    expect(report.success).toBe(true);
+    expect(useGmaoStore.getState().iso14224CustomCodes.modes).toHaveLength(1);
+    expect(useGmaoStore.getState().iso14224CustomCodes.modes[0].code).toBe('ARC_EL');
+
+    // 4. Verify Demo Data loads pre-coded ISO 14224 corrective interventions for immediate Pareto display
+    DataGateway.loadDemoData(useGmaoStore.getState());
+    const demoInterventions = useGmaoStore.getState().correctiveInterventions;
+    const demoPareto =
+      CorrectiveCalculationService.computeIso14224RootCausePareto(demoInterventions);
+    expect(demoPareto.codedCount).toBeGreaterThanOrEqual(9);
+    expect(demoPareto.uncodedCount).toBeGreaterThanOrEqual(1);
+    expect(demoPareto.items.length).toBeGreaterThanOrEqual(4);
+  });
 });
+

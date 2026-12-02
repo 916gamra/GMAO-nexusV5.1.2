@@ -169,6 +169,18 @@ export interface CompTemplateMasterUpdateResult {
   createdTaskIds: string[];
 }
 
+export interface CompTemplateMountInheritanceResult {
+  ok: boolean;
+  error?: string;
+  componentId: string;
+  templateId: string;
+  machineCode: string;
+  createdCount: number;
+  skippedExistingCount: number;
+  protectedCustomizedCount: number;
+  createdTaskIds: string[];
+}
+
 export interface IPreventiveGuideCatalogItem {
   id: string | number;
   code: string;
@@ -622,6 +634,10 @@ export interface GmaoStoreState {
     templateId: string,
     options?: { actorRole?: string }
   ) => CompTemplateMasterUpdateResult;
+  handleInheritPmTasksForMountedComponent: (
+    warehouseItem: Partial<IWarehouseItem> & Record<string, unknown>,
+    options?: { actorRole?: string; actorName?: string; source?: string }
+  ) => CompTemplateMountInheritanceResult;
   handleAddAction: (
     actionData: Partial<IPreventiveActionCatalogItem> & Record<string, unknown>
   ) => IPreventiveActionCatalogItem[];

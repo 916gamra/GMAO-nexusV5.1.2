@@ -14,6 +14,8 @@ import {
 } from '../../domain/preventive/preventiveScheduleEngine';
 import {
   canPropagateCompTemplatePm,
+  instantiatePmTasksFromCompTemplate,
+  isWarehouseComponentMountedOnMachine,
   previewMasterUpdatePropagation,
   resolveCompTemplateId,
 } from '../../application/services/preventive/ComponentTemplateInheritanceService';
@@ -187,6 +189,7 @@ export type PreventiveSliceKeys = Pick<
   | 'handleDeletePreventiveExecution'
   | 'handleCreatePlanWithTasks'
   | 'handlePropagateCompTemplatePmTasks'
+  | 'handleInheritPmTasksForMountedComponent'
   | 'handleAddAction'
   | 'handleUpdateAction'
   | 'handleDeleteAction'
@@ -1394,6 +1397,154 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
       };
     },
 
+    handleInheritPmTasksForMountedComponent: (warehouseItem, options = {}) => {
+      const compId = String(
+        warehouseItem?.id_item ||
+          warehouseItem?.id ||
+          (warehouseItem as Record<string, unknown>)?.id_warehouse_item ||
+          (warehouseItem as Record<string, unknown>)?.code ||
+          ''
+      ).trim();
+      const tplId = String(
+        warehouseItem?.id_template ||
+          warehouseItem?.id_templates ||
+          (warehouseItem as Record<string, unknown>)?.id_comp_template ||
+          ''
+      ).trim();
+      const targetMachRaw = String(
+        warehouseItem?.machineId ||
+          warehouseItem?.id_machine ||
+          warehouseItem?.id_machine_actuelle ||
+          (warehouseItem as Record<string, unknown>)?.id_machine_registered ||
+          ''
+      ).trim();
+
+      const itemCat = String(warehouseItem?.item_category || 'COMPONENT')
+        .trim()
+        .toUpperCase();
+      if (itemCat !== 'COMPONENT' || !compId || !tplId || !targetMachRaw) {
+        return {
+          ok: false,
+          error: 'Élément non éligible à l’héritage PM de modèle de composant.',
+          componentId: compId,
+          templateId: tplId,
+          machineCode: targetMachRaw,
+          createdCount: 0,
+          skippedExistingCount: 0,
+          protectedCustomizedCount: 0,
+          createdTaskIds: [],
+        };
+      }
+
+      const machines = get().machines || [];
+      const targetMachine = machines.find((m) => {
+        const mKey = String(m?.id_machine_registered || m?.id || m?.code || '')
+          .trim()
+          .toUpperCase();
+        return mKey && mKey === targetMachRaw.toUpperCase();
+      });
+
+      if (
+        !targetMachine ||
+        !isWarehouseComponentMountedOnMachine(warehouseItem as any, targetMachine)
+      ) {
+        return {
+          ok: false,
+          error: 'Le composant n’est pas monté sur une machine active enregistrée.',
+          componentId: compId,
+          templateId: tplId,
+          machineCode: targetMachRaw,
+          createdCount: 0,
+          skippedExistingCount: 0,
+          protectedCustomizedCount: 0,
+          createdTaskIds: [],
+        };
+      }
+
+      const templates = get().compTemplates || [];
+      const template = templates.find(
+        (tpl) => resolveCompTemplateId(tpl).toUpperCase() === tplId.toUpperCase()
+      );
+      if (
+        !template ||
+        !Array.isArray(template.default_pm_tasks) ||
+        template.default_pm_tasks.length === 0
+      ) {
+        return {
+          ok: true,
+          componentId: compId,
+          templateId: tplId,
+          machineCode: String(
+            targetMachine.id_machine_registered || targetMachine.id || targetMachRaw
+          ).trim(),
+          createdCount: 0,
+          skippedExistingCount: 0,
+          protectedCustomizedCount: 0,
+          createdTaskIds: [],
+        };
+      }
+
+      const resolvedMachineCode = String(
+        targetMachine.id_machine_registered ||
+          targetMachine.code_machine ||
+          targetMachine.id ||
+          targetMachRaw
+      ).trim();
+
+      const existingTasks = get().preventiveTasks || [];
+      const instResult = instantiatePmTasksFromCompTemplate(
+        template,
+        targetMachine,
+        warehouseItem as any,
+        existingTasks
+      );
+      const createdTaskIds = instResult.tasksToCreate.map((t) => String(t.id));
+
+      if (instResult.tasksToCreate.length > 0) {
+        get().setPreventiveTasks([...existingTasks, ...instResult.tasksToCreate]);
+
+        const actor = resolveActiveActorContext();
+        const resolvedRole = String(options?.actorRole || actor.actorRole || 'ADMIN')
+          .trim()
+          .toUpperCase();
+        get().appendAuditEvent({
+          actorId: actor.actorId,
+          actorName: actor.actorName,
+          actorRole: resolvedRole,
+          actionType: 'COMP_TEMPLATE_PM_MOUNT_INHERITED',
+          entityType: 'WAREHOUSE_ITEM',
+          entityId: compId,
+          before: {
+            existingPreventiveTasksCount: existingTasks.length,
+          },
+          after: {
+            componentId: compId,
+            templateId: resolveCompTemplateId(template),
+            machineId: resolvedMachineCode,
+            machineCode: resolvedMachineCode,
+            createdCount: instResult.tasksToCreate.length,
+            skippedExistingCount: instResult.skippedExistingCount,
+            protectedCustomizedCount: instResult.protectedCustomizedCount,
+            createdTaskIds,
+          },
+          meta: {
+            summary: `Héritage PM au montage (${compId} ➔ ${resolvedMachineCode}) depuis ${resolveCompTemplateId(template)} : +${instResult.tasksToCreate.length} tâche(s) EN 13306 générée(s).`,
+          },
+        });
+      }
+
+      return {
+        ok: true,
+        componentId: compId,
+        templateId: resolveCompTemplateId(template),
+        machineCode: resolvedMachineCode,
+        createdCount: instResult.tasksToCreate.length,
+        skippedExistingCount: instResult.skippedExistingCount,
+        protectedCustomizedCount: instResult.protectedCustomizedCount,
+        createdTaskIds,
+      };
+    },
+
     handleAddAction: (actionData) => {
       if (!canManagePreventiveSession()) return get().preventiveActions || [];
       ActionService.saveActions(get().preventiveActions || []);
@@ -1602,6 +1753,25 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
       );
       if (syncedWarehouse !== get().warehouseItems) {
         get().setWarehouseItems(syncedWarehouse);
+        const mountedCompId = String(
+          updated.code_moteur_reel ||
+            (updated as Record<string, unknown>).id_composant ||
+            updated.ref_moteur ||
+            ''
+        )
+          .trim()
+          .toUpperCase();
+        if (mountedCompId) {
+          const mountedWhItem = syncedWarehouse.find((w) => {
+            const wKey = String(w?.id_item || w?.id || '')
+              .trim()
+              .toUpperCase();
+            return wKey === mountedCompId;
+          });
+          if (mountedWhItem) {
+            get().handleInheritPmTasksForMountedComponent(mountedWhItem as any);
+          }
+        }
       }
 
       // Sync Machine BOM Ledger (reset hours, installation date, operational status) when remounting a repaired component

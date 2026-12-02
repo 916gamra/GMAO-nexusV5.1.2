@@ -277,6 +277,30 @@ export function validateAndCommitPmCatalogBundle(
       couleur: cleanStr(row.couleur) || prev?.couleur || 'blue',
       icone: cleanStr(row.icone) || prev?.icone || 'Wrench',
       symbole: cleanStr(row.symbole) || String((prev as Record<string, unknown> | undefined)?.symbole || codeKey),
+      ...(cleanStr(row.iso_activity_code ?? prev?.iso_activity_code)
+        ? {
+            iso_activity_code: cleanStr(
+              row.iso_activity_code ?? prev?.iso_activity_code
+            ) as IPreventiveActionCatalogItem['iso_activity_code'],
+          }
+        : {}),
+      ...(cleanStr(row.strategy_type ?? prev?.strategy_type)
+        ? {
+            strategy_type: cleanStr(
+              row.strategy_type ?? prev?.strategy_type
+            ) as IPreventiveActionCatalogItem['strategy_type'],
+          }
+        : {}),
+      ...(cleanStr(row.machine_condition ?? prev?.machine_condition)
+        ? {
+            machine_condition: cleanStr(
+              row.machine_condition ?? prev?.machine_condition
+            ) as IPreventiveActionCatalogItem['machine_condition'],
+          }
+        : {}),
+      ...(cleanStr(row.acceptance_criteria ?? prev?.acceptance_criteria)
+        ? { acceptance_criteria: cleanStr(row.acceptance_criteria ?? prev?.acceptance_criteria) }
+        : {}),
       active: row.is_active !== false,
       is_active: row.is_active !== false,
       created_at: prev?.created_at || new Date().toISOString(),
@@ -699,6 +723,10 @@ export function exportPmCatalogBundle(snapshot?: {
       ...(a.outils !== undefined ? { outils: a.outils } : {}),
       ...(a.couleur ? { couleur: cleanStr(a.couleur) } : {}),
       ...(a.icone ? { icone: cleanStr(a.icone) } : {}),
+      ...(a.iso_activity_code ? { iso_activity_code: cleanStr(a.iso_activity_code) } : {}),
+      ...(a.strategy_type ? { strategy_type: cleanStr(a.strategy_type) } : {}),
+      ...(a.machine_condition ? { machine_condition: cleanStr(a.machine_condition) } : {}),
+      ...(a.acceptance_criteria ? { acceptance_criteria: cleanStr(a.acceptance_criteria) } : {}),
       is_active: (a as Record<string, unknown>).is_active !== false && (a as Record<string, unknown>).active !== false,
     })),
     guides: guides.map((g) => ({

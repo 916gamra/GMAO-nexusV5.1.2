@@ -147,6 +147,7 @@ function buildConfigFinanceCurrencyObject(): Record<string, unknown> {
 }
 
 function buildConfigSystemFlagsObject(): Record<string, unknown> {
+  const store = useGmaoStore.getState();
   return {
     startMode: storageService.getItem(STORAGE_KEYS.START_MODE) ?? 'empty',
     demoMode: Boolean(storageService.getItem(STORAGE_KEYS.DEMO_MODE)),
@@ -156,6 +157,13 @@ function buildConfigSystemFlagsObject(): Record<string, unknown> {
     storageCeilingMb: storageService.getItem(STORAGE_KEYS.STORAGE_CEILING_MB) ?? '1024',
     sharedFolderPath: storageService.getItem(STORAGE_KEYS.SHARED_FOLDER_PATH) ?? '',
     workspaceProfile: loadWorkspaceProfile(),
+    iso14224CustomCodes:
+      store.iso14224CustomCodes ??
+      storageService.getItem(STORAGE_KEYS.ISO14224_CUSTOM_CODES) ?? {
+        modes: [],
+        causes: [],
+        actions: [],
+      },
   };
 }
 
@@ -621,6 +629,9 @@ export function hydrateLiveStateFromFolderFiles(
         sortiesExterne,
         blueprints,
         auditEvents,
+        ...(systemFlagsObj?.iso14224CustomCodes !== undefined
+          ? { iso14224CustomCodes: systemFlagsObj.iso14224CustomCodes }
+          : {}),
         currencyConfig: financeCurrencyObj?.currencyConfig ?? null,
         financialBudgets: financeCurrencyObj?.financialBudgets ?? null,
       },

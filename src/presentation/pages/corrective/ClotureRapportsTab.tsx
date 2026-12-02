@@ -49,6 +49,7 @@ import { AuthorizationService } from '../../../core/security/AuthorizationServic
 import { useCurrency } from '../../../utils/currencyService';
 import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
 import InterventionReportModal from './components/InterventionReportModal';
+import { Iso14224CodeBadges } from './components/Iso14224CodingBar';
 
 export default function ClotureRapportsTab({
   interventions = [],
@@ -433,6 +434,10 @@ export default function ClotureRapportsTab({
         'PDR Utilisée (L)',
         'Marque (M)',
         'État (N)',
+        'Sous-système ISO 14224',
+        'Mode Défaillance ISO 14224',
+        'Cause Racine ISO 14224',
+        'Action ISO 14224',
       ];
       const dataRows = filteredInterventions.map((item) => {
         const pdrSummary =
@@ -458,6 +463,10 @@ export default function ClotureRapportsTab({
           pdrSummary,
           item.marque || '',
           item.etat_piece || 'Neuve',
+          item.subsystem_code || '',
+          item.failure_mode_code || '',
+          item.failure_cause_code || '',
+          item.maintenance_action_code || '',
         ];
       });
 
@@ -587,9 +596,17 @@ export default function ClotureRapportsTab({
         icon: Radio,
         sortable: true,
         render: (item) => (
-          <span className="font-bold text-slate-900 max-w-xs truncate block" title={item.anomalie}>
-            {item.anomalie || '—'}
-          </span>
+          <div className="space-y-1 max-w-xs">
+            <span className="font-bold text-slate-900 truncate block" title={item.anomalie}>
+              {item.anomalie || '—'}
+            </span>
+            <Iso14224CodeBadges
+              subsystem_code={item.subsystem_code}
+              failure_mode_code={item.failure_mode_code}
+              failure_cause_code={item.failure_cause_code}
+              maintenance_action_code={item.maintenance_action_code}
+            />
+          </div>
         ),
       },
       {

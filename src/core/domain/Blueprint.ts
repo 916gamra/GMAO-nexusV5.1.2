@@ -358,6 +358,8 @@ export function applyBlueprintPlanToActiveMachines(
 
   if (!bpId || planItems.length === 0 || activeLinkedMachines.length === 0) {
     return {
+      addedCount: 0,
+      skippedCompTemplateConflicts: 0,
       addedTasks: [] as BlueprintPreventiveTaskInput[],
       updatedTasks: Array.isArray(existingTasks) ? existingTasks : [],
       targetMachinesCount: activeLinkedMachines.length,
@@ -366,6 +368,7 @@ export function applyBlueprintPlanToActiveMachines(
 
   const currentTasks = Array.isArray(existingTasks) ? existingTasks : [];
   const addedTasks: BlueprintPreventiveTaskInput[] = [];
+  let skippedCompTemplateConflicts = 0;
   const nowIso = new Date().toISOString();
   const today = nowIso.split('T')[0];
 
@@ -452,6 +455,44 @@ export function applyBlueprintPlanToActiveMachines(
         }
       }
 
+      // Wave 2 Precedence Guard (CompTemplate > Blueprint on Component-Scoped PM Tasks):
+      // If an active CompTemplate-inherited PM task already covers the same machine + component + action/title,
+      // CompTemplate inheritance takes precedence to prevent duplicate component tasks on the machine.
+      if (compName.toLowerCase() !== 'machine entière') {
+        const hasCompTemplateInheritedTask = currentTasks.some((t) => {
+          const isCompTemplateInherited = Boolean(
+            t.inherited_from_comp_template_id || t.inheritance_key
+          );
+          if (!isCompTemplateInherited) return false;
+          if (String(t.id_machine || t.code_machine || '').trim().toUpperCase() !== machineId) {
+            return false;
+          }
+          const tCompId = normalizeToken(t.id_composant);
+          const targetCompId = normalizeToken(resolvedIdComposant || item.id_composant);
+          const sameComponent =
+            (targetCompId && tCompId && targetCompId === tCompId) ||
+            matchesExactOrBoundaryToken(t.composant || t.nom_composant, compName) ||
+            (resolvedNomComposant &&
+              matchesExactOrBoundaryToken(t.composant || t.nom_composant, resolvedNomComposant));
+          if (!sameComponent) return false;
+
+          const tAction = String(t.action_code || '').trim().toUpperCase();
+          const sameAction = tAction === actCode;
+          const sameDescription =
+            Boolean(item.description) &&
+            matchesExactOrBoundaryToken(
+              t.description || (t as Record<string, unknown>).titre,
+              item.description
+            );
+          return sameAction || sameDescription;
+        });
+
+        if (hasCompTemplateInheritedTask) {
+          skippedCompTemplateConflicts++;
+          return;
+        }
+      }
+
       // Resolve recommended PDRs from planItem.pdr_refs + Blueprint semi-hierarchical BOM (parent_component_key)
       const pdrRefSet = new Set<string>();
       if (Array.isArray(item.pdr_refs)) {
@@ -526,6 +567,7 @@ export function applyBlueprintPlanToActiveMachines(
 
   return {
     addedCount: addedTasks.length,
+    skippedCompTemplateConflicts,
     addedTasks,
     updatedTasks: [...addedTasks, ...currentTasks],
     targetMachinesCount: activeLinkedMachines.length,

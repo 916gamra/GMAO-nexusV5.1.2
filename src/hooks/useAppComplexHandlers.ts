@@ -19,6 +19,11 @@ import { AuthorizationService } from '../core/security/AuthorizationService';
 import { safeId } from '../utils/safeId';
 import { reconcileTechnicianReassignment } from '../application/services/ZoneEquipmentPhaseCService';
 import { isArchivedPersonnel } from '../application/services/ZoneOperationalAnalyticsService';
+import {
+  instantiatePmTasksFromCompTemplate,
+  isWarehouseComponentMountedOnMachine,
+  resolveCompTemplateId,
+} from '../application/services/preventive/ComponentTemplateInheritanceService';
 
 export function useAppComplexHandlers({
   zones, setZones,
@@ -2221,6 +2226,99 @@ export function useAppComplexHandlers({
     return true;
   };
 
+  const inheritPmTasksOnComponentMount = (warehouseItem: any): number => {
+    const itemCat = String(warehouseItem?.item_category || 'COMPONENT')
+      .trim()
+      .toUpperCase();
+    if (itemCat !== 'COMPONENT' || typeof setPreventiveTasks !== 'function') return 0;
+
+    const compId = String(
+      warehouseItem?.id_item ||
+        warehouseItem?.id ||
+        warehouseItem?.id_warehouse_item ||
+        warehouseItem?.code ||
+        ''
+    ).trim();
+    const tplId = String(
+      warehouseItem?.id_template ||
+        warehouseItem?.id_templates ||
+        warehouseItem?.id_comp_template ||
+        ''
+    ).trim();
+    const targetMachRaw = String(
+      warehouseItem?.machineId ||
+        warehouseItem?.id_machine ||
+        warehouseItem?.id_machine_actuelle ||
+        warehouseItem?.id_machine_registered ||
+        ''
+    ).trim();
+
+    if (!compId || !tplId || !targetMachRaw) return 0;
+
+    const targetMachine = (activeMachines || []).find((m: any) => {
+      const mKey = String(m?.id_machine_registered || m?.id || m?.code || '')
+        .trim()
+        .toUpperCase();
+      return mKey && mKey === targetMachRaw.toUpperCase();
+    });
+    if (!targetMachine || !isWarehouseComponentMountedOnMachine(warehouseItem, targetMachine)) {
+      return 0;
+    }
+
+    const template = (compTemplates || []).find(
+      (tpl: any) => resolveCompTemplateId(tpl).toUpperCase() === tplId.toUpperCase()
+    );
+    if (
+      !template ||
+      !Array.isArray(template.default_pm_tasks) ||
+      template.default_pm_tasks.length === 0
+    ) {
+      return 0;
+    }
+
+    const resolvedMachineCode = String(
+      targetMachine.id_machine_registered ||
+        targetMachine.code_machine ||
+        targetMachine.id ||
+        targetMachRaw
+    ).trim();
+
+    const currentPmTasks = Array.isArray(preventiveTasks) ? preventiveTasks : [];
+    const instRes = instantiatePmTasksFromCompTemplate(
+      template,
+      targetMachine,
+      warehouseItem,
+      currentPmTasks
+    );
+
+    if (instRes.tasksToCreate.length > 0) {
+      setPreventiveTasks((prev: any[]) => [...(prev || []), ...instRes.tasksToCreate]);
+      appendAuditEvent?.({
+        actionType: 'COMP_TEMPLATE_PM_MOUNT_INHERITED',
+        entityType: 'WAREHOUSE_ITEM',
+        entityId: compId,
+        before: {
+          existingPreventiveTasksCount: currentPmTasks.length,
+        },
+        after: {
+          componentId: compId,
+          templateId: resolveCompTemplateId(template),
+          machineId: resolvedMachineCode,
+          machineCode: resolvedMachineCode,
+          createdCount: instRes.tasksToCreate.length,
+          skippedExistingCount: instRes.skippedExistingCount,
+          protectedCustomizedCount: instRes.protectedCustomizedCount,
+          createdTaskIds: instRes.tasksToCreate.map((t) => String(t.id)),
+        },
+        meta: {
+          summary: `Héritage PM au montage (${compId} ➔ ${resolvedMachineCode}) depuis ${resolveCompTemplateId(template)} : +${instRes.tasksToCreate.length} tâche(s) EN 13306 générée(s).`,
+        },
+      });
+    }
+
+    return instRes.tasksToCreate.length;
+  };
+
   const handleAddWarehouseItem = (newItem) => {
     const codeNorm = String(newItem?.id_warehouse_item || '').trim().toUpperCase();
     const desigClean = String(newItem?.designation || '').trim();
@@ -2248,7 +2346,15 @@ export function useAppComplexHandlers({
       before: null,
       after: normalized,
     });
-    showToast?.(`Élément "${codeNorm}" enregistré dans l’entrepôt.`, 'success');
+    const inheritedCount = inheritPmTasksOnComponentMount(normalized);
+    if (inheritedCount > 0) {
+      showToast?.(
+        `Élément "${codeNorm}" enregistré et monté (+${inheritedCount} tâche(s) PM EN 13306 héritée(s) du modèle).`,
+        'success'
+      );
+    } else {
+      showToast?.(`Élément "${codeNorm}" enregistré dans l’entrepôt.`, 'success');
+    }
     return true;
   };
 
@@ -2299,6 +2405,20 @@ export function useAppComplexHandlers({
       before: beforeItem || { id_warehouse_item: idOrCode },
       after: updatedItem,
     });
+    const inheritedCount = inheritPmTasksOnComponentMount(updatedItem);
+    if (inheritedCount > 0) {
+      const targetMachineCode = String(
+        updatedItem?.machineId ||
+          updatedItem?.id_machine ||
+          updatedItem?.id_machine_actuelle ||
+          updatedItem?.id_machine_registered ||
+          ''
+      ).trim();
+      showToast?.(
+        `+${inheritedCount} tâche(s) PM EN 13306 héritée(s) du modèle pour ${updatedItem?.id_warehouse_item || idOrCode} sur ${targetMachineCode}.`,
+        'success'
+      );
+    }
   };
 
   const handleDeleteWarehouseItem = (idOrCode) => {

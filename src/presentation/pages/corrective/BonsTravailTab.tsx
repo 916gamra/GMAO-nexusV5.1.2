@@ -681,6 +681,10 @@ export default function BonsTravailTab({
         'Travail à Faire (K)',
         'PDR (L)',
         'Statut',
+        'Sous-système ISO 14224',
+        'Mode Défaillance ISO 14224',
+        'Cause Racine ISO 14224',
+        'Action ISO 14224',
       ];
       const dataRows = filteredBts.map((item) => [
         item.num_bt || '',
@@ -693,6 +697,10 @@ export default function BonsTravailTab({
         item.travail_a_faire || '',
         item.pdr || item.pdr_ref || '',
         item.statut || '',
+        String((item as unknown as Record<string, unknown>).subsystem_code || ''),
+        String((item as unknown as Record<string, unknown>).failure_mode_code || ''),
+        String((item as unknown as Record<string, unknown>).failure_cause_code || ''),
+        String((item as unknown as Record<string, unknown>).maintenance_action_code || ''),
       ]);
 
       exportTypeBWorkbook({

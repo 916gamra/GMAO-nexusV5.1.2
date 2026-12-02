@@ -682,6 +682,19 @@ export function validateAndCommitEntrepotBomBundle(
       ...(cleanStr(row.description ?? prev?.description)
         ? { description: cleanStr(row.description ?? prev?.description) }
         : {}),
+      ...(cleanStr(row.fmea_profile_code ?? prev?.fmea_profile_code)
+        ? { fmea_profile_code: cleanStr(row.fmea_profile_code ?? prev?.fmea_profile_code) }
+        : {}),
+      ...(Array.isArray(row.default_pm_tasks)
+        ? { default_pm_tasks: row.default_pm_tasks }
+        : Array.isArray(prev?.default_pm_tasks)
+        ? { default_pm_tasks: prev.default_pm_tasks }
+        : {}),
+      ...(Array.isArray(row.default_pdr_slots)
+        ? { default_pdr_slots: row.default_pdr_slots }
+        : Array.isArray(prev?.default_pdr_slots)
+        ? { default_pdr_slots: prev.default_pdr_slots }
+        : {}),
     };
 
     if (prev) {
@@ -1512,6 +1525,13 @@ export function exportEntrepotBomBundle(snapshot?: {
         ...(t.type_fixation ? { type_fixation: cleanStr(t.type_fixation) } : {}),
         ...(t.specs && typeof t.specs === 'object' ? { specs: t.specs } : {}),
         ...(t.description ? { description: cleanStr(t.description) } : {}),
+        ...(t.fmea_profile_code ? { fmea_profile_code: cleanStr(t.fmea_profile_code) } : {}),
+        ...(Array.isArray(t.default_pm_tasks) && t.default_pm_tasks.length > 0
+          ? { default_pm_tasks: t.default_pm_tasks }
+          : {}),
+        ...(Array.isArray(t.default_pdr_slots) && t.default_pdr_slots.length > 0
+          ? { default_pdr_slots: t.default_pdr_slots }
+          : {}),
       };
     }),
     partGroups: partGroups.map((g, idx) => ({

@@ -1153,7 +1153,11 @@ export default function TabMainView({
 
       {/* PHASE C: TODAY & THIS WEEK COCKPIT */}
       <PreventiveWeeklyCockpit
-        tasks={tasksWithOrphanFlag}
+        tasks={
+          selectedMachineCondition === 'ALL'
+            ? tasksWithOrphanFlag
+            : tasksWithOrphanFlag.filter((t) => t.machine_condition === selectedMachineCondition)
+        }
         machines={machines}
         technicians={technicians}
         currentWeekNumber={currentWeekNumber}
@@ -2124,7 +2128,11 @@ export default function TabMainView({
       {viewMode === 'meters' && (
         <PreventiveMetersView
           machines={machines}
-          tasks={scopedTasks}
+          tasks={
+            selectedMachineCondition === 'ALL'
+              ? scopedTasks
+              : scopedTasks.filter((t) => t.machine_condition === selectedMachineCondition)
+          }
           meterReadings={meterReadings}
           technicians={technicians}
           canExecutePreventive={canExecutePreventive}

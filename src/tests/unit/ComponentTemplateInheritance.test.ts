@@ -11,6 +11,8 @@ import {
 import type { ICompTemplate, IMachine, IWarehouseItem } from '../../types/domain';
 import type { PreventiveTaskItem } from '../../types/store';
 import { useGmaoStore } from '../../store/useGmaoStore';
+import { applyBlueprintPlanToActiveMachines } from '../../core/domain/Blueprint';
+import { DataGateway } from '../../application/DataGateway';
 
 function buildMotorTemplate(overrides: Partial<ICompTemplate> = {}): ICompTemplate {
   return {
@@ -359,4 +361,144 @@ describe('Wave 2 — EN 13306 Preventive Task Card & CompTemplate Inheritance En
       expect(resolveIsoActivityFromLegacyAction('V')).toBe('RPL');
     });
   });
+
+  describe('5. Live Mount-Time Inheritance (handleInheritPmTasksForMountedComponent)', () => {
+    it('automatically inherits EN 13306 PM tasks when a component is mounted on an active machine, logs COMP_TEMPLATE_PM_MOUNT_INHERITED audit, and is idempotent on remount', () => {
+      const tpl = buildMotorTemplate();
+      const mac = buildMachine('MAC-01');
+      const mountedMotor = buildMountedMotor('COMP-LIVE-01', 'MAC-01');
+
+      useGmaoStore.setState({
+        compTemplates: [tpl],
+        machines: [mac],
+        warehouseItems: [mountedMotor],
+        preventiveTasks: [],
+        auditEvents: [],
+      });
+
+      const firstMount = useGmaoStore
+        .getState()
+        .handleInheritPmTasksForMountedComponent(mountedMotor, {
+          actorRole: 'RESPONSABLE_MAINTENANCE',
+          actorName: 'Ingénieur Fiabilité',
+          source: 'MOUNT',
+        });
+
+      expect(firstMount.ok).toBe(true);
+      expect(firstMount.createdCount).toBe(2);
+      expect(useGmaoStore.getState().preventiveTasks).toHaveLength(2);
+
+      // Verify audit event COMP_TEMPLATE_PM_MOUNT_INHERITED was recorded
+      const mountAudit = useGmaoStore
+        .getState()
+        .auditEvents.find((ev) => ev.actionType === 'COMP_TEMPLATE_PM_MOUNT_INHERITED');
+      expect(mountAudit).toBeDefined();
+      expect(mountAudit?.entityType).toBe('WAREHOUSE_ITEM');
+      expect(mountAudit?.entityId).toBe('COMP-LIVE-01');
+      expect(mountAudit?.after).toMatchObject({
+        templateId: 'CTPL-MOT-7.5KW',
+        machineId: 'MAC-01',
+        createdCount: 2,
+      });
+
+      // Re-mounting the same component must be idempotent (0 duplicates)
+      const secondMount = useGmaoStore
+        .getState()
+        .handleInheritPmTasksForMountedComponent(mountedMotor, {
+          actorRole: 'RESPONSABLE_MAINTENANCE',
+          source: 'REMOUNT_RETURN',
+        });
+      expect(secondMount.ok).toBe(true);
+      expect(secondMount.createdCount).toBe(0);
+      expect(secondMount.skippedExistingCount).toBe(2);
+      expect(useGmaoStore.getState().preventiveTasks).toHaveLength(2);
+    });
+
+    it('skips inheritance when component is in stock (EN_RESERVE) or machine is archived', () => {
+      const tpl = buildMotorTemplate();
+      const mac = buildMachine('MAC-01');
+      const reserveMotor = buildMountedMotor('COMP-RES-01', '', 'CTPL-MOT-7.5KW', {
+        statut: 'EN_RESERVE',
+        id_machine_registered: '',
+      });
+
+      useGmaoStore.setState({
+        compTemplates: [tpl],
+        machines: [mac],
+        warehouseItems: [reserveMotor],
+        preventiveTasks: [],
+        auditEvents: [],
+      });
+
+      const res = useGmaoStore.getState().handleInheritPmTasksForMountedComponent(reserveMotor);
+      expect(res.ok).toBe(false);
+      expect(res.createdCount).toBe(0);
+      expect(useGmaoStore.getState().preventiveTasks).toHaveLength(0);
+    });
+  });
+
+  describe('6. Blueprint × CompTemplate Precedence & Conflict Guard', () => {
+    it('prevents applyBlueprintPlanToActiveMachines from creating a duplicate task when a CompTemplate-inherited task already covers the same component and action', () => {
+      const tpl = buildMotorTemplate();
+      const mac = buildMachine('MAC-01', { id_blueprint: 'BP-LINE-01' });
+      const motor = buildMountedMotor('COMP-MOT-01', 'MAC-01', 'CTPL-MOT-7.5KW', {
+        designation: 'Moteur Principal 7.5kW',
+      });
+
+      // 1. Inherit tasks from CompTemplate first (LUB -> action_code 'G' and MON -> action_code 'C')
+      const inherited = instantiatePmTasksFromCompTemplate(tpl, mac, motor, []);
+      expect(inherited.tasksToCreate).toHaveLength(2);
+
+      // 2. Apply a Blueprint plan that includes a conflicting component task ('G' on Moteur Principal)
+      //    and a non-conflicting global machine task ('N' on Machine entière)
+      const bpResult = applyBlueprintPlanToActiveMachines(
+        {
+          id_blueprint: 'BP-LINE-01',
+          preventivePlanItems: [
+            {
+              id: 'BP-ITEM-CONFLICT',
+              composant: 'Moteur Principal 7.5kW',
+              action_code: 'G',
+              frequence: 'Mensuel',
+              description: 'Graissage moteur principal',
+            },
+            {
+              id: 'BP-ITEM-GLOBAL',
+              composant: 'Machine entière',
+              action_code: 'N',
+              frequence: 'Hebdomadaire',
+              description: 'Nettoyage général châssis machine',
+            },
+          ],
+        },
+        [mac],
+        inherited.tasksToCreate,
+        [motor]
+      );
+
+      // The conflicting component task is skipped (CompTemplate takes precedence),
+      // while the global machine task is added cleanly
+      expect(bpResult.skippedCompTemplateConflicts).toBe(1);
+      expect(bpResult.addedCount).toBe(1);
+      expect(bpResult.addedTasks[0].composant).toBe('Machine entière');
+      expect(bpResult.updatedTasks).toHaveLength(3);
+    });
+  });
+
+  describe('7. Official Demo Seed CompTemplates (default_pm_tasks & default_pdr_slots Round-Trip)', () => {
+    it('preserves default_pm_tasks, default_pdr_slots, and fmea_profile_code when loading official demo data via DataGateway', () => {
+      const demoBundle = DataGateway.getOfficialDemoBundle();
+      const seededWithPm = (demoBundle.entrepotBom?.compTemplates || []).filter(
+        (t) => Array.isArray(t.default_pm_tasks) && t.default_pm_tasks.length > 0
+      );
+      expect(seededWithPm.length).toBeGreaterThanOrEqual(5);
+
+      const tpl041 = seededWithPm.find((t) => t.code_comp_template === 'TPL-MOT-ASYNC-041');
+      expect(tpl041).toBeDefined();
+      expect(tpl041?.fmea_profile_code).toBe('MOTOR_ELECTRIC');
+      expect(tpl041?.default_pm_tasks?.length).toBeGreaterThanOrEqual(2);
+      expect(tpl041?.default_pdr_slots?.length).toBeGreaterThanOrEqual(1);
+    });
+  });
 });
+

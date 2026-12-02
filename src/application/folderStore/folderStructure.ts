@@ -428,8 +428,9 @@ export const CANONICAL_CONFIG_FILES: readonly FolderFileSpec[] = [
       STORAGE_KEYS.STORAGE_CEILING_MB,
       STORAGE_KEYS.SHARED_FOLDER_PATH,
       STORAGE_KEYS.WORKSPACE_PROFILE,
+      STORAGE_KEYS.ISO14224_CUSTOM_CODES,
     ],
-    description: 'Factory start mode (empty/custom/demo), workspace mode profile, auto-mirror flags, and storage ceilings.',
+    description: 'Factory start mode (empty/custom/demo), workspace mode profile, ISO 14224 custom failure dictionary, auto-mirror flags, and storage ceilings.',
     buildEmptyBody: () => ({
       startMode: 'empty',
       demoMode: false,
@@ -439,6 +440,7 @@ export const CANONICAL_CONFIG_FILES: readonly FolderFileSpec[] = [
       storageCeilingMb: '1024',
       sharedFolderPath: '',
       workspaceProfile: null,
+      iso14224CustomCodes: { modes: [], causes: [], actions: [] },
     }),
   },
 ] as const;

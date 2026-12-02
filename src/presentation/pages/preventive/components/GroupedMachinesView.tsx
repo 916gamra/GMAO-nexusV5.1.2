@@ -423,9 +423,49 @@ export default function GroupedMachinesView({
                               }`}
                             >
                               <td className="py-2.5 px-3 font-bold text-slate-900">
-                                <div className="flex items-center gap-1.5">
-                                  <Layers className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                  <span>{task.composant || 'Organe principal'}</span>
+                                <div className="space-y-1">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <Layers className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                    <span>{task.composant || 'Organe principal'}</span>
+                                    {task.inherited_from_comp_template_id && (
+                                      <span
+                                        className="px-1.5 py-0.2 rounded text-[9.5px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200"
+                                        title={`Héritée du modèle composant ${task.inherited_from_comp_template_id}`}
+                                      >
+                                        Modèle
+                                      </span>
+                                    )}
+                                  </div>
+                                  {(task.machine_condition === 'SHUTDOWN' ||
+                                    task.machine_condition === 'RUNNING' ||
+                                    task.strategy_type === 'CONDITION_BASED' ||
+                                    task.iso_activity_code) && (
+                                    <div className="flex items-center gap-1 flex-wrap">
+                                      {task.machine_condition === 'SHUTDOWN' && (
+                                        <span
+                                          data-testid="grouped-task-shutdown-badge"
+                                          className="px-1.5 py-0.2 rounded text-[9.5px] font-bold bg-rose-50 text-rose-800 border border-rose-200"
+                                        >
+                                          Arrêt requis (SHUTDOWN)
+                                        </span>
+                                      )}
+                                      {task.machine_condition === 'RUNNING' && (
+                                        <span className="px-1.5 py-0.2 rounded text-[9.5px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                          En marche
+                                        </span>
+                                      )}
+                                      {task.strategy_type === 'CONDITION_BASED' && (
+                                        <span className="px-1.5 py-0.2 rounded text-[9.5px] font-mono font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                                          CBM
+                                        </span>
+                                      )}
+                                      {task.iso_activity_code && (
+                                        <span className="px-1.5 py-0.2 rounded text-[9.5px] font-mono font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                                          ISO:{task.iso_activity_code}
+                                        </span>
+                                      )}
+                                    </div>
+                                  )}
                                 </div>
                               </td>
 
@@ -453,8 +493,18 @@ export default function GroupedMachinesView({
                                 </div>
                               </td>
 
-                              <td className="py-2.5 px-3 text-slate-500 max-w-xs truncate">
-                                {task.consigne || task.observations || task.type_intervention || '-'}
+                              <td className="py-2.5 px-3 text-slate-500 max-w-xs">
+                                <div className="truncate" title={task.consigne || task.observations || task.type_intervention || '-'}>
+                                  {task.consigne || task.observations || task.type_intervention || '-'}
+                                </div>
+                                {task.acceptance_criteria && (
+                                  <div
+                                    className="text-[10px] font-semibold text-indigo-700 truncate mt-0.5"
+                                    title={`Critère d'acceptation EN 13306 : ${task.acceptance_criteria}`}
+                                  >
+                                    ✓ Critère : {task.acceptance_criteria}
+                                  </div>
+                                )}
                               </td>
 
                               <td className="py-2.5 px-3 text-center">

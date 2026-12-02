@@ -341,6 +341,10 @@ export interface PmCatalogActionRow {
   couleur?: string;
   icone?: string;
   symbole?: string;
+  iso_activity_code?: string;
+  strategy_type?: string;
+  machine_condition?: string;
+  acceptance_criteria?: string;
   is_active?: boolean;
   [key: string]: unknown;
 }
@@ -426,6 +430,9 @@ export interface EntrepotBomCompTemplateRow {
   type_fixation?: string;
   specs?: Record<string, unknown>;
   description?: string;
+  fmea_profile_code?: string;
+  default_pm_tasks?: ICompTemplate['default_pm_tasks'];
+  default_pdr_slots?: ICompTemplate['default_pdr_slots'];
   [key: string]: unknown;
 }
 

@@ -342,7 +342,8 @@ export function isWarehouseItemMatchingCompTemplate(
 }
 
 export function isWarehouseComponentMountedOnMachine(
-  item: Partial<IWarehouseItem> | null | undefined
+  item: Partial<IWarehouseItem> | null | undefined,
+  _machine?: Partial<IMachine> | null
 ): boolean {
   if (!item) return false;
   const machineRef = String(

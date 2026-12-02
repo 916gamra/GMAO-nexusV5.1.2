@@ -230,6 +230,8 @@ export function useGmaoState() {
     handleReviewPreventiveExecutionValidation: store.handleReviewPreventiveExecutionValidation,
     handleDeletePreventiveExecution: store.handleDeletePreventiveExecution,
     handleCreatePlanWithTasks: store.handleCreatePlanWithTasks,
+    handlePropagateCompTemplatePmTasks: store.handlePropagateCompTemplatePmTasks,
+    handleInheritPmTasksForMountedComponent: store.handleInheritPmTasksForMountedComponent,
     handleAddAction: store.handleAddAction,
     handleUpdateAction: store.handleUpdateAction,
     handleDeleteAction: store.handleDeleteAction,

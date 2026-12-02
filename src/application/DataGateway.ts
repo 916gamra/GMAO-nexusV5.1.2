@@ -356,7 +356,7 @@ export const DataGateway = {
       entrepotBom: exportEntrepotBomBundle({
         compGroups: seedCompGroups,
         compFamilies: seedCompFamilies,
-        compTemplates: seedCompTemplates,
+        compTemplates: seedCompTemplates as unknown as ICompTemplate[],
         partGroups: seedPartGroups as IPartGroup[],
         partTypes: seedPartTypes,
         partDesignations: seedPartDesignations as IPartDesignation[],
@@ -456,7 +456,9 @@ export const DataGateway = {
 
     const typedMovements = seedMouvements as unknown as IMouvement[];
 
-    const formattedCompTemplates = seedCompTemplates.map((t, idx) => {
+    const formattedCompTemplates: ICompTemplate[] = (
+      seedCompTemplates as unknown as ICompTemplate[]
+    ).map((t, idx) => {
       const rec = t as Record<string, unknown>;
       return {
         ...t,
@@ -511,7 +513,7 @@ export const DataGateway = {
     const finalActionsByPanne = validatedActionsByPanne ?? seedActionsByPanne;
 
     const { saved: validDemoCorrective } = this.saveCorrectiveInterventions(
-      seedCorrectiveInterventions,
+      seedCorrectiveInterventions as unknown as CorrectiveInterventionItem[],
       {
         machines: nextMachines,
         strict: true,
@@ -1617,7 +1619,7 @@ export const DataGateway = {
         const machineCtx = Array.isArray(rawExistingMachines) ? rawExistingMachines : [];
         // Strict FK check against currently registered machines so zero orphan BTs/DIs are ever injected
         const { saved: validInterventions } = this.saveCorrectiveInterventions(
-          seedCorrectiveInterventions,
+          seedCorrectiveInterventions as unknown as CorrectiveInterventionItem[],
           { machines: machineCtx, strict: true }
         );
         this.saveCorrectiveActionsByPanne(nextActionsByPanne);
