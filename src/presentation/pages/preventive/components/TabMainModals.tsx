@@ -16,6 +16,7 @@ import {
   ISO_ACTIVITY_CATALOG,
   ISO_ACTIVITY_LIST,
   MACHINE_CONDITION_META,
+  normalizeEn13306StrategyType,
 } from '../../../../application/services/preventive/ComponentTemplateInheritanceService';
 import PrintWorkOrderModal from './PrintWorkOrderModal';
 import SystemGeneralRoundModal, {
@@ -217,7 +218,7 @@ export default function TabMainModals({
       pdr_ref: String((selectedTaskForEdit as any).pdr_ref || ''),
       consigne: String((selectedTaskForEdit as any).consigne || (selectedTaskForEdit as any).observations || ''),
       iso_activity_code: String((selectedTaskForEdit as any).iso_activity_code || ''),
-      strategy_type: String((selectedTaskForEdit as any).strategy_type || ''),
+      strategy_type: normalizeEn13306StrategyType((selectedTaskForEdit as any).strategy_type) || '',
       machine_condition: String((selectedTaskForEdit as any).machine_condition || ''),
       acceptance_criteria: String((selectedTaskForEdit as any).acceptance_criteria || ''),
     });
@@ -293,7 +294,7 @@ export default function TabMainModals({
               selectedTaskForValidation.strategy_type) && (() => {
               const cond = selectedTaskForValidation.machine_condition as 'RUNNING' | 'SHUTDOWN' | undefined;
               const iso = selectedTaskForValidation.iso_activity_code as keyof typeof ISO_ACTIVITY_CATALOG | undefined;
-              const strat = selectedTaskForValidation.strategy_type as keyof typeof EN13306_STRATEGY_META | undefined;
+              const strat = normalizeEn13306StrategyType(selectedTaskForValidation.strategy_type);
               const criteria = String(selectedTaskForValidation.acceptance_criteria || '').trim();
               const isShutdown = cond === 'SHUTDOWN';
               return (
@@ -1037,7 +1038,7 @@ export default function TabMainModals({
                   pdr_ref: editDraft.pdr_ref.trim(),
                   consigne: editDraft.consigne.trim(),
                   iso_activity_code: editDraft.iso_activity_code || undefined,
-                  strategy_type: editDraft.strategy_type || undefined,
+                  strategy_type: normalizeEn13306StrategyType(editDraft.strategy_type),
                   machine_condition: editDraft.machine_condition || undefined,
                   acceptance_criteria: editDraft.acceptance_criteria.trim() || undefined,
                 });

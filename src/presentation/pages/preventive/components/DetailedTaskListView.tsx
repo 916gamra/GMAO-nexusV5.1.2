@@ -29,6 +29,7 @@ import {
   EN13306_STRATEGY_META,
   ISO_ACTIVITY_CATALOG,
   MACHINE_CONDITION_META,
+  normalizeEn13306StrategyType,
 } from '../../../../application/services/preventive/ComponentTemplateInheritanceService';
 import { useCurrency } from '../../../../utils/currencyService';
 import { useWorkspaceProfile } from '../../../../core/workspace/workspaceProfile';
@@ -341,13 +342,17 @@ export default function DetailedTaskListView({
                     {MACHINE_CONDITION_META[tItem.machine_condition].shortLabel}
                   </span>
                 )}
-                {tItem.strategy_type && EN13306_STRATEGY_META[tItem.strategy_type] && (
-                  <span
-                    className={`px-1.5 py-0.2 rounded text-[9.5px] font-bold border ${EN13306_STRATEGY_META[tItem.strategy_type].badgeClass}`}
-                  >
-                    {EN13306_STRATEGY_META[tItem.strategy_type].shortLabel}
-                  </span>
-                )}
+                {(() => {
+                  const normStrat = normalizeEn13306StrategyType(tItem.strategy_type);
+                  if (!normStrat) return null;
+                  return (
+                    <span
+                      className={`px-1.5 py-0.2 rounded text-[9.5px] font-bold border ${EN13306_STRATEGY_META[normStrat].badgeClass}`}
+                    >
+                      {EN13306_STRATEGY_META[normStrat].shortLabel}
+                    </span>
+                  );
+                })()}
                 {tItem.inherited_from_comp_template_id && (
                   <span
                     className="px-1.5 py-0.2 rounded text-[9.5px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200"

@@ -6,6 +6,7 @@ import {
   PreventiveTaskItem,
 } from '../../../types/store';
 import { PreventiveExecutionRecord } from '../../../types/preventive';
+import { normalizeEn13306StrategyType } from '../../../application/services/preventive/ComponentTemplateInheritanceService';
 import pmCatalogOfficialTemplate from '../../../../templates/import/PM_CATALOG.template.json';
 import {
   AcceptedStageRecord,
@@ -284,13 +285,12 @@ export function validateAndCommitPmCatalogBundle(
             ) as IPreventiveActionCatalogItem['iso_activity_code'],
           }
         : {}),
-      ...(cleanStr(row.strategy_type ?? prev?.strategy_type)
-        ? {
-            strategy_type: cleanStr(
-              row.strategy_type ?? prev?.strategy_type
-            ) as IPreventiveActionCatalogItem['strategy_type'],
-          }
-        : {}),
+      ...(() => {
+        const normalizedStrategy = normalizeEn13306StrategyType(
+          row.strategy_type ?? prev?.strategy_type
+        );
+        return normalizedStrategy ? { strategy_type: normalizedStrategy } : {};
+      })(),
       ...(cleanStr(row.machine_condition ?? prev?.machine_condition)
         ? {
             machine_condition: cleanStr(
@@ -724,7 +724,10 @@ export function exportPmCatalogBundle(snapshot?: {
       ...(a.couleur ? { couleur: cleanStr(a.couleur) } : {}),
       ...(a.icone ? { icone: cleanStr(a.icone) } : {}),
       ...(a.iso_activity_code ? { iso_activity_code: cleanStr(a.iso_activity_code) } : {}),
-      ...(a.strategy_type ? { strategy_type: cleanStr(a.strategy_type) } : {}),
+      ...(() => {
+        const normalizedStrategy = normalizeEn13306StrategyType(a.strategy_type);
+        return normalizedStrategy ? { strategy_type: normalizedStrategy } : {};
+      })(),
       ...(a.machine_condition ? { machine_condition: cleanStr(a.machine_condition) } : {}),
       ...(a.acceptance_criteria ? { acceptance_criteria: cleanStr(a.acceptance_criteria) } : {}),
       is_active: (a as Record<string, unknown>).is_active !== false && (a as Record<string, unknown>).active !== false,

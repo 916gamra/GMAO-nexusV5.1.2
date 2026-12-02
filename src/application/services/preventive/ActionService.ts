@@ -2,6 +2,7 @@ import { storageService } from '../../../utils/storageService';
 import { STORAGE_KEYS } from '../../../infrastructure/persistence/storageKeys';
 import { loadCollection } from '../../../infrastructure/persistence/migrateStorage';
 import type { IPreventiveActionCatalogItem } from '../../../types/store';
+import { normalizeEn13306StrategyType } from './ComponentTemplateInheritanceService';
 
 export const STORAGE_KEY_ACTIONS = STORAGE_KEYS.PREVENTIVE_ACTIONS;
 
@@ -40,8 +41,11 @@ export class ActionService {
     const shortLib = libelle.replace(/[^a-zA-Z0-9]/g, '').slice(0, 5).toUpperCase();
     const seq = String(current.length + 1).padStart(3, '0');
 
+    const { strategy_type: rawStrategy, ...restActionData } = actionData;
+    const normalizedStrategy = normalizeEn13306StrategyType(rawStrategy);
+
     const newAction: IPreventiveActionCatalogItem = {
-      ...actionData,
+      ...restActionData,
       id: actionData.id ?? `ACT-${code}-${shortLib}-${seq}`,
       action_id: `ACT-${code}-${shortLib}-${seq}`,
       code,
@@ -53,7 +57,7 @@ export class ActionService {
       symbole: actionData.symbole || code,
       duree_estimee_min: Number(actionData.duree_estimee_min) || 30,
       ...(actionData.iso_activity_code ? { iso_activity_code: actionData.iso_activity_code } : {}),
-      ...(actionData.strategy_type ? { strategy_type: actionData.strategy_type } : {}),
+      ...(normalizedStrategy ? { strategy_type: normalizedStrategy } : {}),
       ...(actionData.machine_condition ? { machine_condition: actionData.machine_condition } : {}),
       ...(actionData.acceptance_criteria ? { acceptance_criteria: actionData.acceptance_criteria } : {}),
       active: true,
@@ -73,7 +77,25 @@ export class ActionService {
     const current = [...adapter.getActions()];
     const idx = current.findIndex((a) => (a.action_id || a.id) === action_id);
     if (idx !== -1) {
-      current[idx] = { ...current[idx], ...updatedFields, updated_at: new Date().toISOString() };
+      const hasStrategyUpdate = Object.prototype.hasOwnProperty.call(
+        updatedFields || {},
+        'strategy_type'
+      );
+      const { strategy_type: rawStrategy, ...restUpdates } = updatedFields || {};
+      const nextItem: IPreventiveActionCatalogItem = {
+        ...current[idx],
+        ...restUpdates,
+        updated_at: new Date().toISOString(),
+      };
+      if (hasStrategyUpdate) {
+        const normalizedStrategy = normalizeEn13306StrategyType(rawStrategy);
+        if (normalizedStrategy) {
+          nextItem.strategy_type = normalizedStrategy;
+        } else {
+          delete nextItem.strategy_type;
+        }
+      }
+      current[idx] = nextItem;
       adapter.saveActions(current);
     }
     return current;

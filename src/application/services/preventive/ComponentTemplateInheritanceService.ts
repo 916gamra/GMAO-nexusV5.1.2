@@ -155,6 +155,56 @@ export function resolveAfnorActionFromIsoActivity(code?: IsoActivityCode | strin
   return ISO_ACTIVITY_CATALOG[norm]?.afnorCode || 'C';
 }
 
+const EN13306_STRATEGY_ALIASES: Readonly<Record<string, En13306StrategyType>> = {
+  SYSTEMATIC: 'SYSTEMATIC',
+  TIME_BASED: 'SYSTEMATIC',
+  TIME: 'SYSTEMATIC',
+  CALENDAR: 'SYSTEMATIC',
+  CBM: 'CBM',
+  CONDITION_BASED: 'CBM',
+  CONDITION: 'CBM',
+  CONDITIONNELLE: 'CBM',
+};
+
+/**
+ * Single Source of Truth normalizer for EN 13306 maintenance strategy codes.
+ * Maps canonical values and legacy aliases (`TIME_BASED` -> `SYSTEMATIC`,
+ * `CONDITION_BASED` -> `CBM`, etc.) and returns `undefined` for empty or unknown
+ * values without inventing a strategy.
+ */
+export function normalizeEn13306StrategyType(raw: unknown): En13306StrategyType | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const normalizedKey = raw
+    .trim()
+    .toUpperCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\s-]+/g, '_');
+  if (!normalizedKey) return undefined;
+  return EN13306_STRATEGY_ALIASES[normalizedKey];
+}
+
+/**
+ * Normalizes `strategy_type` on every task inside a `CompTemplate.default_pm_tasks` list.
+ * Omits `strategy_type` when empty/unknown rather than inventing a value.
+ */
+export function normalizeCompTemplatePmTasks(
+  tasks: ReadonlyArray<ICompTemplatePmTask> | undefined | null
+): ICompTemplatePmTask[] {
+  if (!Array.isArray(tasks)) return [];
+  return tasks.map((task) => {
+    if (!task || typeof task !== 'object') return task;
+    const { strategy_type: rawStrategy, ...rest } = task as ICompTemplatePmTask &
+      Record<string, unknown>;
+    const normalizedStrategy = normalizeEn13306StrategyType(rawStrategy);
+    return (
+      normalizedStrategy
+        ? { ...rest, strategy_type: normalizedStrategy }
+        : { ...rest }
+    ) as ICompTemplatePmTask;
+  });
+}
+
 export function resolveCompTemplateId(template: Partial<ICompTemplate> | null | undefined): string {
   if (!template) return '';
   return String(
@@ -455,10 +505,12 @@ function isExistingTaskUserCustomized(
   ) {
     return true;
   }
+  const existingStrategy = normalizeEn13306StrategyType(existing.strategy_type);
+  const candidateStrategy = normalizeEn13306StrategyType(candidate.strategy_type);
   if (
-    existing.strategy_type &&
-    candidate.strategy_type &&
-    existing.strategy_type !== candidate.strategy_type
+    existingStrategy &&
+    candidateStrategy &&
+    existingStrategy !== candidateStrategy
   ) {
     return true;
   }
@@ -559,6 +611,7 @@ export function instantiatePmTasksFromCompTemplate(
           }))
       : [];
 
+    const normalizedStrategy = normalizeEn13306StrategyType(tplTask.strategy_type);
     const taskCode = `PM-${machineCode}-${componentId}-${tplTask.iso_activity_code}-${String(idx + 1).padStart(2, '0')}`;
     const candidate: PreventiveTaskItem = {
       id: `PRV-CTPL-${inheritanceKey.replace(/[^A-Z0-9_-]/g, '_')}`,
@@ -580,7 +633,7 @@ export function instantiatePmTasksFromCompTemplate(
         : tplTask.titre.trim(),
       action_code: afnorAction,
       iso_activity_code: tplTask.iso_activity_code,
-      strategy_type: tplTask.strategy_type,
+      ...(normalizedStrategy ? { strategy_type: normalizedStrategy } : {}),
       machine_condition: tplTask.machine_condition,
       ...(acceptanceCriteria ? { acceptance_criteria: acceptanceCriteria } : {}),
       frequence,

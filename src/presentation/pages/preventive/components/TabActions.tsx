@@ -28,6 +28,7 @@ import {
   ISO_ACTIVITY_CATALOG,
   ISO_ACTIVITY_LIST,
   MACHINE_CONDITION_META,
+  normalizeEn13306StrategyType,
 } from '../../../../application/services/preventive/ComponentTemplateInheritanceService';
 
 const ICON_MAP = {
@@ -181,7 +182,7 @@ export default function TabActions({
       duree_standard: act.duree_standard || '15 min',
       outils: act.outils || '',
       iso_activity_code: act.iso_activity_code || '',
-      strategy_type: act.strategy_type || '',
+      strategy_type: normalizeEn13306StrategyType(act.strategy_type) || '',
       machine_condition: act.machine_condition || '',
       acceptance_criteria: act.acceptance_criteria || '',
     });
@@ -195,7 +196,7 @@ export default function TabActions({
     const payload = {
       ...formData,
       iso_activity_code: formData.iso_activity_code || undefined,
-      strategy_type: formData.strategy_type || undefined,
+      strategy_type: normalizeEn13306StrategyType(formData.strategy_type),
       machine_condition: formData.machine_condition || undefined,
       acceptance_criteria: formData.acceptance_criteria.trim() || undefined,
       couleur: formData.code[0]?.toLowerCase() || 'blue',
@@ -362,11 +363,15 @@ export default function TabActions({
                           {act.iso_activity_code}
                         </span>
                       )}
-                      {act.strategy_type && EN13306_STRATEGY_META[act.strategy_type] && (
-                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${EN13306_STRATEGY_META[act.strategy_type].badgeClass}`}>
-                          {EN13306_STRATEGY_META[act.strategy_type].shortLabel}
-                        </span>
-                      )}
+                      {(() => {
+                        const normStrat = normalizeEn13306StrategyType(act.strategy_type);
+                        if (!normStrat) return null;
+                        return (
+                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${EN13306_STRATEGY_META[normStrat].badgeClass}`}>
+                            {EN13306_STRATEGY_META[normStrat].shortLabel}
+                          </span>
+                        );
+                      })()}
                       {act.machine_condition && MACHINE_CONDITION_META[act.machine_condition] && (
                         <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold border ${MACHINE_CONDITION_META[act.machine_condition].badgeClass}`}>
                           {act.machine_condition === 'SHUTDOWN' ? <Power className="w-2.5 h-2.5" /> : <Play className="w-2.5 h-2.5" />}
@@ -708,8 +713,8 @@ export default function TabActions({
                       className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl font-bold"
                     >
                       <option value="">-- Aucune --</option>
-                      <option value="SYSTEMATIC">SYSTEMATIC</option>
-                      <option value="CBM">CBM</option>
+                      <option value="SYSTEMATIC">SYSTEMATIC (Systématique)</option>
+                      <option value="CBM">CBM (Conditionnelle)</option>
                     </select>
                   </div>
                   <div>

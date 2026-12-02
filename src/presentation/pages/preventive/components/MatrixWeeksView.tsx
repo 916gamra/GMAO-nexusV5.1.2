@@ -17,6 +17,10 @@ import {
 import TablePaginationCard from '../../../components/common/TablePaginationCard';
 import { useI18n } from '../../../../i18n/I18nContext';
 import { computeTaskCycleStatus } from '../../../../domain/preventive/preventiveScheduleEngine';
+import {
+  EN13306_STRATEGY_META,
+  normalizeEn13306StrategyType,
+} from '../../../../application/services/preventive/ComponentTemplateInheritanceService';
 
 const ACTION_PILL_MAP: Record<string, any> = {
   C: { bg: 'bg-blue-500/10 text-blue-800 border-blue-200/80', dot: 'bg-blue-600', label: 'Contrôle' },
@@ -676,12 +680,12 @@ export default function MatrixWeeksView({
                                       Arrêt
                                     </span>
                                   )}
-                                  {task.strategy_type === 'CONDITION_BASED' && (
+                                  {normalizeEn13306StrategyType(task.strategy_type) === 'CBM' && (
                                     <span
-                                      className="text-[9px] font-mono font-black uppercase bg-amber-100 text-amber-800 px-1 py-0.2 rounded border border-amber-200"
-                                      title="Maintenance conditionnelle (CBM)"
+                                      className={`text-[9px] font-mono font-black uppercase px-1 py-0.2 rounded border ${EN13306_STRATEGY_META.CBM.badgeClass}`}
+                                      title={EN13306_STRATEGY_META.CBM.label}
                                     >
-                                      CBM
+                                      {EN13306_STRATEGY_META.CBM.shortLabel}
                                     </span>
                                   )}
                                   {task.inherited_from_comp_template_id && (

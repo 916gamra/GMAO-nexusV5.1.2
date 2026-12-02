@@ -4,12 +4,18 @@ import {
   canPropagateCompTemplatePm,
   instantiatePmTasksFromCompTemplate,
   interpolateAcceptanceCriteria,
+  normalizeEn13306StrategyType,
   previewMasterUpdatePropagation,
   resolveIsoActivityFromLegacyAction,
   resolveTemplateNameplateSummary,
 } from '../../application/services/preventive/ComponentTemplateInheritanceService';
+import { ActionService } from '../../application/services/preventive/ActionService';
+import {
+  validateAndCommitEntrepotBomBundle,
+  validateAndCommitPmCatalogBundle,
+} from '../../services/import/unifiedImportPipeline';
 import type { ICompTemplate, IMachine, IWarehouseItem } from '../../types/domain';
-import type { PreventiveTaskItem } from '../../types/store';
+import type { IPreventiveActionCatalogItem, PreventiveTaskItem } from '../../types/store';
 import { useGmaoStore } from '../../store/useGmaoStore';
 import { applyBlueprintPlanToActiveMachines } from '../../core/domain/Blueprint';
 import { DataGateway } from '../../application/DataGateway';
@@ -500,5 +506,221 @@ describe('Wave 2 — EN 13306 Preventive Task Card & CompTemplate Inheritance En
       expect(tpl041?.default_pdr_slots?.length).toBeGreaterThanOrEqual(1);
     });
   });
+
+  describe('8. EN 13306 strategy_type Canonical Normalization (SSOT)', () => {
+    it('normalizes canonical values, legacy tokens, aliases, and returns undefined for empty/unknown without inventing', () => {
+      // Canonical passthrough
+      expect(normalizeEn13306StrategyType('SYSTEMATIC')).toBe('SYSTEMATIC');
+      expect(normalizeEn13306StrategyType('CBM')).toBe('CBM');
+
+      // Mandatory legacy mappings
+      expect(normalizeEn13306StrategyType('TIME_BASED')).toBe('SYSTEMATIC');
+      expect(normalizeEn13306StrategyType('CONDITION_BASED')).toBe('CBM');
+
+      // Case, whitespace, hyphen, and documented aliases
+      expect(normalizeEn13306StrategyType(' time_based ')).toBe('SYSTEMATIC');
+      expect(normalizeEn13306StrategyType('time-based')).toBe('SYSTEMATIC');
+      expect(normalizeEn13306StrategyType('TIME')).toBe('SYSTEMATIC');
+      expect(normalizeEn13306StrategyType('CALENDAR')).toBe('SYSTEMATIC');
+      expect(normalizeEn13306StrategyType(' condition_based ')).toBe('CBM');
+      expect(normalizeEn13306StrategyType('CONDITION')).toBe('CBM');
+      expect(normalizeEn13306StrategyType('Conditionnelle')).toBe('CBM');
+
+      // Empty / unknown must return undefined (never invent)
+      expect(normalizeEn13306StrategyType('')).toBeUndefined();
+      expect(normalizeEn13306StrategyType('   ')).toBeUndefined();
+      expect(normalizeEn13306StrategyType(null)).toBeUndefined();
+      expect(normalizeEn13306StrategyType(undefined)).toBeUndefined();
+      expect(normalizeEn13306StrategyType(42)).toBeUndefined();
+      expect(normalizeEn13306StrategyType('RUN_TO_FAILURE')).toBeUndefined();
+      expect(normalizeEn13306StrategyType('UNKNOWN_STRATEGY')).toBeUndefined();
+    });
+
+    it('normalizes legacy strategy_type values during CompTemplate inheritance and omits unknown ones', () => {
+      const legacyTpl = buildMotorTemplate({
+        id_templates: 'CTPL-LEGACY-STRAT',
+        default_pm_tasks: [
+          {
+            id: 'LEG-T1',
+            titre: 'Graissage périodique',
+            iso_activity_code: 'LUB',
+            strategy_type: 'TIME_BASED' as unknown as 'SYSTEMATIC',
+            machine_condition: 'RUNNING',
+            frequence: 'Mensuel',
+          },
+          {
+            id: 'LEG-T2',
+            titre: 'Analyse vibratoire',
+            iso_activity_code: 'MON',
+            strategy_type: 'CONDITION_BASED' as unknown as 'CBM',
+            machine_condition: 'RUNNING',
+            frequence: 'Trimestriel',
+          },
+          {
+            id: 'LEG-T3',
+            titre: 'Inspection générale sans stratégie valide',
+            iso_activity_code: 'INS',
+            strategy_type: 'INVALID_VAL' as unknown as 'SYSTEMATIC',
+            machine_condition: 'SHUTDOWN',
+            frequence: 'Annuel',
+          },
+        ],
+      });
+
+      const res = instantiatePmTasksFromCompTemplate(
+        legacyTpl,
+        buildMachine('MAC-01'),
+        buildMountedMotor('COMP-LEG-STRAT', 'MAC-01', 'CTPL-LEGACY-STRAT'),
+        []
+      );
+
+      expect(res.tasksToCreate).toHaveLength(3);
+      expect(res.tasksToCreate[0].strategy_type).toBe('SYSTEMATIC');
+      expect(res.tasksToCreate[1].strategy_type).toBe('CBM');
+      expect(res.tasksToCreate[2].strategy_type).toBeUndefined();
+      expect('strategy_type' in res.tasksToCreate[2]).toBe(false);
+
+      // No created task may ever retain legacy tokens
+      const rawStrategies = res.tasksToCreate.map((t) => String(t.strategy_type || ''));
+      expect(rawStrategies).not.toContain('TIME_BASED');
+      expect(rawStrategies).not.toContain('CONDITION_BASED');
+    });
+
+    it('normalizes strategy_type on Type A imports (PM_CATALOG & ENTREPOT_BOM) and ActionService CRUD', () => {
+      const pmReport = validateAndCommitPmCatalogBundle(
+        {
+          bundleType: 'PM_CATALOG',
+          actions: [
+            {
+              code_action: 'G',
+              libelle: 'Graissage',
+              iso_activity_code: 'LUB',
+              strategy_type: 'TIME_BASED',
+              machine_condition: 'RUNNING',
+            },
+            {
+              code_action: 'C',
+              libelle: 'Contrôle',
+              iso_activity_code: 'INS',
+              strategy_type: 'CONDITION_BASED',
+              machine_condition: 'RUNNING',
+            },
+            {
+              code_action: 'N',
+              libelle: 'Nettoyage',
+              iso_activity_code: 'CLN',
+              strategy_type: 'UNRECOGNIZED',
+            },
+          ],
+          guides: [],
+        },
+        { mode: 'MERGE', dryRun: true, existingPreventiveActions: [], existingPreventiveGuides: [] }
+      );
+      expect(pmReport.success).toBe(true);
+      const actG = pmReport.staging.nextActions.find((a) => a.code === 'G');
+      const actC = pmReport.staging.nextActions.find((a) => a.code === 'C');
+      const actN = pmReport.staging.nextActions.find((a) => a.code === 'N');
+      expect(actG?.strategy_type).toBe('SYSTEMATIC');
+      expect(actC?.strategy_type).toBe('CBM');
+      expect(actN?.strategy_type).toBeUndefined();
+
+      const bomReport = validateAndCommitEntrepotBomBundle(
+        {
+          bundleType: 'ENTREPOT_BOM',
+          compGroups: [{ code_comp_group: 'GRP-MOT', libelle: 'Moteurs' }],
+          compFamilies: [
+            { code_comp_family: 'FAM-MOT', code_comp_group: 'GRP-MOT', libelle: 'Moteurs AC' },
+          ],
+          compTemplates: [
+            {
+              code_comp_template: 'TPL-MOT-NORM',
+              code_comp_family: 'FAM-MOT',
+              libelle: 'Moteur Normalisé',
+              default_pm_tasks: [
+                {
+                  id: 'PM-1',
+                  titre: 'Graissage',
+                  iso_activity_code: 'LUB',
+                  strategy_type: 'TIME_BASED' as unknown as 'SYSTEMATIC',
+                  machine_condition: 'RUNNING',
+                },
+                {
+                  id: 'PM-2',
+                  titre: 'Mesure',
+                  iso_activity_code: 'MON',
+                  strategy_type: 'CONDITION_BASED' as unknown as 'CBM',
+                  machine_condition: 'RUNNING',
+                },
+              ],
+            },
+          ],
+        },
+        { mode: 'MERGE', dryRun: true }
+      );
+      expect(bomReport.success).toBe(true);
+      const importedTpl = bomReport.staging.nextCompTemplates.find(
+        (t) => t.id_templates === 'TPL-MOT-NORM'
+      );
+      expect(importedTpl?.default_pm_tasks?.map((t) => t.strategy_type)).toEqual([
+        'SYSTEMATIC',
+        'CBM',
+      ]);
+
+      // ActionService create & update normalization
+      let memoryActions: IPreventiveActionCatalogItem[] = [];
+      const adapter = {
+        getActions: () => memoryActions,
+        saveActions: (next: IPreventiveActionCatalogItem[]) => {
+          memoryActions = next;
+        },
+      };
+      ActionService.addAction(
+        {
+          id: 'ACT-NORM-1',
+          code: 'X',
+          libelle: 'Test Legacy',
+          strategy_type: 'TIME_BASED' as unknown as 'SYSTEMATIC',
+        },
+        adapter
+      );
+      expect(memoryActions[0].strategy_type).toBe('SYSTEMATIC');
+
+      const createdActionId = String(memoryActions[0].action_id || memoryActions[0].id);
+
+      ActionService.updateAction(
+        createdActionId,
+        { strategy_type: 'CONDITION_BASED' as unknown as 'CBM' },
+        adapter
+      );
+      expect(memoryActions[0].strategy_type).toBe('CBM');
+
+      ActionService.updateAction(
+        createdActionId,
+        { strategy_type: '' as unknown as 'CBM' },
+        adapter
+      );
+      expect(memoryActions[0].strategy_type).toBeUndefined();
+    });
+
+    it('guarantees official demo seeds only expose canonical EN 13306 strategy_type values (SYSTEMATIC | CBM)', () => {
+      const demoBundle = DataGateway.getOfficialDemoBundle();
+      const allowed = new Set(['SYSTEMATIC', 'CBM']);
+
+      for (const action of demoBundle.pmCatalog.actions || []) {
+        if (action.strategy_type !== undefined) {
+          expect(allowed.has(action.strategy_type)).toBe(true);
+        }
+      }
+
+      for (const tpl of demoBundle.entrepotBom?.compTemplates || []) {
+        for (const task of tpl.default_pm_tasks || []) {
+          if (task.strategy_type !== undefined) {
+            expect(allowed.has(task.strategy_type)).toBe(true);
+          }
+        }
+      }
+    });
+  });
 });
+
 

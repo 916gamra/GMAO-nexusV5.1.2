@@ -16,6 +16,7 @@ import {
   canPropagateCompTemplatePm,
   instantiatePmTasksFromCompTemplate,
   isWarehouseComponentMountedOnMachine,
+  normalizeEn13306StrategyType,
   previewMasterUpdatePropagation,
   resolveCompTemplateId,
 } from '../../application/services/preventive/ComponentTemplateInheritanceService';
@@ -360,17 +361,33 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
         Boolean(prevTask?.inherited_from_comp_template_id) &&
         specOverrideKeys.some((key) => Object.prototype.hasOwnProperty.call(updates || {}, key));
 
+      const hasStrategyUpdate = Object.prototype.hasOwnProperty.call(
+        updates || {},
+        'strategy_type'
+      );
+      const { strategy_type: rawStrategy, ...restUpdates } = updates || {};
+      const normalizedStrategy = hasStrategyUpdate
+        ? normalizeEn13306StrategyType(rawStrategy)
+        : undefined;
+
       get().setPreventiveTasks((prev) =>
-        (prev || []).map((t) =>
-          String(t.id) === String(id)
-            ? {
-                ...t,
-                ...updates,
-                ...(touchesInheritedSpec ? { is_customized_override: true } : {}),
-                updated_at: new Date().toISOString(),
-              }
-            : t
-        )
+        (prev || []).map((t) => {
+          if (String(t.id) !== String(id)) return t;
+          const nextTask: PreventiveTaskItem = {
+            ...t,
+            ...restUpdates,
+            ...(touchesInheritedSpec ? { is_customized_override: true } : {}),
+            updated_at: new Date().toISOString(),
+          };
+          if (hasStrategyUpdate) {
+            if (normalizedStrategy) {
+              nextTask.strategy_type = normalizedStrategy;
+            } else {
+              delete nextTask.strategy_type;
+            }
+          }
+          return nextTask;
+        })
       );
       if (prevTask) {
         const actor = resolveActiveActorContext();

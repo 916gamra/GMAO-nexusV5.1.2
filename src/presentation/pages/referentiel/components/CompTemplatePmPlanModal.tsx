@@ -31,6 +31,7 @@ import {
   NAMEPLATE_PLACEHOLDER_CHIPS,
   canPropagateCompTemplatePm,
   interpolateAcceptanceCriteria,
+  normalizeEn13306StrategyType,
   previewMasterUpdatePropagation,
   resolveCompTemplateId,
   resolveTemplateNameplateSummary,
@@ -192,7 +193,7 @@ export default function CompTemplatePmPlanModal({
       id: taskDraft.id || `CTPM-${Date.now().toString(36).toUpperCase()}-${pmTasks.length + 1}`,
       titre,
       iso_activity_code: taskDraft.iso_activity_code,
-      strategy_type: taskDraft.strategy_type,
+      strategy_type: normalizeEn13306StrategyType(taskDraft.strategy_type) || 'SYSTEMATIC',
       machine_condition: taskDraft.machine_condition,
       frequence: taskDraft.frequence || 'Mensuel',
       ...(Number.isFinite(meterNum) && meterNum > 0 ? { compteur_seuil_intervalle: meterNum } : {}),
@@ -219,7 +220,7 @@ export default function CompTemplatePmPlanModal({
       id: task.id,
       titre: task.titre,
       iso_activity_code: task.iso_activity_code || 'INS',
-      strategy_type: task.strategy_type || 'SYSTEMATIC',
+      strategy_type: normalizeEn13306StrategyType(task.strategy_type) || 'SYSTEMATIC',
       machine_condition: task.machine_condition || 'RUNNING',
       frequence: task.frequence || 'Mensuel',
       compteur_seuil_intervalle:
@@ -574,7 +575,8 @@ export default function CompTemplatePmPlanModal({
                 <div className="space-y-2">
                   {pmTasks.map((task) => {
                     const isoMeta = ISO_ACTIVITY_CATALOG[task.iso_activity_code] || ISO_ACTIVITY_CATALOG.INS;
-                    const stratMeta = EN13306_STRATEGY_META[task.strategy_type] || EN13306_STRATEGY_META.SYSTEMATIC;
+                    const normStrategy = normalizeEn13306StrategyType(task.strategy_type);
+                    const stratMeta = normStrategy ? EN13306_STRATEGY_META[normStrategy] : undefined;
                     const condMeta = MACHINE_CONDITION_META[task.machine_condition] || MACHINE_CONDITION_META.RUNNING;
                     const resolvedCriteria = interpolateAcceptanceCriteria(
                       task.acceptance_criteria_template,
@@ -590,9 +592,11 @@ export default function CompTemplatePmPlanModal({
                             <span className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-black border ${isoMeta.badgeClass}`}>
                               {isoMeta.code}
                             </span>
-                            <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${stratMeta.badgeClass}`}>
-                              {stratMeta.shortLabel}
-                            </span>
+                            {stratMeta && (
+                              <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${stratMeta.badgeClass}`}>
+                                {stratMeta.shortLabel}
+                              </span>
+                            )}
                             <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${condMeta.badgeClass}`}>
                               {task.machine_condition === 'SHUTDOWN' ? (
                                 <Power className="w-2.5 h-2.5" />

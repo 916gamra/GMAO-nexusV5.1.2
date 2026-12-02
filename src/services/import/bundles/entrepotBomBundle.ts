@@ -8,6 +8,7 @@ import {
   IPartGroup,
   IPartType,
 } from '../../../types/domain';
+import { normalizeCompTemplatePmTasks } from '../../../application/services/preventive/ComponentTemplateInheritanceService';
 import entrepotBomOfficialTemplate from '../../../../templates/import/ENTREPOT_BOM.template.json';
 import {
   AcceptedStageRecord,
@@ -686,9 +687,9 @@ export function validateAndCommitEntrepotBomBundle(
         ? { fmea_profile_code: cleanStr(row.fmea_profile_code ?? prev?.fmea_profile_code) }
         : {}),
       ...(Array.isArray(row.default_pm_tasks)
-        ? { default_pm_tasks: row.default_pm_tasks }
+        ? { default_pm_tasks: normalizeCompTemplatePmTasks(row.default_pm_tasks) }
         : Array.isArray(prev?.default_pm_tasks)
-        ? { default_pm_tasks: prev.default_pm_tasks }
+        ? { default_pm_tasks: normalizeCompTemplatePmTasks(prev.default_pm_tasks) }
         : {}),
       ...(Array.isArray(row.default_pdr_slots)
         ? { default_pdr_slots: row.default_pdr_slots }
@@ -1527,7 +1528,7 @@ export function exportEntrepotBomBundle(snapshot?: {
         ...(t.description ? { description: cleanStr(t.description) } : {}),
         ...(t.fmea_profile_code ? { fmea_profile_code: cleanStr(t.fmea_profile_code) } : {}),
         ...(Array.isArray(t.default_pm_tasks) && t.default_pm_tasks.length > 0
-          ? { default_pm_tasks: t.default_pm_tasks }
+          ? { default_pm_tasks: normalizeCompTemplatePmTasks(t.default_pm_tasks) }
           : {}),
         ...(Array.isArray(t.default_pdr_slots) && t.default_pdr_slots.length > 0
           ? { default_pdr_slots: t.default_pdr_slots }

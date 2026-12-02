@@ -25,6 +25,10 @@ import {
   EMPTY_ISO14224_CUSTOM_CODES,
   normalizeIso14224CustomCodes,
 } from '../domain/corrective/iso14224FailureCatalog';
+import {
+  normalizeCompTemplatePmTasks,
+  normalizeEn13306StrategyType,
+} from './services/preventive/ComponentTemplateInheritanceService';
 import type { GmaoStoreSetters } from '../types/store';
 import type { IAuditEvent } from '../types/audit';
 import {
@@ -350,7 +354,13 @@ export const DataGateway = {
       },
       pmCatalog: {
         bundleType: 'PM_CATALOG',
-        actions: seedPreventiveActions as unknown as PmCatalogActionRow[],
+        actions: (seedPreventiveActions as unknown as PmCatalogActionRow[]).map((a) => {
+          const { strategy_type: rawStrategy, ...rest } = a;
+          const normalizedStrategy = normalizeEn13306StrategyType(rawStrategy);
+          return normalizedStrategy
+            ? { ...rest, strategy_type: normalizedStrategy }
+            : { ...rest };
+        }),
         guides: seedPreventiveGuides as unknown as PmCatalogGuideRow[],
       },
       entrepotBom: exportEntrepotBomBundle({
@@ -464,6 +474,9 @@ export const DataGateway = {
         ...t,
         id_templates:
           t.id_templates || t.id_template || (rec.id_comp_template as string | undefined) || `TPL-${idx + 1}`,
+        ...(Array.isArray(t.default_pm_tasks) && t.default_pm_tasks.length > 0
+          ? { default_pm_tasks: normalizeCompTemplatePmTasks(t.default_pm_tasks) }
+          : {}),
       };
     });
 

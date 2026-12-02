@@ -18,6 +18,10 @@ import {
   Trash2,
 } from 'lucide-react';
 import { computeTaskCycleStatus } from '../../../../domain/preventive/preventiveScheduleEngine';
+import {
+  EN13306_STRATEGY_META,
+  normalizeEn13306StrategyType,
+} from '../../../../application/services/preventive/ComponentTemplateInheritanceService';
 import { useCurrency } from '../../../../utils/currencyService';
 import { useWorkspaceProfile } from '../../../../core/workspace/workspaceProfile';
 
@@ -436,36 +440,47 @@ export default function GroupedMachinesView({
                                       </span>
                                     )}
                                   </div>
-                                  {(task.machine_condition === 'SHUTDOWN' ||
-                                    task.machine_condition === 'RUNNING' ||
-                                    task.strategy_type === 'CONDITION_BASED' ||
-                                    task.iso_activity_code) && (
-                                    <div className="flex items-center gap-1 flex-wrap">
-                                      {task.machine_condition === 'SHUTDOWN' && (
-                                        <span
-                                          data-testid="grouped-task-shutdown-badge"
-                                          className="px-1.5 py-0.2 rounded text-[9.5px] font-bold bg-rose-50 text-rose-800 border border-rose-200"
-                                        >
-                                          Arrêt requis (SHUTDOWN)
-                                        </span>
-                                      )}
-                                      {task.machine_condition === 'RUNNING' && (
-                                        <span className="px-1.5 py-0.2 rounded text-[9.5px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                                          En marche
-                                        </span>
-                                      )}
-                                      {task.strategy_type === 'CONDITION_BASED' && (
-                                        <span className="px-1.5 py-0.2 rounded text-[9.5px] font-mono font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                                          CBM
-                                        </span>
-                                      )}
-                                      {task.iso_activity_code && (
-                                        <span className="px-1.5 py-0.2 rounded text-[9.5px] font-mono font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                                          ISO:{task.iso_activity_code}
-                                        </span>
-                                      )}
-                                    </div>
-                                  )}
+                                  {(() => {
+                                    const normStrategy = normalizeEn13306StrategyType(task.strategy_type);
+                                    if (
+                                      task.machine_condition !== 'SHUTDOWN' &&
+                                      task.machine_condition !== 'RUNNING' &&
+                                      normStrategy !== 'CBM' &&
+                                      !task.iso_activity_code
+                                    ) {
+                                      return null;
+                                    }
+                                    return (
+                                      <div className="flex items-center gap-1 flex-wrap">
+                                        {task.machine_condition === 'SHUTDOWN' && (
+                                          <span
+                                            data-testid="grouped-task-shutdown-badge"
+                                            className="px-1.5 py-0.2 rounded text-[9.5px] font-bold bg-rose-50 text-rose-800 border border-rose-200"
+                                          >
+                                            Arrêt requis (SHUTDOWN)
+                                          </span>
+                                        )}
+                                        {task.machine_condition === 'RUNNING' && (
+                                          <span className="px-1.5 py-0.2 rounded text-[9.5px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                            En marche
+                                          </span>
+                                        )}
+                                        {normStrategy === 'CBM' && (
+                                          <span
+                                            className={`px-1.5 py-0.2 rounded text-[9.5px] font-mono font-bold border ${EN13306_STRATEGY_META.CBM.badgeClass}`}
+                                            title={EN13306_STRATEGY_META.CBM.label}
+                                          >
+                                            {EN13306_STRATEGY_META.CBM.shortLabel}
+                                          </span>
+                                        )}
+                                        {task.iso_activity_code && (
+                                          <span className="px-1.5 py-0.2 rounded text-[9.5px] font-mono font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                                            ISO:{task.iso_activity_code}
+                                          </span>
+                                        )}
+                                      </div>
+                                    );
+                                  })()}
                                 </div>
                               </td>
 
