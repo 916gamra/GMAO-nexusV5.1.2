@@ -1,8 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Package, CheckCircle2, X, MapPin, Boxes } from 'lucide-react';
 import CustomSelect from '../../components/common/CustomSelect';
 import { getGroupId } from '../../../domain/stock/pdrHierarchyService';
 import { useCurrency } from '../../../utils/currencyService';
+import { useGmaoStore } from '../../../store/useGmaoStore';
+import { StockMdmAssistantBar } from './components/StockMdmAssistantBar';
 
 export default function EditArticleModal({
   isOpen,
@@ -10,9 +12,12 @@ export default function EditArticleModal({
   article,
   types = [],
   pdrGroups = [],
+  stockItems: propStockItems,
   onUpdateArticle,
 }: any) {
   const { symbol: currencySymbol } = useCurrency();
+  const storeStockItems = useGmaoStore((s) => s.rawStock || []);
+  const effectiveStockItems = Array.isArray(propStockItems) ? propStockItems : storeStockItems;
   const [form, setForm] = useState({
     ref: article?.ref || '',
     designation: article?.designation || '',
@@ -59,6 +64,19 @@ export default function EditArticleModal({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
+
+  const { selectedTypeLabel, selectedGroupLabel } = useMemo(() => {
+    const matchedType = (types || []).find(
+      (t: any) => (t.id_type || t.libelle) === form.id_type
+    );
+    const typeLabel = String(matchedType?.libelle || form.id_type || '').trim();
+    const gId = form.id_group || getGroupId(matchedType);
+    const matchedGroup = (pdrGroups || []).find(
+      (g: any) => String(g.id || '') === String(gId || '')
+    );
+    const groupLabel = String(matchedGroup?.libelle || '').trim();
+    return { selectedTypeLabel: typeLabel, selectedGroupLabel: groupLabel };
+  }, [types, pdrGroups, form.id_type, form.id_group]);
 
   if (!isOpen || !article) return null;
 
@@ -142,6 +160,7 @@ export default function EditArticleModal({
               </label>
               <input
                 type="text"
+                data-testid="edit-article-designation-input"
                 placeholder="Désignation de la pièce"
                 value={form.designation}
                 onChange={(e) => setForm({ ...form, designation: e.target.value })}
@@ -150,6 +169,21 @@ export default function EditArticleModal({
               />
             </div>
           </div>
+
+          <StockMdmAssistantBar
+            groupLabel={selectedGroupLabel}
+            typeLabel={selectedTypeLabel}
+            refValue={form.ref}
+            designation={form.designation}
+            refConstructeur={form.ref_constructeur}
+            codeEquivalents={form.code_equivalents}
+            stockItems={effectiveStockItems}
+            excludeId={article.id}
+            excludeRef={article.ref}
+            onApplyStandardDesignation={(formatted) =>
+              setForm((prev) => ({ ...prev, designation: formatted }))
+            }
+          />
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>

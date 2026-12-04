@@ -207,13 +207,23 @@ export class PlanService {
     const startNum = parseInt(startWeek.replace('S', ''), 10) || 1;
     const planning = {};
 
-    let step = 1;
-    if (frequency === 'Hebdo') step = 1;
-    else if (frequency === 'Bi-hebdo' || frequency === 'Bimensuel') step = 2;
-    else if (frequency === 'Mensuel') step = 4;
-    else if (frequency === 'Trimestriel') step = 12;
-    else if (frequency === 'Semestriel') step = 26;
-    else if (frequency === 'Annuel') step = 52;
+    const norm = String(frequency || 'Mensuel').trim().toLowerCase();
+    let step = 4;
+    if (norm.includes('bi-hebdo') || norm.includes('bimensuel') || norm.includes('bi-mensuel') || norm === '2s') {
+      step = 2;
+    } else if (norm.includes('hebdo') || norm === '1s') {
+      step = 1;
+    } else if (norm.includes('bimestr') || norm === '2m') {
+      step = 8;
+    } else if (norm.includes('trimestr') || norm === '3m') {
+      step = 12;
+    } else if (norm.includes('semestr') || norm === '6m') {
+      step = 26;
+    } else if (norm.includes('annuel') || norm === '1a' || norm === '12m') {
+      step = 52;
+    } else if (norm.includes('mensuel') || norm === '1m') {
+      step = 4;
+    }
 
     for (let w = startNum; w <= 52; w += step) {
       planning[`S${w}`] = actionCode;

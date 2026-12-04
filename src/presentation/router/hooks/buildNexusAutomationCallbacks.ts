@@ -1,5 +1,7 @@
 import type { IMachine } from '../../../types/domain';
 import type { MachineElement, PreventiveTaskItem } from '../../../types/store';
+import { useGmaoStore } from '../../../store/useGmaoStore';
+import { mapIntervalDaysToStandardFrequency } from '../../../domain/corrective/services/CorrectiveCalculationService';
 
 export interface NexusAutomationDeps {
   machines: IMachine[];
@@ -19,6 +21,16 @@ export interface PreventiveRecommendationInput {
   anomalie?: string;
   titre?: string;
   zone?: string;
+  frequence?: string;
+  targetLabel?: string;
+  targetRef?: string;
+  failureModeCode?: string;
+  empiricalMtbfDays?: number | null;
+  recommendedIntervalDays?: number;
+  recommendedFrequencyCode?: string;
+  recommendedFrequencyLabel?: string;
+  recommendedPlanFrequency?: string;
+  mtbfFormula?: string;
   suggestedIntervalDays?: number;
   recommendation?: string;
   recommendedAction?: string;
@@ -313,11 +325,13 @@ export function buildNexusAutomationCallbacks(deps: NexusAutomationDeps) {
     if (!machineId || typeof handleCreatePlanWithTasks !== 'function') {
       return { created: false };
     }
-    const anomClean = String(recOrTask?.anomalie || recOrTask?.titre || 'inspection_generale')
+    const rawTarget = String(
+      recOrTask?.targetLabel || recOrTask?.anomalie || recOrTask?.titre || 'inspection_generale'
+    )
       .replace(/^Maintenance Préventive Ciblée\s*:\s*/i, '')
       .replace(/_/g, ' ')
       .trim();
-    const composantName = `Contrôle ${anomClean}`;
+    const composantName = `Contrôle ${rawTarget}`;
     const alreadyExists = (preventiveTasks || []).some(
       (t) =>
         String(t.id_machine || '').trim().toUpperCase() === machineId &&
@@ -331,27 +345,71 @@ export function buildNexusAutomationCallbacks(deps: NexusAutomationDeps) {
     );
     const zoneId = matchedMachine?.id_zone_default || matchedMachine?.id_zone || recOrTask?.zone || 'Atelier';
     const resolvedTech = matchedMachine?.technician || matchedMachine?.technicien || 'Technicien';
+
+    const intervalDays =
+      recOrTask?.recommendedIntervalDays ?? recOrTask?.suggestedIntervalDays ?? null;
+    const mappedFreq =
+      intervalDays && Number.isFinite(Number(intervalDays))
+        ? mapIntervalDaysToStandardFrequency(Number(intervalDays))
+        : null;
+    const resolvedFrequency =
+      recOrTask?.recommendedPlanFrequency ||
+      mappedFreq?.planFrequency ||
+      recOrTask?.frequence ||
+      'Mensuel';
+
+    const justificationNote =
+      recOrTask?.mtbfFormula ||
+      recOrTask?.description ||
+      `Contrôle préventif systématique (${rawTarget})`;
+
     handleCreatePlanWithTasks(
       {
         id_machine: machineId,
         nom_machine: matchedMachine?.designation || `Machine ${machineId}`,
         id_zone: zoneId,
         id_technicien: resolvedTech,
-        semaine_cible: 'S1',
-        description: recOrTask?.description || `Plan préventif ciblé (${anomClean}) pour ${machineId}`,
+        semaine_cible: getCurrentIsoWeekKey(),
+        description: recOrTask?.description || `Plan préventif MTBF (${rawTarget}) pour ${machineId}`,
       },
       [
         {
           composant: composantName,
           action_code: 'C',
-          frequence: 'Mensuel',
+          frequence: resolvedFrequency,
           duree_estimee: '20 min',
           priorite: 'Haute',
-          consigne: recOrTask?.description || `Contrôle préventif systématique (${anomClean})`,
+          iso_activity_code: 'INS',
+          strategy_type: 'SYSTEMATIC',
+          consigne: justificationNote,
         },
       ]
     );
-    return { created: true };
+
+    const store = useGmaoStore.getState();
+    if (typeof store?.appendAuditEvent === 'function') {
+      store.appendAuditEvent({
+        actionType: 'PREVENTIVE_MTBF_PROPOSAL_ADOPTED',
+        entityType: 'PREVENTIVE_PLAN',
+        entityId: `${machineId}:${composantName}`,
+        before: {
+          empiricalMtbfDays: recOrTask?.empiricalMtbfDays ?? null,
+          failureModeCode: recOrTask?.failureModeCode || null,
+        },
+        after: {
+          machineId,
+          composant: composantName,
+          frequence: resolvedFrequency,
+          recommendedIntervalDays: intervalDays,
+          recommendedFrequencyCode: recOrTask?.recommendedFrequencyCode || mappedFreq?.code || '1M',
+        },
+        meta: {
+          summary: justificationNote,
+        },
+      });
+    }
+
+    return { created: true, frequence: resolvedFrequency };
   };
 
   return {

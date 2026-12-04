@@ -35,6 +35,13 @@ import { useCurrency } from '../../../utils/currencyService';
 import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
 import { useGmaoStore } from '../../../store/useGmaoStore';
 import { computeTechnicianShiftWorkload } from '../../../domain/workforce/workforceCapacityService';
+import {
+  buildCriticalityUpgradePatch,
+  computeAutoCriticalityProposals,
+  type AutoCriticalityProposal,
+} from '../../../domain/stock/autoCriticalityService';
+import { AutoCriticalityProposalsCard } from '../../components/stock/AutoCriticalityProposalsCard';
+import type { IStockItem } from '../../../types/domain';
 
 export default function AnalyseCorrectiveTab({
   interventions = [],
@@ -57,9 +64,12 @@ export default function AnalyseCorrectiveTab({
   const { user } = useAuth();
   const canManagePreventive =
     Boolean(user) && AuthorizationService.hasPermission(user, 'preventive.manage');
+  const canEditStock =
+    Boolean(user) && AuthorizationService.hasPermission(user, 'stock.edit');
   const [selectedAssetClass, setSelectedAssetClass] = useState<'ALL' | 'PRODUCTION' | 'SYSTEM_GENERAL'>('ALL');
   const [selectedZone, setSelectedZone] = useState('ALL');
   const [selectedTypePanne, setSelectedTypePanne] = useState('ALL');
+  const [mtbfWindowDays, setMtbfWindowDays] = useState<number>(365);
   const [periodFilter, setPeriodFilter] = useState<PeriodFilterState>({ preset: 'ALL' });
   const [rawParetoDimension, setParetoDimension] = useState<ParetoDimension>('COUNT');
   const paretoDimension: ParetoDimension =
@@ -186,13 +196,22 @@ export default function AnalyseCorrectiveTab({
     });
   }, [interventions, selectedAssetClass, selectedZone, selectedTypePanne, periodFilter, machineMap]);
 
-  // Dynamic 90-day rolling preventive recommendations scoped to current filters
+  // Wave 4.1: Item-Level Mathematical MTBF -> PM recommendations scoped to current filters
   const dynamicRecommendations = useMemo(() => {
     return CorrectiveCalculationService.detectPreventiveRecommendations(filteredInterventions, {
-      windowDays: 90,
+      windowDays: mtbfWindowDays,
       minRecurrences: 3,
     });
-  }, [filteredInterventions]);
+  }, [filteredInterventions, mtbfWindowDays]);
+
+  // Wave 4.2: Auto-Criticality ABC proposals (12-month stoppages joined with rawStock — read-only until approved)
+  const autoCriticalityProposals = useMemo(() => {
+    return computeAutoCriticalityProposals(filteredInterventions, stockItems as IStockItem[], {
+      windowDays: 365,
+      minStoppages: 2,
+      minDowntimeMinutes: 240,
+    });
+  }, [filteredInterventions, stockItems]);
 
   // 3D Pareto Anomalies (Frequency | Downtime | TCO Cost)
   const dynamicParetoAnomalies = useMemo(() => {
@@ -510,29 +529,40 @@ export default function AnalyseCorrectiveTab({
     };
   }, [filteredInterventions, activeMachinesForKpi, periodFilter, stockMap, machineMap, technicianMap]);
 
-  // Generate intelligent preventive task from recommendation
-  const handleAdoptRecommendation = (rec) => {
+  // Wave 4.1: Explicit adoption of MTBF -> PM proposal (Proposal -> User Confirm -> Audited Plan Creation)
+  const handleAdoptRecommendation = (rec: (typeof dynamicRecommendations)[number]) => {
     if (!canManagePreventive) {
       showToast?.('Droits insuffisants pour créer un plan préventif.', 'warning');
       return;
     }
     if (onAddPreventiveTask) {
       const result = onAddPreventiveTask({
-        titre: `Maintenance Préventive Ciblée : ${rec.anomalie}`,
+        titre: `Maintenance Préventive Ciblée : ${rec.targetLabel || rec.anomalie}`,
         code_machine: rec.code_machine,
+        anomalie: rec.anomalie,
+        targetLabel: rec.targetLabel,
+        targetRef: rec.targetRef,
+        failureModeCode: rec.failureModeCode,
         zone: rec.zone || 'Atelier',
-        frequence: 'MENSUEL',
+        frequence: rec.recommendedPlanFrequency || 'Mensuel',
+        recommendedPlanFrequency: rec.recommendedPlanFrequency,
+        recommendedFrequencyCode: rec.recommendedFrequencyCode,
+        recommendedFrequencyLabel: rec.recommendedFrequencyLabel,
+        recommendedIntervalDays: rec.recommendedIntervalDays,
+        suggestedIntervalDays: rec.recommendedIntervalDays,
+        empiricalMtbfDays: rec.empiricalMtbfDays,
+        mtbfFormula: rec.mtbfFormula,
         priorite: 'HAUTE',
-        description: `Plan préventif généré suite à la détection de ${rec.count} pannes récurrentes (${rec.anomalie}) sur la machine ${rec.code_machine}.`,
+        description: rec.mtbfFormula || rec.recommendedAction,
       });
       if (result && result.duplicate) {
         showToast?.(
-          `Un plan préventif existe déjà pour ${rec.code_machine} (${rec.anomalie})`,
+          `Un plan préventif existe déjà pour ${rec.code_machine} (${rec.targetLabel || rec.anomalie})`,
           'info'
         );
       } else {
         showToast?.(
-          `Plan préventif créé avec succès pour ${rec.code_machine} (${rec.anomalie})`,
+          `Plan préventif ${rec.recommendedFrequencyLabel} (${rec.recommendedFrequencyCode}) créé pour ${rec.code_machine} (${rec.targetLabel || rec.anomalie})`,
           'success'
         );
       }
@@ -540,6 +570,64 @@ export default function AnalyseCorrectiveTab({
         onNavigateToTab('preventive');
       }
     }
+  };
+
+  // Wave 4.2: Explicit human approval to upgrade Class B/C -> Class A (never modifies stock quantities)
+  const handleApproveCriticalityUpgrade = (proposal: AutoCriticalityProposal) => {
+    if (!canEditStock) {
+      showToast?.('Droits insuffisants pour modifier la criticité ABC du stock.', 'warning');
+      return;
+    }
+    const store = useGmaoStore.getState();
+    const currentList = (store.rawStock || []) as IStockItem[];
+    const targetItem = currentList.find(
+      (item) =>
+        String(item.id) === String(proposal.stockItemId) ||
+        String(item.ref || '').trim().toUpperCase() === proposal.ref.toUpperCase()
+    );
+    if (!targetItem) {
+      showToast?.(`Article ${proposal.ref} introuvable dans le stock.`, 'warning');
+      return;
+    }
+
+    const { updatedItem, auditBefore, auditAfter } = buildCriticalityUpgradePatch(
+      targetItem,
+      proposal
+    );
+
+    store.setRawStock((prev) =>
+      prev.map((item) =>
+        String(item.id) === String(targetItem.id) ||
+        String(item.ref || '').trim().toUpperCase() === targetItem.ref.toUpperCase()
+          ? updatedItem
+          : item
+      )
+    );
+    store.setDesignations((prev) =>
+      prev.map((d) =>
+        String(d.ref || '').trim().toUpperCase() === targetItem.ref.toUpperCase()
+          ? { ...d, criticite: 'A' }
+          : d
+      )
+    );
+    store.appendAuditEvent({
+      actionType: 'STOCK_AUTO_CRITICALITY_UPGRADED',
+      entityType: 'STOCK_ITEM',
+      entityId: targetItem.ref,
+      before: auditBefore,
+      after: auditAfter,
+      meta: {
+        summary: proposal.justification,
+        stoppageCount: proposal.stoppageCount,
+        totalDowntimeMinutes: proposal.totalDowntimeMinutes,
+        affectedMachines: proposal.affectedMachines,
+      },
+    });
+
+    showToast?.(
+      `Article ${proposal.ref} promu en Classe A (Criticité ABC validée & journalisée).`,
+      'success'
+    );
   };
 
   const handleExportParetoExcel = () => {
@@ -1392,58 +1480,114 @@ export default function AnalyseCorrectiveTab({
         </div>
       )}
 
-      {/* 5. Intelligent Preventive Maintenance Generator */}
-      <div className="bg-gradient-to-br from-amber-500/10 via-amber-500/5 to-transparent rounded-3xl border border-amber-200 p-6 shadow-sm space-y-4">
-        <div className="flex items-center justify-between">
+      {/* 5. Wave 4.1 — Closed-Loop Reliability: Item-Level Mathematical MTBF -> PM Engine */}
+      <div
+        data-testid="mtbf-pm-recommendations-panel"
+        className="bg-gradient-to-br from-amber-500/10 via-amber-500/5 to-transparent rounded-3xl border border-amber-200 p-6 shadow-sm space-y-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-2xl bg-amber-500/20 border border-amber-300 flex items-center justify-center text-amber-800 shadow-2xs">
+            <div className="w-9 h-9 rounded-2xl bg-amber-500/20 border border-amber-300 flex items-center justify-center text-amber-800 shadow-2xs shrink-0">
               <Sparkles className="w-5 h-5 text-amber-700" />
             </div>
             <div>
               <h3 className="text-sm font-black text-slate-900 tracking-tight">
-                Générateur de Recommandations Préventives (Anti-Pannes Récurrentes)
+                Moteur Fiabilité MTBF ➔ Préventif (Facteur de sécurité 0,8 × MTBF)
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                Fenêtre glissante de 90 jours : si une machine subit ≥ 3 pannes sur la période récente, le système propose automatiquement une action préventive ciblée.
+                Analyse chronologique par (Machine, Organe/PDR, Mode ISO 14224) : dès ≥ 3 pannes observées, calcule le MTBF empirique et propose un intervalle PM calibré à 80% du MTBF.
               </p>
             </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 bg-white/90 border border-amber-200 rounded-xl p-1 text-[11px] font-bold">
+            {[
+              { label: '90j', value: 90 },
+              { label: '180j', value: 180 },
+              { label: '12 mois', value: 365 },
+              { label: 'Tout', value: 0 },
+            ].map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => setMtbfWindowDays(opt.value)}
+                className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                  mtbfWindowDays === opt.value
+                    ? 'bg-amber-600 text-white shadow-2xs'
+                    : 'text-slate-600 hover:bg-amber-50'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
           </div>
         </div>
 
         {dynamicRecommendations.length === 0 ? (
           <div className="bg-white/80 rounded-2xl border border-amber-200/70 p-4 text-xs text-slate-600 font-medium">
-            Aucune récurrence critique (≥ 3 pannes sur les 90 derniers jours) détectée sur le périmètre filtré.
+            Aucune récurrence critique (≥ 3 pannes sur un même organe/PDR) détectée sur la fenêtre sélectionnée ({mtbfWindowDays > 0 ? `${mtbfWindowDays} derniers jours` : 'historique complet'}).
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-2">
-            {dynamicRecommendations.slice(0, 3).map((rec, idx) => (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-1">
+            {dynamicRecommendations.slice(0, 6).map((rec, idx) => (
               <div
-                key={idx}
+                key={`${rec.code_machine}-${rec.targetRef}-${rec.failureModeCode || idx}`}
+                data-testid={`mtbf-rec-card-${rec.code_machine}`}
                 className="bg-white rounded-2xl border border-amber-200/90 p-4 shadow-xs space-y-3 flex flex-col justify-between"
               >
-                <div>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-mono font-black text-slate-900">{rec.code_machine}</span>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-rose-100 text-rose-800">
-                      {rec.count} récurrences (90j)
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="font-mono font-black text-slate-900">{rec.code_machine}</span>
+                      {rec.failureModeCode && (
+                        <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-800 border border-blue-200 font-mono text-[9.5px] font-black">
+                          {rec.failureModeCode}
+                        </span>
+                      )}
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-rose-100 text-rose-800 shrink-0">
+                      {rec.count} pannes
                     </span>
                   </div>
-                  <p className="text-xs font-semibold text-slate-700 mt-1">
-                    Anomalie : <span className="text-amber-800">{rec.anomalie}</span>
+
+                  <p className="text-xs font-bold text-slate-800 truncate" title={rec.targetLabel}>
+                    Cible : <span className="text-amber-800">{rec.targetLabel}</span>
                   </p>
-                  <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
-                    {rec.recommendedAction || rec.recommendation}
+
+                  <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-mono">
+                    {rec.empiricalMtbfDays !== null ? (
+                      <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-800 border border-slate-200 font-bold">
+                        MTBF : {rec.empiricalMtbfDays} j
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-600 border border-slate-200 font-semibold">
+                        Repli récurrence
+                      </span>
+                    )}
+                    <span className="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-black">
+                      PM : {rec.recommendedIntervalDays} j ({rec.recommendedFrequencyCode} · {rec.recommendedFrequencyLabel})
+                    </span>
+                    {rec.empiricalMtbfHours !== null && rec.recommendedIntervalHours !== null && (
+                      <span className="px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-200 font-bold">
+                        Compteur : {rec.recommendedIntervalHours}h
+                      </span>
+                    )}
+                  </div>
+
+                  <p className="text-[11px] text-slate-600 leading-relaxed bg-amber-50/60 border border-amber-100 rounded-xl px-2.5 py-2">
+                    {rec.mtbfFormula}
                   </p>
                 </div>
 
                 {canManagePreventive && (
                   <button
                     type="button"
+                    data-testid={`adopt-mtbf-rec-${rec.code_machine}`}
                     onClick={() => handleAdoptRecommendation(rec)}
                     className="w-full py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs transition cursor-pointer shadow-sm shadow-amber-600/25 flex items-center justify-center gap-1.5 active:scale-95"
                   >
                     <CheckCircle className="w-3.5 h-3.5" />
-                    <span>Créer la Tâche Préventive</span>
+                    <span>Créer PM ({rec.recommendedFrequencyLabel})</span>
                     <ArrowRight className="w-3 h-3" />
                   </button>
                 )}
@@ -1452,6 +1596,13 @@ export default function AnalyseCorrectiveTab({
           </div>
         )}
       </div>
+
+      {/* 6. Wave 4.2 — Auto-Criticality Proposals (ABC Governance: Class B/C -> Class A) */}
+      <AutoCriticalityProposalsCard
+        proposals={autoCriticalityProposals}
+        canApprove={canEditStock}
+        onApprove={handleApproveCriticalityUpgrade}
+      />
     </div>
   );
 }

@@ -35,8 +35,17 @@ export const DEFAULT_PREVENTIVE_LABOR_RATE_MAD = 35;
 export function resolveFrequencyDays(frequence?: string): number {
   const f = String(frequence || 'Mensuel').trim().toLowerCase();
   if (f.includes('jour') || f.includes('quotid') || f === '1j') return 1;
-  if ((f.includes('bi') && f.includes('hebdo')) || f.includes('bimensuel') || f === '14j' || f === '2s') return 14;
+  if (
+    (f.includes('bi') && f.includes('hebdo')) ||
+    f.includes('bimensuel') ||
+    f.includes('bi-mensuel') ||
+    f === '14j' ||
+    f === '2s'
+  ) {
+    return 14;
+  }
   if (f.includes('hebdo') || f === '7j' || f === '1s') return 7;
+  if (f.includes('bimestr') || f === '2m' || f === '60j') return 60;
   if (f.includes('trimestr') || f === '3m' || f === '90j') return 90;
   if (f.includes('semestr') || f === '6m' || f === '180j') return 180;
   if (f.includes('annuel') || f === '1a' || f === '12m' || f === '365j') return 365;

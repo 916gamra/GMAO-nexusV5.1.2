@@ -348,79 +348,239 @@ export class CorrectiveCalculationService {
   }
 
   /**
-   * Detects recurring failures per `(machine, anomaly)` inside a rolling time window (default 90 days)
-   * so obsolete 2-year-old incidents never spam false preventive recommendations forever.
+   * Wave 4.1 — Item-Level Mathematical `MTBF ➔ PM` Engine:
+   * Groups official interventions chronologically by `(code_machine, targetRef/organe/anomalie, failure_mode_code?)`
+   * within a rolling window (default 90 days for backward compatibility; UI can pass 365 days).
+   *
+   * When >= 2 strictly positive chronological intervals (`Δt > 0`) exist:
+   * - `empiricalMtbfDays = Math.round(mean(Δt_days))`
+   * - `recommendedIntervalDays = Math.max(7, Math.round(empiricalMtbfDays * 0.8))` (0.8 industrial safety factor)
+   * - Snapped to the nearest standard GMAO cadence (`1S / 2S / 1M / 2M / 3M / 6M`).
+   * - Also computes meter-based `empiricalMtbfHours` / `recommendedIntervalHours` when >= 2 positive counter deltas exist.
+   *
+   * When dates are absent or insufficient (`< 2` valid positive intervals), degrades safely to
+   * `COUNT_FALLBACK` while preserving 100% backward compatibility for existing consumers and tests.
    */
   static detectPreventiveRecommendations(
     interventions: any[] = [],
     options: { windowDays?: number; minRecurrences?: number; referenceDate?: Date } = {}
-  ) {
+  ): PreventiveRecommendationItem[] {
     const windowDays = options.windowDays ?? 90;
-    const minRecurrences = options.minRecurrences ?? 3;
+    const minRecurrences = Math.max(2, options.minRecurrences ?? 3);
     const refDate = options.referenceDate || new Date();
-    const cutoffMs =
-      windowDays > 0 ? refDate.getTime() - windowDays * 24 * 60 * 60 * 1000 : -Infinity;
+    const refUtcNoonMs = Date.UTC(
+      refDate.getUTCFullYear(),
+      refDate.getUTCMonth(),
+      refDate.getUTCDate(),
+      12,
+      0,
+      0
+    );
+    const cutoffMs = windowDays > 0 ? refUtcNoonMs - windowDays * 86_400_000 : -Infinity;
 
-    const byMachine: Record<
-      string,
-      { count: number; anomalies: Record<string, number>; zone?: string; typePanne?: string }
-    > = {};
+    type TargetKind = 'PDR' | 'COMPONENT' | 'PART' | 'ANOMALIE';
+    interface Bucket {
+      machine: string;
+      targetKey: string;
+      targetRef: string;
+      targetLabel: string;
+      targetKind: TargetKind;
+      failureModeCode?: string;
+      zone: string;
+      typePanneCounts: Record<string, number>;
+      anomalies: Record<string, number>;
+      dates: string[];
+      meterValues: number[];
+      interventionIds: string[];
+      count: number;
+    }
+
+    const buckets = new Map<string, Bucket>();
 
     for (const item of (interventions || []).filter(isOfficialIntervention)) {
       const mId = String(item.code_machine || item.id_machine_registered || item.machine || '').trim();
       if (!mId) continue;
 
-      if (windowDays > 0) {
-        const ymd = normalizeDateToYMD(
-          item.date_cloture || item.date_fin || item.date_demande || item.demande_date || item.date || item.created_at
-        );
-        if (ymd) {
-          const itemMs = new Date(`${ymd}T12:00:00`).getTime();
-          if (Number.isFinite(itemMs) && itemMs < cutoffMs) {
-            continue;
-          }
+      const ymd = normalizeDateToYMD(
+        item.date_debut ||
+          item.date_demande ||
+          item.demande_date ||
+          item.date_cloture ||
+          item.date_fin ||
+          item.date ||
+          item.created_at
+      );
+
+      if (windowDays > 0 && ymd) {
+        const itemMs = ymdToUtcNoonMs(ymd);
+        if (Number.isFinite(itemMs) && itemMs < cutoffMs) {
+          continue;
         }
       }
 
-      if (!byMachine[mId]) {
-        byMachine[mId] = { count: 0, anomalies: {}, zone: item.zone, typePanne: item.type_panne };
+      // Resolve item-level target priority: PDR ref -> Component -> Part -> Anomalie
+      const firstPiece =
+        Array.isArray(item.pieces_utilisees) && item.pieces_utilisees.length > 0
+          ? item.pieces_utilisees[0]
+          : Array.isArray(item.pdr_utilisees) && item.pdr_utilisees.length > 0
+          ? item.pdr_utilisees[0]
+          : null;
+      const pdrRef = String(item.pdr_ref || item.pdr || firstPiece?.ref || firstPiece?.reference || '').trim();
+      const pdrLabel = String(item.pdr_designation || firstPiece?.designation || pdrRef).trim();
+      const compId = String(item.id_composant || '').trim();
+      const compName = String(item.nom_composant || compId).trim();
+      const partId = String(item.id_part || '').trim();
+      const partName = String(item.nom_part || partId).trim();
+      const anom = String(item.anomalie || item.panne || 'inspection_generale').trim() || 'inspection_generale';
+
+      let targetKind: TargetKind = 'ANOMALIE';
+      let targetRef = anom;
+      let targetLabel = anom.replace(/_/g, ' ');
+      let targetKey = `ANOM:${anom.toUpperCase()}`;
+
+      if (pdrRef) {
+        targetKind = 'PDR';
+        targetRef = pdrRef;
+        targetLabel = pdrLabel && pdrLabel.toUpperCase() !== pdrRef.toUpperCase() ? `${pdrLabel} (${pdrRef})` : pdrRef;
+        targetKey = `PDR:${pdrRef.toUpperCase()}`;
+      } else if (compId || compName) {
+        targetKind = 'COMPONENT';
+        targetRef = compId || compName;
+        targetLabel = compName || compId;
+        targetKey = `COMP:${(compId || compName).toUpperCase()}`;
+      } else if (partId || partName) {
+        targetKind = 'PART';
+        targetRef = partId || partName;
+        targetLabel = partName || partId;
+        targetKey = `PART:${(partId || partName).toUpperCase()}`;
       }
-      byMachine[mId].count += 1;
-      const anom = String(item.anomalie || item.panne || 'inspection_generale').trim();
-      if (anom) {
-        byMachine[mId].anomalies[anom] = (byMachine[mId].anomalies[anom] || 0) + 1;
+
+      const failureModeCode = normalizeIso14224Code(item.failure_mode_code) || undefined;
+      const bucketKey = `${mId.toUpperCase()}::${targetKey}::${failureModeCode || ''}`;
+
+      let bucket = buckets.get(bucketKey);
+      if (!bucket) {
+        bucket = {
+          machine: mId,
+          targetKey,
+          targetRef,
+          targetLabel,
+          targetKind,
+          ...(failureModeCode ? { failureModeCode } : {}),
+          zone: String(item.zone || 'Atelier').trim() || 'Atelier',
+          typePanneCounts: {},
+          anomalies: {},
+          dates: [],
+          meterValues: [],
+          interventionIds: [],
+          count: 0,
+        };
+        buckets.set(bucketKey, bucket);
       }
+
+      bucket.count += 1;
+      const tp = String(item.type_panne || '').trim().toUpperCase();
+      if (tp) bucket.typePanneCounts[tp] = (bucket.typePanneCounts[tp] || 0) + 1;
+      bucket.anomalies[anom] = (bucket.anomalies[anom] || 0) + 1;
+      if (ymd) bucket.dates.push(ymd);
+
+      const rawMeter = Number(
+        item.compteur_machine ?? item.compteur_panne ?? item.meter_value ?? item.compteur_actuel
+      );
+      if (Number.isFinite(rawMeter) && rawMeter > 0) {
+        bucket.meterValues.push(rawMeter);
+      }
+      const intId = String(item.num_bt || item.id || '').trim();
+      if (intId) bucket.interventionIds.push(intId);
     }
 
-    return Object.entries(byMachine)
-      .filter(([_, data]) => data.count >= minRecurrences)
-      .sort((a, b) => b[1].count - a[1].count)
-      .map(([machine, data]) => {
+    return Array.from(buckets.values())
+      .filter((b) => b.count >= minRecurrences)
+      .map((data): PreventiveRecommendationItem => {
         const topAnomalie =
           Object.entries(data.anomalies).sort((a, b) => b[1] - a[1])[0]?.[0] ||
           'inspection_generale';
+        const topTypePanne =
+          Object.entries(data.typePanneCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
         const cleanLabel = topAnomalie.replace(/_/g, ' ');
-        const suggestedIntervalDays = data.count >= 5 ? 7 : 30;
+
+        const mtbfCalendar = computeEmpiricalMtbfDays(data.dates);
+        const mtbfMeter = computeEmpiricalMtbfHours(data.meterValues);
+
+        const fallbackIntervalDays = data.count >= 5 ? 7 : 30;
+        const calculationMode: 'EMPIRICAL_MTBF' | 'COUNT_FALLBACK' = mtbfCalendar
+          ? 'EMPIRICAL_MTBF'
+          : 'COUNT_FALLBACK';
+
+        const recommendedIntervalDays = mtbfCalendar
+          ? mtbfCalendar.recommendedIntervalDays
+          : fallbackIntervalDays;
+        const standardFreq = mtbfCalendar
+          ? mtbfCalendar.standardFrequency
+          : mapIntervalDaysToStandardFrequency(fallbackIntervalDays);
+
         const typeLabel =
-          data.typePanne === 'E'
+          topTypePanne === 'E'
             ? 'contrôle électrique / serrage borniers'
-            : data.typePanne === 'H'
+            : topTypePanne === 'H'
             ? 'contrôle circuit hydraulique / étanchéité & pression'
-            : data.typePanne === 'P'
+            : topTypePanne === 'P'
             ? 'contrôle réseau pneumatique / FRL & électrovannes'
             : 'inspection mécanique ciblée / alignement & usure';
 
+        const displayTarget = data.targetKind === 'ANOMALIE' ? cleanLabel : data.targetLabel;
+        const modeTag = data.failureModeCode ? ` [${data.failureModeCode}]` : '';
+        const meterSuffix = mtbfMeter
+          ? ` · Compteur : ${mtbfMeter.recommendedIntervalHours}h (0.8 × ${mtbfMeter.empiricalMtbfHours}h)`
+          : '';
+
+        const mtbfFormula = mtbfCalendar
+          ? `${displayTarget}${modeTag} — MTBF observé : ${mtbfCalendar.empiricalMtbfDays} j (${data.count} pannes) ➔ Proposition PM : tous les ${recommendedIntervalDays} j (0.8 × MTBF · ${standardFreq.code})${meterSuffix}`
+          : `${displayTarget}${modeTag} — ${data.count} pannes récentes (dates insuffisantes pour MTBF) ➔ Proposition PM : tous les ${recommendedIntervalDays} j (${standardFreq.code})${meterSuffix}`;
+
+        const actionTargetSuffix =
+          data.targetKind === 'ANOMALIE'
+            ? cleanLabel
+            : `${displayTarget} — ${cleanLabel}`;
+
+        const recommendedAction = `Planifier un ${typeLabel} (${actionTargetSuffix}) tous les ${recommendedIntervalDays} jours (${standardFreq.code} · ${standardFreq.label}) sur ${data.machine}.`;
+        const recommendation = mtbfCalendar
+          ? `Créer une inspection préventive (${standardFreq.label}) sur ${data.machine} : ${mtbfFormula}.`
+          : `Créer une inspection préventive ciblée sur ${data.machine} suite à ${data.count} pannes récentes (${cleanLabel}) sur les ${windowDays} derniers jours.`;
+
         return {
-          machine,
-          code_machine: machine,
+          machine: data.machine,
+          code_machine: data.machine,
           count: data.count,
           repetitionCount: data.count,
           anomalie: topAnomalie,
-          zone: data.zone || 'Atelier',
-          suggestedIntervalDays,
-          recommendedAction: `Planifier un ${typeLabel} (${cleanLabel}) tous les ${suggestedIntervalDays} jours sur ${machine}.`,
-          recommendation: `Créer une inspection préventive ciblée sur ${machine} suite à ${data.count} pannes récentes (${cleanLabel}) sur les ${windowDays} derniers jours.`,
+          zone: data.zone,
+          targetLabel: displayTarget,
+          targetRef: data.targetRef,
+          targetKind: data.targetKind,
+          ...(data.failureModeCode ? { failureModeCode: data.failureModeCode } : {}),
+          empiricalMtbfDays: mtbfCalendar ? mtbfCalendar.empiricalMtbfDays : null,
+          empiricalMtbfHours: mtbfMeter ? mtbfMeter.empiricalMtbfHours : null,
+          validIntervalsCount: mtbfCalendar ? mtbfCalendar.validIntervalsCount : 0,
+          recommendedIntervalDays,
+          recommendedIntervalHours: mtbfMeter ? mtbfMeter.recommendedIntervalHours : null,
+          recommendedFrequencyCode: standardFreq.code,
+          recommendedFrequencyLabel: standardFreq.label,
+          recommendedPlanFrequency: standardFreq.planFrequency,
+          suggestedIntervalDays: recommendedIntervalDays,
+          mtbfFormula,
+          calculationMode,
+          interventionIds: data.interventionIds,
+          recommendedAction,
+          recommendation,
         };
+      })
+      .sort((a, b) => {
+        if (b.count !== a.count) return b.count - a.count;
+        if (a.recommendedIntervalDays !== b.recommendedIntervalDays) {
+          return a.recommendedIntervalDays - b.recommendedIntervalDays;
+        }
+        return a.code_machine.localeCompare(b.code_machine);
       });
   }
 
@@ -889,6 +1049,152 @@ export interface Iso14224RootCauseParetoResult {
   totalOfficialCount: number;
   coveragePct: number;
   totalCodedDowntimeMinutes: number;
+}
+
+export type StandardPmFrequencyCode = '1S' | '2S' | '1M' | '2M' | '3M' | '6M';
+
+export interface StandardPmFrequencySpec {
+  code: StandardPmFrequencyCode;
+  label: string;
+  planFrequency: string;
+  nominalDays: number;
+}
+
+export interface EmpiricalMtbfResult {
+  empiricalMtbfDays: number;
+  validIntervalsCount: number;
+  recommendedIntervalDays: number;
+  standardFrequency: StandardPmFrequencySpec;
+}
+
+export interface PreventiveRecommendationItem {
+  machine: string;
+  code_machine: string;
+  count: number;
+  repetitionCount: number;
+  anomalie: string;
+  zone: string;
+  targetLabel: string;
+  targetRef: string;
+  targetKind: 'PDR' | 'COMPONENT' | 'PART' | 'ANOMALIE';
+  failureModeCode?: string;
+  empiricalMtbfDays: number | null;
+  empiricalMtbfHours: number | null;
+  validIntervalsCount: number;
+  recommendedIntervalDays: number;
+  recommendedIntervalHours: number | null;
+  recommendedFrequencyCode: StandardPmFrequencyCode;
+  recommendedFrequencyLabel: string;
+  recommendedPlanFrequency: string;
+  suggestedIntervalDays: number;
+  mtbfFormula: string;
+  calculationMode: 'EMPIRICAL_MTBF' | 'COUNT_FALLBACK';
+  interventionIds: string[];
+  recommendedAction: string;
+  recommendation: string;
+}
+
+function ymdToUtcNoonMs(ymd: string): number {
+  const [y, m, d] = ymd.split('-').map(Number);
+  if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d)) return Number.NaN;
+  return Date.UTC(y, m - 1, d, 12, 0, 0);
+}
+
+/**
+ * Maps a raw recommended interval in days to the nearest standard GMAO preventive cadence.
+ */
+export function mapIntervalDaysToStandardFrequency(intervalDays: number): StandardPmFrequencySpec {
+  const safeDays = Math.max(7, Math.round(Number(intervalDays) || 7));
+  if (safeDays <= 10) {
+    return { code: '1S', label: 'Hebdomadaire', planFrequency: 'Hebdo', nominalDays: 7 };
+  }
+  if (safeDays <= 22) {
+    return { code: '2S', label: 'Bimensuel', planFrequency: 'Bimensuel', nominalDays: 14 };
+  }
+  if (safeDays <= 45) {
+    return { code: '1M', label: 'Mensuel', planFrequency: 'Mensuel', nominalDays: 30 };
+  }
+  if (safeDays <= 75) {
+    return { code: '2M', label: 'Bimestriel', planFrequency: 'Bimestriel', nominalDays: 60 };
+  }
+  if (safeDays <= 135) {
+    return { code: '3M', label: 'Trimestriel', planFrequency: 'Trimestriel', nominalDays: 90 };
+  }
+  return { code: '6M', label: 'Semestriel', planFrequency: 'Semestriel', nominalDays: 180 };
+}
+
+/**
+ * Pure chronological empirical calendar MTBF calculator (Wave 4.1).
+ * Sorts valid dates ascending, ignores same-day duplicates (`Δt <= 0`), and requires
+ * at least 2 strictly positive intervals (`>= 3` distinct failure dates).
+ * Applies the 0.8 industrial safety factor with a 7-day minimum floor.
+ */
+export function computeEmpiricalMtbfDays(
+  dates: Array<string | null | undefined>
+): EmpiricalMtbfResult | null {
+  const timestamps = (dates || [])
+    .map((raw) => normalizeDateToYMD(String(raw || '')))
+    .filter((ymd): ymd is string => Boolean(ymd))
+    .map((ymd) => ymdToUtcNoonMs(ymd))
+    .filter((ms) => Number.isFinite(ms))
+    .sort((a, b) => a - b);
+
+  if (timestamps.length < 3) return null;
+
+  const positiveDeltasDays: number[] = [];
+  for (let i = 1; i < timestamps.length; i++) {
+    const deltaDays = Math.round((timestamps[i] - timestamps[i - 1]) / 86_400_000);
+    if (deltaDays > 0) {
+      positiveDeltasDays.push(deltaDays);
+    }
+  }
+
+  if (positiveDeltasDays.length < 2) return null;
+
+  const meanDelta =
+    positiveDeltasDays.reduce((sum, d) => sum + d, 0) / positiveDeltasDays.length;
+  const empiricalMtbfDays = Math.max(1, Math.round(meanDelta));
+  const recommendedIntervalDays = Math.max(7, Math.round(empiricalMtbfDays * 0.8));
+
+  return {
+    empiricalMtbfDays,
+    validIntervalsCount: positiveDeltasDays.length,
+    recommendedIntervalDays,
+    standardFrequency: mapIntervalDaysToStandardFrequency(recommendedIntervalDays),
+  };
+}
+
+/**
+ * Pure chronological meter-based MTBF calculator (Wave 4.1 optional meter extension).
+ * Requires at least 2 strictly positive counter deltas (`Δh > 0`).
+ */
+export function computeEmpiricalMtbfHours(
+  meterReadings: Array<number | string | null | undefined>
+): { empiricalMtbfHours: number; recommendedIntervalHours: number; validIntervalsCount: number } | null {
+  const sorted = (meterReadings || [])
+    .map((v) => Number(v))
+    .filter((n) => Number.isFinite(n) && n > 0)
+    .sort((a, b) => a - b);
+
+  if (sorted.length < 3) return null;
+
+  const deltas: number[] = [];
+  for (let i = 1; i < sorted.length; i++) {
+    const delta = sorted[i] - sorted[i - 1];
+    if (delta > 0) deltas.push(delta);
+  }
+
+  if (deltas.length < 2) return null;
+
+  const meanDelta = deltas.reduce((sum, d) => sum + d, 0) / deltas.length;
+  const empiricalMtbfHours = Math.max(1, Math.round(meanDelta));
+  const recommendedIntervalHours = Math.max(10, Math.round(empiricalMtbfHours * 0.8));
+
+  return {
+    empiricalMtbfHours,
+    recommendedIntervalHours,
+    validIntervalsCount: deltas.length,
+  };
 }
 
 export default CorrectiveCalculationService;

@@ -36,6 +36,13 @@ import { StockFilterPanel } from './components/StockFilterPanel';
 import { StockDataGridRow } from './components/StockDataGridRow';
 import { useStockViewController, type StockViewProps } from './hooks/useStockViewController';
 import { useCurrency } from '../../../utils/currencyService';
+import { useGmaoStore } from '../../../store/useGmaoStore';
+import {
+  buildCriticalityUpgradePatch,
+  computeAutoCriticalityProposals,
+  type AutoCriticalityProposal,
+} from '../../../domain/stock/autoCriticalityService';
+import { AutoCriticalityProposalsCard } from '../../components/stock/AutoCriticalityProposalsCard';
 import type { IStockItem, StockType } from '../../../types/domain';
 
 export type { StockViewProps };
@@ -141,6 +148,49 @@ export default function StockView(props: StockViewProps) {
     handleOpenEditArticle,
     handleRowContextMenu,
   } = ctrl;
+
+  const correctiveInterventions = useGmaoStore((s) => s.correctiveInterventions || []);
+  const appendAuditEvent = useGmaoStore((s) => s.appendAuditEvent);
+
+  const autoCriticalityProposals = useMemo(
+    () =>
+      computeAutoCriticalityProposals(correctiveInterventions, stockItems, {
+        windowDays: 365,
+        minStoppages: 2,
+        minDowntimeMinutes: 240,
+      }),
+    [correctiveInterventions, stockItems]
+  );
+
+  const handleApproveCriticalityUpgrade = (proposal: AutoCriticalityProposal) => {
+    if (!canEditStock) return;
+    const targetItem = stockItems.find(
+      (item) =>
+        String(item.id) === String(proposal.stockItemId) ||
+        String(item.ref || '').trim().toUpperCase() === proposal.ref.toUpperCase()
+    );
+    if (!targetItem) return;
+
+    const { updatedItem, auditBefore, auditAfter } = buildCriticalityUpgradePatch(
+      targetItem,
+      proposal
+    );
+
+    onUpdateArticle(targetItem.id, updatedItem);
+    appendAuditEvent({
+      actionType: 'STOCK_AUTO_CRITICALITY_UPGRADED',
+      entityType: 'STOCK_ITEM',
+      entityId: targetItem.ref,
+      before: auditBefore,
+      after: auditAfter,
+      meta: {
+        summary: proposal.justification,
+        stoppageCount: proposal.stoppageCount,
+        totalDowntimeMinutes: proposal.totalDowntimeMinutes,
+        affectedMachines: proposal.affectedMachines,
+      },
+    });
+  };
 
   const renderSortIcon = (field: string) => {
     if (sortField !== field) {
@@ -358,6 +408,13 @@ export default function StockView(props: StockViewProps) {
         showReorderPanel={showReorderPanel}
         setShowReorderPanel={setShowReorderPanel}
         onOpenReplenishment={() => openReplenishmentModal('BASKET')}
+      />
+
+      <AutoCriticalityProposalsCard
+        proposals={autoCriticalityProposals}
+        canApprove={canEditStock}
+        onApprove={handleApproveCriticalityUpgrade}
+        compact={true}
       />
 
       <StockFilterPanel
