@@ -22,6 +22,7 @@ import {
   buildTypeAExcelWorkbookBuffer,
   parseTypeAExcelWorkbook,
 } from '../../services/import/typeAExcelBridge';
+import { excelEngineService } from '../../services/excelEngineService';
 import type { ICompTemplate, IMachine, IMeterReading, IStockItem, IWarehouseItem } from '../../types/domain';
 import type { MachineElement } from '../../types/store';
 
@@ -577,5 +578,71 @@ describe('Wave 3 — IEC 81346 Sub-Systems, Functional Location Tag & Atomic Ass
       );
       expect(inferred).toBe('SYS-UTIL');
     });
+
+    it('exports Wave 3 operational fields (functional_tag, subsystem_code, compteur_installation, swap_history) in Excel Warehouse_Items and Machine_BOM_Ledger even when row 0 omits them', async () => {
+      const wb = await excelEngineService.buildGmaoWorkbook({
+        warehouseItems: [
+          {
+            id: 'WH-PLAIN',
+            id_warehouse_item: 'WH-PLAIN',
+            nature: 'COMPONENT',
+            designation: 'Piece standard sans tag',
+            status: 'EN_RESERVE',
+          } as IWarehouseItem,
+          {
+            id: 'WH-TAGGED',
+            id_warehouse_item: 'WH-TAGGED',
+            nature: 'COMPONENT',
+            designation: 'Moteur Principal 7.5KW',
+            id_machine_registered: 'MAC-01',
+            status: 'MONTE',
+            functional_tag: 'MAC01-PWR-M01',
+            subsystem_code: 'SYS-PWR',
+            compteur_installation: 4200,
+            swap_history: [
+              {
+                date: '2026-06-01T10:00:00Z',
+                action: 'SWAP_IN',
+                machine_id: 'MAC-01',
+                functional_tag: 'MAC01-PWR-M01',
+                subsystem_code: 'SYS-PWR',
+                reason: 'SWAP-VERIFY-01',
+              },
+            ],
+          } as IWarehouseItem,
+        ],
+        machineElementsLedger: [
+          {
+            id: 'LED-1',
+            id_machine_registered: 'MAC-01',
+            designation: 'Moteur Principal 7.5KW',
+            functional_tag: 'MAC01-PWR-M01',
+            subsystem_code: 'SYS-PWR',
+            compteur_installation: 4200,
+          },
+        ],
+      });
+
+      const whSheet = wb.getWorksheet('Warehouse_Items');
+      expect(whSheet).toBeDefined();
+      const whHeaders = (whSheet!.getRow(1).values as Array<unknown>).map((v) => String(v || ''));
+      expect(whHeaders).toContain('functional_tag');
+      expect(whHeaders).toContain('subsystem_code');
+      expect(whHeaders).toContain('compteur_installation');
+      expect(whHeaders).toContain('swap_history');
+
+      const row2 = whSheet!.getRow(3).values as Array<unknown>;
+      const tagCol = whHeaders.indexOf('functional_tag');
+      const swapCol = whHeaders.indexOf('swap_history');
+      expect(row2[tagCol]).toBe('MAC01-PWR-M01');
+      expect(String(row2[swapCol])).toContain('SWAP-VERIFY-01');
+
+      const bomSheet = wb.getWorksheet('Machine_BOM_Ledger');
+      expect(bomSheet).toBeDefined();
+      const bomHeaders = (bomSheet!.getRow(1).values as Array<unknown>).map((v) => String(v || ''));
+      expect(bomHeaders).toContain('functional_tag');
+      expect(bomHeaders).toContain('subsystem_code');
+    });
   });
 });
+

@@ -2,7 +2,10 @@ import { storageService } from '../../../utils/storageService';
 import { STORAGE_KEYS } from '../../../infrastructure/persistence/storageKeys';
 import { loadCollection } from '../../../infrastructure/persistence/migrateStorage';
 import type { IPreventiveActionCatalogItem } from '../../../types/store';
-import { normalizeEn13306StrategyType } from './ComponentTemplateInheritanceService';
+import {
+  normalizeEn13306StrategyType,
+  normalizeIsoActivityCode,
+} from './ComponentTemplateInheritanceService';
 
 export const STORAGE_KEY_ACTIONS = STORAGE_KEYS.PREVENTIVE_ACTIONS;
 
@@ -41,8 +44,13 @@ export class ActionService {
     const shortLib = libelle.replace(/[^a-zA-Z0-9]/g, '').slice(0, 5).toUpperCase();
     const seq = String(current.length + 1).padStart(3, '0');
 
-    const { strategy_type: rawStrategy, ...restActionData } = actionData;
+    const {
+      strategy_type: rawStrategy,
+      iso_activity_code: rawIsoActivity,
+      ...restActionData
+    } = actionData;
     const normalizedStrategy = normalizeEn13306StrategyType(rawStrategy);
+    const normalizedIsoActivity = normalizeIsoActivityCode(rawIsoActivity);
 
     const newAction: IPreventiveActionCatalogItem = {
       ...restActionData,
@@ -56,7 +64,7 @@ export class ActionService {
       color: actionData.color || '#3b82f6',
       symbole: actionData.symbole || code,
       duree_estimee_min: Number(actionData.duree_estimee_min) || 30,
-      ...(actionData.iso_activity_code ? { iso_activity_code: actionData.iso_activity_code } : {}),
+      ...(normalizedIsoActivity ? { iso_activity_code: normalizedIsoActivity } : {}),
       ...(normalizedStrategy ? { strategy_type: normalizedStrategy } : {}),
       ...(actionData.machine_condition ? { machine_condition: actionData.machine_condition } : {}),
       ...(actionData.acceptance_criteria ? { acceptance_criteria: actionData.acceptance_criteria } : {}),
@@ -81,7 +89,15 @@ export class ActionService {
         updatedFields || {},
         'strategy_type'
       );
-      const { strategy_type: rawStrategy, ...restUpdates } = updatedFields || {};
+      const hasIsoActivityUpdate = Object.prototype.hasOwnProperty.call(
+        updatedFields || {},
+        'iso_activity_code'
+      );
+      const {
+        strategy_type: rawStrategy,
+        iso_activity_code: rawIsoActivity,
+        ...restUpdates
+      } = updatedFields || {};
       const nextItem: IPreventiveActionCatalogItem = {
         ...current[idx],
         ...restUpdates,
@@ -93,6 +109,14 @@ export class ActionService {
           nextItem.strategy_type = normalizedStrategy;
         } else {
           delete nextItem.strategy_type;
+        }
+      }
+      if (hasIsoActivityUpdate) {
+        const normalizedIsoActivity = normalizeIsoActivityCode(rawIsoActivity);
+        if (normalizedIsoActivity) {
+          nextItem.iso_activity_code = normalizedIsoActivity;
+        } else {
+          delete nextItem.iso_activity_code;
         }
       }
       current[idx] = nextItem;

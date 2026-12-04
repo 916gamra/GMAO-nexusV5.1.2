@@ -6,7 +6,10 @@ import {
   PreventiveTaskItem,
 } from '../../../types/store';
 import { PreventiveExecutionRecord } from '../../../types/preventive';
-import { normalizeEn13306StrategyType } from '../../../application/services/preventive/ComponentTemplateInheritanceService';
+import {
+  normalizeEn13306StrategyType,
+  normalizeIsoActivityCode,
+} from '../../../application/services/preventive/ComponentTemplateInheritanceService';
 import pmCatalogOfficialTemplate from '../../../../templates/import/PM_CATALOG.template.json';
 import {
   AcceptedStageRecord,
@@ -278,13 +281,12 @@ export function validateAndCommitPmCatalogBundle(
       couleur: cleanStr(row.couleur) || prev?.couleur || 'blue',
       icone: cleanStr(row.icone) || prev?.icone || 'Wrench',
       symbole: cleanStr(row.symbole) || String((prev as Record<string, unknown> | undefined)?.symbole || codeKey),
-      ...(cleanStr(row.iso_activity_code ?? prev?.iso_activity_code)
-        ? {
-            iso_activity_code: cleanStr(
-              row.iso_activity_code ?? prev?.iso_activity_code
-            ) as IPreventiveActionCatalogItem['iso_activity_code'],
-          }
-        : {}),
+      ...(() => {
+        const normalizedIsoActivity = normalizeIsoActivityCode(
+          row.iso_activity_code ?? prev?.iso_activity_code
+        );
+        return normalizedIsoActivity ? { iso_activity_code: normalizedIsoActivity } : {};
+      })(),
       ...(() => {
         const normalizedStrategy = normalizeEn13306StrategyType(
           row.strategy_type ?? prev?.strategy_type
@@ -723,7 +725,10 @@ export function exportPmCatalogBundle(snapshot?: {
       ...(a.outils !== undefined ? { outils: a.outils } : {}),
       ...(a.couleur ? { couleur: cleanStr(a.couleur) } : {}),
       ...(a.icone ? { icone: cleanStr(a.icone) } : {}),
-      ...(a.iso_activity_code ? { iso_activity_code: cleanStr(a.iso_activity_code) } : {}),
+      ...(() => {
+        const normalizedIsoActivity = normalizeIsoActivityCode(a.iso_activity_code);
+        return normalizedIsoActivity ? { iso_activity_code: normalizedIsoActivity } : {};
+      })(),
       ...(() => {
         const normalizedStrategy = normalizeEn13306StrategyType(a.strategy_type);
         return normalizedStrategy ? { strategy_type: normalizedStrategy } : {};

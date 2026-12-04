@@ -2,6 +2,10 @@ import { TaskService } from './TaskService';
 import { storageService } from '../../../utils/storageService';
 import { STORAGE_KEYS } from '../../../infrastructure/persistence/storageKeys';
 import { loadCollection } from '../../../infrastructure/persistence/migrateStorage';
+import {
+  normalizeEn13306StrategyType,
+  normalizeIsoActivityCode,
+} from './ComponentTemplateInheritanceService';
 
 export const STORAGE_KEY_PLANS = STORAGE_KEYS.PREVENTIVE_PLANS;
 export const INITIAL_PLANS = [];
@@ -147,6 +151,17 @@ export class PlanService {
           ? Number(item.compteur_marge_alerte)
           : undefined;
 
+      const normalizedIsoActivity = normalizeIsoActivityCode(item.iso_activity_code);
+      const normalizedStrategy = normalizeEn13306StrategyType(item.strategy_type);
+      const rawMachineCond = String(item.machine_condition || '').trim().toUpperCase();
+      const normalizedMachineCondition: 'RUNNING' | 'SHUTDOWN' | undefined =
+        rawMachineCond === 'RUNNING'
+          ? 'RUNNING'
+          : rawMachineCond === 'SHUTDOWN'
+          ? 'SHUTDOWN'
+          : undefined;
+      const acceptanceCriteria = String(item.acceptance_criteria || '').trim() || undefined;
+
       return {
         id: `ID-PREV-${cleanMach}-${cleanComp}-${freq.slice(0, 3).toUpperCase()}-${taskSeq}`,
         id_plan: planId,
@@ -166,6 +181,10 @@ export class PlanService {
           : {}),
         type_intervention: item.type_intervention || this.getActionLabel(actCode),
         action_code: actCode,
+        ...(normalizedIsoActivity ? { iso_activity_code: normalizedIsoActivity } : {}),
+        ...(normalizedStrategy ? { strategy_type: normalizedStrategy } : {}),
+        ...(normalizedMachineCondition ? { machine_condition: normalizedMachineCondition } : {}),
+        ...(acceptanceCriteria ? { acceptance_criteria: acceptanceCriteria } : {}),
         frequence: freq,
         mode_calcul_recurrence: modeCalculRecurrence,
         type_declencheur: typeDeclencheur,

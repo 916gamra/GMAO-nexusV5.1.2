@@ -90,6 +90,7 @@ class ExcelEngineService {
     mouvements = [],
     machines = [],
     warehouseItems = [],
+    machineElementsLedger = [],
     zones = [],
     technicians = [],
     operations = [],
@@ -409,6 +410,7 @@ class ExcelEngineService {
     // FEUILLES ANNEXES (Warehouse, Interventions, Préventif, Référentiels)
     // ==========================================
     this.appendGenericTableSheet(wb, 'Warehouse_Items', warehouseItems, styles);
+    this.appendGenericTableSheet(wb, 'Machine_BOM_Ledger', machineElementsLedger, styles);
     this.appendGenericTableSheet(wb, 'Demandes_Intervention', demandes, styles);
     this.appendGenericTableSheet(wb, 'Bons_Travail', bonsTravail, styles);
     this.appendGenericTableSheet(wb, 'Preventive_S1_S52', preventiveTasks, styles);
@@ -439,14 +441,32 @@ class ExcelEngineService {
       views: [{ state: 'frozen', ySplit: 1, showGridLines: true }],
     });
 
-    const sample = items[0] || {};
-    const keys = Object.keys(sample).filter((k) => typeof sample[k] !== 'function');
+    const keySet = new Set<string>();
+    items.forEach((item) => {
+      if (!item || typeof item !== 'object') return;
+      Object.keys(item).forEach((k) => {
+        if (typeof item[k] !== 'function') keySet.add(k);
+      });
+    });
+    const keys = Array.from(keySet);
+
+    const serializeCell = (val: unknown) => {
+      if (val === null || val === undefined) return '';
+      if (typeof val === 'object') {
+        try {
+          return JSON.stringify(val);
+        } catch {
+          return String(val);
+        }
+      }
+      return val;
+    };
 
     ws.columns = keys.map((key) => {
       let maxLen = String(key).length;
       items.slice(0, 100).forEach((item) => {
-        const val = item[key];
-        if (val != null) {
+        const val = serializeCell(item?.[key]);
+        if (val !== '') {
           const l = String(val).length;
           if (l > maxLen) maxLen = l;
         }
@@ -468,7 +488,11 @@ class ExcelEngineService {
     });
 
     items.forEach((item) => {
-      const row = ws.addRow(item);
+      const normalizedRow: Record<string, unknown> = {};
+      keys.forEach((key) => {
+        normalizedRow[key] = serializeCell(item?.[key]);
+      });
+      const row = ws.addRow(normalizedRow);
       row.height = 20;
       row.eachCell((cell) => {
         cell.font = styles.regularFont;

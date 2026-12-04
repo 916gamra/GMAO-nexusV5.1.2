@@ -17,6 +17,7 @@ import {
   instantiatePmTasksFromCompTemplate,
   isWarehouseComponentMountedOnMachine,
   normalizeEn13306StrategyType,
+  normalizeIsoActivityCode,
   previewMasterUpdatePropagation,
   resolveCompTemplateId,
 } from '../../application/services/preventive/ComponentTemplateInheritanceService';
@@ -365,9 +366,20 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
         updates || {},
         'strategy_type'
       );
-      const { strategy_type: rawStrategy, ...restUpdates } = updates || {};
+      const hasIsoActivityUpdate = Object.prototype.hasOwnProperty.call(
+        updates || {},
+        'iso_activity_code'
+      );
+      const {
+        strategy_type: rawStrategy,
+        iso_activity_code: rawIsoActivity,
+        ...restUpdates
+      } = updates || {};
       const normalizedStrategy = hasStrategyUpdate
         ? normalizeEn13306StrategyType(rawStrategy)
+        : undefined;
+      const normalizedIsoActivity = hasIsoActivityUpdate
+        ? normalizeIsoActivityCode(rawIsoActivity)
         : undefined;
 
       get().setPreventiveTasks((prev) =>
@@ -384,6 +396,13 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
               nextTask.strategy_type = normalizedStrategy;
             } else {
               delete nextTask.strategy_type;
+            }
+          }
+          if (hasIsoActivityUpdate) {
+            if (normalizedIsoActivity) {
+              nextTask.iso_activity_code = normalizedIsoActivity;
+            } else {
+              delete nextTask.iso_activity_code;
             }
           }
           return nextTask;

@@ -480,7 +480,7 @@
         "id": "TPL-PM-MOT11-TEST",
         "titre": "Mesure isolement stator & serrage bornes puissance 7,5KW",
         "action_code": "V",
-        "iso_activity_code": "TST",
+        "iso_activity_code": "MON",
         "strategy_type": "CBM",
         "machine_condition": "SHUTDOWN",
         "type_declencheur": "COMPTEUR",

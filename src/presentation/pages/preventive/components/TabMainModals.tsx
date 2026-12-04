@@ -1116,6 +1116,7 @@ export default function TabMainModals({
                     <option value="Hebdo">Hebdomadaire (Hebdo)</option>
                     <option value="Bimensuel">Bimensuel</option>
                     <option value="Mensuel">Mensuel</option>
+                    <option value="Bimestriel">Bimestriel (2 Mois)</option>
                     <option value="Trimestriel">Trimestriel</option>
                     <option value="Semestriel">Semestriel</option>
                     <option value="Annuel">Annuel</option>

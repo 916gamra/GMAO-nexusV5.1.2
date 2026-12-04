@@ -32,6 +32,7 @@ import {
   canPropagateCompTemplatePm,
   interpolateAcceptanceCriteria,
   normalizeEn13306StrategyType,
+  normalizeIsoActivityCode,
   previewMasterUpdatePropagation,
   resolveCompTemplateId,
   resolveTemplateNameplateSummary,
@@ -51,6 +52,7 @@ const FREQUENCE_OPTIONS = [
   'Hebdo',
   'Bimensuel',
   'Mensuel',
+  'Bimestriel',
   'Trimestriel',
   'Semestriel',
   'Annuel',
@@ -192,7 +194,7 @@ export default function CompTemplatePmPlanModal({
     const entry: ICompTemplatePmTask = {
       id: taskDraft.id || `CTPM-${Date.now().toString(36).toUpperCase()}-${pmTasks.length + 1}`,
       titre,
-      iso_activity_code: taskDraft.iso_activity_code,
+      iso_activity_code: normalizeIsoActivityCode(taskDraft.iso_activity_code) || 'INS',
       strategy_type: normalizeEn13306StrategyType(taskDraft.strategy_type) || 'SYSTEMATIC',
       machine_condition: taskDraft.machine_condition,
       frequence: taskDraft.frequence || 'Mensuel',
@@ -219,7 +221,7 @@ export default function CompTemplatePmPlanModal({
     setTaskDraft({
       id: task.id,
       titre: task.titre,
-      iso_activity_code: task.iso_activity_code || 'INS',
+      iso_activity_code: normalizeIsoActivityCode(task.iso_activity_code) || 'INS',
       strategy_type: normalizeEn13306StrategyType(task.strategy_type) || 'SYSTEMATIC',
       machine_condition: task.machine_condition || 'RUNNING',
       frequence: task.frequence || 'Mensuel',

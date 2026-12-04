@@ -779,6 +779,7 @@ export default function TabPlanBuilder({
                   <option value="Hebdo">Hebdo</option>
                   <option value="Bimensuel">Bimensuel</option>
                   <option value="Mensuel">Mensuel</option>
+                  <option value="Bimestriel">Bimestriel</option>
                   <option value="Trimestriel">Trimestriel</option>
                   <option value="Semestriel">Semestriel</option>
                   <option value="Annuel">Annuel</option>
@@ -851,6 +852,7 @@ export default function TabPlanBuilder({
             <option value="Hebdo">Hebdomadaire (Toutes les semaines)</option>
             <option value="Bimensuel">Bimensuel (Toutes les 2 semaines)</option>
             <option value="Mensuel">Mensuel (Toutes les 4 semaines)</option>
+            <option value="Bimestriel">Bimestriel (Toutes les 8 sem.)</option>
             <option value="Trimestriel">Trimestriel (Toutes les 12 sem.)</option>
             <option value="Semestriel">Semestriel (Toutes les 26 sem.)</option>
             <option value="Annuel">Annuel</option>

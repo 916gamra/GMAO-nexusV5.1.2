@@ -11,6 +11,7 @@ import type { PreventiveTaskItem } from '../../../types/store';
 import type { PreventiveRequiredPdrItem } from '../../../types/preventive';
 import { isWarehouseComponent } from '../../../core/domain/EntrepotItem';
 import { filterActiveMachines } from '../../../utils/activeMachines';
+import { resolveFrequencyDays } from '../../../domain/preventive/preventiveScheduleEngine';
 
 export interface IsoActivityMetadata {
   code: IsoActivityCode;
@@ -155,6 +156,67 @@ export function resolveAfnorActionFromIsoActivity(code?: IsoActivityCode | strin
   return ISO_ACTIVITY_CATALOG[norm]?.afnorCode || 'C';
 }
 
+export const ISO_ACTIVITY_ALIASES: Readonly<Record<string, IsoActivityCode>> = {
+  INS: 'INS',
+  INSPECT: 'INS',
+  INSPECTION: 'INS',
+  CONTROLE: 'INS',
+  MON: 'MON',
+  MONITOR: 'MON',
+  MONITORING: 'MON',
+  SURVEILLANCE: 'MON',
+  MESURE: 'MON',
+  TST: 'MON',
+  TEST: 'MON',
+  TESTING: 'MON',
+  VERIF: 'MON',
+  VERIFICATION: 'MON',
+  CHK: 'MON',
+  CHECK: 'MON',
+  CBM: 'MON',
+  LUB: 'LUB',
+  LUBRIF: 'LUB',
+  LUBRIFICATION: 'LUB',
+  GRAISSAGE: 'LUB',
+  CLN: 'CLN',
+  CLEAN: 'CLN',
+  CLEANING: 'CLN',
+  NETTOYAGE: 'CLN',
+  ADJ: 'ADJ',
+  ADJUST: 'ADJ',
+  ADJUSTMENT: 'ADJ',
+  REGLAGE: 'ADJ',
+  ALIGNEMENT: 'ADJ',
+  SERRAGE: 'ADJ',
+  RPL: 'RPL',
+  REPLACE: 'RPL',
+  REPLACEMENT: 'RPL',
+  REMPLACEMENT: 'RPL',
+  OVH: 'RPL',
+  OVERHAUL: 'RPL',
+  REVISION: 'RPL',
+  REV: 'RPL',
+  VIDANGE: 'RPL',
+};
+
+/**
+ * Single Source of Truth normalizer for ISO 14224 preventive activity codes.
+ * Maps canonical values (`INS | MON | LUB | CLN | ADJ | RPL`) and documented legacy
+ * aliases (`TST` -> `MON`, `OVH` -> `RPL`, etc.) and returns `undefined` for empty or
+ * unknown values without inventing a code.
+ */
+export function normalizeIsoActivityCode(raw: unknown): IsoActivityCode | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const normalizedKey = raw
+    .trim()
+    .toUpperCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\s-]+/g, '_');
+  if (!normalizedKey) return undefined;
+  return ISO_ACTIVITY_ALIASES[normalizedKey];
+}
+
 const EN13306_STRATEGY_ALIASES: Readonly<Record<string, En13306StrategyType>> = {
   SYSTEMATIC: 'SYSTEMATIC',
   TIME_BASED: 'SYSTEMATIC',
@@ -185,8 +247,9 @@ export function normalizeEn13306StrategyType(raw: unknown): En13306StrategyType 
 }
 
 /**
- * Normalizes `strategy_type` on every task inside a `CompTemplate.default_pm_tasks` list.
- * Omits `strategy_type` when empty/unknown rather than inventing a value.
+ * Normalizes `strategy_type` and `iso_activity_code` on every task inside a
+ * `CompTemplate.default_pm_tasks` list. Omits either field when empty/unknown rather
+ * than inventing a value.
  */
 export function normalizeCompTemplatePmTasks(
   tasks: ReadonlyArray<ICompTemplatePmTask> | undefined | null
@@ -194,14 +257,18 @@ export function normalizeCompTemplatePmTasks(
   if (!Array.isArray(tasks)) return [];
   return tasks.map((task) => {
     if (!task || typeof task !== 'object') return task;
-    const { strategy_type: rawStrategy, ...rest } = task as ICompTemplatePmTask &
-      Record<string, unknown>;
+    const {
+      strategy_type: rawStrategy,
+      iso_activity_code: rawIsoActivity,
+      ...rest
+    } = task as ICompTemplatePmTask & Record<string, unknown>;
     const normalizedStrategy = normalizeEn13306StrategyType(rawStrategy);
-    return (
-      normalizedStrategy
-        ? { ...rest, strategy_type: normalizedStrategy }
-        : { ...rest }
-    ) as ICompTemplatePmTask;
+    const normalizedIsoActivity = normalizeIsoActivityCode(rawIsoActivity);
+    return {
+      ...rest,
+      ...(normalizedIsoActivity ? { iso_activity_code: normalizedIsoActivity } : {}),
+      ...(normalizedStrategy ? { strategy_type: normalizedStrategy } : {}),
+    } as ICompTemplatePmTask;
   });
 }
 
@@ -421,12 +488,21 @@ function buildDefaultWeeklyPlanning(frequence: string): Record<string, string> {
   const norm = String(frequence || 'Mensuel').trim().toLowerCase();
   const plan: Record<string, string> = {};
   let step = 4;
-  if (norm.includes('quotid') || norm.includes('hebdo') || norm === '1s') step = 1;
-  else if (norm.includes('bimens') || norm === '2s') step = 2;
-  else if (norm.includes('mens') || norm === '1m') step = 4;
-  else if (norm.includes('trim') || norm === '3m') step = 13;
-  else if (norm.includes('semest') || norm === '6m') step = 26;
-  else if (norm.includes('annu') || norm === '1a') step = 52;
+  if (norm.includes('bi-hebdo') || norm.includes('bimens') || norm.includes('bi-mens') || norm === '2s') {
+    step = 2;
+  } else if (norm.includes('quotid') || norm.includes('hebdo') || norm === '1s') {
+    step = 1;
+  } else if (norm.includes('bimestr') || norm === '2m' || norm === '60j') {
+    step = 8;
+  } else if (norm.includes('mens') || norm === '1m') {
+    step = 4;
+  } else if (norm.includes('trim') || norm === '3m') {
+    step = 13;
+  } else if (norm.includes('semest') || norm === '6m') {
+    step = 26;
+  } else if (norm.includes('annu') || norm === '1a' || norm === '12m') {
+    step = 52;
+  }
 
   for (let w = 1; w <= 52; w += step) {
     plan[`S${w}`] = 'X';
@@ -435,16 +511,7 @@ function buildDefaultWeeklyPlanning(frequence: string): Record<string, string> {
 }
 
 function buildNextDueDateIso(frequence: string): string {
-  const norm = String(frequence || 'Mensuel').trim().toLowerCase();
-  let days = 30;
-  if (norm.includes('quotid')) days = 1;
-  else if (norm.includes('hebdo') || norm === '1s') days = 7;
-  else if (norm.includes('bimens') || norm === '2s') days = 14;
-  else if (norm.includes('mens') || norm === '1m') days = 30;
-  else if (norm.includes('trim') || norm === '3m') days = 90;
-  else if (norm.includes('semest') || norm === '6m') days = 180;
-  else if (norm.includes('annu') || norm === '1a') days = 365;
-
+  const days = resolveFrequencyDays(frequence || 'Mensuel');
   const due = new Date();
   due.setDate(due.getDate() + days);
   return due.toISOString().slice(0, 10);
@@ -498,11 +565,9 @@ function isExistingTaskUserCustomized(
   ) {
     return true;
   }
-  if (
-    existing.iso_activity_code &&
-    candidate.iso_activity_code &&
-    existing.iso_activity_code !== candidate.iso_activity_code
-  ) {
+  const existingIso = normalizeIsoActivityCode(existing.iso_activity_code);
+  const candidateIso = normalizeIsoActivityCode(candidate.iso_activity_code);
+  if (existingIso && candidateIso && existingIso !== candidateIso) {
     return true;
   }
   const existingStrategy = normalizeEn13306StrategyType(existing.strategy_type);
@@ -601,7 +666,12 @@ export function instantiatePmTasksFromCompTemplate(
       template,
       warehouseItem
     );
-    const afnorAction = resolveAfnorActionFromIsoActivity(tplTask.iso_activity_code);
+    const normalizedIsoActivity =
+      normalizeIsoActivityCode(tplTask.iso_activity_code) ||
+      resolveIsoActivityFromLegacyAction(
+        (tplTask as unknown as Record<string, unknown>).action_code as string | undefined
+      );
+    const afnorAction = resolveAfnorActionFromIsoActivity(normalizedIsoActivity);
     const pdrRequises: PreventiveRequiredPdrItem[] = Array.isArray(tplTask.default_pdr_refs)
       ? tplTask.default_pdr_refs
           .filter((entry) => entry && String(entry.ref || '').trim())
@@ -612,7 +682,7 @@ export function instantiatePmTasksFromCompTemplate(
       : [];
 
     const normalizedStrategy = normalizeEn13306StrategyType(tplTask.strategy_type);
-    const taskCode = `PM-${machineCode}-${componentId}-${tplTask.iso_activity_code}-${String(idx + 1).padStart(2, '0')}`;
+    const taskCode = `PM-${machineCode}-${componentId}-${normalizedIsoActivity || 'INS'}-${String(idx + 1).padStart(2, '0')}`;
     const candidate: PreventiveTaskItem = {
       id: `PRV-CTPL-${inheritanceKey.replace(/[^A-Z0-9_-]/g, '_')}`,
       code: taskCode,
@@ -632,7 +702,7 @@ export function instantiatePmTasksFromCompTemplate(
         ? `${tplTask.titre.trim()} · Critère : ${acceptanceCriteria}`
         : tplTask.titre.trim(),
       action_code: afnorAction,
-      iso_activity_code: tplTask.iso_activity_code,
+      ...(normalizedIsoActivity ? { iso_activity_code: normalizedIsoActivity } : {}),
       ...(normalizedStrategy ? { strategy_type: normalizedStrategy } : {}),
       machine_condition: tplTask.machine_condition,
       ...(acceptanceCriteria ? { acceptance_criteria: acceptanceCriteria } : {}),

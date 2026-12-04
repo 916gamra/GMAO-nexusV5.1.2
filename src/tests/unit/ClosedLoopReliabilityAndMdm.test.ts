@@ -95,6 +95,37 @@ describe('Wave 4 — Closed-Loop Reliability (MTBF -> PM, Auto-Criticality ABC) 
       expect(planning['S1']).toBe('C');
       expect(planning['S9']).toBe('C');
       expect(planning['S17']).toBe('C');
+      expect(planning['S5']).toBeUndefined();
+
+      // Verify creating a plan from the 2M MTBF proposal preserves Bimestriel, 8-week cadence & ISO/EN metadata
+      const created = PlanService.createPlanWithTasks(
+        {
+          id_machine: rec.code_machine,
+          nom_machine: 'Compresseur 01',
+          id_zone: 'Utilités',
+          id_technicien: 'Tech-01',
+          semaine_cible: 'S1',
+          description: `Plan MTBF ${rec.recommendedFrequencyCode}`,
+        },
+        [
+          {
+            composant: `Contrôle ${rec.targetLabel}`,
+            action_code: 'C',
+            frequence: rec.recommendedPlanFrequency,
+            iso_activity_code: 'INS',
+            strategy_type: 'SYSTEMATIC',
+            consigne: rec.mtbfFormula,
+          },
+        ]
+      );
+      expect(created.tasks).toHaveLength(1);
+      expect(created.tasks[0].frequence).toBe('Bimestriel');
+      expect(created.tasks[0].planning['S1']).toBe('C');
+      expect(created.tasks[0].planning['S9']).toBe('C');
+      expect(created.tasks[0].planning['S17']).toBe('C');
+      expect(created.tasks[0].planning['S5']).toBeUndefined();
+      expect(created.tasks[0].iso_activity_code).toBe('INS');
+      expect(created.tasks[0].strategy_type).toBe('SYSTEMATIC');
     });
 
     it('sorts unsorted dates identically, filters same-day duplicates (Δt = 0), and enforces 7-day floor', () => {

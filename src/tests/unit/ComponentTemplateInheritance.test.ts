@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  ISO_ACTIVITY_CATALOG,
   buildInheritanceIdempotencyKey,
   canPropagateCompTemplatePm,
   instantiatePmTasksFromCompTemplate,
   interpolateAcceptanceCriteria,
   normalizeEn13306StrategyType,
+  normalizeIsoActivityCode,
   previewMasterUpdatePropagation,
   resolveIsoActivityFromLegacyAction,
   resolveTemplateNameplateSummary,
@@ -721,6 +723,101 @@ describe('Wave 2 — EN 13306 Preventive Task Card & CompTemplate Inheritance En
       }
     });
   });
+
+  describe('9. ISO 14224 iso_activity_code Vocabulary Consistency & Bimestriel (2M) Inheritance', () => {
+    it('normalizes canonical ISO activity codes, legacy tokens (TST -> MON, OVH -> RPL), and omits unknown values', () => {
+      expect(normalizeIsoActivityCode('INS')).toBe('INS');
+      expect(normalizeIsoActivityCode('MON')).toBe('MON');
+      expect(normalizeIsoActivityCode('LUB')).toBe('LUB');
+      expect(normalizeIsoActivityCode('CLN')).toBe('CLN');
+      expect(normalizeIsoActivityCode('ADJ')).toBe('ADJ');
+      expect(normalizeIsoActivityCode('RPL')).toBe('RPL');
+
+      // Legacy out-of-union aliases
+      expect(normalizeIsoActivityCode('TST')).toBe('MON');
+      expect(normalizeIsoActivityCode(' tst ')).toBe('MON');
+      expect(normalizeIsoActivityCode('TEST')).toBe('MON');
+      expect(normalizeIsoActivityCode('OVH')).toBe('RPL');
+      expect(normalizeIsoActivityCode('overhaul')).toBe('RPL');
+      expect(normalizeIsoActivityCode('Révision')).toBe('RPL');
+
+      // Empty / unknown must return undefined (never invent)
+      expect(normalizeIsoActivityCode('')).toBeUndefined();
+      expect(normalizeIsoActivityCode('   ')).toBeUndefined();
+      expect(normalizeIsoActivityCode(null)).toBeUndefined();
+      expect(normalizeIsoActivityCode(undefined)).toBeUndefined();
+      expect(normalizeIsoActivityCode('UNKNOWN_ISO')).toBeUndefined();
+    });
+
+    it('guarantees official demo bundle and seeds expose zero out-of-union iso_activity_code values', () => {
+      const demoBundle = DataGateway.getOfficialDemoBundle();
+      const allowedIso = new Set(Object.keys(ISO_ACTIVITY_CATALOG));
+
+      for (const action of demoBundle.pmCatalog.actions || []) {
+        if (action.iso_activity_code !== undefined) {
+          expect(allowedIso.has(action.iso_activity_code)).toBe(true);
+        }
+      }
+
+      for (const tpl of demoBundle.entrepotBom?.compTemplates || []) {
+        for (const task of tpl.default_pm_tasks || []) {
+          if (task.iso_activity_code !== undefined) {
+            expect(allowedIso.has(task.iso_activity_code)).toBe(true);
+          }
+        }
+      }
+    });
+
+    it('normalizes legacy TST/OVH on PM_CATALOG import, ActionService CRUD, and template inheritance, and schedules Bimestriel (2M) every 8 weeks', () => {
+      const pmReport = validateAndCommitPmCatalogBundle(
+        {
+          bundleType: 'PM_CATALOG',
+          actions: [
+            { code_action: 'V', libelle: 'Vérification', iso_activity_code: 'TST', strategy_type: 'CBM' },
+            { code_action: 'R', libelle: 'Révision', iso_activity_code: 'OVH', strategy_type: 'SYSTEMATIC' },
+            { code_action: 'Z', libelle: 'Autre', iso_activity_code: 'BOGUS_CODE' },
+          ],
+          guides: [],
+        },
+        { mode: 'MERGE', dryRun: true, existingPreventiveActions: [], existingPreventiveGuides: [] }
+      );
+      expect(pmReport.success).toBe(true);
+      expect(pmReport.staging.nextActions.find((a) => a.code === 'V')?.iso_activity_code).toBe('MON');
+      expect(pmReport.staging.nextActions.find((a) => a.code === 'R')?.iso_activity_code).toBe('RPL');
+      expect(pmReport.staging.nextActions.find((a) => a.code === 'Z')?.iso_activity_code).toBeUndefined();
+
+      const bimestrielTpl = buildMotorTemplate({
+        id_templates: 'CTPL-BIMESTRIEL',
+        default_pm_tasks: [
+          {
+            id: 'BIM-T1',
+            titre: 'Mesure isolement bimestrielle',
+            iso_activity_code: 'TST' as unknown as 'MON',
+            strategy_type: 'CBM',
+            machine_condition: 'SHUTDOWN',
+            frequence: 'Bimestriel',
+          },
+        ],
+      });
+
+      const inherited = instantiatePmTasksFromCompTemplate(
+        bimestrielTpl,
+        buildMachine('MAC-02'),
+        buildMountedMotor('COMP-BIM-01', 'MAC-02', 'CTPL-BIMESTRIEL'),
+        []
+      );
+      expect(inherited.tasksToCreate).toHaveLength(1);
+      const task = inherited.tasksToCreate[0];
+      const planning = task.planning as Record<string, string> | undefined;
+      expect(task.iso_activity_code).toBe('MON');
+      expect(task.frequence).toBe('Bimestriel');
+      expect(planning?.S1).toBe('X');
+      expect(planning?.S9).toBe('X');
+      expect(planning?.S17).toBe('X');
+      expect(planning?.S5).toBeUndefined();
+    });
+  });
 });
+
 
 

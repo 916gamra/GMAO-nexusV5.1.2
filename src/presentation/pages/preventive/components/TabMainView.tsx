@@ -609,6 +609,7 @@ export default function TabMainView({
     { value: 'Hebdo', label: 'Hebdomadaire (Hebdo)', sublabel: 'Toutes les semaines', badge: '7J', badgeColor: 'bg-blue-50 text-blue-800 border border-blue-200' },
     { value: 'Bimensuel', label: 'Bimensuel (15 Jours)', sublabel: 'Toutes les 2 semaines', badge: '15J', badgeColor: 'bg-indigo-50 text-indigo-800 border border-indigo-200' },
     { value: 'Mensuel', label: 'Mensuel (Mois)', sublabel: 'Toutes les 4 semaines', badge: '30J', badgeColor: 'bg-teal-50 text-teal-800 border border-teal-200' },
+    { value: 'Bimestriel', label: 'Bimestriel (2 Mois)', sublabel: 'Toutes les 8 semaines', badge: '60J', badgeColor: 'bg-emerald-50 text-emerald-800 border border-emerald-200' },
     { value: 'Trimestriel', label: 'Trimestriel (3 Mois)', sublabel: 'Toutes les 12 semaines', badge: '90J', badgeColor: 'bg-amber-50 text-amber-800 border border-amber-200' },
     { value: 'Semestriel', label: 'Semestriel (6 Mois)', sublabel: 'Toutes les 26 semaines', badge: '180J', badgeColor: 'bg-purple-50 text-purple-800 border border-purple-200' },
     { value: 'Annuel', label: 'Annuel (1 An)', sublabel: '1 fois par an (52 semaines)', badge: '365J', badgeColor: 'bg-rose-50 text-rose-800 border border-rose-200' },

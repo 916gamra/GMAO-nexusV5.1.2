@@ -28,6 +28,7 @@ import {
 import {
   normalizeCompTemplatePmTasks,
   normalizeEn13306StrategyType,
+  normalizeIsoActivityCode,
 } from './services/preventive/ComponentTemplateInheritanceService';
 import type { GmaoStoreSetters } from '../types/store';
 import type { IAuditEvent } from '../types/audit';
@@ -355,11 +356,18 @@ export const DataGateway = {
       pmCatalog: {
         bundleType: 'PM_CATALOG',
         actions: (seedPreventiveActions as unknown as PmCatalogActionRow[]).map((a) => {
-          const { strategy_type: rawStrategy, ...rest } = a;
+          const {
+            strategy_type: rawStrategy,
+            iso_activity_code: rawIsoActivity,
+            ...rest
+          } = a;
           const normalizedStrategy = normalizeEn13306StrategyType(rawStrategy);
-          return normalizedStrategy
-            ? { ...rest, strategy_type: normalizedStrategy }
-            : { ...rest };
+          const normalizedIsoActivity = normalizeIsoActivityCode(rawIsoActivity);
+          return {
+            ...rest,
+            ...(normalizedIsoActivity ? { iso_activity_code: normalizedIsoActivity } : {}),
+            ...(normalizedStrategy ? { strategy_type: normalizedStrategy } : {}),
+          };
         }),
         guides: seedPreventiveGuides as unknown as PmCatalogGuideRow[],
       },
