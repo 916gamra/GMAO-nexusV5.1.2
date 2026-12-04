@@ -1022,5 +1022,46 @@ describe('FOLDER-SSOT-L1 & L2 — Canonical Data Folder Structure, Repair Engine
       getFolderPickerCapability()
     );
   });
+
+  it('Phase L2.6: preserves financialBudgetsByYear, exchangeRates, and iso14224CustomCodes across Folder Store serialization & hydration', () => {
+    storageService.setItem(STORAGE_KEYS.FINANCIAL_BUDGETS_BY_YEAR, {
+      '2026': { annualBudget: 420000, monthlyTarget: 35000 },
+    });
+    storageService.setItem(STORAGE_KEYS.EXCHANGE_RATES, { EUR: 10.8, USD: 10.0 });
+    const customCodes = {
+      modes: [{ code: 'FM-CUST-01', label: 'Usure joint spécial', isCustom: true }],
+      causes: [],
+      actions: [],
+    };
+    storageService.setItem(STORAGE_KEYS.ISO14224_CUSTOM_CODES, customCodes);
+    useGmaoStore.setState({ iso14224CustomCodes: customCodes as never });
+
+    const financeRaw = serializeSingleFolderFile('config/finance_currency.json');
+    const flagsRaw = serializeSingleFolderFile('config/system_flags.json');
+
+    expect(financeRaw).toContain('420000');
+    expect(financeRaw).toContain('10.8');
+    expect(flagsRaw).toContain('FM-CUST-01');
+
+    // Clear storage & store, then hydrate from serialized files
+    storageService.removeItem(STORAGE_KEYS.FINANCIAL_BUDGETS_BY_YEAR);
+    storageService.removeItem(STORAGE_KEYS.EXCHANGE_RATES);
+    storageService.removeItem(STORAGE_KEYS.ISO14224_CUSTOM_CODES);
+    useGmaoStore.setState({ iso14224CustomCodes: { modes: [], causes: [], actions: [] } });
+
+    const files = new Map<string, string>([
+      ['config/finance_currency.json', financeRaw],
+      ['config/system_flags.json', flagsRaw],
+    ]);
+    const report = hydrateLiveStateFromFolderFiles(files);
+    expect(report.success).toBe(true);
+    expect(storageService.getItem(STORAGE_KEYS.FINANCIAL_BUDGETS_BY_YEAR)).toEqual({
+      '2026': { annualBudget: 420000, monthlyTarget: 35000 },
+    });
+    expect(storageService.getItem(STORAGE_KEYS.EXCHANGE_RATES)).toEqual({ EUR: 10.8, USD: 10.0 });
+    expect(storageService.getItem(STORAGE_KEYS.ISO14224_CUSTOM_CODES)).toEqual(customCodes);
+    expect(useGmaoStore.getState().iso14224CustomCodes).toEqual(customCodes);
+  });
 });
+
 

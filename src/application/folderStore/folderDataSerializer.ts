@@ -129,7 +129,7 @@ function buildConfigPreferencesObject(): Record<string, unknown> {
     sidebarTheme: storageService.getItem(STORAGE_KEYS.SIDEBAR_THEME) ?? 'light',
     theme: storageService.getItem(STORAGE_KEYS.THEME) ?? 'light',
     density: storageService.getItem(STORAGE_KEYS.DENSITY) ?? 'comfortable',
-    accentColor: storageService.getItem(STORAGE_KEYS.ACCENT_COLOR) ?? 'emerald',
+    accentColor: storageService.getItem(STORAGE_KEYS.ACCENT_COLOR) ?? 'blue',
     animations: storageService.getItem(STORAGE_KEYS.ANIMATIONS) ?? 'true',
     headerClock: storageService.getItem(STORAGE_KEYS.HEADER_CLOCK) ?? 'true',
     language: storageService.getItem(STORAGE_KEYS.LANGUAGE) ?? 'fr',
@@ -143,6 +143,8 @@ function buildConfigFinanceCurrencyObject(): Record<string, unknown> {
   return {
     currencyConfig: storageService.getItem(STORAGE_KEYS.CURRENCY_CONFIG) ?? null,
     financialBudgets: storageService.getItem(STORAGE_KEYS.FINANCIAL_BUDGETS) ?? null,
+    financialBudgetsByYear: storageService.getItem(STORAGE_KEYS.FINANCIAL_BUDGETS_BY_YEAR) ?? null,
+    exchangeRates: storageService.getItem(STORAGE_KEYS.EXCHANGE_RATES) ?? null,
   };
 }
 
@@ -653,6 +655,25 @@ export function hydrateLiveStateFromFolderFiles(
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('gmao_financial_budget_updated', { detail: null }));
         }
+      }
+      if (financeCurrencyObj.financialBudgetsByYear === null) {
+        storageService.removeItem(STORAGE_KEYS.FINANCIAL_BUDGETS_BY_YEAR);
+      } else if (
+        financeCurrencyObj.financialBudgetsByYear !== undefined &&
+        typeof financeCurrencyObj.financialBudgetsByYear === 'object'
+      ) {
+        storageService.setItem(
+          STORAGE_KEYS.FINANCIAL_BUDGETS_BY_YEAR,
+          financeCurrencyObj.financialBudgetsByYear
+        );
+      }
+      if (financeCurrencyObj.exchangeRates === null) {
+        storageService.removeItem(STORAGE_KEYS.EXCHANGE_RATES);
+      } else if (
+        financeCurrencyObj.exchangeRates !== undefined &&
+        typeof financeCurrencyObj.exchangeRates === 'object'
+      ) {
+        storageService.setItem(STORAGE_KEYS.EXCHANGE_RATES, financeCurrencyObj.exchangeRates);
       }
     }
 

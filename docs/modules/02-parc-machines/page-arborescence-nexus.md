@@ -30,12 +30,14 @@ Pour la machine de production sélectionnée dans la colonne de gauche, **Nexus*
 
 ## 2. Les 4 Opérations Clés dans `Nexus`
 
-### A. Visualiser l'Arbre Parent $\rightarrow$ Enfant & la Santé de Stock PDR
+### A. Visualiser l'Arbre IEC 81346 (`Sous-Systèmes ➔ Organes ➔ PDR`) & la Santé de Stock
 - Sélectionnez une machine de production active dans la liste de gauche.
-- Les éléments s'affichent par niveau : **Organes / Sous-ensembles parents** (`COMPONENT` / `PART`) puis les **Pièces d'usure (`PDR`)** qui y sont rattachées.
+- Les éléments sont regroupés par **Sous-Systèmes Fonctionnels `IEC 81346`** (**`SYS-CTRL`** Commande/Automatisme, **`SYS-PWR`** Puissance/Entraînement, **`SYS-MECH`** Mécanique/Cinématique, **`SYS-UTIL`** Utilités/Fluides) puis déclinés en **Organes / Sous-ensembles parents** (`COMPONENT` / `PART`) portant leur **Functional Location Tag** déterministe (ex. `MAC01-PWR-M01`) et leurs **Pièces d'usure (`PDR`)**.
+- **Enrichissement Bottom-Up automatique :** lorsqu'une pièce `PDR` est consommée lors de la clôture d'un `BT` correctif avec option d'ajout BOM, elle enrichit automatiquement le registre `machineElementsLedger` de la machine concernée.
 - Pour chaque référence `PDR`, Nexus vérifie en direct le **Stock Articles** et affiche un badge :
   - **Vert (`En Stock`)** : La pièce de rechange est disponible en magasin en cas de panne.
   - **Orange / Rouge (`Sous Seuil` / `Rupture 0`)** : Attention, si cet élément casse sur la machine, le magasin n'a plus la pièce en stock !
+- **Export BOM (Type B) :** le bouton **« Exporter BOM (.xlsx — Type B) »** génère une vue exploitable pour l'analyse (explicitement non réimportable ; pour l'import structuré, utilisez le modèle officiel Type A `ENTREPOT_BOM`).
 
 ### B. Comparer le Réel avec le Blueprint Théorique (`Analyse d'Écart / Gap Analysis`)
 Si la machine possède un **Blueprint** associé :

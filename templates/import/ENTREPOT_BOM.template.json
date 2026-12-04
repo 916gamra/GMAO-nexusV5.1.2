@@ -50,6 +50,26 @@
       "type_fixation": "B3 Pattes",
       "fmea_profile_code": "MOTOR_ELECTRIC",
       "default_subsystem_code": "SYS-PWR",
+      "default_pm_tasks": [
+        {
+          "id": "TPL-PM-MOT4KW-AMP",
+          "titre": "Mesure courant absorbé et température carcasse",
+          "iso_activity_code": "MON",
+          "strategy_type": "CBM",
+          "machine_condition": "RUNNING",
+          "frequence": "Mensuel",
+          "duree_estimee": "15 min",
+          "acceptance_criteria_template": "I <= {{courant_nominal_a}} A ; T° < 70°C"
+        }
+      ],
+      "default_pdr_slots": [
+        {
+          "slot_code": "BRG-FRONT",
+          "label": "Roulement avant",
+          "default_pdr_ref": "SKF-6205-2RS",
+          "qte": 1
+        }
+      ],
       "specs": {
         "puissance": "4.0KW",
         "vitesse": "1430 tr/min",

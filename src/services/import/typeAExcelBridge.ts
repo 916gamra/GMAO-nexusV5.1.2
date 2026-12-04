@@ -201,7 +201,7 @@ export const TYPE_A_WORKBOOK_SPECS: Record<
   },
   PM_CATALOG: {
     enumsNote:
-      'actions_liees: codes séparés par virgule (ex: C,G) ; pieces_rechange_json: JSON array ou REF:QTY ; niveau 2 sans machines',
+      'iso_activity_code: INS | MON | LUB | CLN | ADJ | RPL ; strategy_type: SYSTEMATIC | CBM ; machine_condition: RUNNING | SHUTDOWN ; actions_liees: codes séparés par virgule (ex: C,G) ; pieces_rechange_json: JSON array ou REF:QTY ; niveau 2 sans machines',
     sheets: [
       {
         sheetName: 'PM_ACTIONS',
@@ -214,6 +214,10 @@ export const TYPE_A_WORKBOOK_SPECS: Record<
           'frequence_defaut',
           'duree_standard',
           'outils',
+          'iso_activity_code',
+          'strategy_type',
+          'machine_condition',
+          'acceptance_criteria',
           'couleur',
           'icone',
           'is_active',
@@ -280,6 +284,8 @@ export const TYPE_A_WORKBOOK_SPECS: Record<
           'type_fixation',
           'fmea_profile_code',
           'default_subsystem_code',
+          'default_pm_tasks_json',
+          'default_pdr_slots_json',
           'specs_json',
           'description',
         ],
@@ -592,6 +598,10 @@ export function buildTypeAExcelWorkbookBuffer(
       frequence_defaut: cleanCellStr(a.frequence_defaut || '1M'),
       duree_standard: serializeScalarOrJson(a.duree_standard ?? '15 min'),
       outils: serializeScalarOrJson(a.outils ?? ''),
+      iso_activity_code: cleanCellStr(a.iso_activity_code),
+      strategy_type: cleanCellStr(a.strategy_type),
+      machine_condition: cleanCellStr(a.machine_condition),
+      acceptance_criteria: cleanCellStr(a.acceptance_criteria),
       couleur: cleanCellStr(a.couleur || 'blue'),
       icone: cleanCellStr(a.icone || 'Wrench'),
       is_active: a.is_active !== false,
@@ -650,6 +660,14 @@ export function buildTypeAExcelWorkbookBuffer(
       type_fixation: cleanCellStr(t.type_fixation),
       fmea_profile_code: cleanCellStr(t.fmea_profile_code),
       default_subsystem_code: cleanCellStr(t.default_subsystem_code),
+      default_pm_tasks_json:
+        Array.isArray(t.default_pm_tasks) && t.default_pm_tasks.length > 0
+          ? JSON.stringify(t.default_pm_tasks)
+          : '',
+      default_pdr_slots_json:
+        Array.isArray(t.default_pdr_slots) && t.default_pdr_slots.length > 0
+          ? JSON.stringify(t.default_pdr_slots)
+          : '',
       specs_json:
         t.specs && typeof t.specs === 'object' && !Array.isArray(t.specs)
           ? JSON.stringify(t.specs)
@@ -892,6 +910,36 @@ function parseSpecsJsonCell(raw: unknown): {
     return {
       ok: false,
       message: `JSON invalide dans 'specs_json' : ${(err as Error).message}`,
+    };
+  }
+}
+
+function parseJsonArrayCell<T = Record<string, unknown>>(
+  raw: unknown,
+  columnName: string
+): {
+  ok: boolean;
+  items?: T[];
+  message?: string;
+} {
+  if (Array.isArray(raw)) {
+    return { ok: true, items: raw as T[] };
+  }
+  const str = cleanCellStr(raw);
+  if (!str) return { ok: true, items: undefined };
+  try {
+    const parsed = JSON.parse(str);
+    if (Array.isArray(parsed)) {
+      return { ok: true, items: parsed as T[] };
+    }
+    return {
+      ok: false,
+      message: `La colonne '${columnName}' doit contenir un tableau JSON valide.`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      message: `JSON invalide dans '${columnName}' : ${(err as Error).message}`,
     };
   }
 }
@@ -1256,6 +1304,18 @@ export function parseTypeAExcelWorkbook(buffer: ArrayBuffer | Uint8Array): Parse
         ...(parseMaybeJsonStringOrArray(r.outils) !== undefined
           ? { outils: parseMaybeJsonStringOrArray(r.outils) }
           : {}),
+        ...(cleanCellStr(r.iso_activity_code)
+          ? { iso_activity_code: cleanCellStr(r.iso_activity_code) }
+          : {}),
+        ...(cleanCellStr(r.strategy_type)
+          ? { strategy_type: cleanCellStr(r.strategy_type) }
+          : {}),
+        ...(cleanCellStr(r.machine_condition)
+          ? { machine_condition: cleanCellStr(r.machine_condition) }
+          : {}),
+        ...(cleanCellStr(r.acceptance_criteria)
+          ? { acceptance_criteria: cleanCellStr(r.acceptance_criteria) }
+          : {}),
         ...(cleanCellStr(r.couleur) ? { couleur: cleanCellStr(r.couleur) } : {}),
         ...(cleanCellStr(r.icone) ? { icone: cleanCellStr(r.icone) } : {}),
         is_active: parseExcelBoolean(r.is_active, true),
@@ -1375,7 +1435,36 @@ export function parseTypeAExcelWorkbook(buffer: ArrayBuffer | Uint8Array): Parse
           message: `Ligne ${i + 1} (COMP_TEMPLATES) : ${specsParsed.message}`,
         };
       }
-      const extra = extractExtraNonEmptyFields(r, [...specs[2].columns, 'specs']);
+      const defaultPmTasksParsed = parseJsonArrayCell(
+        r.default_pm_tasks_json ?? r.default_pm_tasks,
+        'default_pm_tasks_json'
+      );
+      if (!defaultPmTasksParsed.ok) {
+        return {
+          ok: false,
+          code: 'SCHEMA_MISMATCH',
+          sheetNames,
+          message: `Ligne ${i + 1} (COMP_TEMPLATES) : ${defaultPmTasksParsed.message}`,
+        };
+      }
+      const defaultPdrSlotsParsed = parseJsonArrayCell(
+        r.default_pdr_slots_json ?? r.default_pdr_slots,
+        'default_pdr_slots_json'
+      );
+      if (!defaultPdrSlotsParsed.ok) {
+        return {
+          ok: false,
+          code: 'SCHEMA_MISMATCH',
+          sheetNames,
+          message: `Ligne ${i + 1} (COMP_TEMPLATES) : ${defaultPdrSlotsParsed.message}`,
+        };
+      }
+      const extra = extractExtraNonEmptyFields(r, [
+        ...specs[2].columns,
+        'specs',
+        'default_pm_tasks',
+        'default_pdr_slots',
+      ]);
       const courant = optionalNumberCell(r.courant_nominal_a);
 
       compTemplates.push({
@@ -1407,6 +1496,18 @@ export function parseTypeAExcelWorkbook(buffer: ArrayBuffer | Uint8Array): Parse
           : {}),
         ...(cleanCellStr(r.default_subsystem_code)
           ? { default_subsystem_code: cleanCellStr(r.default_subsystem_code) }
+          : {}),
+        ...(defaultPmTasksParsed.items
+          ? {
+              default_pm_tasks:
+                defaultPmTasksParsed.items as unknown as EntrepotBomCompTemplateRow['default_pm_tasks'],
+            }
+          : {}),
+        ...(defaultPdrSlotsParsed.items
+          ? {
+              default_pdr_slots:
+                defaultPdrSlotsParsed.items as unknown as EntrepotBomCompTemplateRow['default_pdr_slots'],
+            }
           : {}),
         ...(specsParsed.specs ? { specs: specsParsed.specs } : {}),
         ...(cleanCellStr(r.description) ? { description: cleanCellStr(r.description) } : {}),

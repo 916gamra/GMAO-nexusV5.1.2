@@ -42,7 +42,7 @@ Lorsque vous sélectionnez une **Machine Active** *(les machines archivées sont
    - Le concepteur récupère automatiquement la **Zone réelle** (`id_zone_default`), le **Technicien titulaire** *(uniquement s'il est actif — les techniciens archivés sont exclus des sélecteurs)*, l'**index horomètre actuel** (`compteur_heures`) et les **Organes montés** sur la machine (issus de l'Entrepôt Tier 2, du registre `BOM` machine, et en `TEAM_FULL` du `Blueprint` associé s'il existe).
    - Il croise ensuite ces organes avec vos **Fiches Guides** pour pré-remplir les gammes recommandées.
 2. **Mode de Déclenchement (`Calendrier`, `Compteur` ou `Hybride`) :**
-   - **`CALENDRIER`** : déclenchement périodique (`Hebdomadaire`, `Mensuel`, `Trimestriel`, `Semestriel`, `Annuel`) à partir d'une semaine cible (`S1..S52`).
+   - **`CALENDRIER`** : déclenchement périodique (`Hebdomadaire`, `Mensuel`, `Bimestriel (2M)`, `Trimestriel`, `Semestriel`, `Annuel`) à partir d'une semaine cible (`S1..S52`).
    - **`COMPTEUR`** : déclenchement par intervalle d'usage (ex. toutes les `500 Heures` ou `10 000 Cycles`) calculé à partir du compteur actuel de la machine.
    - **`HYBRIDE`** : déclenchement au premier des deux termes atteint (échéance calendaire **ou** seuil compteur).
 3. **Fréquence Globale non destructive & Récurrence (`FIXE` vs `GLISSANT`) :**
@@ -63,15 +63,16 @@ Une **Fiche Guide** capitalise le savoir-faire de votre atelier sur un type d'or
 
 ---
 
-## 4. Onglet 3 : Administrer le `Catalogue des Actions AFNOR`
+## 4. Onglet 3 : Administrer le `Catalogue des Actions AFNOR` (Enrichi `EN 13306` / `ISO 14224`)
 
 Ce catalogue définit les codes courts colorés affichés dans la matrice annuelle, le calendrier, le cockpit hebdomadaire et les Ordres de Travail (`OT`) :
 
 - **4 Codes Socles AFNOR Protégés** *(non supprimables en vue grille comme en vue tableau pour garantir l'intégrité du moteur)* :
-  - **`C` — Contrôle & Inspection** (mesures, jeux, tension, température, sécurité)
-  - **`N` — Nettoyage** (soufflage, dégraissage, propreté filtres/capteurs)
-  - **`G` — Graissage & Lubrification** (appoint graisse/huile, paliers, chaînes)
-  - **`V` — Vidange** (renouvellement d'huile hydraulique, réducteur, compresseur)
+  - **`C` — Contrôle & Inspection** (`iso_activity_code: INS`, `strategy_type: CBM`, `machine_condition: RUNNING`)
+  - **`N` — Nettoyage** (`iso_activity_code: CLN`, `strategy_type: SYSTEMATIC`)
+  - **`G` — Graissage & Lubrification** (`iso_activity_code: LUB`, `strategy_type: SYSTEMATIC`)
+  - **`V` — Vidange** (`iso_activity_code: RPL`, `strategy_type: SYSTEMATIC`, `machine_condition: SHUTDOWN`)
+- **Métadonnées Normées par Action :** chaque code porte son **Code Activité ISO 14224** (`INS | MON | LUB | CLN | ADJ | RPL`), sa **Stratégie EN 13306** (`SYSTEMATIC | CBM`), sa **Condition Machine** (`RUNNING | SHUTDOWN`) et ses **Critères d'Acceptation (`acceptance_criteria`)** repris sur les Fiches Tâches et Ordres de Travail (`OT`), ainsi qu'en import/export officiel Type A (`PM_CATALOG`).
 - **Codes Complémentaires & Personnalisés :** vous pouvez ajouter, modifier ou supprimer vos propres codes métiers (ex. **`R`** Réglage/Remplacement, **`S`** Sécurité/Consignation, **`L`** Lubrification spéciale) avec leurs durées standards et couleurs.
 
 ---

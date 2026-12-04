@@ -1663,5 +1663,65 @@ describe('UnifiedImportPipeline & Backdoor Closure (7 Official Bundles + DEMO_BU
       }
     });
   });
+
+  describe('14. Wave 2/3 Type A Excel Round-Trip Fidelity (PM_CATALOG & ENTREPOT_BOM)', () => {
+    it('preserves EN 13306 / ISO 14224 action metadata and CompTemplate default_pm_tasks/default_pdr_slots across Type A .xlsx round-trip', () => {
+      // 1. PM_CATALOG official template -> Type A .xlsx -> parse -> commit
+      const pmTemplate = getPmCatalogOfficialTemplate();
+      const pmXlsx = buildTypeAExcelWorkbookBuffer('PM_CATALOG', pmTemplate);
+      const pmParsed = parseTypeAExcelWorkbook(pmXlsx);
+      expect(pmParsed.ok).toBe(true);
+      expect(pmParsed.bundleType).toBe('PM_CATALOG');
+
+      const pmPayload = pmParsed.payload as Record<string, unknown>;
+      const parsedActions = (pmPayload.actions as Array<Record<string, unknown>>) || [];
+      const actionC = parsedActions.find((a) => a.code_action === 'C');
+      expect(actionC?.iso_activity_code).toBe('INS');
+      expect(actionC?.strategy_type).toBe('CBM');
+      expect(actionC?.machine_condition).toBe('RUNNING');
+      expect(String(actionC?.acceptance_criteria || '')).toContain('70°C');
+
+      const pmCommit = validateAndCommitPmCatalogBundle(pmPayload, {
+        mode: 'MERGE',
+        actorRole: 'ADMIN',
+      });
+      expect(pmCommit.success).toBe(true);
+
+      // 2. ENTREPOT_BOM official template -> Type A .xlsx -> parse
+      const bomTemplate = getEntrepotBomOfficialTemplate();
+      const bomXlsx = buildTypeAExcelWorkbookBuffer('ENTREPOT_BOM', bomTemplate);
+      const bomParsed = parseTypeAExcelWorkbook(bomXlsx);
+      expect(bomParsed.ok).toBe(true);
+      expect(bomParsed.bundleType).toBe('ENTREPOT_BOM');
+
+      const bomPayload = bomParsed.payload as Record<string, unknown>;
+      const parsedTpls = (bomPayload.compTemplates as Array<Record<string, unknown>>) || [];
+      expect(parsedTpls).toHaveLength(1);
+      expect(parsedTpls[0].fmea_profile_code).toBe('MOTOR_ELECTRIC');
+      expect(parsedTpls[0].default_subsystem_code).toBe('SYS-PWR');
+      const parsedDefaultPm = parsedTpls[0].default_pm_tasks as Array<Record<string, unknown>>;
+      const parsedDefaultPdr = parsedTpls[0].default_pdr_slots as Array<Record<string, unknown>>;
+      expect(Array.isArray(parsedDefaultPm)).toBe(true);
+      expect(parsedDefaultPm.length).toBeGreaterThanOrEqual(1);
+      expect(parsedDefaultPm[0].iso_activity_code).toBe('MON');
+      expect(parsedDefaultPm[0].strategy_type).toBe('CBM');
+      expect(Array.isArray(parsedDefaultPdr)).toBe(true);
+      expect(parsedDefaultPdr.length).toBeGreaterThanOrEqual(1);
+
+      // 3. Malformed default_pm_tasks_json must be rejected cleanly with SCHEMA_MISMATCH
+      const badWb = XLSX.read(bomXlsx, { type: 'array' });
+      const tplSheet = badWb.Sheets['COMP_TEMPLATES'];
+      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(tplSheet);
+      rows[0].default_pm_tasks_json = '{not-valid-json';
+      badWb.Sheets['COMP_TEMPLATES'] = XLSX.utils.json_to_sheet(rows);
+      const badBuf = XLSX.write(badWb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+      const badParsed = parseTypeAExcelWorkbook(badBuf);
+      expect(badParsed.ok).toBe(false);
+      if (!badParsed.ok) {
+        expect(badParsed.code).toBe('SCHEMA_MISMATCH');
+      }
+    });
+  });
 });
+
 

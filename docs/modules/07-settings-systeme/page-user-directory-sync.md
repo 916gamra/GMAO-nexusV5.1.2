@@ -53,6 +53,17 @@ Pour relier un nouveau poste ou une nouvelle tablette au serveur :
 
 ## 4. Que Faire en Cas de Coupure de Réseau ?
 
-- **Ne fermez pas brutalement votre navigateur :** Toutes les données saisies restent protégées dans la mémoire locale de votre appareil.
+- **Ne fermez pas brutalement votre navigateur :** Toutes les données saisies restent protégées dans le moteur local **IndexedDB Primary** (avec délestage automatique hors `localStorage` au-delà de `128 Ko` par collection).
 - Rapprochez-vous d'une borne WiFi d'atelier ou du bureau des contremaîtres.
 - Dès que le réseau est rétabli, le système synchronise automatiquement toutes les opérations en attente sans aucune perte de données !
+
+---
+
+## 5. Stockage Dossier Local Structuré (`GMAO_Data/` — 29 Fichiers JSON Canoniques)
+
+En plus du stockage navigateur **IndexedDB** et du serveur **LAN SQLite**, vous pouvez lier l'application à un **dossier local sur votre PC** (`GMAO_Data/`) via l'API File System Access (ou importer/exporter un dossier complet en `.zip` avec vérification **CRC-32**) :
+- **`manifest.json`** : empreinte structurelle (`createdAt`, `lastUpdatedAt`, inventaire des 29 fichiers).
+- **`catalog/` (7 fichiers Type A)** : `ref_parc.json`, `ref_personnel.json`, `assets_machines.json`, `ref_pdr.json`, `pm_catalog.json`, `entrepot_bom.json`, `cm_catalog.json`.
+- **`operational/` (19 fichiers)** : mouvements, interventions correctives, tâches et exécutions préventives, compteurs, bons d'atelier, entrepôt, BOM, blueprints, demandes de sortie, commandes `PO`, registre `audit_events.json`…
+- **`config/` (3 fichiers — zéro secret/mot de passe/licence)** : `preferences.json`, `finance_currency.json` (devise, budgets annuels `financialBudgetsByYear`, taux de change `exchangeRates`) et `system_flags.json` (mode usine, profil workspace, codes personnalisés `iso14224CustomCodes`).
+- **Reconnexion 1-clic après redémarrage (`NEEDS_PERMISSION`) :** les modifications effectuées avant reconnexion sont mises en file d'attente sécurisée et écrites sur disque de manière sérialisée dès le clic de reconnexion.

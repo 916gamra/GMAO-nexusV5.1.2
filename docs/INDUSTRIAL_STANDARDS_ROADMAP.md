@@ -1,11 +1,9 @@
-# 🏭 خارطة طريق دمج المعايير الصناعية العالمية — `NEXUS GMAO v5.1.2+`
-## (`ISO 14224` • `EN 13306` • `IEC 81346` • `ISO 22745 / eCl@ss`)
+# 🏭 سجل دمج المعايير الصناعية العالمية — `NEXUS GMAO v5.1.2`
+## (`ISO 14224` • `EN 13306` • `IEC 81346` • `ISO 22745 / eCl@ss`) — ✅ مكتمل ومُتحقَّق منه
 
-> **المرجعية والهدف:**
-> تُوثّق هذه الوثيقة خطة التطوير المرحلية (4 موجات مستقلة وقابلة للتنفيذ المتدرج) لدمج أقوى المعايير الصناعية العالمية داخل بنية **NEXUS GMAO** الحالية **دون كسر أي ضمان معماري قائم** (`SSOT`, `Zero Silent Seed`, `IncrementalStockIndex`, الفصل الثلاثي `Components / Parts / PDR`, `3-Tier Asset/Blueprint`, `Maker-Checker / SOLO_DIRECT`, `WorkOrderStateMachine`, و`AUDIT_EVENTS`).
->
-> **قاعدة التنفيذ للوكيل في الجلسة الجديدة:**
-> تُنفَّذ **موجة واحدة فقط في كل دورة تطوير**، وتُغلق بالكامل مع اختبارات وحدوية شاملة + `npm run typecheck` + `npm run typecheck:server` + `npm run typecheck:strict` + `npm run lint` + `npm test` + `npm run build` قبل الانتقال إلى الموجة التالية.
+> **حالة التنفيذ النهائية:** **مكتمل 100% (الموجات 1 و2 و3 و4 + إغلاق البقايا `R1–R5` + جسر `Type A .xlsx` ومجلد `GMAO_Data/`).**
+> - **الضمانات المحفوظة:** `SSOT`, `Zero Silent Seed`, `IncrementalStockIndex`, الفصل الثلاثي `Components / Parts / PDR`, `3-Tier Asset/Blueprint`, `Maker-Checker / SOLO_DIRECT`, `WorkOrderStateMachine`, و`AUDIT_EVENTS`.
+> - **التحقق الآلي المنجز:** اجتازت جميع بوابات الجودة (`typecheck`, `typecheck:server`, `typecheck:strict`, `eslint`, `vitest` بـ `146` ملف اختبار / `1,000` اختبار ناجح، و`vite build`).
 
 ---
 
@@ -197,14 +195,12 @@
 
 ---
 
-## 5. ترتيب التنفيذ الموصى به مع الوكيل في المحادثة الجديدة
+## 5. مصفوفة الإنجاز والتحقق النهائية (Waves 1–4 + R1–R5 — ✅ مكتملة ومُتحقَّق منها)
 
-| المرحلة | نطاق التنفيذ | لماذا بهذا الترتيب؟ |
-| :---: | :--- | :--- |
-| **1** | **الموجة 1 (`ISO 14224` 4-Axis Failure Coding)** | تؤسس لغة البيانات القياسية للأعطال وتُطلق فوراً تحليلات الأسباب الجذرية `Pareto` التي تعتمد عليها الموجة 4. |
-| **2** | **الموجة 2 (`EN 13306` + `CompTemplate` Inheritance)** | ترفع جودة الوقائي فوراً (`Running/Shutdown` + `Acceptance Criteria`) وتستثمر لوحة بيانات `CompTemplate` الموجودة أصلاً. |
-| **3** | **الموجة 3 (`IEC 81346` Sub-Systems + `Tag` + `Atomic Swap`)** | تُكمل دورة حياة الأعضاء الدوارة وتفصل الموقع الوظيفي عن الرقم التسلسلي. |
-| **4** | **الموجة 4 (`MTBF ➔ PM` + `Auto-Criticality` + `Noun-Modifier`)** | تغلق الحلقة الذكية بالكامل مستفيدةً من بيانات الموجات 1–3 النظيفة والمهيكلة. |
-
-> **أمر بدء جاهز للوكيل في الجلسة الجديدة لتنفيذ أول موجة:**
-> *«اقرأ `docs/INDUSTRIAL_STANDARDS_ROADMAP.md` القسم 0 والموجة 1 فقط، وافحص الملفات المذكورة فيه، ثم نفّذ الموجة 1 بالكامل مع اختبارات `Iso14224FailureCatalog.test.ts` وتحقق من `typecheck` و`lint` و`vitest` و`build». *
+| المرحلة | الحالة | أبرز الملفات والخدمات المُنفَّذة فعلياً | الاختبارات الآلية المُثبتة |
+| :---: | :---: | :--- | :--- |
+| **الموجة 1 (`ISO 14224`)** | ✅ **مكتملة** | `iso14224FailureCatalog.ts`, `Iso14224CodingBar.tsx`, `ISO14224_CUSTOM_CODES` في `storageKeys.ts` / `DataGateway.ts` / `server/types.ts` (46 كياناً) / `GMAO_Data/config/system_flags.json`, `computeIso14224RootCausePareto`, وتنبيه `TEAM_FULL` في `BtValidationReviewModal` | `src/tests/unit/Iso14224FailureCatalog.test.ts` |
+| **الموجة 2 (`EN 13306`)** | ✅ **مكتملة** | `ComponentTemplateInheritanceService.ts` (`normalizeEn13306StrategyType`, `normalizeIsoActivityCode`, وراثة `default_pm_tasks` عند التركيب/التبديل + `Master Update` المحمي بـ `RBAC`), حراسة تعارض `Blueprint`, شارات وفلتر `SHUTDOWN`, ودورية `Bimestriel (2M)` | `src/tests/unit/ComponentTemplateInheritance.test.ts` |
+| **الموجة 3 (`IEC 81346`)** | ✅ **مكتملة** | `functionalLocationTag.ts`, `AssetSwapService.ts` (`SWAP_OUT`/`SWAP_IN`, `swap_history`, صفر مساس بـ `rawStock`, `AUDIT_EVENTS`), تجميع الأنظمة الفرعية `SYS-CTRL/PWR/MECH/UTIL` في `NexusView`, والتقاط `Bottom-Up` في `machineElementsLedger` | `src/tests/unit/AssetSwapAndFunctionalTag.test.ts` |
+| **الموجة 4 (`MTBF ➔ PM` / `ABC` / `ISO 22745`)** | ✅ **مكتملة** | `CorrectiveCalculationService.ts` (`0.8 × MTBF`, `1S..6M` بما فيها `2M Bimestriel`), `autoCriticalityService.ts` (`B/C ➔ A` محمي بـ `stock.edit`), `nounModifierService.ts` (`formatNounModifierDesignation`, `findSimilarStockItems`) | `src/tests/unit/ClosedLoopReliabilityAndMdm.test.ts` |
+| **إغلاق البقايا (`R1–R5`) وتكامل التخزين و`Type A .xlsx`** | ✅ **مكتملة** | تطبيع `iso_activity_code`، دعم `Bimestriel (2M)` في المجدول والواجهات، أعمدة `PM_ACTIONS` و`COMP_TEMPLATES` في `typeAExcelBridge.ts` والقوالب الرسمية، حفظ `financialBudgetsByYear` و`exchangeRates` و`iso14224CustomCodes` في `GMAO_Data/`، ومزامنة `Guide Utilisateur` | `UnifiedImportPipeline.test.ts` (47) + `FolderStoreEngine.test.ts` (20) + كامل الحزمة (**146 ملفاً / 1,000 اختبار**) |

@@ -31,7 +31,7 @@
 | **[`docs/OPERATIONAL_SECURITY_GUIDE.md`](./docs/OPERATIONAL_SECURITY_GUIDE.md)** | الدليل التشغيلي للأمن الميداني في المصنع والورشة وإدارة الأجهزة المشتركة. |
 | **[`docs/WINDOWS_DESKTOP_AND_SQLITE.md`](./docs/WINDOWS_DESKTOP_AND_SQLITE.md)** | دليل التشغيل المحلي على Windows وتخزين SQLite أحادي الملف (`scripts/windows/`). |
 | **[`docs/DEPLOYMENT.md`](./docs/DEPLOYMENT.md)** | تعليمات البناء الإنتاجي (`npm run build`) وتشغيل خادم الشبكة المحلية (`server.ts`). |
-| **[`docs/INDUSTRIAL_STANDARDS_ROADMAP.md`](./docs/INDUSTRIAL_STANDARDS_ROADMAP.md)** | **خارطة طريق دمج المعايير الصناعية العالمية (4 موجات):** دمج `ISO 14224` (ترميز الأعطال الرباعي)، `EN 13306` (وراثة `CompTemplate` ومعايير القبول والتوقف)، `IEC 81346` (`Functional Tag` والتدوير الذري `Swap`)، و`ISO 22745` (`MTBF ➔ PM` و`Auto-Criticality` و`Noun-Modifier`). |
+| **[`docs/INDUSTRIAL_STANDARDS_ROADMAP.md`](./docs/INDUSTRIAL_STANDARDS_ROADMAP.md)** | **سجل دمج المعايير الصناعية العالمية (الموجات 1–4 + `R1–R5` — ✅ مكتملة ومُتحقَّق منها):** `ISO 14224` (ترميز الأعطال الرباعي)، `EN 13306` (وراثة `CompTemplate`، `Bimestriel 2M`، ومعايير القبول والتوقف)، `IEC 81346` (`Functional Location Tag` والتدوير الذري `Swap`)، و`ISO 22745` (`0.8×MTBF ➔ PM` و`Auto-Criticality ABC` و`Noun-Modifier`). |
 
 ---
 

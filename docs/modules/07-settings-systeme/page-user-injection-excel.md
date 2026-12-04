@@ -40,8 +40,8 @@ Respectez l'ordre recommandé des couches référentielles pour éviter les clé
 2. **`REF_PERSONNEL`** : Techniciens, opérateurs et équipes.
 3. **`ASSETS_MACHINES`** : Parc machines enregistrées actives (rattachées aux zones/familles/modèles).
 4. **`REF_PDR`** : Groupes PDR, types, désignations et catalogue initial d'articles magasin.
-5. **`PM_CATALOG`** : Référentiel et gammes de maintenance préventive (sur machines actives enregistrées).
-6. **`ENTREPOT_BOM`** : Taxonomie entrepôt (organes/pièces), articles physiques d'entrepôt et nomenclature BOM Nexus.
+5. **`PM_CATALOG`** : Référentiel des actions préventives enrichies **EN 13306 / ISO 14224** (`iso_activity_code`, `strategy_type`, `machine_condition`, `acceptance_criteria`) et fiches guides PDR — intégralement préservées en JSON comme en classeur Excel Type A (`PM_ACTIONS`, `PM_GUIDES`).
+6. **`ENTREPOT_BOM`** : Taxonomie entrepôt (organes/pièces), modèles d'organes enrichis (`fmea_profile_code`, `default_subsystem_code`, `default_pm_tasks_json`, `default_pdr_slots_json` dans `COMP_TEMPLATES`) et référentiel de nomenclature BOM Nexus.
 7. **`CM_CATALOG`** : Référentiel des catégories de pannes, travaux et actions correctives.
 
 > **Important (Type B non réimportable) :** Les exports Excel opérationnels issus des écrans de consultation (**Type B**) ainsi que les **mouvements de stock** (`Sortie / Entrée / Ajustement`) ne sont jamais réimportés en masse via ce pipeline. Les mouvements restent des transactions métier contrôlées depuis l'écran **Sortie & Entrée Rapide**.

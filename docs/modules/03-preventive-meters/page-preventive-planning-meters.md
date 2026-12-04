@@ -30,11 +30,11 @@ L'écran **Planning & Compteurs Préventifs** est le centre de pilotage de la ma
 
 1. **Espace 1 — `Planning & Exécution`** :
    - **Cockpit Hebdomadaire (`Aujourd'hui & Cette Semaine`)** placé en tête de vue : file prioritaire des tâches en retard et de la semaine ISO courante (`S1..S52`), filtre de dispatch par technicien assigné, sélecteur d'exécutant rapide, bouton **« Voir tout »**, bouton **« OT »** (impression du Bon d'Intervention) et accès aux **Rondes Système Général**.
-   - **5 vues de planning commutables** :
-     - **`Liste Tâches`** : tableau détaillé virtualisé avec édition/réaffectation (`✏️`), suppression (`🗑️`), impression `OT` (`🖨️`), déclenchement `BT` correctif et validation.
-     - **`Matrice S1-S52`** : grille annuelle 52 semaines croisant machines/organes et codes d'action `AFNOR` (`C`, `N`, `G`, `V`, `R`, `S`, `L`).
+   - **5 vues de planning commutables** *(avec badges **EN 13306** `SYSTEMATIC` / `CBM`, code activité **ISO 14224** `INS / MON / LUB / CLN / ADJ / RPL`, condition machine **`RUNNING` / `SHUTDOWN`** + filtre dédié **`Arrêt Requis (SHUTDOWN)`**, critères d'acceptation et fréquence **`Bimestriel (2M / 60J)`**)* :
+     - **`Liste Tâches`** : tableau détaillé virtualisé avec édition/réaffectation (`✏️`), suppression (`🗑️`), impression `OT` (`🖨️`), déclenchement `BT` correctif, indicateur d'héritage **`CompTemplate`** et validation.
+     - **`Matrice S1-S52`** : grille annuelle 52 semaines croisant machines/organes et codes d'action `AFNOR` (`C`, `N`, `G`, `V`, `R`, `S`, `L`) avec filtre `SHUTDOWN`.
      - **`Grille Jours J1-J31`** : suivi journalier sur le mois sélectionné.
-     - **`Par Machine`** : accordéon synthétique par équipement avec taux d'avancement, charge horaire estimée, édition/réaffectation (`✏️`) et suppression (`🗑️`) de chaque gamme.
+     - **`Par Machine`** : accordéon synthétique par équipement avec taux d'avancement, charge horaire estimée, filtre `SHUTDOWN`, édition/réaffectation (`✏️`) et suppression (`🗑️`) de chaque gamme.
      - **`Calendrier Mensuel`** : vue mois / focus semaine avec densité de charge et inspecteur journalier détaillé.
 2. **Espace 2 — `Compteurs & Heures`** (`Meter PM` & `CBM Terrain`) :
    - Suivi des horomètres (`Heures`, `Cycles`, `Km`), barres de progression vers les seuils, **Tournée d'Atelier** groupée avec attribution du technicien ayant effectué le relevé, et panneau **Relevés Conditionnels Terrain (`CBM Manuel`)** pour saisir des mesures physiques (thermomètre IR, vibromètre, manomètre, pince ampèremétrique, débitmètre).
@@ -42,7 +42,8 @@ L'écran **Planning & Compteurs Préventifs** est le centre de pilotage de la ma
    - **`Journal des Exécutions & Validation`** : mémoire temporelle immuable (`PREVENTIVE_EXECUTIONS`) filtrable par période, statut Maker-Checker (`TEAM_FULL`) et **technicien exécutant**, avec export Excel Type B.
    - **`Analytics, Ponctualité & Coûts / Charge Techniciens`** : taux de conformité dynamique, ponctualité `OTCR`, équilibre `PM / CM`, santé par zone, machines à risque, radar des pénuries `PDR` à venir, et tableau **« Charge & Performance par Technicien »**.
 4. **Espace 4 — `Plans & Guides`** *(réservé aux profils autorisés `preventive.manage`)* :
-   - Raccourci direct vers l'atelier d'ingénierie `#preventive_referentiel` (Concepteur de Plans, Fiches Guides & PDR, Catalogue Actions AFNOR).
+   - Raccourci direct vers l'atelier d'ingénierie `#preventive_referentiel` (Concepteur de Plans, Fiches Guides & PDR, Catalogue Actions AFNOR / EN 13306).
+   - **Héritage Automatique depuis `CompTemplate` :** lorsqu'un organe rotatif (ex. moteur, pompe, variateur) est monté sur une machine (depuis `#entrepot`, un `Swap` atomique ou une sortie montée), ses gammes préventives standards (`default_pm_tasks`) sont automatiquement instanciées avec substitution des valeurs de plaque signalétique (`{{courant_nominal_a}}`, `{{puissance}}`, `{{vitesse}}`) et sans jamais créer de doublon ni écraser un conflit Blueprint.
 
 ---
 

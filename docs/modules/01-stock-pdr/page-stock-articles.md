@@ -50,15 +50,16 @@ En cliquant sur l'une des cartes situées en haut de l'écran, le tableau se fil
 3. Cliquez sur **« Groupes PDR »** pour ouvrir `PdrGroupsModal` (création, `default_policy_tags`, désactivation sécurisée sans orphelins).
 4. Utilisez **Export / Import Catalogue Excel 3 Feuilles** (`PDR_GROUPS`, `PDR_TYPES`, `PDR_ITEMS`) en mode **Fusion (`MERGE`)** ou **Remplacement (`REPLACE_CATALOG`)**.
 
-### B. Créer un Nouvel Article de Stock (`+ Nouvel Article`)
+### B. Créer un Nouvel Article de Stock (`+ Nouvel Article`) — Normalisation ISO 22745
 1. Cliquez sur **« + Nouvel Article »** en haut à droite.
-2. Sélectionnez le **Groupe PDR**, le **Type PDR** et la **Désignation PDR** (avec boutons rapides **`+`** intégrés).
-3. Le **Code / Référence SKU (`ref`)** est vérifié contre les doublons et hérite automatiquement des **Policy Tags** du groupe.
+2. Sélectionnez le **Groupe PDR**, le **Type PDR** et la **Désignation PDR** (avec boutons rapides **`+`** intégrés), ou utilisez le **Générateur Structuré `ISO 22745` (Nom + Modificateur + Attributs)** pour produire automatiquement une désignation normalisée sans fautes de saisie.
+3. Le **Code / Référence SKU (`ref`)** est vérifié contre les doublons stricts **et** la détection de doublons sémantiques (`findSimilarStockItems` sur référence constructeur / désignation similaire) ; l'article hérite automatiquement des **Policy Tags** du groupe.
 4. Renseignez :
    - **Stock Initial** & **Seuil Minimum**
    - **Prix Unitaire** (dans la devise active de l'usine — aucun symbole figé)
    - **Unité de mesure (`PCS`, `M`, `L`, `KG`…)**, **Criticité (`A / B / C`)**, **Réf. Constructeur**, **Délai d'approvisionnement** et **Emplacement Magasin**.
 5. *(Optionnel)* Liez l'article à une **Machine**, un **Organe** ou une **Pièce** pour l'afficher dans le passeport technique 360°.
+6. **Reclassement Automatique de Criticité `ABC` (`B/C ➔ A`) :** Lorsque le moteur analytique détecte qu'un article classé `B` ou `C` est impliqué dans des arrêts correctifs répétés (`#corrective_analyse`), une proposition gouvernée de promotion vers la **Classe A** est soumise à validation (`stock.edit`) avec journalisation dans `AUDIT_EVENTS`.
 
 ### C. Enregistrer une Entrée ou une Sortie Rapide depuis une Ligne Article
 Sur chaque ligne du tableau :

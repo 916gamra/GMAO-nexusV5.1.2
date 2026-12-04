@@ -86,9 +86,9 @@ const MODULE_ROADMAP: RoadmapGroupMeta[] = [
       en: 'Spare Parts Stock (PDR), Movements & Purchase Orders',
     },
     description: {
-      fr: 'Hiérarchie PDR 3 niveaux (Groupes ➔ Types ➔ Désignations/SKU) active en TEAM_FULL & SOLO_EXPERT : inventaire O(1), Maker-Checker et achats PO en Équipe Complète ; référentiel autonome, sorties/retours internes sans soldes et liaison directe BT Correctif / Préventif (zéro double déduction) en Solo Expert.',
-      ar: 'هرمية قطع الغيار من 3 مستويات (Groupes ➔ Types ➔ Désignations/SKU) نشطة في TEAM_FULL وSOLO_EXPERT: جرد فوري O(1) وMaker-Checker وأوامر شراء PO في الفريق الكامل؛ وكتالوج مستقل وسحب/إرجاع داخلي بدون أرصدة مع ربط مباشر بـ BT التصحيحي والوقائي (صفر خصم مزدوج) في Solo Expert.',
-      en: '3-level PDR hierarchy (Groups ➔ Types ➔ Designations/SKU) active in TEAM_FULL & SOLO_EXPERT: O(1) stock, Maker-Checker, and PO procurement in Full Team; autonomous catalog, balance-free internal issues/returns, and direct Corrective WO / Preventive linkage (zero double deduction) in Solo Expert.',
+      fr: 'Hiérarchie PDR 3 niveaux (Groupes ➔ Types ➔ Désignations/SKU), générateur ISO 22745 & anti-doublons, reclassement Criticité ABC (B/C ➔ A) : inventaire O(1), Maker-Checker et achats PO en TEAM_FULL ; référentiel autonome, sorties/retours internes sans soldes et liaison directe BT/PM (zéro double déduction) en SOLO_EXPERT.',
+      ar: 'هرمية قطع الغيار من 3 مستويات (Groupes ➔ Types ➔ Désignations/SKU)، مولد التسمية ISO 22745 وكشف التكرار وترقية الحرجية ABC (B/C ➔ A): جرد فوري O(1) وMaker-Checker وأوامر شراء PO في الفريق الكامل؛ وكتالوج مستقل وسحب/إرجاع داخلي بدون أرصدة وربط مباشر بـ BT/PM في Solo Expert.',
+      en: '3-level PDR hierarchy (Groups ➔ Types ➔ Designations/SKU), ISO 22745 Noun-Modifier naming & duplicate guard, Auto-Criticality ABC (B/C ➔ A): O(1) stock, Maker-Checker, and PO procurement in Full Team; autonomous catalog and direct WO/PM linkage in Solo Expert.',
     },
     icon: Boxes,
     tabs: [
@@ -108,9 +108,9 @@ const MODULE_ROADMAP: RoadmapGroupMeta[] = [
       en: 'Machine Fleet, Blueprints & 3-Tier Architecture',
     },
     description: {
-      fr: 'Machines enregistrées, hiérarchie opérationnelle (MACHINE / LINE), Familles ➔ Templates ➔ Machines (identique en TEAM_FULL & SOLO_EXPERT), Blueprints cognitifs (optionnels en Solo Expert) et Passeport Santé 360° avec BOM directe.',
-      ar: 'الآلات المسجلة، تجميع الخطوط (MACHINE / LINE)، هرمية العائلات ➔ النماذج ➔ الآلات (متطابقة في TEAM_FULL وSOLO_EXPERT)، المخططات المعرفية (اختيارية في Solo Expert) وجواز الصحة 360° مع BOM مباشرة.',
-      en: 'Registered machines, operational line grouping (MACHINE / LINE), Families ➔ Templates ➔ Machines (identical in TEAM_FULL & SOLO_EXPERT), cognitive Blueprints (optional in Solo Expert), and 360° Health Passport with direct BOM.',
+      fr: 'Machines enregistrées, hiérarchie opérationnelle (MACHINE / LINE), sous-systèmes IEC 81346 (SYS-CTRL / PWR / MECH / UTIL) & Functional Location Tags, Familles ➔ Templates ➔ Machines, Blueprints cognitifs et Passeport Santé 360° avec BOM As-Built.',
+      ar: 'الآلات المسجلة، تجميع الخطوط (MACHINE / LINE)، الأنظمة الفرعية IEC 81346 ووسوم التموقع الوظيفي، هرمية العائلات ➔ النماذج ➔ الآلات، المخططات المعرفية وجواز الصحة 360° مع شجرة BOM الفعلية.',
+      en: 'Registered machines, operational line grouping (MACHINE / LINE), IEC 81346 Sub-Systems & Functional Location Tags, Families ➔ Templates ➔ Machines, cognitive Blueprints, and 360° Health Passport with As-Built BOM.',
     },
     icon: Factory,
     tabs: [
@@ -130,9 +130,9 @@ const MODULE_ROADMAP: RoadmapGroupMeta[] = [
       en: 'Preventive Maintenance & Operating Meters',
     },
     description: {
-      fr: '4 espaces actifs en TEAM_FULL & SOLO_EXPERT : Cockpit hebdomadaire + 5 vues planning, Horomètres & Relevés CBM terrain, Historique & Charge Techniciens, et Référentiel Préventif (Plans, Guides PDR, Actions AFNOR protégées).',
-      ar: '4 فضاءات نشطة في TEAM_FULL وSOLO_EXPERT: قمرة الأسبوع + 5 عروض تخطيط، العدادات وقياسات CBM الميدانية، السجل وأداء الفنيين، ومرجعية الهندسة الوقائية (الخطط والأدلة ورموز AFNOR المحمية).',
-      en: '4 active workspaces in TEAM_FULL & SOLO_EXPERT: Weekly Cockpit + 5 planning views, Operating Meters & field CBM readings, Execution History & Technician Workload analytics, and Preventive Engineering catalog.',
+      fr: '4 espaces actifs en TEAM_FULL & SOLO_EXPERT : Cockpit hebdomadaire + 5 vues planning, stratégies EN 13306 (SYSTEMATIC / CBM), filtre RUNNING/SHUTDOWN, fréquence Bimestriel (2M), héritage PM CompTemplate & Master Update, Horomètres/CBM terrain et Référentiel AFNOR/ISO 14224.',
+      ar: '4 فضاءات نشطة في TEAM_FULL وSOLO_EXPERT: قمرة الأسبوع + 5 عروض تخطيط، استراتيجيات EN 13306 وفلتر RUNNING/SHUTDOWN ودورية Bimestriel (2M)، وراثة المهام من CompTemplate وتحديث Master Update، العدادات وقياسات CBM ومرجعية AFNOR/ISO 14224.',
+      en: '4 active workspaces in TEAM_FULL & SOLO_EXPERT: Weekly Cockpit + 5 planning views, EN 13306 strategies (SYSTEMATIC / CBM), RUNNING/SHUTDOWN filter, Bimestriel (2M), CompTemplate PM inheritance & Master Update, Operating Meters/CBM, and AFNOR/ISO 14224 catalog.',
     },
     icon: CalendarClock,
     tabs: [
@@ -149,9 +149,9 @@ const MODULE_ROADMAP: RoadmapGroupMeta[] = [
       en: 'Corrective Maintenance (DI / WO, Workshop & Closure)',
     },
     description: {
-      fr: 'Cycle complet en TEAM_FULL & SOLO_EXPERT : DI (pré-remplie 1-clic depuis Catalogue) ➔ BT & Conversion Live ⚡ ➔ Consignation LOTO & Contrôle Stock Temps Réel ➔ Besoins (BES / Fast-Track) & Atelier Mécanique (BR / RECT) ➔ Clôture (Maker-Checker ou SOLO_DIRECT), Rapport Technique A4 (RCA SSOT) et Pareto.',
-      ar: 'الدورة الكاملة في TEAM_FULL وSOLO_EXPERT: طلب التدخل DI (تعبئة بنقرة من الكتالوج) ➔ أمر العمل BT والبدء الفوري Live ⚡ ➔ عزل الطاقة LOTO وفحص المخزون اللحظي ➔ طلبات الاحتياج (BES / Fast-Track) والورشة الميكانيكية (BR / RECT) ➔ الإغلاق (Maker-Checker أو SOLO_DIRECT) والتقرير التقني A4 (RCA SSOT) وتحليل Pareto.',
-      en: 'Full workflow in TEAM_FULL & SOLO_EXPERT: DI (1-click Catalog preset) ➔ WO & Live Start ⚡ ➔ LOTO Energy Lockout & Real-Time Stock Guard ➔ Need Requests (BES / Fast-Track) & Mechanical Workshop (BR / RECT) ➔ Closure (Maker-Checker or SOLO_DIRECT), A4 Technical Report (SSOT RCA), and Pareto.',
+      fr: 'Cycle complet en TEAM_FULL & SOLO_EXPERT : DI ➔ BT & Live ⚡ ➔ LOTO & codification ISO 14224 (4 axes + profils AMDEC) ➔ Besoins (BES) & Atelier (BR/RECT) ➔ Clôture (Maker-Checker / SOLO_DIRECT), Rapport A4 RCA, Pareto ISO 14224, Boucle Fermée MTBF ➔ PM (0.8×MTBF) et Criticité ABC.',
+      ar: 'الدورة الكاملة في TEAM_FULL وSOLO_EXPERT: طلب DI ➔ أمر العمل BT وLive ⚡ ➔ عزل LOTO وترميز ISO 14224 رباعي المحاور ➔ الاحتياجات BES والورشة BR/RECT ➔ الإغلاق والتقرير التقني A4 RCA وPareto ISO 14224 والحلقة المغلقة MTBF ➔ PM (0.8×MTBF) وترقية ABC.',
+      en: 'Full workflow in TEAM_FULL & SOLO_EXPERT: DI ➔ WO & Live ⚡ ➔ LOTO & 4-axis ISO 14224 coding ➔ Need Requests (BES) & Workshop (BR/RECT) ➔ Closure (Maker-Checker / SOLO_DIRECT), A4 RCA Report, ISO 14224 Pareto, Closed-Loop MTBF ➔ PM (0.8×MTBF), and ABC proposals.',
     },
     icon: Wrench,
     tabs: [
@@ -173,9 +173,9 @@ const MODULE_ROADMAP: RoadmapGroupMeta[] = [
       en: 'Rotating Components & Workshop Parts Warehouse',
     },
     description: {
-      fr: 'Double hiérarchie 4 niveaux conservée à l’identique en TEAM_FULL et SOLO_EXPERT : Organes rotatifs (Groupes ➔ Familles ➔ Modèles ➔ Entrepôt) et Pièces d’atelier (Groupes Parts ➔ Types ➔ Désignations ➔ Entrepôt), santé technique, archivage sécurisé et export Type B.',
-      ar: 'هرمية مزدوجة من 4 مستويات مطابقة تماماً في TEAM_FULL وSOLO_EXPERT للأعضاء الدوّارة (Groupes ➔ Familles ➔ Modèles ➔ Entrepôt) وقطع الورشة (Groupes Parts ➔ Types ➔ Désignations ➔ Entrepôt) مع الصحة التقنية والأرشفة الآمنة.',
-      en: 'Dual 4-level hierarchy preserved identically in TEAM_FULL & SOLO_EXPERT: rotating Components (Groups ➔ Families ➔ Templates ➔ Warehouse) and Workshop Parts (Groups ➔ Types ➔ Designations ➔ Warehouse), technical health, safe archive, and Type B export.',
+      fr: 'Double hiérarchie 4 niveaux identique en TEAM_FULL & SOLO_EXPERT : Organes rotatifs (avec Tag IEC 81346, Échange Standard Atomique Swap, plans PM/PDR par Modèle et Master Update) et Pièces d’atelier, santé technique, archivage sécurisé et export Type B.',
+      ar: 'هرمية مزدوجة من 4 مستويات مطابقة في TEAM_FULL وSOLO_EXPERT: الأعضاء الدوّارة (مع وسم IEC 81346 والتبديل الذري Swap وخطط PM/PDR بالـ CompTemplate وتحديث Master Update) وقطع الورشة مع الصحة التقنية والأرشفة الآمنة.',
+      en: 'Dual 4-level hierarchy identical in TEAM_FULL & SOLO_EXPERT: rotating Components (with IEC 81346 Functional Tags, Atomic Asset Swap, CompTemplate default PM/PDR & Master Update) and Workshop Parts, technical health, safe archive, and Type B export.',
     },
     icon: Cpu,
     tabs: [
@@ -223,9 +223,9 @@ const MODULE_ROADMAP: RoadmapGroupMeta[] = [
       en: 'System Settings, Backups & Append-Only Audit Ledger',
     },
     description: {
-      fr: 'Supervision, logique des mouvements, injection structurée Type A, synchronisation réseau local LAN, inspecteur JSON, registre d’audit append-only, apparence, performance et devises.',
-      ar: 'إشراف التخزين، منطق الحركات، الاستيراد المهيكل Type A، مزامنة الشبكة المحلية LAN، فاحص JSON، النسخ الاحتياطي وسجل التدقيق، المظهر والعملات.',
-      en: 'Storage supervision, movement rules, Type A structured ingestion, LAN sync, read-only JSON inspector, audit ledger, appearance, performance, and currencies.',
+      fr: 'Supervision IndexedDB Primary, Dossier Local GMAO_Data/ (29 fichiers JSON + ZIP CRC-32), injection structurée Type A (JSON & Excel), synchronisation LAN SQLite, inspecteur JSON lecture seule, registre d’audit append-only, apparence et devises ISO.',
+      ar: 'إشراف IndexedDB Primary ومجلد البيانات المحلي GMAO_Data/ (29 ملف JSON وZIP CRC-32)، الاستيراد المهيكل Type A (JSON وExcel)، مزامنة الشبكة المحلية LAN SQLite، فاحص JSON وسجل التدقيق، المظهر والعملات ISO.',
+      en: 'IndexedDB Primary supervision, local GMAO_Data/ Folder Store (29 JSON files + CRC-32 ZIP), structured Type A ingestion (JSON & Excel), LAN SQLite sync, read-only JSON inspector, append-only audit ledger, appearance, and ISO currencies.',
     },
     icon: Settings,
     tabs: [

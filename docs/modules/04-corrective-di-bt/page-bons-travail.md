@@ -84,6 +84,10 @@ Lorsqu'un `BT` comporte l'exigence **`LOTO Requis`** (`requires_loto: true`) :
 4. **Expression de Besoin Corrective (`BES-YYYY-NNN` — `NeedRequestsModal`) :**
    - Si une pièce est absente ou nécessite un arbitrage (`STOCK`, `ACHAT`, `ATELIER` ou `EXTERNE`), cliquez sur **« Exprimer un Besoin »**.
    - Le moteur `policyTagsService` suggère les canaux valides (en interdisant par exemple `ATELIER` pour un consommable `PDR` standard) et verrouille la clôture du `BT` tant que le besoin bloquant n'est pas servi et posé (`POSE_ESSAI_OK`).
+5. **Codification Normalisée `ISO 14224` (4 Axes en Cascade — `Iso14224CodingBar`) :**
+   - Disponible dans les formulaires **DI**, **Intervention Live**, **Clôture BT** et **Revue de Validation**, la barre **ISO 14224** structure le diagnostic en 4 axes liés : **Sous-Système (`subsystem_code`) ➔ Mode de Défaillance (`failure_mode_code`) ➔ Cause Racine (`failure_cause_code`) ➔ Action de Maintenance (`maintenance_action_code`)**.
+   - Les listes sont filtrées dynamiquement selon le **profil AMDEC (`fmea_profile_code`)** ou le domaine technique de l'organe ciblé, tout en permettant aux administrateurs/superviseurs d'ajouter des **codes personnalisés** persistés (`ISO14224_CUSTOM_CODES`).
+   - En mode **`TEAM_FULL`**, la fenêtre de revue de validation (`BtValidationReviewModal`) affiche une alerte de gouvernance si un `BT` est soumis sans Mode ni Cause ISO 14224 ; en **`SOLO_EXPERT`**, la saisie reste rapide et optionnelle (repérée ensuite par le badge *Non codé ISO* dans l'analyse).
 
 ---
 

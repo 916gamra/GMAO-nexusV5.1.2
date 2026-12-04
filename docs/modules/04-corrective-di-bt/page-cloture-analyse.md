@@ -63,23 +63,25 @@ En ouvrant la fiche détaillée (`👁️`) d'une intervention dans `#corrective
 - **Suivi & Émission des Bons d'Atelier Mécanique (`BR / RECT`) :**
   - Affiche tous les ordres d'usinage/rectification liés (`code_bon`, type, quantité, statut `EMIS` ➔ `RECEPTIONNE_MONTAGE`).
   - Permet d'émettre un bon complémentaire ou de basculer en 1 clic vers **`Ouvrir Suivi Atelier` (`#corrective_atelier`)**.
-- **Export Excel Filtré (Type B) :** Le bouton **« Exporter Excel (.xlsx) »** génère un classeur structuré multi-colonnes (`Col A` à `Col N`) contenant exactement le périmètre filtré à l'écran.
+- **Export Excel Filtré (Type B) :** Le bouton **« Exporter Excel (.xlsx) »** génère un classeur structuré multi-colonnes incluant désormais les **4 colonnes normalisées ISO 14224** (`Sous-Système`, `Mode de Défaillance`, `Cause`, `Action`) sur le périmètre filtré à l'écran.
 
 ---
 
-## 4. Analyse de Fiabilité (`MTTR`, `MTBF`, Pareto 80/20 & Recommandations Préventives)
+## 4. Analyse de Fiabilité (`MTTR`, `MTBF`, Pareto `ISO 14224`, Boucle Fermée `MTBF ➔ PM` & Criticité `ABC`)
 
 L'onglet **Analyse Corrective (`#corrective_analyse`)** exploite les données réelles des `BT` :
 1. **Indicateurs Normés EN 13306 :**
    - **`MTTR` (Temps Moyen de Réparation)**, **`MTBF` (Temps Moyen Entre Pannes)** et **Disponibilité Opérationnelle ($D_o$)** calculés dynamiquement sans aucune donnée simulée.
-2. **Triple Analyse de Pareto (Loi des 80/20) :**
-   - **Pareto par Machine (`correctiveParetoMachines`) :** Identifie les 20 % d'équipements responsables de 80 % des arrêts ou des interventions.
-   - **Pareto par Anomalie (`correctiveParetoAnomalies`) :** Classe les symptômes récurrents.
-   - **Pareto par Domaine Technique (`correctiveParetoTypes`) :** Répartition `Mécanique`, `Électrique`, `Hydraulique`, `Pneumatique`, `Automatisme`.
+2. **Analyse de Pareto 80/20 & Causes Racines `ISO 14224` :**
+   - **Pareto par Machine (`correctiveParetoMachines`)**, **par Anomalie (`correctiveParetoAnomalies`)** et **par Domaine Technique (`correctiveParetoTypes`)**.
+   - **Pareto Causes Racines `ISO 14224` (`computeIso14224RootCausePareto`) :** classe automatiquement les causes codées ISO 14224 responsables de 80 % des pannes et affiche le compteur/badge **`Non codé ISO`** pour mesurer la qualité de saisie de l'équipe.
 3. **Tableau de Bord Performance & Charge des Techniciens (`AnalyseCorrectiveTab`) :**
-   - Affiche l'ensemble des **techniciens actifs** du parc (et non uniquement un échantillon partiel), avec leur **`MTTR` individuel**, le volume d'interventions traitées et la **charge de vacation (Shift Load)** pour équilibrer les affectations terrain.
-4. **Boucle d'Amélioration Continue (`correctivePreventiveRecommendations`) :**
-   - Dès qu'un couple `(Machine, Anomalie)` franchit le seuil de récurrence critique, le moteur génère automatiquement une **Recommandation de Plan Préventif** pour transformer les dépannages répétitifs en gamme préventive systématique dans `#preventive`.
+   - Affiche l'ensemble des **techniciens actifs** du parc, avec leur **`MTTR` individuel**, le volume d'interventions traitées et la **charge de vacation (Shift Load)** pour équilibrer les affectations terrain.
+4. **Boucle Fermée Mathématique `MTBF ➔ PM` (`0.8 × MTBF`) :**
+   - Dès qu'un couple `(Machine, Anomalie / Mode ISO)` présente une récurrence mesurable, le moteur calcule le **MTBF réel en jours**, applique un facteur de sécurité de **`0.8 × MTBF`** et projette l'intervalle vers la fréquence standard la plus proche (**`1S` Hebdomadaire**, **`2S` Bi-mensuel**, **`1M` Mensuel**, **`2M` Bimestriel**, **`3M` Trimestriel**, **`6M` Semestriel**).
+   - En 1 clic *(réservé `preventive.manage`)*, vous pouvez **Injecter la gamme préventive** directement dans `#preventive` (ou ajuster une gamme existante sans doublon) avec journalisation `AUDIT_EVENTS`.
+5. **Reclassement Automatique de Criticité `ABC` (`B/C ➔ A`) :**
+   - Détecte les pièces de rechange classées `B` ou `C` dont la consommation corrective ou les ruptures ont causé des arrêts répétés, et propose leur promotion vers la **Classe A** en 1 clic *(gouverné par `stock.edit`, tracé en audit)*.
 
 ---
 

@@ -61,15 +61,17 @@ Chaque élément porte un badge normalisé dans la colonne **Statut (G)** :
 
 ---
 
-## 4. Mouvements Rapides, Fiche Technique 360° & Archivage Sécurisé
+## 4. Mouvements Rapides, Échange Standard Atomique (`Swap`), Tag `IEC 81346` & Archivage Sécurisé
 
 Depuis le menu d'actions (`•••`) ou le bouton **Sortie** sur chaque ligne :
-- **Sortie / Retour / Réception / Ajustement (`QuickMovementModal`) :** Enregistre un mouvement rapide indexé strictement sur `id_warehouse_item`, avec sélection de la machine active cible (`filterActiveMachines`) et de la zone.
-- **Fiche Technique & Détails (`EntrepotDetailsModal`) :** Affiche la plaque signalétique héritée du Modèle/Template, l'historique des interventions et rebobinages, ainsi que le **Score de Santé Technique (`/100`)** et les alertes d'usure/réforme.
+- **Tag de Localisation Fonctionnelle `IEC 81346` :** Chaque organe monté reçoit un tag déterministe **`[Machine]-[Sous-Système]-[Organe]`** (ex. `MAC01-PWR-M01`) rattaché à son sous-système (`SYS-CTRL`, `SYS-PWR`, `SYS-MECH`, `SYS-UTIL`), automatiquement répercuté dans l'arbre **Nexus BOM**.
+- **Échange Standard Atomique (`Swap Organe` — `AssetSwapService`) :** Permet de permuter en une seule transaction sécurisée *(gouvernée par `machine.edit` + `warehouse.manage`)* un organe défaillant **monté** (`MONTE` ➔ `EN_REPARATION` / `EN_BOBINAGE` / `EN_STOCK`) avec un organe de secours **disponible** (`EN_STOCK` ➔ `MONTE`), sans jamais altérer le stock fongible `rawStock`, en transférant le `functional_location_tag`, en journalisant `swap_history` (`SWAP_OUT` / `SWAP_IN`) + `AUDIT_EVENTS` et en déclenchant automatiquement l'héritage des gammes préventives du `CompTemplate` monté.
+- **Sortie / Retour / Réception / Ajustement (`QuickMovementModal`) :** Enregistre un mouvement rapide indexé strictement sur `id_warehouse_item`, avec sélection de la machine active cible (`filterActiveMachines`), de la zone et héritage automatique des gammes PM lors du montage.
+- **Fiche Technique & Détails (`EntrepotDetailsModal`) :** Affiche la plaque signalétique héritée du Modèle/Template, le `functional_location_tag`, l'historique des échanges (`swap_history`), des interventions et rebobinages, ainsi que le **Score de Santé Technique (`/100`)** et les alertes d'usure/réforme.
 - **Suppression contrôlée & Archivage Sécurisé (`Safe Archive`) :**
   - Si l'élément est **monté sur une machine active**, la suppression est **bloquée** jusqu'à son démontage préalable.
   - Si l'élément possède un **historique** (mouvements, BT correctifs, préventifs, sorties externes ou rebobinages), il est **archivé (`ARCHIVEE`)** sans effacement afin de préserver la traçabilité et le registre `AUDIT_EVENTS`.
-- **Export Excel (Type B) :** Le bouton **« Export Excel (Type B) »** génère un fichier CSV opérationnel sécurisé contre l'injection de formules (destiné à l'analyse et non réimportable).
+- **Export Excel (Type B) :** Le bouton **« Export Excel (Type B) »** génère un fichier CSV opérationnel sécurisé contre l'injection de formules incluant le `Sous-Système`, le `Tag Fonctionnel (IEC 81346)` et le compteur d'échanges (`Swaps`) — destiné à l'analyse et non réimportable.
 
 ---
 

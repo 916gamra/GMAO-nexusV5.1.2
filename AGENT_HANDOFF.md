@@ -116,14 +116,14 @@ When starting work in the migrated project, verify the new workspace in this ord
 
 ---
 
-## 7. Next Planned Evolution Roadmap
+## 7. Completed Industrial Standards Evolution (Waves 1–4 + R1–R5 — ✅ VERIFIED)
 
-- **4-Wave Industrial Standards Roadmap:** [`docs/INDUSTRIAL_STANDARDS_ROADMAP.md`](./docs/INDUSTRIAL_STANDARDS_ROADMAP.md)
-  - Wave 1: `ISO 14224` 4-Axis Failure Coding & FMEA Cascading + Root Cause Pareto.
-  - Wave 2: `EN 13306` PM Task Schema (`RUNNING/SHUTDOWN`, `acceptance_criteria`, `iso_activity_code`) + `CompTemplate` Smart Inheritance & Master Update.
-  - Wave 3: `IEC 81346` Sub-Systems (`SYS-CTRL/PWR/MECH/UTIL`), Fixed `functional_tag`, & Atomic Asset Swap.
-  - Wave 4: Item-Level `MTBF ➔ PM` math (`0.8 × MTBF`), `Auto-Criticality (ABC)` proposals, & `ISO 22745 / eCl@ss` `Noun-Modifier` duplicate guard.
-  - **Rule:** Execute one wave at a time, 100% backward-compatible, with dedicated unit tests and full quality gates after each wave.
+- **Reference:** [`docs/INDUSTRIAL_STANDARDS_ROADMAP.md`](./docs/INDUSTRIAL_STANDARDS_ROADMAP.md)
+  - ✅ **Wave 1 (`ISO 14224`):** 4-Axis Failure Coding (`subsystem_code`, `failure_mode_code`, `failure_cause_code`, `maintenance_action_code`), FMEA cascading bar (`Iso14224CodingBar`), custom codes (`ISO14224_CUSTOM_CODES` across storage, `GMAO_Data/config/system_flags.json`, and 46-entity LAN `ALLOWED_ENTITIES`), `TEAM_FULL` uncoded governance warning, Root Cause Pareto, and `Iso14224FailureCatalog.test.ts`.
+  - ✅ **Wave 2 (`EN 13306` + `CompTemplate` Inheritance):** Canonical `En13306StrategyType = 'SYSTEMATIC' | 'CBM'` (`normalizeEn13306StrategyType`), `RUNNING | SHUTDOWN` badges & filter, `acceptance_criteria` with nameplate placeholders, `CompTemplate` `default_pm_tasks` & `default_pdr_slots` auto-inheritance on mount/swap + RBAC-guarded `Master Update` + Blueprint conflict guard, and `ComponentTemplateInheritance.test.ts`.
+  - ✅ **Wave 3 (`IEC 81346` + `Atomic Asset Swap`):** 4 Sub-Systems (`SYS-CTRL / PWR / MECH / UTIL`), deterministic `functional_location_tag` generator, `AssetSwapService` atomic swap (`SWAP_OUT`/`SWAP_IN`, zero `rawStock` touch, `AUDIT_EVENTS`), Bottom-Up `machineElementsLedger` capture, and `AssetSwapAndFunctionalTag.test.ts`.
+  - ✅ **Wave 4 (`Closed-Loop Reliability & MDM`):** Mathematical `0.8 × MTBF ➔ PM` with `1S..6M` mapping (including `2M Bimestriel`), `Auto-Criticality ABC` (`B/C ➔ A`, `stock.edit` guarded), `ISO 22745` `Noun-Modifier` & `findSimilarStockItems` duplicate guard, and `ClosedLoopReliabilityAndMdm.test.ts`.
+  - ✅ **Post-Wave Closure (`R1–R5` + Persistence/Guide Audit):** SSOT `normalizeIsoActivityCode`, full `Bimestriel (2M)` scheduler/UI parity, Type A `.xlsx` round-trip fidelity for `PM_CATALOG` (`iso_activity_code`, `strategy_type`, `machine_condition`, `acceptance_criteria`) and `ENTREPOT_BOM` (`default_pm_tasks_json`, `default_pdr_slots_json`), `GMAO_Data/config/finance_currency.json` preservation of `financialBudgetsByYear` & `exchangeRates`, and live `Guide Utilisateur` + `README.md` sync (**146 test files / 1,000 passing tests**).
 
 ---
 

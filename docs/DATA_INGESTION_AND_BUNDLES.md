@@ -97,7 +97,7 @@
 - **Strict Stage Order (Level 2 Machine-Agnostic Only):**
   `05_PM_ACTIONS` ➔ `05_PM_GUIDES`
 - **Canonical Stable Keys & Storage Mapping:**
-  - `actions[]`: `{ code_action, libelle, ref?, description?, type_maintenance?, frequence_defaut?, duree_standard?, outils?, couleur?, icone?, is_active? }` ➔ persisted via `DataGateway.savePreventiveActions` (`STORAGE_KEYS.PREVENTIVE_ACTIONS`).
+  - `actions[]`: `{ code_action, libelle, ref?, description?, type_maintenance?, frequence_defaut?, duree_standard?, outils?, couleur?, icone?, is_active?, iso_activity_code?, strategy_type?, machine_condition?, acceptance_criteria? }` ➔ persisted via `DataGateway.savePreventiveActions` (`STORAGE_KEYS.PREVENTIVE_ACTIONS`) with `normalizeEn13306StrategyType` & `normalizeIsoActivityCode`.
   - `guides[]`: `{ code_guide, composant_nom, famille?, ref?, actions_liees[], pieces_rechange[]?, fiches_actions?, consignes_securite?, criticite?, is_active? }` ➔ persisted via `DataGateway.savePreventiveGuides` (`STORAGE_KEYS.PREVENTIVE_GUIDES`).
 - **Validation & Boundary Rules:**
   - Every action code in `guides[].actions_liees` and `guides[].fiches_actions` must resolve in `05_PM_ACTIONS` (`BROKEN_FK` otherwise).
@@ -107,7 +107,7 @@
 
 ### 4.6 `ENTREPOT_BOM` Bundle (Level 2 Components & Parts BOM Reference Layer — `06_*`)
 - **Strict 6-Stage Hierarchy (Level 2 Classifications Only):**
-  - Components: `06_COMP_GROUPS` ➔ `06_COMP_FAMILIES` ➔ `06_COMP_TEMPLATES` (`compGroups`, `compFamilies`, `compTemplates`).
+  - Components: `06_COMP_GROUPS` ➔ `06_COMP_FAMILIES` ➔ `06_COMP_TEMPLATES` (`compGroups`, `compFamilies`, `compTemplates` including Wave 2/3 metadata `fmea_profile_code`, `default_subsystem_code`, `default_pm_tasks`, `default_pdr_slots` serialized as `default_pm_tasks_json` / `default_pdr_slots_json` in Type A `.xlsx`).
   - Parts: `06_PART_GROUPS` ➔ `06_PART_TYPES` ➔ `06_PART_DESIGNATIONS` (`partGroups`, `partTypes`, `partDesignations`).
 - **Boundary & Referential Rules:**
   - Enforces group ➔ family ➔ template and group ➔ type ➔ designation FKs (`BROKEN_FK` & `TEMPLATE_FAMILY_MISMATCH`), duplicate detection, and non-negative thresholds (`seuil >= 0`).
@@ -157,7 +157,7 @@
 ## 7. Official Type A `.XLSX` Excel Bridge & UI Governance (`INGEST-P7`)
 
 1. **Authenticated Type A Workbooks (`src/services/import/typeAExcelBridge.ts`):**
-   - `buildTypeAExcelWorkbookBuffer` generates `.xlsx` templates and Type A round-trip exports for `REF_PARC`, `REF_PERSONNEL`, `ASSETS_MACHINES`, `REF_PDR`, and `PM_CATALOG` with a locked `README_TYPE_A` sheet (`contract = TYPE_A_BUNDLE_ROUND_TRIP`, `bundleType`).
+   - `buildTypeAExcelWorkbookBuffer` generates `.xlsx` templates and Type A round-trip exports for all **7 official bundles** (`REF_PARC`, `REF_PERSONNEL`, `ASSETS_MACHINES`, `REF_PDR`, `PM_CATALOG`, `ENTREPOT_BOM`, and `CM_CATALOG`) with a locked `README_TYPE_A` sheet (`contract = TYPE_A_BUNDLE_ROUND_TRIP`, `bundleType`), preserving full Wave 2/3 EN 13306 / ISO 14224 / CompTemplate metadata across round-trips.
    - `parseTypeAExcelWorkbook` parses **only** workbooks carrying a valid `README_TYPE_A` signature and routes the normalized payload strictly through `UnifiedImportPipeline` (`origin: 'EXCEL'`). Arbitrary/Type B `.xlsx` workbooks (`Stock_Actuel`, `Mouvements`, `Machines_Registered`) are deterministically rejected as `TYPE_B_OR_UNRECOGNIZED_EXCEL` / `TYPE_B_EXCEL_BLOCKED`.
 2. **ADMIN-Only `REPLACE_CATALOG` Mode Selector (`SettingsInjectionTab.tsx`):**
    - Non-ADMIN roles are restricted to `MERGE`. `ADMIN` users can switch to `REPLACE_CATALOG` with explicit destructive confirmation (`confirmAction`) while preserving active-reference guards (`REFERENCED_BY_ACTIVE_RECORDS`).

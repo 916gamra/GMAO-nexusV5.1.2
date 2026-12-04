@@ -10,6 +10,10 @@
       "frequence_defaut": "1M",
       "duree_standard": "15 min",
       "outils": "Stéthoscope mécanique, Thermomètre infrarouge",
+      "iso_activity_code": "INS",
+      "strategy_type": "CBM",
+      "machine_condition": "RUNNING",
+      "acceptance_criteria": "T° palier < 70°C ; vibration globale < 2.8 mm/s",
       "couleur": "blue",
       "icone": "Eye",
       "is_active": true
@@ -23,6 +27,10 @@
       "frequence_defaut": "1M",
       "duree_standard": "10 min",
       "outils": "Pompe à graisse manuelle graduée",
+      "iso_activity_code": "LUB",
+      "strategy_type": "SYSTEMATIC",
+      "machine_condition": "RUNNING",
+      "acceptance_criteria": "Quantité prescrite injectée ; purge graisseur propre",
       "couleur": "amber",
       "icone": "Droplet",
       "is_active": true
@@ -36,6 +44,10 @@
       "frequence_defaut": "1S",
       "duree_standard": "20 min",
       "outils": "Soufflette régulée, Chiffons non pelucheux",
+      "iso_activity_code": "CLN",
+      "strategy_type": "SYSTEMATIC",
+      "machine_condition": "SHUTDOWN",
+      "acceptance_criteria": "Grilles ventilation et capteurs exempts de poussière",
       "couleur": "emerald",
       "icone": "Sparkles",
       "is_active": true

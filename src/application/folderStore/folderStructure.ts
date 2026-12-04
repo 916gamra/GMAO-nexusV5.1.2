@@ -393,7 +393,7 @@ export const CANONICAL_CONFIG_FILES: readonly FolderFileSpec[] = [
       sidebarTheme: 'light',
       theme: 'light',
       density: 'comfortable',
-      accentColor: 'emerald',
+      accentColor: 'blue',
       animations: 'true',
       headerClock: 'true',
       language: 'fr',
@@ -407,11 +407,18 @@ export const CANONICAL_CONFIG_FILES: readonly FolderFileSpec[] = [
     role: 'config',
     required: true,
     jsonRootShape: 'object',
-    storageKeys: [STORAGE_KEYS.CURRENCY_CONFIG, STORAGE_KEYS.FINANCIAL_BUDGETS],
+    storageKeys: [
+      STORAGE_KEYS.CURRENCY_CONFIG,
+      STORAGE_KEYS.FINANCIAL_BUDGETS,
+      STORAGE_KEYS.FINANCIAL_BUDGETS_BY_YEAR,
+      STORAGE_KEYS.EXCHANGE_RATES,
+    ],
     description: 'Active currency, exchange rates, VAT/TVA rate, and annual/monthly maintenance budgets.',
     buildEmptyBody: () => ({
       currencyConfig: null,
       financialBudgets: null,
+      financialBudgetsByYear: null,
+      exchangeRates: null,
     }),
   },
   {

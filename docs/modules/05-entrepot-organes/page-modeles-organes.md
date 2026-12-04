@@ -56,6 +56,12 @@ Chaque modèle enregistre :
 5. **Constructeur / Fabricant :** Marque d'origine (Siemens, ABB, SEW, Bonfiglioli, Schneider, Grundfos...).
 6. **Plaque Signalétique & Politique Réparation (`C2`) :**
    - `puissance` (kW), `vitesse` (tr/min), `tension_nominale` (ex. `400V`), `courant_nominal_a` (A), `indice_protection` (ex. `IP55`), `type_fixation` (`B3`, `B5`, `B14`, `B35`) et `mode_reparation_defaut` (`BOBINAGE`, `REVISION_INTERNE`, `ECHANGE_STANDARD`, `SOUS_TRAITANCE_EXTERNE`, `REMPLACEMENT_NEUF`).
+7. **Profil AMDEC (`fmea_profile_code`) & Sous-Système `IEC 81346` (`default_subsystem_code`) :**
+   - Relie automatiquement le modèle aux modes/causes **ISO 14224** pertinents lors d'un dépannage (ex. `MOTOR_ELECTRIC`, `HYDRAULIC_PUMP`, `VFD_DRIVE`) et positionne chaque organe monté dans le bon sous-système (`SYS-PWR`, `SYS-MECH`, `SYS-CTRL`, `SYS-UTIL`).
+8. **Plan Préventif Standard (`default_pm_tasks`), Emplacements PDR (`default_pdr_slots`) & `Master Update` :**
+   - Définissez sur le modèle ses **gammes préventives standards** (action AFNOR, code activité ISO 14224, stratégie `SYSTEMATIC | CBM`, condition `RUNNING | SHUTDOWN`, fréquence y compris `Bimestriel`, critères d'acceptation avec variables dynamiques `{{courant_nominal_a}}`, `{{puissance}}`, `{{vitesse}}`) ainsi que ses **pièces d'usure types (`default_pdr_slots`)**.
+   - Dès qu'un organe de ce modèle est monté sur une machine, ses gammes préventives sont **héritées automatiquement** sans doublon (avec protection anti-conflit Blueprint).
+   - Le bouton **« Propager (`Master Update`) »** *(gouverné par `preventive.manage`)* met à jour les gammes héritées sur toutes les machines actives équipées de ce modèle sans écraser les personnalisations locales, et journalise l'opération dans `AUDIT_EVENTS`.
 
 ---
 
