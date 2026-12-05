@@ -100,6 +100,9 @@ export default function FactoryResetDualKeyModal({
       onClick={(e) => {
         if (e.target === e.currentTarget && !isSubmitting) onClose();
       }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && !isSubmitting) onClose();
+      }}
     >
       <div className="w-full max-w-md bg-white border border-rose-200 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}

@@ -264,7 +264,7 @@ export function EntrepotDetailsModal({ selectedDetails, onClose, t }: EntrepotDe
                   type="button"
                   onClick={() => {
                     try {
-                      navigator.clipboard?.writeText(String(selectedDetails.id || ''));
+                      void navigator.clipboard?.writeText(String(selectedDetails.id || '')).catch(() => {});
                     } catch {
                       // Ignore clipboard errors in restricted contexts
                     }

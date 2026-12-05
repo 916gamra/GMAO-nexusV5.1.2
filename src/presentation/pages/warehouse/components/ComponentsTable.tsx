@@ -211,7 +211,7 @@ export default function ComponentsTable({
                               onClick={(e) => {
                                 e.stopPropagation();
                                 try {
-                                  navigator.clipboard?.writeText(String(item.id));
+                                  void navigator.clipboard?.writeText(String(item.id)).catch(() => {});
                                 } catch {
                                   // Ignore clipboard errors in restricted contexts
                                 }

@@ -258,8 +258,8 @@ export function computeAutoCriticalityProposals(
 
     const totalDowntimeMinutes = Math.round(entry.totalDowntimeMinutes);
     const totalDowntimeHours = Math.round((totalDowntimeMinutes / 60) * 10) / 10;
-    const affectedMachines = Array.from(entry.machines).sort();
-    const interventionIds = Array.from(entry.interventionIds).sort();
+    const affectedMachines = Array.from(entry.machines).sort((a, b) => a.localeCompare(b));
+    const interventionIds = Array.from(entry.interventionIds).sort((a, b) => a.localeCompare(b));
     const horizonText = windowDays > 0 ? `${Math.round(windowDays / 30)} mois` : 'historique complet';
     const machinesText =
       affectedMachines.length > 0 ? ` (${affectedMachines.join(', ')})` : '';

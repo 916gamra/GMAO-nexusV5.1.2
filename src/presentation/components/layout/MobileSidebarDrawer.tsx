@@ -757,7 +757,7 @@ export default function MobileSidebarDrawer({
                         <IconComp
                           className={
                             hasL1Color
-                              ? `${isSubItem ? 'w-4 h-4' : 'w-4 h-4'} shrink-0 ${semanticIconColor} ${dualToneClass}`.trim()
+                              ? `w-4 h-4 shrink-0 ${semanticIconColor} ${dualToneClass}`.trim()
                               : `w-3.5 h-3.5 shrink-0 sidebar-l2-icon ${neutralL2Color}`
                           }
                         />

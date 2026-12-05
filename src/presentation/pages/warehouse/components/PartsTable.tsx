@@ -222,7 +222,7 @@ export default function PartsTable({
                               onClick={(e) => {
                                 e.stopPropagation();
                                 try {
-                                  navigator.clipboard?.writeText(String(item.id));
+                                  void navigator.clipboard?.writeText(String(item.id)).catch(() => {});
                                 } catch {
                                   // Ignore clipboard errors in restricted contexts
                                 }

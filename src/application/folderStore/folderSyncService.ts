@@ -328,7 +328,7 @@ class FolderSyncService {
       this.debounceTimer = null;
     }
 
-    if (this.activeFlushPromise) {
+    if (this.activeFlushPromise !== null) {
       await this.activeFlushPromise.catch(() => {});
       if (this.dirtyPaths.size === 0) return [];
     }

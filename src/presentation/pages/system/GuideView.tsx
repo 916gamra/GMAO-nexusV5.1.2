@@ -325,7 +325,7 @@ interface DocPathIndexEntry {
 }
 
 const DOC_PATH_INDEX: DocPathIndexEntry[] = Object.keys(lazyMarkdownLoaders)
-  .sort()
+  .sort((a, b) => a.localeCompare(b))
   .map((filePath) => {
     const match = filePath.match(/\/docs\/modules\/([^/]+)\/([^/]+)$/);
     const groupId = match?.[1] || '01-stock-pdr';

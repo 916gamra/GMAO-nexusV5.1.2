@@ -979,7 +979,7 @@ export default function SettingsBackupAuditTab({
                       variant: 'danger',
                     });
                     if (ok) {
-                      syncQueueService.clearQueue();
+                      await syncQueueService.clearQueue();
                       refreshPerformanceMetrics?.();
                     }
                   }}

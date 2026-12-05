@@ -335,14 +335,14 @@ function offloadHeavyLocalStorageKeysToIdb(): number {
       const cached = memoryCache.get(item.key);
       if (cached !== undefined) {
         const value = cached && typeof cached === 'object' && cached.data !== undefined ? cached.data : cached;
-        trackIdbWrite([item.key], indexedDBService.setItem(item.key, value));
+        void trackIdbWrite([item.key], indexedDBService.setItem(item.key, value));
       } else {
         try {
           const raw = ls.getItem(item.key);
           if (raw) {
             const parsed = JSON.parse(raw);
             memoryCache.set(item.key, { data: parsed, _lastAccessed: Date.now() });
-            trackIdbWrite([item.key], indexedDBService.setItem(item.key, parsed));
+            void trackIdbWrite([item.key], indexedDBService.setItem(item.key, parsed));
           }
         } catch {
           // ignore unparseable entry
@@ -645,7 +645,7 @@ export const storageService = {
     migratedUpCount: number;
     source: 'indexeddb' | 'localstorage';
   }> {
-    if (hydrateAllPromise) return hydrateAllPromise;
+    if (hydrateAllPromise !== null) return hydrateAllPromise;
 
     hydrateAllPromise = (async () => {
       loadOffloadedKeysFromLocalStorage();
@@ -808,7 +808,7 @@ export const storageService = {
         Logger.warn(`localStorage remove error for ${key}:`, e, 'storageService');
       }
       if (key.startsWith('gmao_') && !skipIdbWrite) {
-        trackIdbWrite([key], indexedDBService.removeItem(key));
+        void trackIdbWrite([key], indexedDBService.removeItem(key));
       }
       if (!skipIdbWrite) {
         notifyKeyChangeListeners([key]);
@@ -909,7 +909,7 @@ export const storageService = {
     // Primary durable commit to IndexedDB for all canonical GMAO keys
     if (key.startsWith('gmao_') && !skipIdbWrite) {
       try {
-        trackIdbWrite([key], indexedDBService.setItem(key, value));
+        void trackIdbWrite([key], indexedDBService.setItem(key, value));
       } catch (err) {
         Logger.warn(`[StorageService] IndexedDB primary write error for '${key}':`, err, 'storageService');
       }
@@ -1001,7 +1001,7 @@ export const storageService = {
 
     if (key.startsWith('gmao_')) {
       try {
-        trackIdbWrite([key], indexedDBService.removeItem(key));
+        void trackIdbWrite([key], indexedDBService.removeItem(key));
       } catch (err) {
         Logger.warn(`[StorageService] removeItem IndexedDB mirror error for '${key}':`, err, 'storageService');
       }

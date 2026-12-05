@@ -101,7 +101,7 @@ const initFallbackTimer = setTimeout(renderApp, 600);
 
 // Initialize key separation (IndexedDB non-extractable CryptoKey -> RAM secret)
 // AND pre-hydrate IndexedDB-Primary storage into RAM mirror before mounting React/Zustand
-Promise.allSettled([
+void Promise.allSettled([
   SecurityService.init().catch((err) => {
     Logger.warn('SecurityService keystore init notice:', err, 'SecurityService');
   }),

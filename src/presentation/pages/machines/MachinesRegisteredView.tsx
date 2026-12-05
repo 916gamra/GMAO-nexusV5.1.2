@@ -1948,7 +1948,7 @@ export default function MachinesRegisteredView({
                           >
                             <Activity className="w-3 h-3 text-indigo-500 shrink-0" />
                             <span>
-                              {interventionsCount} {interventionsCount > 1 ? 'interv.' : 'interv.'}
+                              {interventionsCount} interv.
                             </span>
                           </span>
                           {sortiesCount > 0 && (

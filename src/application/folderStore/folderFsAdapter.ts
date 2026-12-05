@@ -148,7 +148,7 @@ export class MemoryFolderFsAdapter implements IFolderFsAdapter {
 
   public async listEntries(maxDepth = 2): Promise<FolderEntryDescriptor[]> {
     const entries: FolderEntryDescriptor[] = [];
-    for (const absDir of Array.from(this.store.directories).sort()) {
+    for (const absDir of Array.from(this.store.directories).sort((a, b) => a.localeCompare(b))) {
       const rel = this.fromStorePath(absDir);
       if (!rel) continue;
       const depth = rel.split('/').length - 1;
@@ -156,7 +156,7 @@ export class MemoryFolderFsAdapter implements IFolderFsAdapter {
         entries.push({ path: rel, isDirectory: true });
       }
     }
-    for (const absFile of Array.from(this.store.files.keys()).sort()) {
+    for (const absFile of Array.from(this.store.files.keys()).sort((a, b) => a.localeCompare(b))) {
       const rel = this.fromStorePath(absFile);
       if (!rel) continue;
       const depth = rel.split('/').length - 1;
