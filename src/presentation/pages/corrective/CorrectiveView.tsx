@@ -90,6 +90,7 @@ export default function CorrectiveView({
   const [showFormulasModal, setShowFormulasModal] = useState(false);
   const [triggerCreateDiModal, setTriggerCreateDiModal] = useState(false);
   const [diPresetData, setDiPresetData] = useState(null);
+  const [lastClosedBtId, setLastClosedBtId] = useState<string | number | null>(null);
 
   useEffect(() => {
     if (subTab) {
@@ -544,6 +545,7 @@ export default function CorrectiveView({
               setActiveLiveId={setActiveLiveId}
               onSubmitForValidation={onSubmitForValidation}
               onClotureIntervention={onClotureIntervention}
+              onBtClosedSuccess={(btId) => setLastClosedBtId(btId)}
               onUpdateIntervention={onUpdateIntervention}
               onNavigateToTab={handleTabChange}
               stockItems={stockItems}
@@ -580,6 +582,8 @@ export default function CorrectiveView({
               technicians={technicians}
               onUpdateIntervention={onUpdateIntervention}
               onNavigateToTab={handleTabChange}
+              lastClosedBtId={lastClosedBtId}
+              onClearLastClosedBt={() => setLastClosedBtId(null)}
               showToast={showToast}
             />
           )}

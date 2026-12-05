@@ -146,6 +146,7 @@ export interface InterventionLiveTabProps {
     clotureData?: Partial<CorrectiveInterventionItem> & Record<string, unknown>,
     onAddMouvement?: ((mvt: IMouvement) => void) | null
   ) => unknown;
+  onBtClosedSuccess?: (id: string | number) => void;
   onUpdateIntervention?: (
     id: string | number,
     patch?: Partial<CorrectiveInterventionItem> & Record<string, unknown>
@@ -232,6 +233,7 @@ export function useInterventionLiveController({
   setActiveLiveId,
   onSubmitForValidation,
   onClotureIntervention,
+  onBtClosedSuccess,
   onUpdateIntervention,
   onNavigateToTab,
   stockItems = [],
@@ -1373,6 +1375,7 @@ export function useInterventionLiveController({
       'success'
     );
 
+    onBtClosedSuccess?.(activeIntervention.id);
     setActiveLiveId?.(null);
     onNavigateToTab?.('corrective_cloture');
     return true;

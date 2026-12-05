@@ -67,6 +67,17 @@
     "pdr_utilisee": "PDR Utilisée",
     "temps_total": "Temps Total (h)"
   },
+  "report": {
+    "open_action": "Rapport technique",
+    "open_action_short": "Rapport",
+    "badge_present": "Rapport OK",
+    "badge_missing": "Sans rapport",
+    "empty_hint": "Aucun rapport technique enregistré pour ce BT — les faits du BT (machine, anomalie, travaux, ISO, PDR) sont pré-remplis ci-dessous.",
+    "just_closed_banner": "BT clôturé — complétez ou imprimez son rapport technique dès maintenant.",
+    "filter_present": "Avec rapport",
+    "filter_missing": "Sans rapport",
+    "read_only_no_report": "Aucun rapport enregistré (lecture seule)"
+  },
   "analyse": {
     "title": "Analyse Stratégique & Pareto 80/20",
     "subtitle": "Indicateurs clés MTTR, MTBF, taux de disponibilité et pannes récurrentes",

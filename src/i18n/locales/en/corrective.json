@@ -67,6 +67,17 @@
     "pdr_utilisee": "Spare Parts Used",
     "temps_total": "Total Time (h)"
   },
+  "report": {
+    "open_action": "Technical Report",
+    "open_action_short": "Report",
+    "badge_present": "Report Saved",
+    "badge_missing": "No Report",
+    "empty_hint": "No technical report saved yet for this WO — factual WO data (machine, fault, work done, ISO, spares) is prefilled below.",
+    "just_closed_banner": "Work order closed — complete or print its technical report now.",
+    "filter_present": "With Report",
+    "filter_missing": "Missing Report",
+    "read_only_no_report": "No saved report (read-only)"
+  },
   "analyse": {
     "title": "Strategic Analytics & Pareto 80/20",
     "subtitle": "MTTR, MTBF, availability rate KPIs, and recurring breakdowns",

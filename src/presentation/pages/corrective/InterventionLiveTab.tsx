@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   CheckCircle,
   Wrench,
@@ -7,6 +7,7 @@ import {
   ArrowRight,
   ShieldCheck,
   FileCheck,
+  FileText,
   AlertTriangle,
   Wand2,
   LayoutList,
@@ -16,8 +17,10 @@ import {
 } from 'lucide-react';
 import { WizardShell, useWizardFeature, type WizardProfile } from '../../components/common/wizard';
 import { useI18n } from '../../../i18n/I18nContext';
+import { useGmaoStore } from '../../../store/useGmaoStore';
 import { canCloseWorkOrderWithLoto } from '../../../domain/corrective/lotoService';
 import LotoPermitPanel from './components/LotoPermitPanel';
+import InterventionReportModal, { hasTechnicalReport } from './components/InterventionReportModal';
 import { InterventionLiveChronoConsole } from './components/InterventionLiveChronoConsole';
 import { InterventionLiveDiagnosticStep } from './components/InterventionLiveDiagnosticStep';
 import { InterventionLivePdrStep } from './components/InterventionLivePdrStep';
@@ -36,6 +39,8 @@ export default function InterventionLiveTab(props: InterventionLiveTabProps) {
   const { isEnabled: isWizardMode, setEnabled: setWizardMode } = useWizardFeature('corrective_bt');
 
   const [quickMinorAction, setQuickMinorAction] = useState('');
+  const [reportModalOpen, setReportModalOpen] = useState(false);
+  const handleSaveInterventionReport = useGmaoStore((s) => s.handleSaveInterventionReport);
   const QUICK_MINOR_PRESETS = [
     'Réarmement relais thermique',
     'Nettoyage capteur / cellule',
@@ -111,6 +116,40 @@ export default function InterventionLiveTab(props: InterventionLiveTabProps) {
     handleClotureSubmit,
     handleQuickMinorClosure,
   } = ctrl;
+
+  const activeMachineForReport = useMemo(() => {
+    if (!activeIntervention?.code_machine) return null;
+    const targetCode = String(activeIntervention.code_machine).trim().toUpperCase();
+    return (
+      (props.machines || []).find(
+        (m: any) =>
+          String(m?.id_machine_registered || m?.id || m?.code || '')
+            .trim()
+            .toUpperCase() === targetCode
+      ) || null
+    );
+  }, [activeIntervention?.code_machine, props.machines]);
+
+  const liveReportIntervention = useMemo(() => {
+    if (!activeIntervention) return null;
+    const effectivePieces = buildEffectivePiecesList(formState);
+    return {
+      ...activeIntervention,
+      temps_intervention_calc:
+        liveWorkingTime?.formatted || activeIntervention.temps_intervention_calc,
+      action_realisee: formState.action_realisee || activeIntervention.action_realisee,
+      cause_racine: formState.cause_racine || activeIntervention.cause_racine,
+      subsystem_code: formState.subsystem_code || activeIntervention.subsystem_code,
+      failure_mode_code: formState.failure_mode_code || activeIntervention.failure_mode_code,
+      failure_cause_code: formState.failure_cause_code || activeIntervention.failure_cause_code,
+      maintenance_action_code:
+        formState.maintenance_action_code || activeIntervention.maintenance_action_code,
+      pieces_utilisees:
+        effectivePieces.length > 0 ? effectivePieces : activeIntervention.pieces_utilisees,
+    };
+  }, [activeIntervention, formState, liveWorkingTime?.formatted]);
+
+  const activeHasTechnicalReport = hasTechnicalReport(activeIntervention);
 
   if (!activeIntervention) {
     return (
@@ -653,36 +692,63 @@ export default function InterventionLiveTab(props: InterventionLiveTabProps) {
             </div>
           </div>
 
-          <div
-            className="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200/90 shadow-2xs self-start sm:self-auto shrink-0"
-            role="group"
-            aria-label="Mode de clôture BT"
-          >
-            <button
-              type="button"
-              onClick={() => setWizardMode(false)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                !isWizardMode
-                  ? 'bg-white text-slate-900 shadow-2xs border border-slate-200/80'
-                  : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              <LayoutList className="w-3.5 h-3.5 text-slate-600" />
-              <span>Formulaire Classique</span>
-            </button>
+          <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto shrink-0">
+            {canExecuteLive && Boolean(activeIntervention.id) && (
+              <button
+                type="button"
+                data-testid="live-open-technical-report-btn"
+                onClick={() => setReportModalOpen(true)}
+                className="px-3 py-1.5 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shadow-2xs active:scale-95"
+                title={t('corrective.report.open_action', 'Rapport technique')}
+              >
+                <FileText className="w-3.5 h-3.5 text-blue-700 shrink-0" />
+                <span>{t('corrective.report.open_action', 'Rapport technique')}</span>
+                <span
+                  data-testid="live-technical-report-badge"
+                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold border ${
+                    activeHasTechnicalReport
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                      : 'bg-white text-slate-600 border-slate-200'
+                  }`}
+                >
+                  {activeHasTechnicalReport
+                    ? t('corrective.report.badge_present', 'Rapport OK')
+                    : t('corrective.report.badge_missing', 'Sans rapport')}
+                </span>
+              </button>
+            )}
 
-            <button
-              type="button"
-              onClick={() => setWizardMode(true)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                isWizardMode
-                  ? 'bg-amber-600 text-white shadow-2xs'
-                  : 'text-slate-500 hover:text-amber-700'
-              }`}
+            <div
+              className="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200/90 shadow-2xs"
+              role="group"
+              aria-label="Mode de clôture BT"
             >
-              <Wand2 className="w-3.5 h-3.5" />
-              <span>Assistant Wizard</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => setWizardMode(false)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                  !isWizardMode
+                    ? 'bg-white text-slate-900 shadow-2xs border border-slate-200/80'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <LayoutList className="w-3.5 h-3.5 text-slate-600" />
+                <span>Formulaire Classique</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setWizardMode(true)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                  isWizardMode
+                    ? 'bg-amber-600 text-white shadow-2xs'
+                    : 'text-slate-500 hover:text-amber-700'
+                }`}
+              >
+                <Wand2 className="w-3.5 h-3.5" />
+                <span>Assistant Wizard</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -728,6 +794,16 @@ export default function InterventionLiveTab(props: InterventionLiveTabProps) {
           </form>
         )}
       </div>
+
+      <InterventionReportModal
+        isOpen={reportModalOpen}
+        onClose={() => setReportModalOpen(false)}
+        intervention={liveReportIntervention}
+        machine={activeMachineForReport}
+        technicianName={activeIntervention.intervenant || actorName}
+        onSaveReport={handleSaveInterventionReport}
+        showToast={props.showToast}
+      />
     </div>
   );
 }

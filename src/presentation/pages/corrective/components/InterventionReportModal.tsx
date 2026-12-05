@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { FileText, Plus, Printer, RotateCcw, Save, Trash2, X } from 'lucide-react';
+import { FileText, Info, Plus, Printer, RotateCcw, Save, Trash2, X } from 'lucide-react';
 import { useGmaoStore } from '../../../../store/useGmaoStore';
 import { useAuth } from '../../../../context/AuthContext';
 import { AuthorizationService } from '../../../../core/security/AuthorizationService';
+import { useI18n } from '../../../../i18n/I18nContext';
 import type { ICorrectiveTechnicalReport } from '../../../../types/store';
 
 export interface InterventionReportFields {
@@ -109,6 +110,20 @@ export function getInterventionReportDraftKey(intervention?: Record<string, any>
   return `${DRAFT_STORAGE_PREFIX}${sanitizeDraftId(rawId)}`;
 }
 
+/**
+ * SSOT predicate: returns true when a corrective BT already has a persisted technical report.
+ */
+export function hasTechnicalReport(intervention?: Record<string, any> | null): boolean {
+  if (!intervention || typeof intervention !== 'object') return false;
+  const report = intervention.technical_report;
+  return Boolean(
+    report &&
+      typeof report === 'object' &&
+      report.fields &&
+      typeof report.fields === 'object'
+  );
+}
+
 function formatFrenchDate(raw: unknown): string {
   const str = String(raw ?? '').trim();
   if (!str) return '';
@@ -161,9 +176,55 @@ export function buildInitialReportFields(
 
   const typePanne = String(intervention.type_panne || '').trim();
   const anomalie = String(intervention.anomalie || '').trim();
-  const defectNature = [typePanne ? `Type ${typePanne}` : '', anomalie]
+  const baseDefectNature = [typePanne ? `Type ${typePanne}` : '', anomalie]
     .filter(Boolean)
     .join(' — ');
+
+  const isoParts = [
+    intervention.subsystem_code,
+    intervention.failure_mode_code,
+    intervention.failure_cause_code,
+    intervention.maintenance_action_code,
+  ]
+    .map((val) => String(val ?? '').trim())
+    .filter(Boolean);
+
+  const defectNature =
+    isoParts.length > 0
+      ? [baseDefectNature, `[ISO 14224: ${isoParts.join(' / ')}]`].filter(Boolean).join(' ')
+      : baseDefectNature;
+
+  const actionRepair1 = String(intervention.action_realisee || '').trim();
+  const rootCauseDetail = String(intervention.cause_racine || '').trim();
+
+  let actionRepair2 = '';
+  if (Array.isArray(intervention.pieces_utilisees) && intervention.pieces_utilisees.length > 0) {
+    const formattedPieces = intervention.pieces_utilisees
+      .map((piece: Record<string, any>) => {
+        const ref = String(piece?.ref || piece?.code || '').trim();
+        const designation = String(piece?.designation || piece?.nom || '').trim();
+        const qty = Number(piece?.quantite ?? piece?.qty ?? 1);
+        const label =
+          ref && designation && designation !== ref
+            ? `${ref} — ${designation}`
+            : ref || designation;
+        if (!label) return '';
+        return qty > 0 ? `${label} (×${qty})` : label;
+      })
+      .filter(Boolean);
+    if (formattedPieces.length > 0) {
+      actionRepair2 = `PDR : ${formattedPieces.join(' ; ')}`;
+    }
+  } else {
+    const singleRef = String(intervention.pdr_ref || intervention.pdr || '').trim();
+    if (singleRef) {
+      const singleDes = String(intervention.pdr_designation || '').trim();
+      const singleQty = Number(intervention.pdr_quantite || 0);
+      const label =
+        singleDes && singleDes !== singleRef ? `${singleRef} — ${singleDes}` : singleRef;
+      actionRepair2 = `PDR : ${singleQty > 1 ? `${label} (×${singleQty})` : label}`;
+    }
+  }
 
   const resolvedTech =
     technicianName && technicianName !== 'Non assigné'
@@ -181,6 +242,9 @@ export function buildInitialReportFields(
     maintenance_type: String(intervention.type_maintenance || 'Corrective').trim(),
     downtime,
     defect_nature: defectNature,
+    root_cause_detail: rootCauseDetail,
+    action_repair_1: actionRepair1,
+    action_repair_2: actionRepair2,
     tech_name: resolvedTech,
     doc_ref: docRef,
   };
@@ -267,6 +331,7 @@ export default function InterventionReportModal({
   onSaveReport,
   showToast,
 }: InterventionReportModalProps) {
+  const { t } = useI18n();
   const auth = useAuth();
   const user = auth?.user ?? auth?.currentUser ?? null;
   const isStandaloneWithoutProvider = !auth || auth.__isFallbackContext === true;
@@ -718,6 +783,14 @@ export default function InterventionReportModal({
             -webkit-print-color-adjust: exact;
             print-color-adjust: exact;
           }
+          body.${PRINTING_BODY_CLASS} #gmao-report-print-portal .rpt-block,
+          body.${PRINTING_BODY_CLASS} #gmao-report-print-portal .rpt-sign,
+          body.${PRINTING_BODY_CLASS} #gmao-report-print-portal .rpt-sign-box,
+          body.${PRINTING_BODY_CLASS} #gmao-report-print-portal .rpt-rca tr,
+          body.${PRINTING_BODY_CLASS} #gmao-report-print-portal .rpt-footer {
+            break-inside: avoid;
+            page-break-inside: avoid;
+          }
         }
       `}</style>
 
@@ -813,6 +886,20 @@ export default function InterventionReportModal({
         className="rpt-scroll-area flex-1 overflow-y-auto bg-slate-200/90 p-3 sm:p-6 md:p-8"
         onClick={(e) => e.stopPropagation()}
       >
+        {btTargetId !== null && !hasSavedDraft && (
+          <div
+            data-testid="report-empty-state-hint"
+            className="no-print max-w-[210mm] mx-auto mb-3 px-4 py-2.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs font-medium flex items-center gap-2.5 shadow-2xs"
+          >
+            <Info className="w-4 h-4 text-blue-600 shrink-0" />
+            <span>
+              {t(
+                'corrective.report.empty_hint',
+                'Aucun rapport technique enregistré pour ce BT — les faits du BT (machine, anomalie, travaux, ISO, PDR) sont pré-remplis ci-dessous.'
+              )}
+            </span>
+          </div>
+        )}
         <div className="rpt-sheet" id="report">
           <div className="rpt-kicker">
             Maintenance Industrielle &amp; Ingénierie — Rapport Standardisé

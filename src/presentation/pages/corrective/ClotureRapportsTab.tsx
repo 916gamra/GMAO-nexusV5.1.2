@@ -48,7 +48,7 @@ import {
 import { AuthorizationService } from '../../../core/security/AuthorizationService';
 import { useCurrency } from '../../../utils/currencyService';
 import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
-import InterventionReportModal from './components/InterventionReportModal';
+import InterventionReportModal, { hasTechnicalReport } from './components/InterventionReportModal';
 import { Iso14224CodeBadges } from './components/Iso14224CodingBar';
 
 export default function ClotureRapportsTab({
@@ -58,13 +58,23 @@ export default function ClotureRapportsTab({
   technicians = [],
   onUpdateIntervention: _onUpdateIntervention,
   onNavigateToTab,
+  lastClosedBtId = null,
+  onClearLastClosedBt,
   showToast,
 }: any) {
   const { t } = useI18n();
   const { symbol } = useCurrency();
   const workspaceProfile = useWorkspaceProfile();
-  const { user } = useAuth();
+  const auth = useAuth();
+  const user = auth?.user ?? auth?.currentUser ?? null;
+  const isStandaloneWithoutProvider = !auth || auth.__isFallbackContext === true;
   const isTechUser = isTechnicianRole(user);
+  const canEditTechnicalReport =
+    isStandaloneWithoutProvider ||
+    (Boolean(user) &&
+      !AuthorizationService.isReadOnly(user) &&
+      (AuthorizationService.hasPermission(user, 'corrective.execute') ||
+        AuthorizationService.hasPermission(user, 'corrective.manage')));
   const canEmitWorkshopOrder =
     Boolean(user) &&
     !AuthorizationService.isReadOnly(user) &&
@@ -135,9 +145,23 @@ export default function ClotureRapportsTab({
   const [reportTargetItem, setReportTargetItem] = useState<any | null>(null);
 
   const openTechnicalReport = (item: any | null) => {
+    if (!item && !canEditTechnicalReport) return;
+    if (item && !hasTechnicalReport(item) && !canEditTechnicalReport) return;
     setReportTargetItem(item);
     setReportModalOpen(true);
   };
+
+  const lastClosedBt = useMemo(() => {
+    if (lastClosedBtId == null) return null;
+    const key = String(lastClosedBtId).trim().toUpperCase();
+    return (
+      scopedInterventions.find(
+        (item: any) =>
+          String(item?.id ?? '').trim().toUpperCase() === key ||
+          String(item?.num_bt ?? '').trim().toUpperCase() === key
+      ) || null
+    );
+  }, [lastClosedBtId, scopedInterventions]);
 
   // Sorting & Pagination State
   const [sortField, setSortField] = useState('date_demande');
@@ -227,6 +251,8 @@ export default function ClotureRapportsTab({
     const withPdr = scopedInterventions.filter(
       (i) => Boolean(i.pdr || i.pdr_ref || (Array.isArray(i.pieces_utilisees) && i.pieces_utilisees.length > 0))
     ).length;
+    const withReport = scopedInterventions.filter((i) => hasTechnicalReport(i)).length;
+    const missingReport = total - withReport;
 
     // MTTR calculation (strictly officially closed, non-rejected interventions)
     let totalMinutes = 0;
@@ -260,6 +286,8 @@ export default function ClotureRapportsTab({
       validatedEdited,
       arret,
       withPdr,
+      withReport,
+      missingReport,
       avgMinutes,
       mttrFormatted,
     };
@@ -298,6 +326,8 @@ export default function ClotureRapportsTab({
       ) {
         return false;
       }
+      if (selectedStatus === 'WITH_REPORT' && !hasTechnicalReport(item)) return false;
+      if (selectedStatus === 'WITHOUT_REPORT' && hasTechnicalReport(item)) return false;
 
       if (selectedMachine !== 'ALL' && item.code_machine !== selectedMachine) return false;
       if (selectedTech !== 'ALL' && item.intervenant !== selectedTech) return false;
@@ -699,37 +729,132 @@ export default function ClotureRapportsTab({
       },
       {
         key: 'actions',
-        label: 'Fiche',
-        icon: Eye,
+        label: 'Rapport & Fiche',
+        icon: FileText,
         align: 'center',
-        headerClassName: 'w-28 text-center whitespace-nowrap',
-        render: (item) => (
-          <div className="inline-flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setPreviewItem(item)}
-              className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-emerald-50 hover:border-emerald-300 text-slate-600 hover:text-emerald-800 transition cursor-pointer shadow-2xs active:scale-95"
-              title="Consulter la fiche technique d'intervention"
-            >
-              <Eye className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => openTechnicalReport(item)}
-              className="p-1.5 rounded-lg border border-blue-200 bg-blue-50/80 hover:bg-blue-100 hover:border-blue-300 text-blue-700 hover:text-blue-900 transition cursor-pointer shadow-2xs active:scale-95"
-              title="Ouvrir le Rapport Technique A4 (pré-rempli)"
-            >
-              <FileText className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        ),
+        headerClassName: 'w-56 text-center whitespace-nowrap',
+        render: (item) => {
+          const hasReport = hasTechnicalReport(item);
+          const rowKey = item.num_bt || item.id;
+          const canOpenRowReport = hasReport || canEditTechnicalReport;
+          return (
+            <div className="inline-flex items-center gap-1.5 flex-wrap justify-center">
+              <span
+                data-testid={`cloture-row-report-badge-${rowKey}`}
+                className={`px-2 py-0.5 rounded-md border font-mono font-bold text-[10px] whitespace-nowrap ${
+                  hasReport
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    : 'bg-amber-50 text-amber-800 border-amber-200'
+                }`}
+                title={
+                  hasReport
+                    ? item.cause_racine
+                      ? `Cause racine : ${item.cause_racine}`
+                      : t('corrective.report.badge_present', 'Rapport OK')
+                    : t('corrective.report.badge_missing', 'Sans rapport')
+                }
+              >
+                {hasReport
+                  ? t('corrective.report.badge_present', 'Rapport OK')
+                  : t('corrective.report.badge_missing', 'Sans rapport')}
+              </span>
+              <button
+                type="button"
+                data-testid={`cloture-row-report-btn-${rowKey}`}
+                disabled={!canOpenRowReport}
+                onClick={() => openTechnicalReport(item)}
+                className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition inline-flex items-center gap-1 shadow-2xs whitespace-nowrap ${
+                  !canOpenRowReport
+                    ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed'
+                    : hasReport
+                    ? 'border-blue-300 bg-blue-600 hover:bg-blue-700 text-white cursor-pointer active:scale-95'
+                    : 'border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 cursor-pointer active:scale-95'
+                }`}
+                title={
+                  !canOpenRowReport
+                    ? t('corrective.report.read_only_no_report', 'Aucun rapport enregistré (lecture seule)')
+                    : t('corrective.report.open_action', 'Rapport technique')
+                }
+              >
+                <FileText className="w-3.5 h-3.5 shrink-0" />
+                <span>{t('corrective.report.open_action', 'Rapport technique')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPreviewItem(item)}
+                className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-emerald-50 hover:border-emerald-300 text-slate-600 hover:text-emerald-800 transition cursor-pointer shadow-2xs active:scale-95"
+                title="Consulter la fiche technique d'intervention"
+              >
+                <Eye className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          );
+        },
       },
     ],
-    [technicians, stockItems]
+    [technicians, stockItems, canEditTechnicalReport, t]
   );
 
   return (
     <div className="space-y-6">
+      {lastClosedBt && (hasTechnicalReport(lastClosedBt) || canEditTechnicalReport) && (
+        <div
+          data-testid="cloture-post-close-report-banner"
+          className="bg-blue-50/90 border border-blue-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs"
+        >
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
+              <FileText className="w-4 h-4 text-white" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-black text-slate-900">
+                  {lastClosedBt.num_bt || lastClosedBt.id} · {lastClosedBt.code_machine}
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded-md border font-mono font-bold text-[10px] ${
+                    hasTechnicalReport(lastClosedBt)
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                      : 'bg-amber-50 text-amber-800 border-amber-200'
+                  }`}
+                >
+                  {hasTechnicalReport(lastClosedBt)
+                    ? t('corrective.report.badge_present', 'Rapport OK')
+                    : t('corrective.report.badge_missing', 'Sans rapport')}
+                </span>
+              </div>
+              <p className="text-xs text-blue-900 font-medium mt-0.5">
+                {t(
+                  'corrective.report.just_closed_banner',
+                  'BT clôturé — complétez ou imprimez son rapport technique dès maintenant.'
+                )}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              data-testid="cloture-post-close-report-btn"
+              onClick={() => openTechnicalReport(lastClosedBt)}
+              className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shadow-xs active:scale-95"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>{t('corrective.report.open_action', 'Rapport technique')}</span>
+            </button>
+            {typeof onClearLastClosedBt === 'function' && (
+              <button
+                type="button"
+                onClick={onClearLastClosedBt}
+                className="w-8 h-8 rounded-xl border border-blue-200 bg-white hover:bg-blue-100 text-blue-700 flex items-center justify-center cursor-pointer"
+                title={t('corrective.buttons.close', 'Fermer')}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* 1. Top 4 Primary KPI Metrics Bar */}
       <GmaoKpiGrid columns={4}>
         {/* Total Interventions Clôturées */}
@@ -812,15 +937,19 @@ export default function ClotureRapportsTab({
           </div>
 
           <div className="flex items-center gap-2 self-end sm:self-auto">
-            <button
-              type="button"
-              onClick={() => openTechnicalReport(null)}
-              className="h-8 px-3 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-2xs active:scale-95"
-              title="Rédiger un rapport technique d'intervention standard (modèle vierge A4)"
-            >
-              <FileText className="w-3.5 h-3.5 text-blue-700" />
-              <span className="hidden sm:inline">Rapport Technique</span>
-            </button>
+            {canEditTechnicalReport && (
+              <button
+                type="button"
+                onClick={() => openTechnicalReport(null)}
+                className="h-8 px-3 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-2xs active:scale-95"
+                title="Rédiger un rapport technique d'intervention standard (modèle vierge A4)"
+              >
+                <FileText className="w-3.5 h-3.5 text-blue-700" />
+                <span className="hidden sm:inline">
+                  {t('corrective.report.open_action', 'Rapport technique')}
+                </span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -907,6 +1036,20 @@ export default function ClotureRapportsTab({
               count: kpiStats.withPdr,
               activeBg: 'bg-cyan-600 text-white shadow-xs',
               colorDot: 'bg-cyan-500',
+            },
+            {
+              key: 'WITH_REPORT',
+              label: t('corrective.report.filter_present', 'Avec rapport'),
+              count: kpiStats.withReport,
+              activeBg: 'bg-blue-600 text-white shadow-xs',
+              colorDot: 'bg-blue-500',
+            },
+            {
+              key: 'WITHOUT_REPORT',
+              label: t('corrective.report.filter_missing', 'Sans rapport'),
+              count: kpiStats.missingReport,
+              activeBg: 'bg-amber-600 text-white shadow-xs',
+              colorDot: 'bg-amber-500',
             },
           ].map((preset) => {
             const isActive = selectedStatus === preset.key;
@@ -1298,18 +1441,25 @@ export default function ClotureRapportsTab({
                     <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-800 border border-slate-200 font-mono font-bold text-xs truncate">
                       {item.code_machine}
                     </span>
-                    {(item.technical_report || item.cause_racine) && (
-                      <span
-                        className="px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-800 border border-blue-200 font-mono font-black text-[10px] shrink-0"
-                        title={
-                          item.cause_racine
+                    <span
+                      data-testid={`cloture-card-report-badge-${item.num_bt || item.id}`}
+                      className={`px-1.5 py-0.5 rounded-md border font-mono font-bold text-[10px] shrink-0 ${
+                        hasTechnicalReport(item)
+                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                          : 'bg-amber-50 text-amber-800 border-amber-200'
+                      }`}
+                      title={
+                        hasTechnicalReport(item)
+                          ? item.cause_racine
                             ? `Cause racine : ${item.cause_racine}`
-                            : 'Rapport technique RCA enregistré en base'
-                        }
-                      >
-                        RCA
-                      </span>
-                    )}
+                            : t('corrective.report.badge_present', 'Rapport OK')
+                          : t('corrective.report.badge_missing', 'Sans rapport')
+                      }
+                    >
+                      {hasTechnicalReport(item)
+                        ? t('corrective.report.badge_present', 'Rapport OK')
+                        : t('corrective.report.badge_missing', 'Sans rapport')}
+                    </span>
                   </div>
 
                   <div className="flex items-center gap-1 font-mono font-bold text-xs text-emerald-700 bg-emerald-50/70 px-2 py-0.5 rounded-lg border border-emerald-200/70 shrink-0">
@@ -1356,15 +1506,32 @@ export default function ClotureRapportsTab({
               <div className="mt-3.5 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
                 <ValidationStatusBadge record={item} compact />
                 <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => openTechnicalReport(item)}
-                    className="px-2.5 py-1.5 rounded-xl border border-blue-200 bg-blue-50/80 hover:bg-blue-100 text-blue-800 font-bold text-xs transition flex items-center gap-1.5 cursor-pointer shadow-2xs active:scale-95"
-                    title="Ouvrir le Rapport Technique A4 (pré-rempli)"
-                  >
-                    <FileText className="w-3.5 h-3.5" />
-                    <span>Rapport</span>
-                  </button>
+                  {(() => {
+                    const hasReport = hasTechnicalReport(item);
+                    const canOpenCardReport = hasReport || canEditTechnicalReport;
+                    return (
+                      <button
+                        type="button"
+                        disabled={!canOpenCardReport}
+                        onClick={() => openTechnicalReport(item)}
+                        className={`px-2.5 py-1.5 rounded-xl border font-bold text-xs transition flex items-center gap-1.5 shadow-2xs ${
+                          !canOpenCardReport
+                            ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed'
+                            : hasReport
+                            ? 'border-blue-700 bg-blue-600 hover:bg-blue-700 text-white cursor-pointer active:scale-95'
+                            : 'border-blue-200 bg-blue-50/80 hover:bg-blue-100 text-blue-800 cursor-pointer active:scale-95'
+                        }`}
+                        title={
+                          !canOpenCardReport
+                            ? t('corrective.report.read_only_no_report', 'Aucun rapport enregistré (lecture seule)')
+                            : t('corrective.report.open_action', 'Rapport technique')
+                        }
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        <span>{t('corrective.report.open_action', 'Rapport technique')}</span>
+                      </button>
+                    );
+                  })()}
                   <button
                     type="button"
                     onClick={() => setPreviewItem(item)}
@@ -1438,6 +1605,27 @@ export default function ClotureRapportsTab({
 
                 return (
                   <>
+                    {!hasTechnicalReport(previewItem) && (
+                      <div
+                        data-testid="cloture-preview-empty-report-hint"
+                        className="p-3 rounded-xl bg-amber-50/80 border border-amber-200 text-amber-950 flex items-center justify-between gap-2 flex-wrap"
+                      >
+                        <span className="font-medium text-[11.5px]">
+                          {canEditTechnicalReport
+                            ? t(
+                                'corrective.report.empty_hint',
+                                'Aucun rapport technique enregistré pour ce BT — les faits du BT (machine, anomalie, travaux, ISO, PDR) sont pré-remplis ci-dessous.'
+                              )
+                            : t(
+                                'corrective.report.read_only_no_report',
+                                'Aucun rapport enregistré (lecture seule)'
+                              )}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md bg-white border border-amber-300 font-mono font-bold text-[10px] text-amber-900 shrink-0">
+                          {t('corrective.report.badge_missing', 'Sans rapport')}
+                        </span>
+                      </div>
+                    )}
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                       <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
                         <span className="text-[10px] font-bold text-slate-400 uppercase block">Machine & Zone</span>
@@ -1837,18 +2025,34 @@ export default function ClotureRapportsTab({
                   <Printer className="w-3.5 h-3.5" />
                   <span>Imprimer la Fiche</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const target = previewItem;
-                    setPreviewItem(null);
-                    openTechnicalReport(target);
-                  }}
-                  className="px-4 py-2 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 font-bold text-xs text-blue-800 flex items-center gap-1.5 cursor-pointer shadow-2xs"
-                >
-                  <FileText className="w-3.5 h-3.5" />
-                  <span>Rapport Technique A4</span>
-                </button>
+                {(() => {
+                  const previewHasReport = hasTechnicalReport(previewItem);
+                  const canOpenPreviewReport = previewHasReport || canEditTechnicalReport;
+                  return (
+                    <button
+                      type="button"
+                      disabled={!canOpenPreviewReport}
+                      onClick={() => {
+                        const target = previewItem;
+                        setPreviewItem(null);
+                        openTechnicalReport(target);
+                      }}
+                      className={`px-4 py-2 rounded-xl border font-bold text-xs flex items-center gap-1.5 shadow-2xs transition ${
+                        !canOpenPreviewReport
+                          ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed'
+                          : 'border-blue-700 bg-blue-600 hover:bg-blue-700 text-white cursor-pointer'
+                      }`}
+                      title={
+                        !canOpenPreviewReport
+                          ? t('corrective.report.read_only_no_report', 'Aucun rapport enregistré (lecture seule)')
+                          : t('corrective.report.open_action', 'Rapport technique')
+                      }
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>{t('corrective.report.open_action', 'Rapport technique')}</span>
+                    </button>
+                  );
+                })()}
               </div>
 
               <button

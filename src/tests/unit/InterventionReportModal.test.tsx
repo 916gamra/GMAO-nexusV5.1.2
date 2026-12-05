@@ -271,4 +271,337 @@ describe('InterventionReportModal (RPT-MODAL-P0)', () => {
     );
     expect(saveBtn).toBeDefined();
   });
+
+  it('prefills factual work done, spares (PDR), root cause, and ISO 14224 codes when present on BT', () => {
+    const fields = buildInitialReportFields(
+      {
+        id: 'bt-77',
+        num_bt: 'BT-2026-077',
+        date_fin: '2026-11-15',
+        code_machine: 'COMP-02',
+        type_panne: 'Mécanique',
+        anomalie: 'Vibration anormale palier',
+        subsystem_code: 'ROT',
+        failure_mode_code: 'VIB',
+        failure_cause_code: 'WEA',
+        maintenance_action_code: 'REP',
+        action_realisee: 'Remplacement roulement 6205 et alignement laser',
+        cause_racine: 'Défaut de lubrification prolongé',
+        pieces_utilisees: [
+          { ref: 'RLM-6205', designation: 'Roulement SKF 6205-2RS', quantite: 2 },
+        ],
+        temps_intervention_calc: '02:30',
+        intervenant: 'Samir Khelifi',
+      },
+      { id_machine_registered: 'COMP-02', designation: 'Compresseur Vis 45kW' },
+      'Samir Khelifi'
+    );
+
+    expect(fields.defect_nature).toBe(
+      'Type Mécanique — Vibration anormale palier [ISO 14224: ROT / VIB / WEA / REP]'
+    );
+    expect(fields.action_repair_1).toBe('Remplacement roulement 6205 et alignement laser');
+    expect(fields.action_repair_2).toBe('PDR : RLM-6205 — Roulement SKF 6205-2RS (×2)');
+    expect(fields.root_cause_detail).toBe('Défaut de lubrification prolongé');
+    // Unpopulated manual narrative fields remain empty
+    expect(fields.executive_summary).toBe('');
+    expect(fields.reco_1).toBe('');
+  });
+
+  it('shows empty-state hint before save and persists/reloads technical_report through SSOT handleSaveInterventionReport (F5 path)', async () => {
+    const { useGmaoStore } = await import('../../store/useGmaoStore');
+    const { default: AuthContext } = await import('../../context/AuthContext');
+
+    const btRecord: any = {
+      id: 'bt-ssot-1',
+      num_bt: 'BT-2026-901',
+      date_demande: '2026-11-20',
+      code_machine: 'M-10',
+      type_panne: 'Électrique',
+      anomalie: 'Déclenchement variateur',
+      action_realisee: 'Remplacement condensateur bus DC',
+      statut: 'CLOTURE',
+      intervenant: 'Youssef Amrani',
+    };
+
+    useGmaoStore.setState({ correctiveInterventions: [btRecord] });
+
+    const adminAuth = { user: { id: 'u-admin', username: 'admin', role: 'ADMIN', name: 'Admin' } };
+
+    await act(async () => {
+      root = createRoot(container);
+      root.render(
+        <AuthContext.Provider value={adminAuth}>
+          <InterventionReportModal
+            isOpen={true}
+            onClose={() => {}}
+            intervention={btRecord}
+            machine={{ id_machine_registered: 'M-10', designation: 'Laminoir' }}
+            technicianName="Youssef Amrani"
+            onSaveReport={useGmaoStore.getState().handleSaveInterventionReport}
+          />
+        </AuthContext.Provider>
+      );
+    });
+
+    const portal = document.body.querySelector('#gmao-report-print-portal')!;
+    expect(portal.querySelector('[data-testid="report-empty-state-hint"]')).not.toBeNull();
+
+    const summaryEl = portal.querySelector(
+      'textarea[data-field="executive_summary"]'
+    ) as HTMLTextAreaElement;
+    const setter = Object.getOwnPropertyDescriptor(
+      window.HTMLTextAreaElement.prototype,
+      'value'
+    )!.set!;
+
+    await act(async () => {
+      setter.call(summaryEl, 'Variateur remis en service et testé en charge 100%.');
+      summaryEl.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    const saveBtn = Array.from(portal.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Enregistrer brouillon')
+    )!;
+    await act(async () => {
+      saveBtn.click();
+    });
+
+    // Empty-state hint disappears once saved
+    expect(portal.querySelector('[data-testid="report-empty-state-hint"]')).toBeNull();
+
+    // Verify SSOT store holds technical_report
+    const persistedBt = useGmaoStore
+      .getState()
+      .correctiveInterventions.find((i: any) => i.id === 'bt-ssot-1');
+    expect(persistedBt?.technical_report?.fields?.executive_summary).toBe(
+      'Variateur remis en service et testé en charge 100%.'
+    );
+    expect(persistedBt?.rapport_redige).toBe('OUI');
+
+    // Simulate F5 reload: clear legacy localStorage draft key and remount modal from SSOT BT
+    localStorage.removeItem(getInterventionReportDraftKey(btRecord));
+
+    await act(async () => {
+      root?.unmount();
+      root = createRoot(container);
+      root.render(
+        <AuthContext.Provider value={adminAuth}>
+          <InterventionReportModal
+            isOpen={true}
+            onClose={() => {}}
+            intervention={persistedBt}
+            machine={{ id_machine_registered: 'M-10', designation: 'Laminoir' }}
+            technicianName="Youssef Amrani"
+            onSaveReport={useGmaoStore.getState().handleSaveInterventionReport}
+          />
+        </AuthContext.Provider>
+      );
+    });
+
+    const reopenedPortal = document.body.querySelector('#gmao-report-print-portal')!;
+    expect(reopenedPortal.querySelector('[data-testid="report-empty-state-hint"]')).toBeNull();
+    const reopenedSummary = reopenedPortal.querySelector(
+      'textarea[data-field="executive_summary"]'
+    ) as HTMLTextAreaElement;
+    expect(reopenedSummary.value).toBe('Variateur remis en service et testé en charge 100%.');
+  });
+
+  it('surfaces present/missing badges and fail-closed RBAC discovery entry points in ClotureRapportsTab, InterventionLiveTab, and BtValidationReviewModal', async () => {
+    const { default: AuthContext } = await import('../../context/AuthContext');
+    const { default: ClotureRapportsTab } = await import(
+      '../../presentation/pages/corrective/ClotureRapportsTab'
+    );
+    const { default: InterventionLiveTab } = await import(
+      '../../presentation/pages/corrective/InterventionLiveTab'
+    );
+    const { default: BtValidationReviewModal } = await import(
+      '../../presentation/pages/corrective/components/BtValidationReviewModal'
+    );
+
+    const btWithReport: any = {
+      id: 'bt-1',
+      num_bt: 'BT-001',
+      code_machine: 'M-01',
+      date_demande: '2026-11-20',
+      anomalie: 'Fuite vérin',
+      statut: 'CLOTURE',
+      intervenant: 'Karim',
+      technical_report: {
+        fields: { executive_summary: 'Joint changé', ref_bt: 'BT-001' },
+        extraRcaRows: [],
+        updatedAt: '2026-11-20T12:00:00.000Z',
+      },
+    };
+    const btWithoutReport: any = {
+      id: 'bt-2',
+      num_bt: 'BT-002',
+      code_machine: 'M-02',
+      date_demande: '2026-11-21',
+      anomalie: 'Capteur HS',
+      statut: 'CLOTURE',
+      intervenant: 'Karim',
+    };
+
+    // 1. ClotureRapportsTab as ADMIN: shows both badges + post-close CTA + opens modal
+    await act(async () => {
+      root = createRoot(container);
+      root.render(
+        <AuthContext.Provider value={{ user: { id: 'u-admin', role: 'ADMIN', name: 'Admin' } }}>
+          <ClotureRapportsTab
+            interventions={[btWithReport, btWithoutReport]}
+            machines={[{ id_machine_registered: 'M-01', designation: 'Presse 1' }]}
+            lastClosedBtId="bt-2"
+            onClearLastClosedBt={() => {}}
+          />
+        </AuthContext.Provider>
+      );
+    });
+
+    expect(
+      container.querySelector('[data-testid="cloture-post-close-report-banner"]')
+    ).not.toBeNull();
+    expect(
+      container.querySelector('[data-testid="cloture-row-report-badge-BT-001"]')?.textContent
+    ).toContain('Rapport OK');
+    expect(
+      container.querySelector('[data-testid="cloture-row-report-badge-BT-002"]')?.textContent
+    ).toContain('Sans rapport');
+
+    const openBtn = container.querySelector(
+      '[data-testid="cloture-row-report-btn-BT-002"]'
+    ) as HTMLButtonElement;
+    expect(openBtn.disabled).toBe(false);
+
+    // 2. ClotureRapportsTab as VIEWER: fail-closed on missing-report BT, read-only open allowed on saved report
+    await act(async () => {
+      root?.render(
+        <AuthContext.Provider value={{ user: { id: 'u-view', role: 'VIEWER', name: 'Viewer' } }}>
+          <ClotureRapportsTab
+            interventions={[btWithReport, btWithoutReport]}
+            machines={[]}
+            lastClosedBtId="bt-2"
+          />
+        </AuthContext.Provider>
+      );
+    });
+
+    expect(container.querySelector('[data-testid="cloture-post-close-report-banner"]')).toBeNull();
+    const viewerMissingBtn = container.querySelector(
+      '[data-testid="cloture-row-report-btn-BT-002"]'
+    ) as HTMLButtonElement;
+    const viewerPresentBtn = container.querySelector(
+      '[data-testid="cloture-row-report-btn-BT-001"]'
+    ) as HTMLButtonElement;
+    expect(viewerMissingBtn.disabled).toBe(true);
+    expect(viewerPresentBtn.disabled).toBe(false);
+
+    // 3. InterventionLiveTab: visible for TECHNICIEN, hidden (fail-closed) for VIEWER
+    const liveBt: any = {
+      id: 'bt-live-1',
+      num_bt: 'BT-LIVE-1',
+      code_machine: 'M-01',
+      anomalie: 'Surchauffe moteur',
+      statut: 'EN_COURS',
+      intervenant: 'Karim',
+      technicien_matricule: 'TECH-1',
+    };
+    await act(async () => {
+      root?.render(
+        <AuthContext.Provider
+          value={{
+            user: {
+              id: 'u-tech',
+              role: 'TECHNICIEN',
+              personnelId: 'TECH-1',
+              name: 'Karim',
+            },
+          }}
+        >
+          <InterventionLiveTab
+            interventions={[liveBt]}
+            activeLiveId="bt-live-1"
+            machines={[{ id_machine_registered: 'M-01', designation: 'Presse 1' } as any]}
+            technicians={[{ id_technician: 'TECH-1', nom: 'Karim' } as any]}
+          />
+        </AuthContext.Provider>
+      );
+    });
+    expect(
+      container.querySelector('[data-testid="live-open-technical-report-btn"]')
+    ).not.toBeNull();
+
+    await act(async () => {
+      root?.render(
+        <AuthContext.Provider value={{ user: { id: 'u-view', role: 'VIEWER', name: 'Viewer' } }}>
+          <InterventionLiveTab
+            interventions={[liveBt]}
+            activeLiveId="bt-live-1"
+            machines={[{ id_machine_registered: 'M-01', designation: 'Presse 1' } as any]}
+            technicians={[]}
+          />
+        </AuthContext.Provider>
+      );
+    });
+    expect(container.querySelector('[data-testid="live-open-technical-report-btn"]')).toBeNull();
+
+    // 4. BtValidationReviewModal: visible for ADMIN, hidden (fail-closed) for VIEWER
+    await act(async () => {
+      root?.render(
+        <AuthContext.Provider value={{ user: { id: 'u-admin', role: 'ADMIN', name: 'Admin' } }}>
+          <BtValidationReviewModal
+            reviewModalBt={liveBt}
+            setReviewModalBt={() => {}}
+            resolveTechNom={() => 'Karim'}
+            reviewReconciliation={{ alerts: [], matched: [], missing: [], extra: [] }}
+            reviewNature="DEPANNAGE"
+            setReviewNature={() => {}}
+            reviewActionRealisee="Nettoyage ventilateur"
+            setReviewActionRealisee={() => {}}
+            reviewPieces={[]}
+            setReviewPieces={() => {}}
+            stockItems={[]}
+            reviewSkipStockDeduction={false}
+            setReviewSkipStockDeduction={() => {}}
+            sortiesExterne={[]}
+            handleMarkSortieReturned={() => {}}
+            reviewNote=""
+            setReviewNote={() => {}}
+            handleReviewDecision={() => {}}
+          />
+        </AuthContext.Provider>
+      );
+    });
+    expect(
+      container.querySelector('[data-testid="review-open-technical-report-btn"]')
+    ).not.toBeNull();
+
+    await act(async () => {
+      root?.render(
+        <AuthContext.Provider value={{ user: { id: 'u-view', role: 'VIEWER', name: 'Viewer' } }}>
+          <BtValidationReviewModal
+            reviewModalBt={liveBt}
+            setReviewModalBt={() => {}}
+            resolveTechNom={() => 'Karim'}
+            reviewReconciliation={{ alerts: [], matched: [], missing: [], extra: [] }}
+            reviewNature="DEPANNAGE"
+            setReviewNature={() => {}}
+            reviewActionRealisee="Nettoyage ventilateur"
+            setReviewActionRealisee={() => {}}
+            reviewPieces={[]}
+            setReviewPieces={() => {}}
+            stockItems={[]}
+            reviewSkipStockDeduction={false}
+            setReviewSkipStockDeduction={() => {}}
+            sortiesExterne={[]}
+            handleMarkSortieReturned={() => {}}
+            reviewNote=""
+            setReviewNote={() => {}}
+            handleReviewDecision={() => {}}
+          />
+        </AuthContext.Provider>
+      );
+    });
+    expect(container.querySelector('[data-testid="review-open-technical-report-btn"]')).toBeNull();
+  });
 });

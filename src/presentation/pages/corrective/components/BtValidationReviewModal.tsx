@@ -8,11 +8,17 @@ import {
   Trash2,
   Wrench,
   Plus,
+  FileText,
 } from 'lucide-react';
 import { INTERVENTION_NATURE_OPTIONS } from '../../../components/common/ValidationStatusBadge';
 import { SortieExterneService } from '../../../../application/services/SortieExterneService';
 import { useCurrency } from '../../../../utils/currencyService';
 import { useWorkspaceProfile } from '../../../../core/workspace/workspaceProfile';
+import { useI18n } from '../../../../i18n/I18nContext';
+import { useAuth } from '../../../../context/AuthContext';
+import { AuthorizationService } from '../../../../core/security/AuthorizationService';
+import { useGmaoStore } from '../../../../store/useGmaoStore';
+import InterventionReportModal, { hasTechnicalReport } from './InterventionReportModal';
 import {
   Iso14224CodingBar,
   type Iso14224CodingMeta,
@@ -70,11 +76,62 @@ export default function BtValidationReviewModal({
   setReviewNote,
   handleReviewDecision,
 }: BtValidationReviewModalProps) {
+  const { t } = useI18n();
   const { symbol } = useCurrency();
   const workspaceProfile = useWorkspaceProfile();
+  const auth = useAuth();
+  const user = auth?.user ?? auth?.currentUser ?? null;
+  const isStandaloneWithoutProvider = !auth || auth.__isFallbackContext === true;
+  const canEditTechnicalReport =
+    isStandaloneWithoutProvider ||
+    (Boolean(user) &&
+      !AuthorizationService.isReadOnly(user) &&
+      (AuthorizationService.hasPermission(user, 'corrective.execute') ||
+        AuthorizationService.hasPermission(user, 'corrective.manage')));
+  const machines = useGmaoStore((s) => s.machines || []);
+  const correctiveInterventions = useGmaoStore((s) => s.correctiveInterventions || []);
+  const handleSaveInterventionReport = useGmaoStore((s) => s.handleSaveInterventionReport);
+
   const [pdrSearch, setPdrSearch] = useState('');
   const [selectedPdrRef, setSelectedPdrRef] = useState('');
   const [selectedPdrQty, setSelectedPdrQty] = useState<number>(1);
+  const [reportModalOpen, setReportModalOpen] = useState(false);
+
+  const liveReviewBt = useMemo(() => {
+    if (!reviewModalBt) return null;
+    const targetId = String(reviewModalBt.id ?? reviewModalBt.num_bt ?? '').trim().toUpperCase();
+    const storeMatch = correctiveInterventions.find(
+      (i: any) =>
+        String(i?.id ?? '').trim().toUpperCase() === targetId ||
+        String(i?.num_bt ?? '').trim().toUpperCase() === targetId
+    );
+    const base = storeMatch || reviewModalBt;
+    return {
+      ...base,
+      action_realisee: reviewActionRealisee || base.action_realisee,
+      subsystem_code: reviewIsoCodes?.subsystem_code || base.subsystem_code,
+      failure_mode_code: reviewIsoCodes?.failure_mode_code || base.failure_mode_code,
+      failure_cause_code: reviewIsoCodes?.failure_cause_code || base.failure_cause_code,
+      maintenance_action_code:
+        reviewIsoCodes?.maintenance_action_code || base.maintenance_action_code,
+      pieces_utilisees: reviewPieces.length > 0 ? reviewPieces : base.pieces_utilisees,
+    };
+  }, [reviewModalBt, correctiveInterventions, reviewActionRealisee, reviewIsoCodes, reviewPieces]);
+
+  const reviewMachine = useMemo(() => {
+    const code = String(reviewModalBt?.code_machine || '').trim().toUpperCase();
+    if (!code) return null;
+    return (
+      machines.find(
+        (m: any) =>
+          String(m?.id_machine_registered || m?.id || m?.code || '')
+            .trim()
+            .toUpperCase() === code
+      ) || null
+    );
+  }, [machines, reviewModalBt?.code_machine]);
+
+  const reviewHasReport = hasTechnicalReport(liveReviewBt || reviewModalBt);
 
   const filteredStockOptions = useMemo(() => {
     const q = pdrSearch.trim().toLowerCase();
@@ -152,13 +209,39 @@ export default function BtValidationReviewModal({
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => setReviewModalBt(null)}
-            className="w-8 h-8 rounded-full border border-slate-200 bg-white hover:bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer shadow-2xs"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {canEditTechnicalReport && Boolean(reviewModalBt?.id) && (
+              <button
+                type="button"
+                data-testid="review-open-technical-report-btn"
+                onClick={() => setReportModalOpen(true)}
+                className="px-3 py-1.5 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
+                title={t('corrective.report.open_action', 'Rapport technique')}
+              >
+                <FileText className="w-3.5 h-3.5 text-blue-700" />
+                <span>{t('corrective.report.open_action', 'Rapport technique')}</span>
+                <span
+                  data-testid="review-technical-report-badge"
+                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold border ${
+                    reviewHasReport
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                      : 'bg-white text-slate-600 border-slate-200'
+                  }`}
+                >
+                  {reviewHasReport
+                    ? t('corrective.report.badge_present', 'Rapport OK')
+                    : t('corrective.report.badge_missing', 'Sans rapport')}
+                </span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setReviewModalBt(null)}
+              className="w-8 h-8 rounded-full border border-slate-200 bg-white hover:bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer shadow-2xs"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Body */}
@@ -637,6 +720,16 @@ export default function BtValidationReviewModal({
           </button>
         </div>
       </div>
+
+      <InterventionReportModal
+        isOpen={reportModalOpen}
+        onClose={() => setReportModalOpen(false)}
+        intervention={liveReviewBt}
+        machine={reviewMachine}
+        technicianName={resolveTechNom(reviewModalBt)}
+        onSaveReport={handleSaveInterventionReport}
+        showToast={showToast as any}
+      />
     </div>
   );
 }
