@@ -325,7 +325,7 @@ export function DashboardFormulasModal({
             </div>
             <div>
               <h3 className="text-base font-black text-slate-900 tracking-tight flex items-center gap-2">
-                <span>Formules Excel Miroir — CIOB GMAO Twin</span>
+                <span>Formules Excel Miroir — GMAO/EAM Nexus Twin</span>
                 <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">
                   Excel Twin
                 </span>

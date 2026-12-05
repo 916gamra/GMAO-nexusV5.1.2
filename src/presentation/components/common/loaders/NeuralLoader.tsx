@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { ArrowRight } from 'lucide-react';
 import CircuitBrainIcon from '../icons/CircuitBrainIcon';
+import { APP_VERSION } from '../../../../config/appVersion';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -634,10 +635,10 @@ NeuralCoreEmblem.displayName = 'NeuralCoreEmblem';
  */
 export function NeuralLoader({
   mode = 'fullscreen',
-  appName = 'NEXUS',
-  appAccent = 'GMAO',
+  appName = 'GMAO/EAM',
+  appAccent = 'NEXUS',
   tagline = 'Maintenance Industrielle & Jumeau Numérique',
-  version = 'NEXUS GMAO v5.1.2 • Architecture SSOT',
+  version = `GMAO/EAM Nexus v${APP_VERSION} • Architecture SSOT`,
   showSkipButton = true,
   onComplete,
 }: NeuralLoaderProps) {
@@ -709,7 +710,7 @@ export function NeuralLoader({
   return (
     <div
       role="region"
-      aria-label="Présentation d'accueil NEXUS GMAO"
+      aria-label="Présentation d'accueil GMAO/EAM Nexus"
       className={`${
         isFull
           ? 'fixed inset-0 z-[100] p-4 sm:p-8 justify-between'
@@ -737,7 +738,7 @@ export function NeuralLoader({
           <div className="flex items-center gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3.5 py-1.5 rounded-full shadow-xs">
             <CircuitBrainIcon className="w-4 h-4 text-accent-main" />
             <span className="text-[11px] font-mono tracking-wide text-slate-700 dark:text-slate-200 font-bold">
-              NEXUS GMAO • Jumeau Numérique Industriel
+              GMAO/EAM Nexus • Jumeau Numérique Industriel
             </span>
           </div>
 

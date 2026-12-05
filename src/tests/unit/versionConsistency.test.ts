@@ -10,7 +10,7 @@ import {
 import { swaggerSpec } from '../../config/swaggerConfig';
 import { AutoBackupService } from '../../core/backup/AutoBackupService';
 
-describe('Release Governance & Version Consistency (5.1.2 / GMAO-nexusV5.1.2)', () => {
+describe('Release Governance & Version Consistency (5.1.3 / GMAO-EAM-nexusV5.1.3)', () => {
   const rootDir = process.cwd();
 
   it('keeps package.json, package-lock.json, OpenAPI, Service Worker, and AutoBackupService aligned with APP_VERSION', () => {
@@ -19,8 +19,8 @@ describe('Release Governance & Version Consistency (5.1.2 / GMAO-nexusV5.1.2)', 
     const swText = fs.readFileSync(path.join(rootDir, 'public/service-worker.js'), 'utf8');
     const viteConfigText = fs.readFileSync(path.join(rootDir, 'vite.config.ts'), 'utf8');
 
-    expect(APP_VERSION).toBe('5.1.2');
-    expect(APP_RELEASE_TAG).toBe('GMAO-nexusV5.1.2');
+    expect(APP_VERSION).toBe('5.1.3');
+    expect(APP_RELEASE_TAG).toBe('GMAO-EAM-nexusV5.1.3');
     expect(pkg.name).toBe(APP_PACKAGE_NAME);
     expect(pkg.version).toBe(APP_VERSION);
     expect(lock.name).toBe(APP_PACKAGE_NAME);

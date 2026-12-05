@@ -58,9 +58,9 @@ export default defineConfig(({ command }) => ({
       ],
       manifest: {
         id: '/',
-        name: 'NEXUS GMAO — Maintenance Industrielle',
-        short_name: 'NEXUS GMAO',
-        description: 'Plateforme NEXUS GMAO de maintenance industrielle, gestion PDR et jumeau numérique 100% Offline',
+        name: 'GMAO/EAM Nexus — Maintenance Industrielle',
+        short_name: 'GMAO/EAM Nexus',
+        description: 'Plateforme GMAO/EAM Nexus de maintenance industrielle, gestion PDR et jumeau numérique 100% Offline',
         theme_color: '#3c8ce0',
         background_color: '#f8fafc',
         display: 'standalone',

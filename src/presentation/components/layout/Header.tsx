@@ -581,7 +581,7 @@ export default function Header({
     if (notificationService.isSupported()) {
       const perm = await notificationService.requestPermission();
       if (perm === 'granted') {
-        notificationService.notify('🔔 Notifications NEXUS GMAO', {
+        notificationService.notify('🔔 Notifications GMAO/EAM Nexus', {
           body: 'Les notifications d’alertes de stock et de sauvegarde sont maintenant actives.',
         });
         showToast?.(t('header.notifications_enabled_toast', 'Notifications système actives'), 'success');
@@ -642,8 +642,8 @@ export default function Header({
             className={`${
               !isStandardFixed || desktopSidebarCollapsed ? 'flex' : 'flex lg:hidden'
             } items-center gap-2 px-1.5 xl:px-2.5 py-1 rounded-full bg-white border border-zinc-200/90 shadow-[0_2px_8px_rgba(0,0,0,0.04)] hover:border-accent-main hover:shadow-md transition-all cursor-pointer shrink-0 group focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:outline-hidden`}
-            title="NEXUS GMAO — Tableau de bord"
-            aria-label="Tableau de bord NEXUS GMAO"
+            title="GMAO/EAM Nexus — Tableau de bord"
+            aria-label="Tableau de bord GMAO/EAM Nexus"
           >
               <NexusBrandIcon
                 size="sm"
@@ -655,9 +655,9 @@ export default function Header({
               {/* Brand Title & Subtitle */}
               <div className="text-left leading-tight pr-0.5 hidden xl:block">
                 <div className="font-bold text-[12px] tracking-tight text-zinc-900 flex items-center gap-1">
-                  <span>NEXUS</span>
+                  <span>GMAO/EAM</span>
                   <span className="text-[8.5px] font-extrabold uppercase px-1 py-0.1 rounded-md bg-accent-badge">
-                    GMAO
+                    NEXUS
                   </span>
                 </div>
                 <div className="hidden 2xl:block text-[9.5px] font-semibold text-accent-main tracking-tight truncate max-w-[125px]">

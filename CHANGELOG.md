@@ -1,15 +1,25 @@
 # Changelog
 
-All notable changes to **CIOB GMAO Nexus** are documented in this file.
+All notable changes to **GMAO/EAM Nexus** are documented in this file.
 
 The format is based on [Keep a Changelog v1.1.0](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
-Official Git release tag convention: `GMAO-nexusV{MAJOR}.{MINOR}.{PATCH}` (with legacy `ciobGMAO-nexusV*` and SemVer `v{MAJOR}.{MINOR}.{PATCH}` aliases).
+Official Git release tag convention: `GMAO-EAM-nexusV{MAJOR}.{MINOR}.{PATCH}` (with legacy `GMAO-nexusV*`, `ciobGMAO-nexusV*`, and SemVer `v{MAJOR}.{MINOR}.{PATCH}` aliases).
 
 ---
 
 ## [Unreleased]
+
+---
+
+## [5.1.3] — `GMAO-EAM-nexusV5.1.3` (2026-12-05)
+
+### Branding & Release Identity
+- Rebranded package/application metadata and user-visible display labels to **GMAO/EAM Nexus v5.1.3** (`gmao-eam-nexus` / `GMAO-EAM-nexusV5.1.3`), keeping all `STORAGE_KEYS` (`gmao_*`), server `ALLOWED_ENTITIES`, API routes, and persisted SSOT data 100% untouched.
+
+### Security
+- Upgraded `dompurify` (`^3.5.1`), `terser` (`5.51.4`), and transitive `minimatch` (`11.0.10`) so `npm audit --audit-level=high` passes with zero high/critical advisories.
 
 ---
 

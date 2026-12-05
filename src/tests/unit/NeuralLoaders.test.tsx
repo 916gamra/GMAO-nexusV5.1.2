@@ -209,7 +209,7 @@ describe('Neural Intro Splash & Route Watermark System', () => {
     });
 
     // Stage 2: Operational SSOT SplashScreen
-    expect(container.textContent).toContain('NEXUS GMAO');
+    expect(container.textContent).toContain('GMAO/EAM Nexus');
     const skipSplashBtn = Array.from(container.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Accéder directement')
     ) as HTMLButtonElement;

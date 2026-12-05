@@ -33,6 +33,7 @@ import {
   useWorkspaceProfile,
 } from '../../../core/workspace/workspaceProfile';
 import FactoryResetDualKeyModal from '../../components/auth/FactoryResetDualKeyModal';
+import { APP_VERSION } from '../../../config/appVersion';
 import NexusBrandIcon from '../../components/common/icons/NexusBrandIcon';
 
 const ROLE_TILES = [
@@ -559,7 +560,7 @@ export default function LoginScreen() {
             <div className="flex items-center gap-2 bg-white/12 border border-white/25 pl-1.5 pr-3 py-1 rounded-full backdrop-blur-xs">
               <NexusBrandIcon size="sm" variant="nexus-blue" className="!w-5 !h-5" />
               <span className="text-[11px] font-mono font-bold text-white tracking-wide">
-                NEXUS GMAO
+                GMAO/EAM Nexus
               </span>
             </div>
 
@@ -1570,7 +1571,7 @@ export default function LoginScreen() {
         {/* Footer info — preserves discreet, intentionally subtle troubleshooting reset control */}
         <div className="p-3 bg-slate-50 border-t border-slate-200 flex flex-col gap-2">
           <div className="text-center text-[11px] text-slate-500 font-mono">
-            NEXUS GMAO • Portail à Double Clé (Clé 1 AND Clé 2)
+            GMAO/EAM Nexus v{APP_VERSION} • Portail à Double Clé (Clé 1 AND Clé 2)
           </div>
 
           <button

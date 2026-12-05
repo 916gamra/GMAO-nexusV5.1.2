@@ -17,7 +17,7 @@ export default function PrintWorkOrderModal({
   task,
   onClose,
   recommendedPDR = [],
-  companyName = 'CIOB GMAO NEXUS — MAINTENANCE INDUSTRIELLE',
+  companyName = 'GMAO/EAM NEXUS — MAINTENANCE INDUSTRIELLE',
 }: any) {
   const { symbol } = useCurrency();
   const workspaceProfile = useWorkspaceProfile();
@@ -392,7 +392,7 @@ export default function PrintWorkOrderModal({
                 </div>
               </div>
               <div className="text-[10px] text-slate-400 font-mono text-center mt-2">
-                Document généré par CIOB GMAO Nexus • {otRef}
+                Document généré par GMAO/EAM Nexus • {otRef}
               </div>
             </div>
           </div>

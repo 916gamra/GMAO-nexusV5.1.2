@@ -72,8 +72,8 @@ export class MonthlyReportExportService {
     const rawSyntheseRows: any[][] = [
       [
         includeFinancials
-          ? `RAPPORT MENSUEL EXÉCUTIF DIRECTION — CIOB GMAO Nexus v${APP_VERSION}`
-          : `BILAN MENSUEL TECHNIQUE & FIABILITÉ (SOLO EXPERT) — CIOB GMAO Nexus v${APP_VERSION}`,
+          ? `RAPPORT MENSUEL EXÉCUTIF DIRECTION — GMAO/EAM Nexus v${APP_VERSION}`
+          : `BILAN MENSUEL TECHNIQUE & FIABILITÉ (SOLO EXPERT) — GMAO/EAM Nexus v${APP_VERSION}`,
       ],
       [
         'Période du Rapport',
@@ -524,8 +524,8 @@ export class MonthlyReportExportService {
     const rawSynthese: any[][] = [
       [
         includeFinancials
-          ? `RAPPORT OPÉRATIONNEL DE VACATION & HEBDOMADAIRE — CIOB GMAO Nexus v${APP_VERSION}`
-          : `JOURNAL TECHNIQUE VACATION & HEBDO (SOLO EXPERT) — CIOB GMAO Nexus v${APP_VERSION}`,
+          ? `RAPPORT OPÉRATIONNEL DE VACATION & HEBDOMADAIRE — GMAO/EAM Nexus v${APP_VERSION}`
+          : `JOURNAL TECHNIQUE VACATION & HEBDO (SOLO EXPERT) — GMAO/EAM Nexus v${APP_VERSION}`,
       ],
       [
         'Période Début',

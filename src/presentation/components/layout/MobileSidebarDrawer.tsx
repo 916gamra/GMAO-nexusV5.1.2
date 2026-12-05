@@ -632,9 +632,9 @@ export default function MobileSidebarDrawer({
                 id="brand-title-text"
                 className={`font-black text-[15px] tracking-tight leading-tight flex items-center gap-1.5 flex-wrap ${isDark ? 'text-white' : 'text-slate-900'}`}
               >
-                <span>NEXUS</span>
+                <span>GMAO/EAM</span>
                 <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded-md bg-accent-badge border tracking-wide">
-                  GMAO
+                  NEXUS
                 </span>
                 {workspaceProfile.preset === 'SOLO_EXPERT' && (
                   <span

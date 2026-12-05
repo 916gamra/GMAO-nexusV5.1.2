@@ -121,7 +121,7 @@ export default function BatchQrPrintModal({
                     <div className="flex items-start justify-between gap-2 border-b border-slate-200 pb-2">
                       <div className="min-w-0">
                         <span className="text-[9px] font-black uppercase tracking-wider text-slate-500 block">
-                          CIOB GMAO • ACTIF
+                          GMAO/EAM Nexus • ACTIF
                         </span>
                         <span className="text-base font-black font-mono text-slate-950 block truncate">
                           {code}

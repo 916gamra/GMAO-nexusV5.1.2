@@ -106,7 +106,7 @@ export default function MovementVoucherModal({
             </div>
             <div>
               <h2 className="text-sm font-bold tracking-wide">Édition & Impression du Bon Officiel</h2>
-              <p className="text-[11px] text-slate-400 font-mono">Format A4 Normalisé • CIOB GMAO Twin Model</p>
+              <p className="text-[11px] text-slate-400 font-mono">Format A4 Normalisé • GMAO/EAM Nexus Twin Model</p>
             </div>
           </div>
 
@@ -148,12 +148,12 @@ export default function MovementVoucherModal({
             {/* Top Company Header */}
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-5 border-b-2 border-slate-800">
               <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-xl bg-slate-900 text-white flex flex-col items-center justify-center font-black text-lg tracking-tighter">
-                  CIOB
+                <div className="w-12 h-12 rounded-xl bg-slate-900 text-white flex flex-col items-center justify-center font-black text-sm tracking-tighter">
+                  EAM
                 </div>
                 <div>
                   <h1 className="text-base font-black tracking-tight text-slate-900 uppercase">
-                    CIOB GMAO LIGHT ENTERPRISE
+                    GMAO/EAM NEXUS ENTERPRISE
                   </h1>
                   <p className="text-xs font-medium text-slate-600">
                     Direction Technique & Maintenance Industrielle
@@ -381,7 +381,7 @@ export default function MovementVoucherModal({
 
             {/* Footer Notice */}
             <div className="pt-2 text-center text-[9.5px] text-slate-400 font-mono">
-              CIOB GMAO Nexus v{APP_VERSION} • Document généré automatiquement pour traçabilité ISO 9001 / GMAO Excel Twin
+              GMAO/EAM Nexus v{APP_VERSION} • Document généré automatiquement pour traçabilité ISO 9001 / GMAO Excel Twin
             </div>
           </div>
         </div>

@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { NeuralLoader } from './NeuralLoader';
+import { APP_VERSION } from '../../../../config/appVersion';
 
 export interface AppBootGuardProps {
   children: ReactNode;
@@ -19,10 +20,10 @@ export function AppBootGuard({ children, skipIntro = false }: AppBootGuardProps)
     return (
       <NeuralLoader
         mode="fullscreen"
-        appName="NEXUS"
-        appAccent="GMAO"
+        appName="GMAO/EAM"
+        appAccent="NEXUS"
         tagline="Maintenance Industrielle & Jumeau Numérique"
-        version="NEXUS GMAO v5.1.2 • Architecture SSOT"
+        version={`GMAO/EAM Nexus v${APP_VERSION} • Architecture SSOT`}
         onComplete={() => setIsIntroActive(false)}
       />
     );

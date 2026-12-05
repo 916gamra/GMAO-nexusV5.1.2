@@ -567,7 +567,7 @@ export default function PreventiveView({
                       </span>
                     </h3>
                     <p className="text-xs text-slate-500">
-                      Règles de calcul et formules automatiques du moteur de planification CIOB GMAO Nexus
+                      Règles de calcul et formules automatiques du moteur de planification GMAO/EAM Nexus
                     </p>
                   </div>
                 </div>
@@ -798,7 +798,7 @@ export default function PreventiveView({
 
               {/* Footer */}
               <div className="p-5 border-t border-slate-100 flex items-center justify-between bg-slate-50/50">
-                <span className="text-[10px] font-mono text-slate-400">CIOB GMAO Nexus — Module Préventif</span>
+                <span className="text-[10px] font-mono text-slate-400">GMAO/EAM Nexus — Module Préventif</span>
                 <button
                   type="button"
                   onClick={() => setShowGuideModal(false)}

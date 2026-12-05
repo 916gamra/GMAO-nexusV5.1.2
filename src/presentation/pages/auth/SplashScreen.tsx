@@ -17,6 +17,7 @@ import {
 import { Logger } from '../../../core/logger/LoggerService';
 import NexusBrandIcon from '../../components/common/icons/NexusBrandIcon';
 import CircuitBrainIcon from '../../components/common/icons/CircuitBrainIcon';
+import { APP_VERSION } from '../../../config/appVersion';
 
 interface SplashScreenProps {
   onComplete: () => void;
@@ -171,7 +172,7 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
         <div className="flex items-center gap-2 bg-white border border-slate-200 px-3.5 py-1.5 rounded-full shadow-xs">
           <CircuitBrainIcon className="w-4 h-4 text-accent-main" />
           <span className="text-[11px] font-mono tracking-wide text-slate-700 font-bold">
-            NEXUS GMAO • Moteur Industriel SSOT V2
+            GMAO/EAM Nexus • Moteur Industriel SSOT V2
           </span>
         </div>
 
@@ -212,7 +213,7 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
 
           {/* Title & Subtitle */}
           <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-            NEXUS GMAO
+            GMAO/EAM Nexus
           </h1>
           <p className="text-xs text-slate-500 mt-0.5 font-medium max-w-sm mx-auto">
             Initialisation du Jumeau Industriel &amp; Indexation du Stock SSOT
@@ -355,7 +356,7 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
       <div className="w-full text-center z-10">
         <p className="text-[11px] font-mono text-slate-500 flex items-center justify-center gap-1.5">
           <ShieldCheck className="w-3.5 h-3.5 text-accent-main" />
-          <span>Moteur Industriel NEXUS GMAO • Architecture SSOT V2</span>
+          <span>Moteur Industriel GMAO/EAM Nexus v{APP_VERSION} • Architecture SSOT V2</span>
         </p>
       </div>
     </div>

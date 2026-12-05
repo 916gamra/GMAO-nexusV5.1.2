@@ -1,9 +1,9 @@
-# 🧠 NEXUS GMAO (`v5.1.2`)
-### منصة هندسة الصيانة الصناعية، التوأم المعرفي للأصول، وإدارة مخزون قطع الغيار (`GMAO / CMMS`)
+# 🧠 GMAO/EAM Nexus (`v5.1.3` • `GMAO-EAM-nexusV5.1.3`)
+### منصة هندسة الصيانة الصناعية، التوأم المعرفي للأصول، وإدارة مخزون قطع الغيار (`GMAO / EAM / CMMS`)
 
 > **سيادة كاملة على بيانات المصنع بدون سحابة إجبارية:** يعمل محلياً دون إنترنت (**Offline-First PWA** على `IndexedDB Primary`)، أو عبر مجلد ملفات JSON مهيكل على قرص الحاسوب (**`GMAO_Data/` — 29 ملفاً + ZIP CRC-32**)، أو عبر خادم شبكة محلية متعدد المحطات (**`LAN Host`** — Express 5 + SQLite `WAL` + `SSE`).
 
-[![Version](https://img.shields.io/badge/Version-5.1.2-247ad3.svg)](./CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-5.1.3-247ad3.svg)](./CHANGELOG.md)
 [![Standards](https://img.shields.io/badge/Standards-ISO%2014224%20%7C%20EN%2013306%20%7C%20IEC%2081346%20%7C%20ISO%2022745-0f766e.svg)](./docs/INDUSTRIAL_STANDARDS_ROADMAP.md)
 [![Tests](https://img.shields.io/badge/Vitest-1000%20Tests%20%7C%20146%20Suites%20PASS-047857.svg)](#%D8%A7%D9%84%D8%AC%D9%88%D8%AF%D8%A9-%D8%A7%D9%84%D9%87%D9%86%D8%AF%D8%B3%D9%8A%D8%A9-%D9%88%D8%A7%D9%84%D8%AA%D8%AD%D9%82%D9%82-%D8%A7%D9%84%D8%A2%D9%84%D9%8A-verified-metrics)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8%20(3--Tier%20Strict)-3178c6.svg)](./tsconfig.strict.json)
@@ -214,4 +214,4 @@ npm run build
 | **[`docs/SECURITY_LICENSE_GATE.md`](./docs/SECURITY_LICENSE_GATE.md)** | بوابة المفتاحين (`Dual-Key`) والأمن الميداني. |
 | **[`DOCS_INDEX.md`](./DOCS_INDEX.md)** | الفهرس الكامل لـ 99 وثيقة بما فيها 74 ملفاً للدليل التفاعلي (`Guide Utilisateur`). |
 | **[`AGENT_HANDOFF.md`](./AGENT_HANDOFF.md)** | كبسولة الاستمرارية، الهوية البصرية، وقواعد `.gitignore`. |
-| **[`SECURITY.md`](./SECURITY.md)** • **[`CHANGELOG.md`](./CHANGELOG.md)** • **[`LICENSE`](./LICENSE)** | سياسة الأمان، سجل الإصدارات (`v5.1.2`), وترخيص `MIT`. |
+| **[`SECURITY.md`](./SECURITY.md)** • **[`CHANGELOG.md`](./CHANGELOG.md)** • **[`LICENSE`](./LICENSE)** | سياسة الأمان، سجل الإصدارات (`v5.1.3`), وترخيص `MIT`. |

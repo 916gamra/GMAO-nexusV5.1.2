@@ -1,5 +1,5 @@
 /**
- * Service Worker Enterprise Optimisé pour PWA - CIOB GMAO Nexus v5.1.2 (GMAO-nexusV5.1.2)
+ * Service Worker Enterprise Optimisé pour PWA - GMAO/EAM Nexus v5.1.3 (GMAO-EAM-nexusV5.1.3)
  * Supporte :
  * - Stratégies multi-niveaux (Cache-First pour assets statiques, Network-Only pour /api/gmao/* & Network-First pour Navigation)
  * - Isolation stricte des endpoints API authentifiés (zéro mise en cache partagée des données métier)
@@ -7,8 +7,8 @@
  * - Nettoyage automatique de la taille du cache (LRU / Max Entries)
  * - Isolation des requêtes de développement Vite
  */
-const CACHE_NAME = 'gmao-nexus-v5.1.2';
-const ASSET_CACHE_NAME = 'gmao-nexus-assets-v5.1.2';
+const CACHE_NAME = 'gmao-nexus-v5.1.3';
+const ASSET_CACHE_NAME = 'gmao-nexus-assets-v5.1.3';
 
 const PRECACHE_ASSETS = [
   '/offline.html',
@@ -196,7 +196,7 @@ self.addEventListener('push', (event) => {
     payload = { body: event.data ? event.data.text() : 'Nouvelle notification GMAO' };
   }
 
-  const title = payload.title || 'CIOB GMAO';
+  const title = payload.title || 'GMAO/EAM Nexus';
   const options = {
     body: payload.body || 'Nouvelle notification',
     icon: '/pwa-192x192.png',

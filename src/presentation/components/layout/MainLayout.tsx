@@ -393,7 +393,7 @@ export default function MainLayout({
           </p>
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-accent-main/25 border border-accent-400/40 text-xs font-mono text-accent-200">
             <FileSpreadsheet className="w-4 h-4" />
-            <span>Format NEXUS GMAO (Type A) pris en charge</span>
+            <span>Format GMAO/EAM Nexus (Type A) pris en charge</span>
           </div>
         </div>
       )}
@@ -442,7 +442,7 @@ export default function MainLayout({
             </div>
             
             <p className="text-[9px] text-slate-400 mt-4 text-center font-medium leading-relaxed italic">
-              Veuillez patienter pendant la finalisation de l&apos;opération NEXUS GMAO...
+              Veuillez patienter pendant la finalisation de l&apos;opération GMAO/EAM Nexus...
             </p>
           </div>
         </div>

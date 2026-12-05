@@ -24,7 +24,7 @@ async function advancePastBootScreens(page: Page): Promise<void> {
   }
 }
 
-test.describe('CIOB GMAO Nexus v5.1.2 - Core E2E & SSOT Verification (E2E-P2)', () => {
+test.describe('GMAO/EAM Nexus v5.1.3 - Core E2E & SSOT Verification (E2E-P2)', () => {
   test('1) Loads application shell and verifies API health & Swagger docs endpoint', async ({
     page,
     request,
@@ -41,7 +41,7 @@ test.describe('CIOB GMAO Nexus v5.1.2 - Core E2E & SSOT Verification (E2E-P2)', 
     expect(openapiJson.info.title).toContain('CIOB GMAO');
 
     await page.goto('/');
-    await expect(page).toHaveTitle(/NEXUS GMAO/i);
+    await expect(page).toHaveTitle(/GMAO\/EAM Nexus/i);
   });
 
   test('2) Completes two-stage boot sequence (AppBootGuard -> SplashScreen) and displays First-Run License Activation Gate', async ({

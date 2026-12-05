@@ -62,7 +62,7 @@ export default function PWAInstallButton({ variant = 'header' }) {
         onClick={handleInstall}
         disabled={installing}
         className="w-8 sm:w-9 h-8 sm:h-9 rounded-full bg-accent-main hover:bg-accent-hover text-white flex items-center justify-center shadow-sm hover:shadow-md transition cursor-pointer shrink-0 group focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:outline-hidden"
-        title="Installer NEXUS GMAO comme application bureau/mobile (PWA)"
+        title="Installer GMAO/EAM Nexus comme application bureau/mobile (PWA)"
         aria-label="Installer l'application bureau ou mobile"
       >
         <Download className="w-4 h-4 text-white group-hover:scale-110 transition" />

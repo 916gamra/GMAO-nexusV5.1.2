@@ -476,7 +476,7 @@ describe('Group 02 (Parc Machines) — Audit Fixes, Multi-Currency & SOLO_EXPERT
     expect(container.textContent).toContain('€');
     expect(container.textContent).not.toMatch(/\bDH\b/);
     expect(container.textContent).not.toContain('v4');
-    expect(container.textContent).toContain('CIOB GMAO Nexus v');
+    expect(container.textContent).toContain('GMAO/EAM Nexus v');
     expect(container.textContent).toContain('Technicien Assigné');
 
     // Tab 4 CORRECTIF (Historique Pannes) in TEAM_FULL EUR -> formatted in €, zero DH

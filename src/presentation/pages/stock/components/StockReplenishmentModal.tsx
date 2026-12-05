@@ -610,7 +610,7 @@ export default function StockReplenishmentModal({
         {/* Modal Footer */}
         <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between shrink-0">
           <span className="text-[11px] text-slate-400 font-mono">
-            Module Réapprovisionnement &amp; Commandes PDR • CIOB GMAO Nexus v{APP_VERSION}
+            Module Réapprovisionnement &amp; Commandes PDR • GMAO/EAM Nexus v{APP_VERSION}
           </span>
           <button
             type="button"
