@@ -1,0 +1,6 @@
+{
+  "name": "GMAO Field Ledger — Carnet d'Ingénierie & Maintenance",
+  "description": "Application PWA industrielle hors-ligne pour ingénieurs et techniciens de maintenance : journal d'interventions, analyse des causes racines (RCA), notes techniques, gestion du parc machines et édition de rapports A4 PDF.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

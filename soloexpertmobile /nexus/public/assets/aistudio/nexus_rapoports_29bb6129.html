@@ -1,0 +1,1330 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#090d16">
+    <title>GMAO Engineering Notebook — v1.0</title>
+    <style>
+        :root {
+            --bg-oil: #070b12;
+            --bg-navy: #0e1525;
+            --bg-card: rgba(17, 25, 42, 0.88);
+            --border-metal: rgba(148, 163, 184, 0.18);
+            --cyan-glow: #00e5ff;
+            --cyan-dim: rgba(0, 229, 255, 0.12);
+            --amber: #f59e0b;
+            --emerald: #10b981;
+            --rose: #f43f5e;
+            --text-main: #f1f5f9;
+            --text-muted: #94a3b8;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: 'Segoe UI', Roboto, system-ui, -apple-system, sans-serif;
+            background: radial-gradient(circle at top right, #0f1b33, var(--bg-oil) 65%);
+            color: var(--text-main);
+            min-height: 100vh;
+            padding-bottom: 84px;
+            line-height: 1.5;
+        }
+
+        /* Header */
+        .app-header {
+            position: sticky;
+            top: 0;
+            z-index: 50;
+            background: rgba(7, 11, 18, 0.9);
+            backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--border-metal);
+            padding: 12px 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .brand-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--cyan-glow);
+            box-shadow: 0 0 10px var(--cyan-glow);
+        }
+
+        .brand h1 {
+            font-size: 15px;
+            font-weight: 700;
+            letter-spacing: 0.6px;
+            text-transform: uppercase;
+        }
+
+        .brand span {
+            font-size: 11px;
+            color: var(--cyan-glow);
+            font-family: monospace;
+        }
+
+        .header-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        /* Main Container */
+        .container {
+            max-width: 820px;
+            margin: 0 auto;
+            padding: 14px;
+        }
+
+        .view {
+            display: none;
+            animation: fadeIn 0.2s ease;
+        }
+
+        .view.active {
+            display: block;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Cards & Glassmorphism */
+        .card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-metal);
+            border-radius: 12px;
+            padding: 14px;
+            margin-bottom: 12px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+        }
+
+        .card-title {
+            font-size: 13px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: var(--cyan-glow);
+            margin-bottom: 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border-metal);
+            padding-bottom: 8px;
+        }
+
+        /* Forms */
+        .form-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 10px;
+        }
+
+        @media (min-width: 600px) {
+            .form-grid.two-col {
+                grid-template-columns: 1fr 1fr;
+            }
+            .form-grid.three-col {
+                grid-template-columns: 1fr 1fr 1fr;
+            }
+        }
+
+        .field {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        label {
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            letter-spacing: 0.4px;
+        }
+
+        input, select, textarea {
+            width: 100%;
+            background: rgba(7, 11, 18, 0.85);
+            border: 1px solid var(--border-metal);
+            border-radius: 8px;
+            padding: 10px 12px;
+            color: var(--text-main);
+            font-size: 14px;
+            font-family: inherit;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        input:focus, select:focus, textarea:focus {
+            outline: none;
+            border-color: var(--cyan-glow);
+            box-shadow: 0 0 0 2px var(--cyan-dim);
+        }
+
+        textarea {
+            min-height: 82px;
+            resize: vertical;
+        }
+
+        /* Buttons */
+        .btn {
+            border: 1px solid var(--border-metal);
+            background: var(--bg-navy);
+            color: var(--text-main);
+            padding: 9px 14px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            transition: all 0.15s;
+        }
+
+        .btn:active {
+            transform: scale(0.98);
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #0284c7, #00b4d8);
+            border-color: var(--cyan-glow);
+            color: #041019;
+            font-weight: 700;
+        }
+
+        .btn-sm {
+            padding: 6px 10px;
+            font-size: 12px;
+        }
+
+        .btn-danger {
+            border-color: rgba(244, 63, 94, 0.4);
+            color: var(--rose);
+            background: rgba(244, 63, 94, 0.08);
+        }
+
+        .btn-ghost {
+            background: transparent;
+        }
+
+        /* Badges */
+        .badge {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 6px;
+            font-family: monospace;
+            display: inline-block;
+        }
+
+        .badge-code {
+            background: var(--cyan-dim);
+            color: var(--cyan-glow);
+            border: 1px solid rgba(0, 229, 255, 0.3);
+        }
+
+        .badge-corrective {
+            background: rgba(244, 63, 94, 0.15);
+            color: #fda4af;
+            border: 1px solid rgba(244, 63, 94, 0.35);
+        }
+
+        .badge-preventive {
+            background: rgba(16, 185, 129, 0.15);
+            color: #6ee7b7;
+            border: 1px solid rgba(16, 185, 129, 0.35);
+        }
+
+        .badge-note {
+            background: rgba(245, 158, 11, 0.15);
+            color: #fcd34d;
+            border: 1px solid rgba(245, 158, 11, 0.35);
+        }
+
+        /* Dynamic Rows (RCA & Custom Fields) */
+        .dynamic-item {
+            background: rgba(7, 11, 18, 0.6);
+            border: 1px solid var(--border-metal);
+            border-radius: 8px;
+            padding: 10px;
+            margin-bottom: 8px;
+            position: relative;
+        }
+
+        .dynamic-item-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+            font-size: 11px;
+            color: var(--cyan-glow);
+            font-weight: 700;
+        }
+
+        /* Machine & Record Lists */
+        .list-item {
+            background: rgba(14, 21, 37, 0.75);
+            border: 1px solid var(--border-metal);
+            border-radius: 10px;
+            padding: 12px;
+            margin-bottom: 10px;
+            transition: border-color 0.2s;
+        }
+
+        .list-item:hover {
+            border-color: rgba(0, 229, 255, 0.4);
+        }
+
+        .list-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 8px;
+            margin-bottom: 6px;
+        }
+
+        .list-title {
+            font-weight: 700;
+            font-size: 14px;
+            color: var(--text-main);
+        }
+
+        .list-meta {
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        .list-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-top: 10px;
+            padding-top: 8px;
+            border-top: 1px solid rgba(148, 163, 184, 0.1);
+        }
+
+        /* Segmented Type Selector */
+        .type-tabs {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+            margin-bottom: 14px;
+        }
+
+        .type-tab {
+            padding: 9px 6px;
+            border-radius: 8px;
+            border: 1px solid var(--border-metal);
+            background: rgba(7, 11, 18, 0.7);
+            color: var(--text-muted);
+            font-size: 11px;
+            font-weight: 700;
+            text-align: center;
+            cursor: pointer;
+        }
+
+        .type-tab.active[data-type="corrective"] {
+            border-color: var(--rose);
+            color: #fda4af;
+            background: rgba(244, 63, 94, 0.15);
+        }
+
+        .type-tab.active[data-type="preventive"] {
+            border-color: var(--emerald);
+            color: #6ee7b7;
+            background: rgba(16, 185, 129, 0.15);
+        }
+
+        .type-tab.active[data-type="note"] {
+            border-color: var(--amber);
+            color: #fcd34d;
+            background: rgba(245, 158, 11, 0.15);
+        }
+
+        /* Bottom Mobile Nav */
+        .bottom-nav {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: rgba(7, 11, 18, 0.95);
+            backdrop-filter: blur(14px);
+            border-top: 1px solid var(--border-metal);
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            padding: 6px 4px;
+            z-index: 60;
+        }
+
+        .nav-btn {
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 3px;
+            padding: 6px 2px;
+            font-size: 11px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .nav-btn.active {
+            color: var(--cyan-glow);
+        }
+
+        .nav-icon {
+            font-size: 17px;
+        }
+
+        /* Print View (A4 Clean Industrial Sheet) */
+        #print-sheet {
+            display: none;
+        }
+
+        @media print {
+            body {
+                background: #ffffff !important;
+                color: #1e293b !important;
+                padding: 0 !important;
+            }
+            .app-header, .container, .bottom-nav {
+                display: none !important;
+            }
+            #print-sheet {
+                display: block !important;
+                width: 100%;
+                padding: 8mm 10mm;
+                font-family: 'Segoe UI', Roboto, Arial, sans-serif;
+                font-size: 12px;
+                color: #1e293b;
+            }
+            .p-header {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                border-bottom: 3px solid #1e293b;
+                padding-bottom: 10px;
+                margin-bottom: 14px;
+            }
+            .p-header h1 { font-size: 16px; text-transform: uppercase; color: #0f172a; }
+            .p-header p { font-size: 11px; color: #0284c7; font-weight: 700; }
+            .p-meta { border: 1px solid #cbd5e1; padding: 5px 9px; font-size: 10px; background: #f8fafc; text-align: right; }
+            .p-h2 {
+                font-size: 12px; text-transform: uppercase; background: #f1f5f9;
+                border-left: 4px solid #0284c7; padding: 4px 8px; margin: 12px 0 6px 0; color: #0f172a;
+            }
+            .p-table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+            .p-table th { background: #1e293b; color: #fff; text-align: left; padding: 6px 8px; font-size: 11px; border: 1px solid #1e293b; }
+            .p-table td { border: 1px solid #cbd5e1; padding: 6px 8px; font-size: 11px; vertical-align: top; }
+            .p-table tr:nth-child(even) { background: #f8fafc; }
+            .p-box { border: 1px solid #cbd5e1; background: #f8fafc; padding: 8px 10px; font-size: 11.5px; white-space: pre-line; }
+            .p-sigs { display: flex; gap: 10px; margin-top: 20px; page-break-inside: avoid; }
+            .p-sig-box { flex: 1; border: 1px solid #cbd5e1; height: 75px; padding: 6px; display: flex; flex-direction: column; justify-content: space-between; font-size: 10px; }
+            .p-footer { margin-top: 14px; border-top: 1px solid #cbd5e1; padding-top: 5px; text-align: center; font-size: 9.5px; color: #64748b; }
+        }
+    </style>
+</head>
+<body>
+
+<header class="app-header">
+    <div class="brand">
+        <div class="brand-dot"></div>
+        <div>
+            <h1>GMAO Eng-Log</h1>
+            <span>OFFLINE FIELD NOTEBOOK</span>
+        </div>
+    </div>
+    <div class="header-actions">
+        <button class="btn btn-sm" onclick="exportData()" title="Exporter JSON">⬇ Export</button>
+        <button class="btn btn-sm" onclick="document.getElementById('importFile').click()" title="Importer JSON">⬆ Import</button>
+        <input type="file" id="importFile" accept=".json" style="display:none" onchange="importData(event)">
+    </div>
+</header>
+
+<main class="container">
+
+    <!-- VIEW 1: JOURNAL / HISTORIQUE GLOBAL -->
+    <section id="view-journal" class="view active">
+        <div class="card">
+            <div class="card-title">
+                <span>Journal Technique & Historique</span>
+                <span id="records-count" class="badge badge-code">0</span>
+            </div>
+            <div class="form-grid two-col" style="margin-bottom: 10px;">
+                <div class="field">
+                    <select id="filter-machine" onchange="renderRecords()">
+                        <option value="ALL">Toutes les machines</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <select id="filter-type" onchange="renderRecords()">
+                        <option value="ALL">Tous les types (3)</option>
+                        <option value="corrective">Intervention / Corrective</option>
+                        <option value="preventive">Maintenance Préventive</option>
+                        <option value="note">Note Technique / Astuce</option>
+                    </select>
+                </div>
+            </div>
+            <div class="field">
+                <input type="text" id="filter-search" placeholder="Rechercher (mot-clé, composant, code, astuce...)" oninput="renderRecords()">
+            </div>
+        </div>
+
+        <div id="records-list"></div>
+    </section>
+
+    <!-- VIEW 2: NOUVEAU RAPPORT / NOTE -->
+    <section id="view-editor" class="view">
+        <div class="card">
+            <div class="card-title">
+                <span id="editor-heading">Nouvelle Entrée Technique</span>
+                <button class="btn btn-sm btn-ghost" onclick="resetEditor()">Réinitialiser</button>
+            </div>
+
+            <input type="hidden" id="edit-record-id">
+
+            <label style="margin-bottom:6px; display:block;">Type de document</label>
+            <div class="type-tabs">
+                <div class="type-tab active" data-type="corrective" onclick="setRecordType('corrective')">🔧 Intervention</div>
+                <div class="type-tab" data-type="preventive" onclick="setRecordType('preventive')">🛡️ Préventive</div>
+                <div class="type-tab" data-type="note" onclick="setRecordType('note')">💡 Note / Astuce</div>
+            </div>
+
+            <div class="form-grid two-col">
+                <div class="field">
+                    <label>Machine / Équipement *</label>
+                    <select id="rec-machine" required></select>
+                </div>
+                <div class="field">
+                    <label>Date *</label>
+                    <input type="date" id="rec-date" required>
+                </div>
+            </div>
+
+            <div class="form-grid two-col" style="margin-top:10px;">
+                <div class="field">
+                    <label>Titre / Sujet précis *</label>
+                    <input type="text" id="rec-title" placeholder="Ex: Court-circuit chargeur 48V / Réglage jeu...">
+                </div>
+                <div class="field">
+                    <label>Statut / Criticité</label>
+                    <select id="rec-status">
+                        <option value="Opérationnel">Opérationnel</option>
+                        <option value="Sous surveillance">Sous surveillance</option>
+                        <option value="En attente pièce">En attente pièce</option>
+                        <option value="Référence Technique">Référence Technique</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="field" style="margin-top:10px;">
+                <label id="lbl-summary">Résumé Exécutif / Contexte</label>
+                <textarea id="rec-summary" placeholder="Décrire le symptôme, le contexte mécanique/électrique ou le principe du mécanisme..."></textarea>
+            </div>
+        </div>
+
+        <!-- Section spécifique : Analyse Causes Racines (Corrective) -->
+        <div id="section-rca" class="card">
+            <div class="card-title">
+                <span>Diagnostic & Causes Racines (RCA)</span>
+                <button class="btn btn-sm" onclick="addRcaRow()">+ Ajouter ligne</button>
+            </div>
+            <div id="rca-container"></div>
+        </div>
+
+        <!-- Section Actions / Détails techniques -->
+        <div class="card">
+            <div class="card-title">
+                <span id="lbl-actions-sec">Actions Réalisées & Détails Techniques</span>
+            </div>
+            <div class="field">
+                <label id="lbl-actions">Actions Correctives / Points de contrôle / Mécanisme détaillé</label>
+                <textarea id="rec-actions" style="min-height:110px;" placeholder="Détaillez chaque étape, valeur mesurée, calibre de fusible, couple de serrage ou astuce de montage..."></textarea>
+            </div>
+            <div class="field" style="margin-top:10px;">
+                <label id="lbl-reco">Recommandations / Prévention de récurrence</label>
+                <textarea id="rec-reco" placeholder="Actions préventives pour éviter le retour de la panne ou points de vigilance..."></textarea>
+            </div>
+        </div>
+
+        <!-- Section Champs Personnalisés Dynamiques -->
+        <div class="card">
+            <div class="card-title">
+                <span>Champs Techniques Libres (Mesures, Réf, Paramètres)</span>
+                <button class="btn btn-sm" onclick="addCustomField()">+ Ajouter champ</button>
+            </div>
+            <div id="custom-fields-container"></div>
+        </div>
+
+        <button class="btn btn-primary" style="width:100%; padding:13px; font-size:15px;" onclick="saveRecord()">
+            💾 Enregistrer dans la base locale
+        </button>
+    </section>
+
+    <!-- VIEW 3: PARC MACHINES -->
+    <section id="view-machines" class="view">
+        <div class="card">
+            <div class="card-title">
+                <span>Ajouter / Modifier une Machine</span>
+            </div>
+            <input type="hidden" id="edit-machine-id">
+            <div class="form-grid three-col">
+                <div class="field">
+                    <label>Code Machine *</label>
+                    <input type="text" id="mach-code" placeholder="Ex: ELV-06">
+                </div>
+                <div class="field">
+                    <label>Désignation complète *</label>
+                    <input type="text" id="mach-name" placeholder="Ex: Chariot élévateur électrique 48V">
+                </div>
+                <div class="field">
+                    <label>Famille / Type *</label>
+                    <input type="text" id="mach-family" list="family-suggestions" placeholder="Ex: Riveteuse, Poinçonneuse...">
+                    <datalist id="family-suggestions">
+                        <option value="Riveteuse">
+                        <option value="Poinçonneuse">
+                        <option value="Presse Hydraulique">
+                        <option value="Presse Mécanique">
+                        <option value="Chariot Élévateur">
+                        <option value="Laser Fibre">
+                        <option value="Compresseur">
+                    </datalist>
+                </div>
+            </div>
+            <div style="margin-top:12px; display:flex; gap:8px;">
+                <button class="btn btn-primary" style="flex:1;" onclick="saveMachine()">+ Enregistrer la Machine</button>
+                <button class="btn btn-ghost" onclick="resetMachineForm()">Annuler</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-title">
+                <span>Parc Machines Enregistré</span>
+                <span id="machines-count" class="badge badge-code">0</span>
+            </div>
+            <div id="machines-list"></div>
+        </div>
+    </section>
+
+    <!-- VIEW 4: FICHE MACHINE DÉTAILLÉE -->
+    <section id="view-machine-detail" class="view">
+        <div class="card">
+            <div class="card-title">
+                <span id="detail-machine-title">Dossier Machine</span>
+                <button class="btn btn-sm" onclick="switchView('machines')">← Retour</button>
+            </div>
+            <div id="detail-machine-info"></div>
+            <div style="margin-top:12px;">
+                <button class="btn btn-primary btn-sm" id="btn-new-for-machine">+ Nouveau rapport sur cette machine</button>
+            </div>
+        </div>
+        <div id="detail-machine-records"></div>
+    </section>
+
+</main>
+
+<!-- Bottom Navigation -->
+<nav class="bottom-nav">
+    <button class="nav-btn active" data-view="journal" onclick="switchView('journal')">
+        <span class="nav-icon">📋</span>
+        <span>Journal</span>
+    </button>
+    <button class="nav-btn" data-view="editor" onclick="openNewEditor()">
+        <span class="nav-icon">✍️</span>
+        <span>Rédiger</span>
+    </button>
+    <button class="nav-btn" data-view="machines" onclick="switchView('machines')">
+        <span class="nav-icon">⚙️</span>
+        <span>Machines</span>
+    </button>
+    <button class="nav-btn" onclick="exportData()">
+        <span class="nav-icon">💾</span>
+        <span>Sauvegarde</span>
+    </button>
+</nav>
+
+<!-- Hidden A4 Print Container -->
+<div id="print-sheet"></div>
+
+<script>
+    const STORAGE_MACHINES = 'gmao_eng_machines_v1';
+    const STORAGE_RECORDS = 'gmao_eng_records_v1';
+
+    let machines = [];
+    let records = [];
+    let currentRecordType = 'corrective';
+
+    // Initialisation avec exemple ELV-06 si base vierge
+    function initApp() {
+        const savedMachines = localStorage.getItem(STORAGE_MACHINES);
+        const savedRecords = localStorage.getItem(STORAGE_RECORDS);
+
+        if (savedMachines) {
+            machines = JSON.parse(savedMachines);
+        } else {
+            machines = [
+                {
+                    id: 'm_elv06',
+                    code: 'ELV-06',
+                    name: 'Chariot élévateur électrique 48V',
+                    family: 'Chariot Élévateur'
+                }
+            ];
+            saveToStorage();
+        }
+
+        if (savedRecords) {
+            records = JSON.parse(savedRecords);
+        } else {
+            records = [
+                {
+                    id: 'r_init_elv06',
+                    machineId: 'm_elv06',
+                    type: 'corrective',
+                    date: '2026-11-11',
+                    title: 'Court-circuit chargeur 48V et déséquilibre circuit BFS',
+                    status: 'Opérationnel',
+                    summary: "Arrêt complet du chargeur de batterie 48V suite à la fusion simultanée des trois fusibles (2x 30A DC et 1x 15A AC). Court-circuit franc au châssis provoqué par le pincement des câbles sous le capot métallique.",
+                    rca: [
+                        { comp: 'Câbles de puissance', constat: 'Isolant cisaillé et cuivre à nu entre batterie et prise', impact: 'Court-circuit direct sur châssis et courant de retour' },
+                        { comp: 'Circuit de protection', constat: 'Fusion simultanée 2x 30A DC + 1x 15A AC', impact: 'Isolement du pont redresseur et transformateur' },
+                        { comp: 'Système BFS', constat: 'Bouchon flotteur cassé sur une cellule', impact: 'Déséquilibre de pression et assèchement des plaques' }
+                    ],
+                    actions: "• Réfection complète de l'isolation des câbles (+ et -) avec gaine haute résistance.\n• Remplacement intégral du jeu de fusibles (30A DC et 15A AC) pour homogénéité thermique.\n• Dépoussiérage de la carte électronique (PCB).\n• Appoint manuel en eau déminéralisée cellule par cellule.",
+                    reco: "1. Interdire la fermeture du capot durant la charge.\n2. Remplacer le bouchon flotteur défectueux du circuit BFS.\n3. Ajouter une gaine spiralée anti-abrasion.",
+                    customFields: [
+                        { label: 'Tension batterie à vide', value: '48V - 51V' },
+                        { label: 'Calibre fusibles sortie', value: '2x 30A DC (Forme U)' },
+                        { label: 'Calibre fusible entrée', value: '1x 15A AC' }
+                    ]
+                }
+            ];
+            saveToStorage();
+        }
+
+        document.getElementById('rec-date').valueAsDate = new Date();
+        refreshAllUI();
+    }
+
+    function saveToStorage() {
+        localStorage.setItem(STORAGE_MACHINES, JSON.stringify(machines));
+        localStorage.setItem(STORAGE_RECORDS, JSON.stringify(records));
+    }
+
+    function refreshAllUI() {
+        populateMachineSelects();
+        renderMachines();
+        renderRecords();
+    }
+
+    // Navigation
+    function switchView(viewName) {
+        document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+        document.getElementById('view-' + viewName).classList.add('active');
+
+        document.querySelectorAll('.nav-btn').forEach(b => {
+            b.classList.toggle('active', b.dataset.view === viewName);
+        });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // GESTION DES MACHINES
+    function saveMachine() {
+        const id = document.getElementById('edit-machine-id').value;
+        const code = document.getElementById('mach-code').value.trim().toUpperCase();
+        const name = document.getElementById('mach-name').value.trim();
+        const family = document.getElementById('mach-family').value.trim();
+
+        if (!code || !name || !family) {
+            alert('Veuillez remplir le code, le nom complet et la famille de la machine.');
+            return;
+        }
+
+        if (id) {
+            const idx = machines.findIndex(m => m.id === id);
+            if (idx > -1) machines[idx] = { id, code, name, family };
+        } else {
+            if (machines.some(m => m.code === code)) {
+                alert('Ce code machine existe déjà !');
+                return;
+            }
+            machines.push({
+                id: 'm_' + Date.now(),
+                code,
+                name,
+                family
+            });
+        }
+
+        saveToStorage();
+        resetMachineForm();
+        refreshAllUI();
+    }
+
+    function editMachine(id) {
+        const m = machines.find(x => x.id === id);
+        if (!m) return;
+        document.getElementById('edit-machine-id').value = m.id;
+        document.getElementById('mach-code').value = m.code;
+        document.getElementById('mach-name').value = m.name;
+        document.getElementById('mach-family').value = m.family;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function deleteMachine(id) {
+        const count = records.filter(r => r.machineId === id).length;
+        if (!confirm(`Supprimer cette machine ? (${count} rapport(s) lié(s) seront également supprimés)`)) return;
+        machines = machines.filter(m => m.id !== id);
+        records = records.filter(r => r.machineId !== id);
+        saveToStorage();
+        refreshAllUI();
+    }
+
+    function resetMachineForm() {
+        document.getElementById('edit-machine-id').value = '';
+        document.getElementById('mach-code').value = '';
+        document.getElementById('mach-name').value = '';
+        document.getElementById('mach-family').value = '';
+    }
+
+    function populateMachineSelects() {
+        const filterSel = document.getElementById('filter-machine');
+        const recSel = document.getElementById('rec-machine');
+        const currentFilter = filterSel.value;
+
+        filterSel.innerHTML = '<option value="ALL">Toutes les machines</option>';
+        recSel.innerHTML = '';
+
+        machines.forEach(m => {
+            const label = `${m.code} — ${m.name} (${m.family})`;
+            filterSel.innerHTML += `<option value="${m.id}">${label}</option>`;
+            recSel.innerHTML += `<option value="${m.id}">${label}</option>`;
+        });
+
+        filterSel.value = currentFilter || 'ALL';
+    }
+
+    function renderMachines() {
+        const list = document.getElementById('machines-list');
+        document.getElementById('machines-count').textContent = machines.length;
+
+        if (machines.length === 0) {
+            list.innerHTML = '<p class="list-meta">Aucune machine enregistrée.</p>';
+            return;
+        }
+
+        list.innerHTML = machines.map(m => {
+            const recCount = records.filter(r => r.machineId === m.id).length;
+            return `
+                <div class="list-item">
+                    <div class="list-header">
+                        <div>
+                            <span class="badge badge-code">${m.code}</span>
+                            <span class="badge" style="background:rgba(255,255,255,0.06); color:#cbd5e1;">${m.family}</span>
+                            <div class="list-title" style="margin-top:5px;">${m.name}</div>
+                        </div>
+                        <span class="list-meta">${recCount} entrée(s)</span>
+                    </div>
+                    <div class="list-actions">
+                        <button class="btn btn-sm btn-primary" onclick="openMachineDetail('${m.id}')">📂 Dossier & Historique</button>
+                        <button class="btn btn-sm" onclick="editMachine('${m.id}')">✏️ Modifier</button>
+                        <button class="btn btn-sm btn-danger" onclick="deleteMachine('${m.id}')">🗑️</button>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    function openMachineDetail(machineId) {
+        const m = machines.find(x => x.id === machineId);
+        if (!m) return;
+
+        document.getElementById('detail-machine-title').textContent = `Dossier : ${m.code}`;
+        document.getElementById('detail-machine-info').innerHTML = `
+            <div style="display:flex; flex-direction:column; gap:4px;">
+                <div><span class="badge badge-code">${m.code}</span> <strong>${m.name}</strong></div>
+                <div class="list-meta">Famille technique : <strong>${m.family}</strong></div>
+            </div>
+        `;
+
+        document.getElementById('btn-new-for-machine').onclick = () => {
+            openNewEditor(m.id);
+        };
+
+        const mRecords = records.filter(r => r.machineId === machineId).sort((a, b) => b.date.localeCompare(a.date));
+        const container = document.getElementById('detail-machine-records');
+
+        if (mRecords.length === 0) {
+            container.innerHTML = '<div class="card"><p class="list-meta">Aucun rapport ou note enregistré pour cette machine.</p></div>';
+        } else {
+            container.innerHTML = mRecords.map(r => buildRecordCardHTML(r)).join('');
+        }
+
+        switchView('machine-detail');
+    }
+
+    // GESTION DE L'ÉDITEUR (3 TYPES + CHAMPS DYNAMIQUES)
+    function setRecordType(type) {
+        currentRecordType = type;
+        document.querySelectorAll('.type-tab').forEach(t => {
+            t.classList.toggle('active', t.dataset.type === type);
+        });
+
+        const rcaSec = document.getElementById('section-rca');
+        const lblSummary = document.getElementById('lbl-summary');
+        const lblActions = document.getElementById('lbl-actions');
+        const lblReco = document.getElementById('lbl-reco');
+
+        if (type === 'corrective') {
+            rcaSec.style.display = 'block';
+            lblSummary.textContent = 'Résumé Exécutif / Symptôme';
+            lblActions.textContent = 'Actions Correctives & Préventives Réalisées';
+            lblReco.textContent = 'Recommandations Techniques (Prévention de Récurrence)';
+        } else if (type === 'preventive') {
+            rcaSec.style.display = 'none';
+            lblSummary.textContent = 'Objectif & Périmètre de la Maintenance Préventive';
+            lblActions.textContent = 'Points de Contrôle, Graissage, Réglages & Pièces Remplacées';
+            lblReco.textContent = 'Observations & Prochaine Échéance';
+        } else {
+            rcaSec.style.display = 'none';
+            lblSummary.textContent = 'Description du Mécanisme / Principe Technique';
+            lblActions.textContent = 'Astuce Ingénieur, Procédure Détaillée ou Piège à Éviter';
+            lblReco.textContent = 'Points de Vigilance & Références Utiles';
+        }
+    }
+
+    function openNewEditor(preselectMachineId = null) {
+        if (machines.length === 0) {
+            alert('Ajoutez d’abord au moins une machine dans l’onglet Machines.');
+            switchView('machines');
+            return;
+        }
+        resetEditor();
+        if (preselectMachineId) {
+            document.getElementById('rec-machine').value = preselectMachineId;
+        }
+        switchView('editor');
+    }
+
+    function resetEditor() {
+        document.getElementById('edit-record-id').value = '';
+        document.getElementById('editor-heading').textContent = 'Nouvelle Entrée Technique';
+        document.getElementById('rec-date').valueAsDate = new Date();
+        document.getElementById('rec-title').value = '';
+        document.getElementById('rec-status').value = 'Opérationnel';
+        document.getElementById('rec-summary').value = '';
+        document.getElementById('rec-actions').value = '';
+        document.getElementById('rec-reco').value = '';
+        document.getElementById('rca-container').innerHTML = '';
+        document.getElementById('custom-fields-container').innerHTML = '';
+        setRecordType('corrective');
+        addRcaRow();
+    }
+
+    function addRcaRow(comp = '', constat = '', impact = '') {
+        const container = document.getElementById('rca-container');
+        const div = document.createElement('div');
+        div.className = 'dynamic-item rca-row';
+        div.innerHTML = `
+            <div class="dynamic-item-header">
+                <span>Ligne d'analyse RCA</span>
+                <button type="button" class="btn btn-sm btn-danger" onclick="this.closest('.rca-row').remove()">✕</button>
+            </div>
+            <div class="form-grid three-col">
+                <input type="text" class="rca-comp" placeholder="Composant / Sous-ensemble" value="${escapeAttr(comp)}">
+                <input type="text" class="rca-constat" placeholder="Constat technique sur site" value="${escapeAttr(constat)}">
+                <input type="text" class="rca-impact" placeholder="Impact électrique / mécanique" value="${escapeAttr(impact)}">
+            </div>
+        `;
+        container.appendChild(div);
+    }
+
+    function addCustomField(label = '', value = '') {
+        const container = document.getElementById('custom-fields-container');
+        const div = document.createElement('div');
+        div.className = 'dynamic-item custom-row';
+        div.innerHTML = `
+            <div class="dynamic-item-header">
+                <span>Paramètre / Champ Libre</span>
+                <button type="button" class="btn btn-sm btn-danger" onclick="this.closest('.custom-row').remove()">✕</button>
+            </div>
+            <div class="form-grid two-col">
+                <input type="text" class="cf-label" placeholder="Nom du champ (ex: Pression service, Courant...)" value="${escapeAttr(label)}">
+                <input type="text" class="cf-value" placeholder="Valeur / Mesure (ex: 6.5 bar, 14.2 A...)" value="${escapeAttr(value)}">
+            </div>
+        `;
+        container.appendChild(div);
+    }
+
+    function saveRecord() {
+        const id = document.getElementById('edit-record-id').value;
+        const machineId = document.getElementById('rec-machine').value;
+        const date = document.getElementById('rec-date').value;
+        const title = document.getElementById('rec-title').value.trim();
+        const status = document.getElementById('rec-status').value;
+        const summary = document.getElementById('rec-summary').value.trim();
+        const actions = document.getElementById('rec-actions').value.trim();
+        const reco = document.getElementById('rec-reco').value.trim();
+
+        if (!machineId || !date || !title) {
+            alert('Veuillez renseigner la machine, la date et le titre.');
+            return;
+        }
+
+        const rca = [];
+        if (currentRecordType === 'corrective') {
+            document.querySelectorAll('.rca-row').forEach(row => {
+                const comp = row.querySelector('.rca-comp').value.trim();
+                const constat = row.querySelector('.rca-constat').value.trim();
+                const impact = row.querySelector('.rca-impact').value.trim();
+                if (comp || constat || impact) rca.push({ comp, constat, impact });
+            });
+        }
+
+        const customFields = [];
+        document.querySelectorAll('.custom-row').forEach(row => {
+            const label = row.querySelector('.cf-label').value.trim();
+            const value = row.querySelector('.cf-value').value.trim();
+            if (label || value) customFields.push({ label, value });
+        });
+
+        const recordObj = {
+            id: id || ('r_' + Date.now()),
+            machineId,
+            type: currentRecordType,
+            date,
+            title,
+            status,
+            summary,
+            rca,
+            actions,
+            reco,
+            customFields
+        };
+
+        if (id) {
+            const idx = records.findIndex(r => r.id === id);
+            if (idx > -1) records[idx] = recordObj;
+        } else {
+            records.push(recordObj);
+        }
+
+        saveToStorage();
+        refreshAllUI();
+        switchView('journal');
+    }
+
+    function editRecord(id) {
+        const r = records.find(x => x.id === id);
+        if (!r) return;
+
+        document.getElementById('edit-record-id').value = r.id;
+        document.getElementById('editor-heading').textContent = 'Modifier Entrée Technique';
+        setRecordType(r.type);
+        document.getElementById('rec-machine').value = r.machineId;
+        document.getElementById('rec-date').value = r.date;
+        document.getElementById('rec-title').value = r.title;
+        document.getElementById('rec-status').value = r.status;
+        document.getElementById('rec-summary').value = r.summary;
+        document.getElementById('rec-actions').value = r.actions;
+        document.getElementById('rec-reco').value = r.reco;
+
+        const rcaContainer = document.getElementById('rca-container');
+        rcaContainer.innerHTML = '';
+        if (r.rca && r.rca.length > 0) {
+            r.rca.forEach(item => addRcaRow(item.comp, item.constat, item.impact));
+        } else {
+            addRcaRow();
+        }
+
+        const cfContainer = document.getElementById('custom-fields-container');
+        cfContainer.innerHTML = '';
+        if (r.customFields && r.customFields.length > 0) {
+            r.customFields.forEach(cf => addCustomField(cf.label, cf.value));
+        }
+
+        switchView('editor');
+    }
+
+    function deleteRecord(id) {
+        if (!confirm('Supprimer définitivement cette entrée ?')) return;
+        records = records.filter(r => r.id !== id);
+        saveToStorage();
+        refreshAllUI();
+    }
+
+    // AFFICHAGE DU JOURNAL
+    function renderRecords() {
+        const fMachine = document.getElementById('filter-machine').value;
+        const fType = document.getElementById('filter-type').value;
+        const fSearch = document.getElementById('filter-search').value.toLowerCase().trim();
+
+        const filtered = records
+            .filter(r => fMachine === 'ALL' || r.machineId === fMachine)
+            .filter(r => fType === 'ALL' || r.type === fType)
+            .filter(r => {
+                if (!fSearch) return true;
+                const m = machines.find(x => x.id === r.machineId);
+                const haystack = [
+                    m ? m.code : '',
+                    m ? m.name : '',
+                    m ? m.family : '',
+                    r.title,
+                    r.summary,
+                    r.actions,
+                    r.reco,
+                    JSON.stringify(r.rca || []),
+                    JSON.stringify(r.customFields || [])
+                ].join(' ').toLowerCase();
+                return haystack.includes(fSearch);
+            })
+            .sort((a, b) => b.date.localeCompare(a.date));
+
+        document.getElementById('records-count').textContent = filtered.length;
+        const list = document.getElementById('records-list');
+
+        if (filtered.length === 0) {
+            list.innerHTML = '<div class="card"><p class="list-meta">Aucune entrée ne correspond aux critères.</p></div>';
+            return;
+        }
+
+        list.innerHTML = filtered.map(r => buildRecordCardHTML(r)).join('');
+    }
+
+    function buildRecordCardHTML(r) {
+        const m = machines.find(x => x.id === r.machineId) || { code: 'N/A', name: 'Machine supprimée', family: '' };
+        const typeLabels = {
+            corrective: { text: 'INTERVENTION', cls: 'badge-corrective' },
+            preventive: { text: 'PRÉVENTIVE', cls: 'badge-preventive' },
+            note: { text: 'NOTE / ASTUCE', cls: 'badge-note' }
+        };
+        const t = typeLabels[r.type] || typeLabels.corrective;
+
+        return `
+            <div class="list-item">
+                <div class="list-header">
+                    <div>
+                        <span class="badge badge-code">${m.code}</span>
+                        <span class="badge ${t.cls}">${t.text}</span>
+                        <span class="list-meta" style="margin-left:6px;">${formatDateFR(r.date)}</span>
+                        <div class="list-title" style="margin-top:6px;">${r.title}</div>
+                        <div class="list-meta">${m.name} (${m.family}) • Statut : <strong>${r.status}</strong></div>
+                    </div>
+                </div>
+                ${r.summary ? `<p style="font-size:12.5px; color:#cbd5e1; margin-top:6px;">${r.summary}</p>` : ''}
+                ${r.customFields && r.customFields.length > 0 ? `
+                    <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;">
+                        ${r.customFields.map(cf => `<span class="badge" style="background:rgba(255,255,255,0.05); color:#94a3b8;">${cf.label}: <strong style="color:#f1f5f9;">${cf.value}</strong></span>`).join('')}
+                    </div>
+                ` : ''}
+                <div class="list-actions">
+                    <button class="btn btn-sm btn-primary" onclick="printRecord('${r.id}')">🖨️ PDF / Imprimer</button>
+                    <button class="btn btn-sm" onclick="editRecord('${r.id}')">✏️ Éditer</button>
+                    <button class="btn btn-sm btn-danger" onclick="deleteRecord('${r.id}')">🗑️</button>
+                </div>
+            </div>
+        `;
+    }
+
+    // GÉNÉRATION DU RAPPORT A4 POUR IMPRESSION / PDF
+    function printRecord(id) {
+        const r = records.find(x => x.id === id);
+        if (!r) return;
+        const m = machines.find(x => x.id === r.machineId) || { code: 'N/A', name: 'Équipement', family: 'N/A' };
+
+        const titlesMap = {
+            corrective: 'Rapport Technique d’Intervention et de Maintenance',
+            preventive: 'Fiche de Maintenance Préventive et Contrôle',
+            note: 'Note Technique d’Ingénierie & Savoir-Faire'
+        };
+
+        let rcaHTML = '';
+        if (r.type === 'corrective' && r.rca && r.rca.length > 0) {
+            rcaHTML = `
+                <div class="p-h2">3. Diagnostic et Analyse des Causes Racines (RCA)</div>
+                <table class="p-table">
+                    <thead>
+                        <tr>
+                            <th style="width:26%;">Composant / Sous-ensemble</th>
+                            <th style="width:37%;">Constat Technique sur Site</th>
+                            <th style="width:37%;">Impact Électrique / Mécanique</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${r.rca.map(row => `
+                            <tr>
+                                <td><strong>${row.comp}</strong></td>
+                                <td>${row.constat}</td>
+                                <td>${row.impact}</td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            `;
+        }
+
+        let cfHTML = '';
+        if (r.customFields && r.customFields.length > 0) {
+            cfHTML = `
+                <div class="p-h2">Paramètres & Mesures Techniques Relevées</div>
+                <table class="p-table">
+                    <tbody>
+                        ${r.customFields.map(cf => `
+                            <tr>
+                                <td style="width:40%; background:#f8fafc; font-weight:700;">${cf.label}</td>
+                                <td>${cf.value}</td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            `;
+        }
+
+        const secNumActions = (r.type === 'corrective' && r.rca && r.rca.length > 0) ? '4' : '3';
+        const secNumReco = (r.type === 'corrective' && r.rca && r.rca.length > 0) ? '5' : '4';
+
+        document.getElementById('print-sheet').innerHTML = `
+            <div class="p-header">
+                <div>
+                    <h1>${titlesMap[r.type]}</h1>
+                    <p>Service Maintenance Industrielle & Fiabilité (GMAO)</p>
+                </div>
+                <div class="p-meta">
+                    <div><strong>Code Équipement :</strong> ${m.code}</div>
+                    <div><strong>Date :</strong> ${formatDateFR(r.date)}</div>
+                </div>
+            </div>
+
+            <div class="p-h2">1. Identification de l’Équipement</div>
+            <table class="p-table">
+                <tr>
+                    <td style="width:22%; background:#f8fafc; font-weight:700;">Date</td>
+                    <td style="width:28%;">${formatDateFR(r.date)}</td>
+                    <td style="width:22%; background:#f8fafc; font-weight:700;">Code Machine</td>
+                    <td style="width:28%;"><strong>${m.code}</strong></td>
+                </tr>
+                <tr>
+                    <td style="background:#f8fafc; font-weight:700;">Désignation</td>
+                    <td>${m.name}</td>
+                    <td style="background:#f8fafc; font-weight:700;">Famille / Type</td>
+                    <td>${m.family}</td>
+                </tr>
+                <tr>
+                    <td style="background:#f8fafc; font-weight:700;">Objet</td>
+                    <td colspan="3"><strong>${r.title}</strong> — <em>(${r.status})</em></td>
+                </tr>
+            </table>
+
+            <div class="p-h2">2. Résumé Exécutif & Contexte</div>
+            <div class="p-box">${r.summary || 'N/A'}</div>
+
+            ${rcaHTML}
+
+            ${r.actions ? `
+                <div class="p-h2">${secNumActions}. Actions Réalisées & Détails Techniques</div>
+                <div class="p-box">${r.actions}</div>
+            ` : ''}
+
+            ${cfHTML}
+
+            ${r.reco ? `
+                <div class="p-h2">${secNumReco}. Recommandations & Points de Vigilance</div>
+                <div class="p-box">${r.reco}</div>
+            ` : ''}
+
+            <div class="p-sigs">
+                <div class="p-sig-box">
+                    <strong>Technicien Intervenant</strong>
+                    <span>Nom & Signature :</span>
+                </div>
+                <div class="p-sig-box">
+                    <strong>Responsable Maintenance</strong>
+                    <span>Visa & Date :</span>
+                </div>
+                <div class="p-sig-box">
+                    <strong>Validation Production</strong>
+                    <span>Réception équipement :</span>
+                </div>
+            </div>
+
+            <div class="p-footer">
+                Document technique généré via GMAO Engineering Notebook | Équipement : ${m.code} (${m.family})
+            </div>
+        `;
+
+        window.print();
+    }
+
+    // SAUVEGARDE / RESTAURATION JSON LOCALE
+    function exportData() {
+        const payload = {
+            version: '1.0',
+            exportedAt: new Date().toISOString(),
+            machines,
+            records
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `gmao-eng-backup-${new Date().toISOString().slice(0,10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+    }
+
+    function importData(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            try {
+                const data = JSON.parse(e.target.result);
+                if (Array.isArray(data.machines) && Array.isArray(data.records)) {
+                    machines = data.machines;
+                    records = data.records;
+                    saveToStorage();
+                    refreshAllUI();
+                    alert('Base de données importée avec succès !');
+                } else {
+                    alert('Format de fichier JSON invalide.');
+                }
+            } catch (err) {
+                alert('Erreur lors de la lecture du fichier JSON.');
+            }
+        };
+        reader.readAsText(file);
+        event.target.value = '';
+    }
+
+    function formatDateFR(isoDate) {
+        if (!isoDate) return '';
+        const [y, m, d] = isoDate.split('-');
+        return `${d}/${m}/${y}`;
+    }
+
+    function escapeAttr(str) {
+        return String(str || '').replace(/"/g, '&quot;');
+    }
+
+    initApp();
+</script>
+</body>
+</html>

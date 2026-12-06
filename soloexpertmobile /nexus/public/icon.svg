@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="oneui_bg" x1="64" y1="32" x2="448" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0284C7"/>
+      <stop offset="55%" stop-color="#0369A1"/>
+      <stop offset="100%" stop-color="#0C4A6E"/>
+    </linearGradient>
+    <linearGradient id="accent_ring" x1="140" y1="110" x2="372" y2="370" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#E0F2FE"/>
+    </linearGradient>
+  </defs>
+  <!-- Samsung One UI Squircle Background -->
+  <rect width="512" height="512" rx="128" fill="url(#oneui_bg)"/>
+  <!-- Subtle top rim highlight -->
+  <rect x="8" y="8" width="496" height="496" rx="122" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="4"/>
+  <!-- Outer Precision Engineering Gear (8 teeth) -->
+  <path d="M256 98L276 130L314 120L322 158L360 164L352 202L386 222L364 256L386 290L352 310L360 348L322 354L314 392L276 382L256 414L236 382L198 392L190 354L152 350L160 310L126 290L148 256L126 222L160 202L152 164L190 158L198 120L236 130L256 98Z" fill="url(#accent_ring)" fill-opacity="0.16" stroke="url(#accent_ring)" stroke-width="14" stroke-linejoin="round"/>
+  <!-- Inner Instrument Dial -->
+  <circle cx="256" cy="256" r="78" fill="#FFFFFF"/>
+  <!-- Precision Wrench / Caliper Mark inside Dial -->
+  <path d="M286 220C279 213 268 212 259 217L272 230L260 242L247 229C242 238 243 249 250 256C256 262 265 264 273 261L293 281C297 285 297 291 293 295C289 299 283 299 279 295L259 275C251 278 241 275 234 268L219 283C215 287 209 287 205 283C201 279 201 273 205 269L221 253C218 242 221 229 229 221C239 211 253 207 266 211" stroke="#0369A1" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Verified Field Check Dot -->
+  <circle cx="358" cy="154" r="34" fill="#10B981" stroke="#0369A1" stroke-width="10"/>
+  <path d="M344 154L354 164L373 144" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta id="meta-theme-color" name="theme-color" content="#F2F4F7" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="GMAO Ledger" />
+    <title>GMAO Field Ledger — Carnet d'Ingénierie & Maintenance</title>
+    <meta name="description" content="Application PWA industrielle hors-ligne pour ingénieurs et techniciens de maintenance : journal d'interventions, analyse des causes racines (RCA), notes techniques, gestion du parc machines et édition de rapports A4 PDF." />
+    <meta property="og:title" content="GMAO Field Ledger — Carnet d'Ingénierie & Maintenance" />
+    <meta property="og:description" content="Application PWA industrielle hors-ligne pour ingénieurs et techniciens de maintenance : journal d'interventions, analyse des causes racines (RCA), notes techniques, gestion du parc machines et édition de rapports A4 PDF." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <script>
+      (function () {
+        try {
+          if (localStorage.getItem('gmao_theme_mode_v1') === 'dark') {
+            var root = document.documentElement;
+            root.setAttribute('data-theme', 'dark');
+            root.classList.add('dark');
+            root.style.backgroundColor = '#09090B';
+            var meta = document.getElementById('meta-theme-color');
+            if (meta) meta.setAttribute('content', '#09090B');
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="bg-[#F2F4F7] text-[#0F172A] antialiased selection:bg-[#0284C7]/15 selection:text-[#0369A1]">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

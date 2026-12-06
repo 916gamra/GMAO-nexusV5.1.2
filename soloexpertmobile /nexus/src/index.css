@@ -1,0 +1,697 @@
+@import "tailwindcss";
+
+@layer base {
+  :root,
+  html[data-theme="light"] {
+    --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+    --oneui-canvas: #F2F4F7;
+    --oneui-surface: #FFFFFF;
+    --oneui-surface-subtle: #F8FAFC;
+    --oneui-surface-muted: #F2F4F7;
+    --oneui-glass: rgba(255, 255, 255, 0.62);
+    --oneui-glass-strong: rgba(255, 255, 255, 0.78);
+    --oneui-glass-border: rgba(255, 255, 255, 0.95);
+    --oneui-border: rgba(15, 23, 42, 0.07);
+    --oneui-text-primary: #0F172A;
+    --oneui-text-secondary: #334155;
+    --oneui-text-muted: #64748B;
+    color-scheme: light;
+  }
+
+  html[data-theme="dark"] {
+    --oneui-canvas: #09090B;
+    --oneui-surface: rgba(26, 26, 30, 0.58);
+    --oneui-surface-subtle: rgba(255, 255, 255, 0.048);
+    --oneui-surface-muted: rgba(255, 255, 255, 0.075);
+    --oneui-glass: rgba(24, 24, 27, 0.62);
+    --oneui-glass-strong: rgba(22, 22, 26, 0.78);
+    --oneui-glass-border: rgba(255, 255, 255, 0.11);
+    --oneui-border: rgba(255, 255, 255, 0.085);
+    --oneui-text-primary: #F4F4F5;
+    --oneui-text-secondary: #D4D4D8;
+    --oneui-text-muted: #A1A1AA;
+    color-scheme: dark;
+  }
+
+  html {
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+    background-color: var(--oneui-canvas);
+    color: var(--oneui-text-primary);
+    scroll-behavior: smooth;
+    transition:
+      background-color 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+      color 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+      transition: none;
+    }
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--oneui-canvas);
+    color: var(--oneui-text-primary);
+    margin: 0;
+    padding: 0;
+    min-height: 100dvh;
+    overscroll-behavior: none;
+    touch-action: manipulation;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    transition:
+      background-color 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+      color 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* Prevent iOS Safari automatic zoom on form field focus by guaranteeing >= 16px on mobile screens */
+  @media (max-width: 767px) {
+    input,
+    textarea,
+    select {
+      font-size: 16px !important;
+    }
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Native Android/iOS Touch Ergonomics: prevent accidental text selection on rapid taps */
+  button,
+  header,
+  nav,
+  h1,
+  h2,
+  h3 {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  input,
+  textarea,
+  select,
+  .a4-paper-sheet,
+  .a4-paper-sheet * {
+    user-select: text;
+    -webkit-user-select: text;
+    -webkit-touch-callout: default;
+  }
+}
+
+/* Smooth CSS variable transitions for theme-aware cards & surfaces */
+.theme-transition,
+article,
+header > div,
+nav > div,
+input,
+textarea {
+  transition:
+    background-color 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ============================================================================
+ * Dark Mode Obsidian Glassmorphism (html[data-theme="dark"] ONLY)
+ * - Light Mode remains 100% untouched (solid crisp surfaces).
+ * - Dark Mode uses neutral OLED Black/Graphite (#09090B) with translucent
+ *   frosted glass cards, specular hairline borders, and calm desaturated
+ *   WCAG AA semantic tones (zero blue cast, zero radioactive neon glare).
+ * - A4 Paper Print Preview (.a4-paper-sheet) stays strictly solid white paper.
+ * ============================================================================ */
+
+/* Outer shell backdrop (desktop surround) -> pure neutral obsidian */
+html[data-theme="dark"] .bg-\[\#E5EAF2\] {
+  background-color: #050506 !important;
+  color: var(--oneui-text-primary) !important;
+}
+
+/* Mobile phone canvas -> neutral OLED charcoal with quiet ambient light for glass refraction */
+html[data-theme="dark"] .bg-\[\#F2F4F7\]:not(.a4-paper-sheet):not(.a4-paper-sheet *):not(main *):not([role="dialog"] *) {
+  background-color: #09090B !important;
+  background-image:
+    radial-gradient(ellipse 95% 40% at 50% -4%, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0.025) 48%, transparent 76%),
+    radial-gradient(circle at 88% 42%, rgba(228, 228, 231, 0.065) 0%, transparent 44%),
+    radial-gradient(circle at 12% 78%, rgba(161, 161, 170, 0.055) 0%, transparent 46%) !important;
+  background-attachment: fixed !important;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 24px 72px rgba(0, 0, 0, 0.92) !important;
+}
+
+/* Level 1: Primary Frosted Glass Cards inside main */
+html[data-theme="dark"] main .bg-white:not(.a4-paper-sheet):not(.a4-paper-sheet *),
+html[data-theme="dark"] main [class*="bg-white/"]:not(.a4-paper-sheet):not(.a4-paper-sheet *) {
+  background: linear-gradient(
+    158deg,
+    rgba(38, 38, 43, 0.56) 0%,
+    rgba(22, 22, 26, 0.44) 100%
+  ) !important;
+  backdrop-filter: blur(24px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(150%) !important;
+  border-color: rgba(255, 255, 255, 0.11) !important;
+  box-shadow:
+    0 12px 32px -12px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.11) !important;
+}
+
+/* Compact buttons/chips using bg-white inside main stay clean glass without oversized shadow */
+html[data-theme="dark"] main button.bg-white,
+html[data-theme="dark"] main button[class*="bg-white/"],
+html[data-theme="dark"] main span[class*="bg-white/"] {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.13) !important;
+  color: #E4E4E7 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+/* Level 2: Nested Sub-Panels, Grouped Rows & Neutral Chips -> subtle smoked glass */
+html[data-theme="dark"] main .bg-\[\#F8FAFC\],
+html[data-theme="dark"] main .bg-\[\#F2F4F7\],
+html[data-theme="dark"] main [class*="bg-[#F2F4F7]/"],
+html[data-theme="dark"] main .bg-\[\#F1F5F9\],
+html[data-theme="dark"] main .bg-\[\#E2E8F0\],
+html[data-theme="dark"] main .bg-slate-50,
+html[data-theme="dark"] main .bg-slate-100,
+html[data-theme="dark"] main [class*="bg-slate-100/"],
+html[data-theme="dark"] main .bg-slate-200,
+html[data-theme="dark"] main [class*="bg-slate-200/"],
+html[data-theme="dark"] main [class*="bg-slate-900/"],
+html[data-theme="dark"] [role="dialog"]:not(:has(.a4-paper-sheet)) .bg-\[\#F8FAFC\],
+html[data-theme="dark"] [role="dialog"]:not(:has(.a4-paper-sheet)) .bg-\[\#F2F4F7\],
+html[data-theme="dark"] [role="dialog"]:not(:has(.a4-paper-sheet)) .bg-slate-50,
+html[data-theme="dark"] [role="dialog"]:not(:has(.a4-paper-sheet)) .bg-slate-100,
+html[data-theme="dark"] [role="dialog"]:not(:has(.a4-paper-sheet)) .bg-slate-200 {
+  background: rgba(255, 255, 255, 0.065) !important;
+  border-color: rgba(255, 255, 255, 0.09) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05) !important;
+}
+
+/* Level 3: Floating Glass Capsules (Top Bar, Bottom Nav, Sticky Bars) */
+html[data-theme="dark"] .oneui-top-nav-capsule,
+html[data-theme="dark"] .oneui-bottom-nav-capsule {
+  background: linear-gradient(
+    180deg,
+    rgba(32, 32, 37, 0.72) 0%,
+    rgba(18, 18, 22, 0.68) 100%
+  ) !important;
+  backdrop-filter: blur(30px) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(165%) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  box-shadow:
+    0 20px 44px -10px rgba(0, 0, 0, 0.82),
+    0 6px 16px -6px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+}
+
+/* Top Bar circular glass icon buttons */
+html[data-theme="dark"] header button[class*="bg-white"] {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.13) !important;
+  color: #E4E4E7 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09) !important;
+}
+
+/* Bottom Nav Active & Inactive Pills -> calm frosted platinum glass */
+html[data-theme="dark"] .oneui-nav-pill-active {
+  background: rgba(255, 255, 255, 0.13) !important;
+  color: #F4F4F5 !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 4px 12px -4px rgba(0, 0, 0, 0.48) !important;
+}
+
+html[data-theme="dark"] .oneui-nav-pill-inactive {
+  color: #A1A1AA !important;
+}
+
+/* Level 3: Bottom Sheets, Dialogs & Floating Quick-Action Card (exclude A4 Print Modal) */
+html[data-theme="dark"] [role="dialog"]:not(:has(.a4-paper-sheet)) > .bg-white,
+html[data-theme="dark"] [role="dialog"]:not(:has(.a4-paper-sheet)).bg-white\/95,
+html[data-theme="dark"] [role="dialog"]:not(:has(.a4-paper-sheet)) > form.bg-white {
+  background: linear-gradient(
+    165deg,
+    rgba(32, 32, 37, 0.78) 0%,
+    rgba(16, 16, 20, 0.74) 100%
+  ) !important;
+  backdrop-filter: blur(32px) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(32px) saturate(165%) !important;
+  border-color: rgba(255, 255, 255, 0.13) !important;
+  box-shadow:
+    0 24px 56px -12px rgba(0, 0, 0, 0.88),
+    inset 0 1px 0 rgba(255, 255, 255, 0.13) !important;
+}
+
+/* Nested chips, badges & buttons using bg-white or bg-white/XX inside dark sheets/dialogs */
+html[data-theme="dark"] [role="dialog"]:not(:has(.a4-paper-sheet)) .bg-white:not(.oneui-sheet-up),
+html[data-theme="dark"] [role="dialog"]:not(:has(.a4-paper-sheet)) [class*="bg-white/"]:not([role="dialog"]) {
+  background: rgba(255, 255, 255, 0.085) !important;
+  border-color: rgba(255, 255, 255, 0.13) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07) !important;
+}
+
+/* Grab handle inside dark bottom sheets */
+html[data-theme="dark"] [role="dialog"]:not(:has(.a4-paper-sheet)) .bg-slate-300 {
+  background-color: rgba(255, 255, 255, 0.22) !important;
+}
+
+/* Backdrop scrims in dark mode -> neutral obsidian tint */
+html[data-theme="dark"] .bg-slate-900\/40,
+html[data-theme="dark"] .bg-slate-900\/50,
+html[data-theme="dark"] .bg-slate-900\/55,
+html[data-theme="dark"] .bg-slate-900\/60,
+html[data-theme="dark"] .bg-slate-900\/65 {
+  background-color: rgba(0, 0, 0, 0.68) !important;
+}
+
+/* Neutral Typography Hierarchy (WCAG AA/AAA calibrated on dark glass) */
+html[data-theme="dark"] main .text-slate-900,
+html[data-theme="dark"] main .text-\[\#0F172A\],
+html[data-theme="dark"] header .text-\[\#0F172A\],
+html[data-theme="dark"] [role="dialog"]:not(:has(.a4-paper-sheet)) .text-slate-900,
+html[data-theme="dark"] [role="dialog"]:not(:has(.a4-paper-sheet)) .text-\[\#0F172A\] {
+  color: var(--oneui-text-primary) !important;
+}
+
+html[data-theme="dark"] main .text-slate-800,
+html[data-theme="dark"] main .text-slate-700,
+html[data-theme="dark"] header .text-slate-600,
+html[data-theme="dark"] header .text-slate-700,
+html[data-theme="dark"] header .text-slate-800,
+html[data-theme="dark"] nav .text-slate-600,
+html[data-theme="dark"] [role="dialog"]:not(:has(.a4-paper-sheet)) .text-slate-800,
+html[data-theme="dark"] [role="dialog"]:not(:has(.a4-paper-sheet)) .text-slate-700 {
+  color: var(--oneui-text-secondary) !important;
+}
+
+html[data-theme="dark"] main .text-slate-600,
+html[data-theme="dark"] main .text-slate-500,
+html[data-theme="dark"] main .text-slate-400,
+html[data-theme="dark"] [role="dialog"]:not(:has(.a4-paper-sheet)) .text-slate-600,
+html[data-theme="dark"] [role="dialog"]:not(:has(.a4-paper-sheet)) .text-slate-500 {
+  color: var(--oneui-text-muted) !important;
+}
+
+/* Subtle Hairline Borders */
+html[data-theme="dark"] main .border-slate-100,
+html[data-theme="dark"] main .border-slate-200,
+html[data-theme="dark"] main [class*="border-slate-200/"],
+html[data-theme="dark"] main .border-slate-300,
+html[data-theme="dark"] main [class*="border-slate-900/"],
+html[data-theme="dark"] [role="dialog"]:not(:has(.a4-paper-sheet)) .border-slate-100,
+html[data-theme="dark"] [role="dialog"]:not(:has(.a4-paper-sheet)) .border-slate-200,
+html[data-theme="dark"] [role="dialog"]:not(:has(.a4-paper-sheet)) [class*="border-slate-200/"],
+html[data-theme="dark"] [role="dialog"]:not(:has(.a4-paper-sheet)) .border-slate-300 {
+  border-color: var(--oneui-border) !important;
+}
+
+/* Inputs & Textareas -> recessed translucent carbon glass */
+html[data-theme="dark"] main input:not([type="checkbox"]):not([type="radio"]),
+html[data-theme="dark"] main textarea,
+html[data-theme="dark"] [role="dialog"]:not(:has(.a4-paper-sheet)) input:not([type="checkbox"]):not([type="radio"]),
+html[data-theme="dark"] [role="dialog"]:not(:has(.a4-paper-sheet)) textarea {
+  background: rgba(9, 9, 11, 0.56) !important;
+  border-color: rgba(255, 255, 255, 0.13) !important;
+  color: #F4F4F5 !important;
+}
+
+html[data-theme="dark"] main input::placeholder,
+html[data-theme="dark"] main textarea::placeholder,
+html[data-theme="dark"] [role="dialog"]:not(:has(.a4-paper-sheet)) input::placeholder,
+html[data-theme="dark"] [role="dialog"]:not(:has(.a4-paper-sheet)) textarea::placeholder {
+  color: #71717A !important;
+}
+
+/* ============================================================================
+ * Calm, Standards-Compliant Semantic Palette for Dark Mode
+ * Desaturated tonal accents (Material 3 / Apple Dark Glass guidelines)
+ * ============================================================================ */
+
+/* Semantic Text Colors — calm, legible, never glowing neon */
+html[data-theme="dark"] .text-\[\#0369A1\]:not(.a4-paper-sheet *),
+html[data-theme="dark"] .text-\[\#0284C7\]:not(.a4-paper-sheet *),
+html[data-theme="dark"] .text-sky-700:not(.a4-paper-sheet *) {
+  color: #93C5FD !important;
+}
+
+html[data-theme="dark"] .text-\[\#047857\]:not(.a4-paper-sheet *),
+html[data-theme="dark"] .text-emerald-700:not(.a4-paper-sheet *),
+html[data-theme="dark"] .text-emerald-800:not(.a4-paper-sheet *),
+html[data-theme="dark"] .text-emerald-900:not(.a4-paper-sheet *),
+html[data-theme="dark"] .text-emerald-950:not(.a4-paper-sheet *) {
+  color: #86EFAC !important;
+}
+
+html[data-theme="dark"] .text-\[\#0F766E\]:not(.a4-paper-sheet *),
+html[data-theme="dark"] .text-teal-700:not(.a4-paper-sheet *) {
+  color: #7DD3C8 !important;
+}
+
+html[data-theme="dark"] .text-\[\#0E7490\]:not(.a4-paper-sheet *),
+html[data-theme="dark"] .text-cyan-700:not(.a4-paper-sheet *) {
+  color: #8FD3E0 !important;
+}
+
+html[data-theme="dark"] .text-\[\#B45309\]:not(.a4-paper-sheet *),
+html[data-theme="dark"] .text-amber-700:not(.a4-paper-sheet *),
+html[data-theme="dark"] .text-amber-400:not(.a4-paper-sheet *) {
+  color: #E5C07B !important;
+}
+
+html[data-theme="dark"] .text-amber-950:not(.a4-paper-sheet *),
+html[data-theme="dark"] .text-amber-900:not(.a4-paper-sheet *),
+html[data-theme="dark"] .text-amber-800\/90:not(.a4-paper-sheet *) {
+  color: #EBD29D !important;
+}
+
+html[data-theme="dark"] .text-\[\#BE123C\]:not(.a4-paper-sheet *),
+html[data-theme="dark"] .text-rose-700:not(.a4-paper-sheet *) {
+  color: #F099A3 !important;
+}
+
+html[data-theme="dark"] .text-\[\#4338CA\]:not(.a4-paper-sheet *),
+html[data-theme="dark"] .text-indigo-700:not(.a4-paper-sheet *) {
+  color: #B4B8F8 !important;
+}
+
+html[data-theme="dark"] .text-\[\#6D28D9\]:not(.a4-paper-sheet *) {
+  color: #C4B5FD !important;
+}
+
+/* Tinted Translucent Semantic Glass Surfaces (replaces bright light-mode pastel tints) */
+html[data-theme="dark"] [class*="bg-[#E0F2FE]"]:not(.a4-paper-sheet):not(.a4-paper-sheet *):not(.oneui-nav-pill-active),
+html[data-theme="dark"] [class*="bg-sky-50"]:not(.a4-paper-sheet):not(.a4-paper-sheet *),
+html[data-theme="dark"] [class*="bg-sky-100"]:not(.a4-paper-sheet):not(.a4-paper-sheet *) {
+  background: rgba(147, 197, 253, 0.11) !important;
+  border-color: rgba(147, 197, 253, 0.22) !important;
+}
+
+html[data-theme="dark"] [class*="bg-emerald-50"]:not(.a4-paper-sheet):not(.a4-paper-sheet *),
+html[data-theme="dark"] [class*="bg-emerald-100"]:not(.a4-paper-sheet):not(.a4-paper-sheet *) {
+  background: rgba(134, 239, 172, 0.10) !important;
+  border-color: rgba(134, 239, 172, 0.21) !important;
+}
+
+html[data-theme="dark"] [class*="bg-teal-50"]:not(.a4-paper-sheet):not(.a4-paper-sheet *),
+html[data-theme="dark"] [class*="bg-teal-100"]:not(.a4-paper-sheet):not(.a4-paper-sheet *) {
+  background: rgba(125, 211, 200, 0.10) !important;
+  border-color: rgba(125, 211, 200, 0.21) !important;
+}
+
+html[data-theme="dark"] [class*="bg-cyan-50"]:not(.a4-paper-sheet):not(.a4-paper-sheet *),
+html[data-theme="dark"] [class*="bg-cyan-100"]:not(.a4-paper-sheet):not(.a4-paper-sheet *) {
+  background: rgba(143, 211, 224, 0.10) !important;
+  border-color: rgba(143, 211, 224, 0.21) !important;
+}
+
+html[data-theme="dark"] [class*="bg-amber-50"]:not(.a4-paper-sheet):not(.a4-paper-sheet *),
+html[data-theme="dark"] [class*="bg-amber-100"]:not(.a4-paper-sheet):not(.a4-paper-sheet *) {
+  background: rgba(229, 192, 123, 0.11) !important;
+  border-color: rgba(229, 192, 123, 0.22) !important;
+}
+
+html[data-theme="dark"] [class*="bg-rose-50"]:not(.a4-paper-sheet):not(.a4-paper-sheet *),
+html[data-theme="dark"] [class*="bg-rose-100"]:not(.a4-paper-sheet):not(.a4-paper-sheet *) {
+  background: rgba(240, 153, 163, 0.11) !important;
+  border-color: rgba(240, 153, 163, 0.22) !important;
+}
+
+html[data-theme="dark"] [class*="bg-indigo-50"]:not(.a4-paper-sheet):not(.a4-paper-sheet *),
+html[data-theme="dark"] [class*="bg-indigo-100"]:not(.a4-paper-sheet):not(.a4-paper-sheet *) {
+  background: rgba(180, 184, 248, 0.11) !important;
+  border-color: rgba(180, 184, 248, 0.22) !important;
+}
+
+html[data-theme="dark"] [class*="bg-violet-50"]:not(.a4-paper-sheet):not(.a4-paper-sheet *),
+html[data-theme="dark"] [class*="bg-violet-100"]:not(.a4-paper-sheet):not(.a4-paper-sheet *),
+html[data-theme="dark"] [class*="bg-purple-50"]:not(.a4-paper-sheet):not(.a4-paper-sheet *) {
+  background: rgba(196, 181, 253, 0.11) !important;
+  border-color: rgba(196, 181, 253, 0.22) !important;
+}
+
+/* Solid CTA & Badge Fills -> refined anodized matte tones (zero glaring bright blocks) */
+html[data-theme="dark"] .bg-\[\#0369A1\]:not(.a4-paper-sheet *),
+html[data-theme="dark"] .bg-\[\#0284C7\]:not(.a4-paper-sheet *) {
+  background-color: #25577A !important;
+  color: #F4F4F5 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+}
+
+html[data-theme="dark"] .bg-\[\#047857\]:not(.a4-paper-sheet *) {
+  background-color: #215E48 !important;
+  color: #F4F4F5 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+}
+
+html[data-theme="dark"] .bg-\[\#BE123C\]:not(.a4-paper-sheet *) {
+  background-color: #8B2B3F !important;
+  color: #F4F4F5 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15) !important;
+}
+
+html[data-theme="dark"] .bg-\[\#B45309\]:not(.a4-paper-sheet *) {
+  background-color: #845322 !important;
+  color: #F4F4F5 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15) !important;
+}
+
+html[data-theme="dark"] .bg-\[\#0E7490\]:not(.a4-paper-sheet *) {
+  background-color: #235B69 !important;
+  color: #F4F4F5 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15) !important;
+}
+
+html[data-theme="dark"] .bg-\[\#0F766E\]:not(.a4-paper-sheet *) {
+  background-color: #215B56 !important;
+  color: #F4F4F5 !important;
+}
+
+html[data-theme="dark"] .bg-\[\#4338CA\]:not(.a4-paper-sheet *) {
+  background-color: #3E3A85 !important;
+  color: #F4F4F5 !important;
+}
+
+html[data-theme="dark"] .bg-\[\#6D28D9\]:not(.a4-paper-sheet *),
+html[data-theme="dark"] .bg-\[\#7C3AED\]:not(.a4-paper-sheet *) {
+  background-color: #54378A !important;
+  color: #F4F4F5 !important;
+}
+
+/* Selected Dark Filter Pills & Toast Banner -> crisp frosted platinum on dark canvas */
+html[data-theme="dark"] main .bg-\[\#0F172A\]:not(.a4-paper-sheet *),
+html[data-theme="dark"] [role="dialog"]:not(:has(.a4-paper-sheet)) .bg-\[\#0F172A\] {
+  background: rgba(244, 244, 245, 0.16) !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  color: #FAFAFA !important;
+}
+
+html[data-theme="dark"] .oneui-toast-banner {
+  background: linear-gradient(
+    180deg,
+    rgba(36, 36, 42, 0.90) 0%,
+    rgba(20, 20, 24, 0.88) 100%
+  ) !important;
+  backdrop-filter: blur(24px) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(165%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  color: #F4F4F5 !important;
+  box-shadow:
+    0 16px 38px -8px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+}
+
+html[data-theme="dark"] .oneui-toast-banner {
+  background: linear-gradient(
+    180deg,
+    rgba(36, 36, 42, 0.90) 0%,
+    rgba(20, 20, 24, 0.88) 100%
+  ) !important;
+  backdrop-filter: blur(24px) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(165%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  color: #F4F4F5 !important;
+  box-shadow:
+    0 16px 38px -8px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+}
+
+/* Soften FAB white ring in Dark Mode so it floats naturally on glass */
+html[data-theme="dark"] .ring-white\/95 {
+  --tw-ring-color: rgba(255, 255, 255, 0.20) !important;
+}
+
+html[data-theme="dark"] [role="dialog"]:not(:has(.a4-paper-sheet)) .nav-sheet-icon:not(.bg-\[\#0369A1\]) {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+}
+
+/* Layout-locked bilingual text rendering: Arabic text reads naturally without flipping LTR chrome */
+html[data-lang="ar"] .bidi-text,
+html[data-lang="ar"] h1,
+html[data-lang="ar"] h2,
+html[data-lang="ar"] h3,
+html[data-lang="ar"] p,
+html[data-lang="ar"] label {
+  unicode-bidi: plaintext;
+}
+
+/* Keep A4 Report Sheet strictly white paper even when app is in Dark Mode */
+.a4-paper-sheet,
+.a4-paper-sheet * {
+  color-scheme: light !important;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Native One UI 8 Safe Area Helpers for Standalone Android / iOS PWA */
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Native CSS Layout Virtualization (ListView.builder off-screen skip) */
+.lazy-list-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 180px;
+}
+
+
+@keyframes splashEmblemIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.86) translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes splashTextIn {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes splashRingSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.splash-emblem-in {
+  animation: splashEmblemIn 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.splash-text-in {
+  animation: splashTextIn 520ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+}
+
+.splash-ring-spin {
+  animation: splashRingSpin 18s linear infinite;
+}
+
+@keyframes oneuiPopoverIn {
+  0% {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes oneuiSheetUp {
+  0% {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.oneui-popover-in {
+  animation: oneuiPopoverIn 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.oneui-sheet-up {
+  animation: oneuiSheetUp 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash-emblem-in,
+  .splash-text-in,
+  .splash-ring-spin,
+  .oneui-popover-in,
+  .oneui-sheet-up {
+    animation: none !important;
+  }
+}
+
+/* Custom A4 Engineering Report Print Stylesheet */
+@page {
+  size: A4 portrait;
+  margin: 12mm 14mm;
+}
+
+@media print {
+  html, body {
+    background-color: #FFFFFF !important;
+    color: #0F172A !important;
+    font-size: 12px !important;
+    line-height: 1.45 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: auto !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only-sheet {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    background: #FFFFFF !important;
+  }
+
+  .print-page-break-avoid {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+}

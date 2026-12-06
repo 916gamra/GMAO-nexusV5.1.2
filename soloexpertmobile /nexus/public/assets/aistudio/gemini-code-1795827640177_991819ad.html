@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rapport Technique d’Intervention et de Maintenance</title>
+  <style>
+    /* Configuration de base et mise en page A4 pour impression / PDF */
+    @page {
+      size: A4;
+      margin: 15mm;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      color: #1e293b;
+      background-color: #f1f5f9;
+      line-height: 1.5;
+      font-size: 13px;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    /* Conteneur principal format A4 */
+    .report-container {
+      max-width: 210mm;
+      min-height: 297mm;
+      margin: 20px auto;
+      background: #ffffff;
+      padding: 32px 36px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+      border-top: 6px solid #0f172a;
+    }
+
+    @media print {
+      body {
+        background: #ffffff;
+      }
+      .report-container {
+        margin: 0;
+        padding: 0;
+        box-shadow: none;
+        width: 100%;
+        max-width: 100%;
+      }
+      .no-print {
+        display: none !important;
+      }
+    }
+
+    /* Bouton d'impression flottant */
+    .print-toolbar {
+      max-width: 210mm;
+      margin: 15px auto 0;
+      display: flex;
+      justify-content: flex-end;
+    }
+
+    .btn-print {
+      background-color: #0f172a;
+      color: #ffffff;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    .btn-print:hover {
+      background-color: #1e3a8a;
+    }
+
+    /* En-tête du rapport */
+    .report-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      border-bottom: 2px solid #cbd5e1;
+      padding-bottom: 16px;
+      margin-bottom: 20px;
+    }
+
+    .header-left .department {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: #2563eb;
+      margin-bottom: 4px;
+    }
+
+    .header-left h1 {
+      font-size: 20px;
+      font-weight: 800;
+      color: #0f172a;
+      line-height: 1.25;
+    }
+
+    .header-right {
+      text-align: right;
+    }
+
+    .doc-badge {
+      display: inline-block;
+      background-color: #f8fafc;
+      border: 1px solid #cbd5e1;
+      padding: 6px 12px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #334155;
+    }
+
+    .status-pill {
+      display: inline-block;
+      margin-top: 6px;
+      padding: 4px 10px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+
+    .status-ok {
+      background-color: #dcfce7;
+      color: #166534;
+      border: 1px solid #86efac;
+    }
+
+    .status-alert {
+      background-color: #fee2e2;
+      color: #991b1b;
+      border: 1px solid #fca5a5;
+    }
+
+    /* Cartouche d'identification (Section 1) */
+    .id-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px 20px;
+      background-color: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-left: 4px solid #2563eb;
+      padding: 14px 18px;
+      border-radius: 4px;
+      margin-bottom: 22px;
+    }
+
+    .id-item {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .id-label {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: #64748b;
+      letter-spacing: 0.4px;
+    }
+
+    .id-value {
+      font-size: 13px;
+      font-weight: 600;
+      color: #0f172a;
+      margin-top: 2px;
+    }
+
+    .code-tag {
+      font-family: 'Consolas', 'Courier New', monospace;
+      background-color: #e2e8f0;
+      padding: 1px 6px;
+      border-radius: 3px;
+      font-size: 12px;
+      color: #0f172a;
+    }
+
+    /* Titres des sections */
+    .section-title {
+      font-size: 14px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: #0f172a;
+      background-color: #f1f5f9;
+      padding: 7px 12px;
+      border-left: 4px solid #0f172a;
+      margin-top: 20px;
+      margin-bottom: 12px;
+      letter-spacing: 0.3px;
+    }
+
+    /* Résumé exécutif */
+    .exec-summary {
+      text-align: justify;
+      color: #334155;
+      margin-bottom: 16px;
+      padding: 0 4px;
+    }
+
+    /* Tableaux techniques */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 18px;
+      font-size: 12.5px;
+    }
+
+    th {
+      background-color: #0f172a;
+      color: #ffffff;
+      font-weight: 600;
+      text-align: left;
+      padding: 9px 11px;
+      border: 1px solid #0f172a;
+    }
+
+    td {
+      padding: 9px 11px;
+      border: 1px solid #cbd5e1;
+      vertical-align: top;
+      color: #1e293b;
+    }
+
+    tbody tr:nth-child(even) {
+      background-color: #f8fafc;
+    }
+
+    /* Listes d'actions et recommandations */
+    .tech-list {
+      margin-left: 20px;
+      margin-bottom: 16px;
+    }
+
+    .tech-list li {
+      margin-bottom: 8px;
+      color: #1e293b;
+    }
+
+    .tech-list li strong {
+      color: #0f172a;
+    }
+
+    .sub-block-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #1e3a8a;
+      margin: 12px 0 6px;
+    }
+
+    /* Encadré de sécurité / alerte */
+    .safety-box {
+      background-color: #fffbeb;
+      border: 1px solid #fcd34d;
+      border-left: 4px solid #d97706;
+      padding: 10px 14px;
+      border-radius: 4px;
+      margin-bottom: 18px;
+      font-size: 12.5px;
+      color: #78350f;
+    }
+
+    /* Signatures (Pied de rapport) */
+    .signatures-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-top: 28px;
+      page-break-inside: avoid;
+    }
+
+    .sig-box {
+      border: 1px solid #cbd5e1;
+      border-radius: 4px;
+      padding: 10px 12px;
+      background-color: #ffffff;
+    }
+
+    .sig-role {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: #0f172a;
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 5px;
+      margin-bottom: 8px;
+    }
+
+    .sig-meta {
+      font-size: 11.5px;
+      color: #475569;
+      margin-bottom: 35px;
+    }
+
+    .sig-line {
+      border-top: 1px dashed #94a3b8;
+      padding-top: 4px;
+      font-size: 10.5px;
+      color: #64748b;
+      text-align: center;
+    }
+
+    /* Pied de page */
+    .report-footer {
+      margin-top: 24px;
+      padding-top: 10px;
+      border-top: 1px solid #e2e8f0;
+      display: flex;
+      justify-content: space-between;
+      font-size: 10.5px;
+      color: #64748b;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Barre d'outils (masquée à l'impression PDF) -->
+  <div class="print-toolbar no-print">
+    <button class="btn-print" onclick="window.print()">🖨️ Imprimer / Exporter en PDF</button>
+  </div>
+
+  <!-- Document A4 -->
+  <div class="report-container">
+
+    <!-- En-tête -->
+    <header class="report-header">
+      <div class="header-left">
+        <div class="department">Département Maintenance Industrielle & Ingénierie</div>
+        <h1>RAPPORT TECHNIQUE D’INTERVENTION<br>ET DE MAINTENANCE</h1>
+      </div>
+      <div class="header-right">
+        <div class="doc-badge">RÉF : GMAO-RPT-2026</div><br>
+        <!-- Utiliser "status-ok" ou "status-alert" selon l'état -->
+        <span class="status-pill status-ok">Équipement Opérationnel</span>
+      </div>
+    </header>
+
+    <!-- 1. Identification -->
+    <section class="id-grid">
+      <div class="id-item">
+        <span class="id-label">Équipement / Machine</span>
+        <span class="id-value">[Nom de la machine — ex: Chariot élévateur / Poinçonneuse]</span>
+      </div>
+      <div class="id-item">
+        <span class="id-label">Code Machine (Identifiant)</span>
+        <span class="id-value"><span class="code-tag">[CODE-XX]</span></span>
+      </div>
+      <div class="id-item">
+        <span class="id-label">Date d'intervention</span>
+        <span class="id-value">[JJ/MM/2026]</span>
+      </div>
+      <div class="id-item">
+        <span class="id-label">Nature de l'intervention</span>
+        <span class="id-value">[Maintenance Corrective / Sécurisation / Rétrofit]</span>
+      </div>
+    </section>
+
+    <!-- 2. Résumé Exécutif -->
+    <div class="section-title">1. Résumé Exécutif (Executive Summary)</div>
+    <p class="exec-summary">
+      [Rédiger ici une synthèse claire et technique de l'incident ou de la panne, des constatations majeures issues du diagnostic terrain ainsi que du résultat global obtenu après l'intervention de maintenance.]
+    </p>
+
+    <!-- 3. Diagnostic et Analyse des Causes Racines -->
+    <div class="section-title">2. Diagnostic et Analyse des Causes Racines (Root Cause Analysis)</div>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 24%;">Sous-ensemble / Organe</th>
+          <th style="width: 38%;">Constat Technique sur Site</th>
+          <th style="width: 38%;">Impact Électrique, Mécanique ou Sécuritaire</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>[Composant 1]</strong></td>
+          <td>[Description précise de l'anomalie observée sur le terrain.]</td>
+          <td>[Conséquence directe sur le fonctionnement ou la sécurité.]</td>
+        </tr>
+        <tr>
+          <td><strong>[Composant 2]</strong></td>
+          <td>[Description précise de l'anomalie observée sur le terrain.]</td>
+          <td>[Conséquence directe sur le fonctionnement ou la sécurité.]</td>
+        </tr>
+        <tr>
+          <td><strong>[Composant 3]</strong></td>
+          <td>[Description précise de l'anomalie observée sur le terrain.]</td>
+          <td>[Conséquence directe sur le fonctionnement ou la sécurité.]</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- 4. Actions Correctives et Préventives -->
+    <div class="section-title">3. Actions Correctives et Préventives Réalisées</div>
+    
+    <div class="sub-block-title">A. Interventions Électriques / Automatisme</div>
+    <ul class="tech-list">
+      <li><strong>[Action technique 1] :</strong> [Détail précis de l'opération effectuée, calibres, composants remplacés ou réhabilités.]</li>
+      <li><strong>[Action technique 2] :</strong> [Détail précis des contrôles et essais post-intervention.]</li>
+    </ul>
+
+    <div class="sub-block-title">B. Interventions Mécaniques / Hydrauliques / Pneumatiques</div>
+    <ul class="tech-list">
+      <li><strong>[Action technique 3] :</strong> [Détail précis de l'opération mécanique ou fluide réalisée.]</li>
+    </ul>
+
+    <!-- 5. Recommandations Techniques -->
+    <div class="section-title">4. Recommandations Techniques et Améliorations (Prévention)</div>
+    <ul class="tech-list">
+      <li><strong>[Recommandation 1] :</strong> [Action préventive ou modification de conception recommandée pour éviter toute récurrence.]</li>
+      <li><strong>[Recommandation 2] :</strong> [Mesure de sécurité machine ou amélioration ergonomique.]</li>
+    </ul>
+
+    <div class="safety-box">
+      <strong>Note Sécurité / Consignation :</strong> [Préciser ici toute consigne d'exploitation particulière ou vérification périodique obligatoire avant remise en service.]
+    </div>
+
+    <!-- 6. Signatures -->
+    <div class="signatures-grid">
+      <div class="sig-box">
+        <div class="sig-role">Technicien Intervenant</div>
+        <div class="sig-meta">
+          Nom : <strong>Youssef</strong><br>
+          Date : [JJ/MM/2026]
+        </div>
+        <div class="sig-line">Signature</div>
+      </div>
+
+      <div class="sig-box">
+        <div class="sig-role">Responsable Maintenance</div>
+        <div class="sig-meta">
+          Nom : ______________________<br>
+          Date : ____/____/2026
+        </div>
+        <div class="sig-line">Visa & Cachet</div>
+      </div>
+
+      <div class="sig-box">
+        <div class="sig-role">Direction / HSE</div>
+        <div class="sig-meta">
+          Nom : ______________________<br>
+          Date : ____/____/2026
+        </div>
+        <div class="sig-line">Approbation</div>
+      </div>
+    </div>
+
+    <!-- Pied de page -->
+    <footer class="report-footer">
+      <span>Document Technique Interne — Service Maintenance Industrielle</span>
+      <span>Format Standardisé A4</span>
+    </footer>
+
+  </div>
+
+</body>
+</html>
