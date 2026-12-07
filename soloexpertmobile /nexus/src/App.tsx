@@ -9,7 +9,10 @@ import {
   RecordStatus,
   RecordType,
 } from './domain/types';
-import { SEED_RECORDS } from './domain/seedData';
+import {
+  SOLO_BRIDGE_CHANNEL_NAME,
+  SOLO_BRIDGE_STORAGE_KEY,
+} from './domain/soloNexusBridge';
 import {
   filterAndSortRecords,
   generateReportReference,
@@ -109,6 +112,7 @@ export default function App() {
     machines,
     records,
     spareParts,
+    stockMovements,
     auditLogs,
     zones,
     techNotes,
@@ -154,6 +158,8 @@ export default function App() {
     importExcelBatch,
     importData,
     restoreSeedData,
+    clearAllForEmptyFactory,
+    importFromNexusSoloBridge,
   } = useLedgerStore();
 
   const { theme, toggleTheme } = useThemeMode();
@@ -163,7 +169,11 @@ export default function App() {
   const { isInstalled } = usePWAInstall();
   const { hasUpdate: hasPwaUpdate, applyUpdate: applyPwaUpdate } = usePwaUpdate();
 
-  const [showSplash, setShowSplash] = useState(true);
+  const [showSplash, setShowSplash] = useState(() => {
+    if (typeof window === 'undefined') return true;
+    const params = new URLSearchParams(window.location.search);
+    return params.get('autostart') !== '1';
+  });
   const [activeTab, setActiveTab] = useState<ActiveTab>(getInitialTabFromUrl);
   const [preventiveSubTab, setPreventiveSubTab] =
     useState<PreventiveSubTab>('calendar');
@@ -565,7 +575,12 @@ export default function App() {
 
   const handleApproveRecord = useCallback(
     async (recordId: string) => {
-      await approveRecord(recordId);
+      const res = await approveRecord(recordId);
+      if (!res.ok) {
+        triggerHaptic('warning');
+        showToast(res.error || 'Consignation LOTO obligatoire non validée.');
+        return;
+      }
       const approved = records.find((r) => r.id === recordId);
       pushSystemMessage(
         'Rapport approuvé & verrouillé',
@@ -747,11 +762,81 @@ export default function App() {
     );
   }, [lastIncomingPeerEvent, pushSystemMessage, showToast]);
 
+  // Synchronize live Solo Expert bridge envelopes published by main Nexus GMAO
+  const lastSoloBridgeSyncIsoRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isLoaded || typeof window === 'undefined') return;
+
+    const trySyncBridge = async (notifyToast: boolean) => {
+      try {
+        const raw = localStorage.getItem(SOLO_BRIDGE_STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw) as { exportedAtIso?: string };
+        if (
+          parsed?.exportedAtIso &&
+          lastSoloBridgeSyncIsoRef.current === parsed.exportedAtIso
+        ) {
+          return;
+        }
+        lastSoloBridgeSyncIsoRef.current = parsed?.exportedAtIso || 'synced';
+        const outcome = await importFromNexusSoloBridge();
+        if (outcome.synced && notifyToast) {
+          showToast(
+            `Pont Solo Expert synchronisé : ${outcome.machineCount} mach., ${outcome.recordCount} fiches, ${outcome.sparePartCount} SKUs.`
+          );
+          pushSystemMessage(
+            'Pont Solo Expert Nexus GMAO',
+            `${outcome.machineCount} machines · ${outcome.recordCount} interventions · ${outcome.sparePartCount} SKUs synchronisés.`,
+            'info',
+            'SOLO BRIDGE'
+          );
+        }
+      } catch {
+        // Ignore bridge parse errors
+      }
+    };
+
+    const params = new URLSearchParams(window.location.search);
+    void trySyncBridge(params.get('bridge') === 'solo_expert');
+
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === SOLO_BRIDGE_STORAGE_KEY && e.newValue) {
+        void trySyncBridge(true);
+      }
+    };
+    window.addEventListener('storage', onStorage);
+
+    let bc: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        bc = new BroadcastChannel(SOLO_BRIDGE_CHANNEL_NAME);
+        bc.onmessage = () => {
+          void trySyncBridge(true);
+        };
+      } catch {
+        bc = null;
+      }
+    }
+
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      bc?.close();
+    };
+  }, [importFromNexusSoloBridge, isLoaded, pushSystemMessage, showToast]);
+
   const handleRestoreSeed = useCallback(async () => {
     await restoreSeedData();
     resetFilters();
     showToast('Données de démonstration restaurées.');
   }, [resetFilters, restoreSeedData, showToast]);
+
+  const handleClearEmptyFactory = useCallback(async () => {
+    await clearAllForEmptyFactory();
+    resetFilters();
+    setPrintRecord(null);
+    setActiveDossierMachineId(null);
+    showToast('Base usine vidée (0 machines, 0 fiches, 0 SKUs).');
+  }, [clearAllForEmptyFactory, resetFilters, showToast]);
 
   const handleExecutePmPlan = useCallback(
     (
@@ -876,7 +961,7 @@ export default function App() {
     correctiveCatalog.failureCauses.length +
     correctiveCatalog.playbooks.length;
 
-  const activePrintRecord = printRecord || records[0] || SEED_RECORDS[0];
+  const activePrintRecord = printRecord || records[0] || null;
   const activePrintMachine = machineMap.get(activePrintRecord?.machineId || '');
 
   const pageTitle =
@@ -992,6 +1077,15 @@ export default function App() {
             setActiveTab(tab);
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
+          onReturnToNexus={
+            typeof window !== 'undefined' &&
+            (window.location.pathname.startsWith('/solo-mobile') ||
+              new URLSearchParams(window.location.search).get('bridge') === 'solo_expert')
+              ? () => {
+                  window.location.assign('/');
+                }
+              : undefined
+          }
         />
 
         {toastMessage && (
@@ -1414,7 +1508,9 @@ export default function App() {
                     records={records}
                     auditLogs={auditLogs}
                     spareParts={spareParts}
+                    stockMovements={stockMovements}
                     zones={zones}
+                    techNotes={techNotes}
                     workLogs={workLogs}
                     profile={profile}
                     overduePmCount={overduePmBadgeCount}
@@ -1425,6 +1521,7 @@ export default function App() {
                     onImportData={importData}
                     onImportExcelBatch={importExcelBatch}
                     onRestoreSeedData={handleRestoreSeed}
+                    onClearEmptyFactory={handleClearEmptyFactory}
                   />
                 </motion.div>
               )}

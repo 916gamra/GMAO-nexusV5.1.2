@@ -6,7 +6,10 @@ import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
+  const rawBase = process.env.VITE_BASE_PATH || '/';
+  const normalizedBase = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
   return {
+    base: normalizedBase,
     plugins: [
       react(),
       tailwindcss(),
@@ -21,7 +24,7 @@ export default defineConfig(() => {
           'sw-notifications.js',
         ],
         manifest: {
-          id: '/',
+          id: normalizedBase,
           name: "GMAO Field Ledger — Carnet d'Ingénierie & Maintenance",
           short_name: 'GMAO Ledger',
           description: "Carnet d'ingénierie de maintenance industrielle hors-ligne, diagnostic RCA et rapports techniques A4.",
@@ -33,46 +36,46 @@ export default defineConfig(() => {
           lang: 'fr',
           dir: 'ltr',
           categories: ['productivity', 'utilities', 'business'],
-          start_url: '/?source=pwa',
-          scope: '/',
+          start_url: `${normalizedBase}?source=pwa`,
+          scope: normalizedBase,
           shortcuts: [
             {
               name: 'Déclarer Panne / Correctif',
               short_name: 'Correctif',
               description: 'Ouvrir directement l’assistant d’intervention corrective',
-              url: '/?tab=dashboard&action=new_corrective',
-              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+              url: `${normalizedBase}?tab=dashboard&action=new_corrective`,
+              icons: [{ src: `${normalizedBase}pwa-192x192.png`, sizes: '192x192', type: 'image/png' }],
             },
             {
               name: 'Calendrier Préventif',
               short_name: 'Préventif',
               description: 'Consulter et valider les gammes préventives du jour',
-              url: '/?tab=preventive',
-              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+              url: `${normalizedBase}?tab=preventive`,
+              icons: [{ src: `${normalizedBase}pwa-192x192.png`, sizes: '192x192', type: 'image/png' }],
             },
             {
               name: 'Parc Machines',
               short_name: 'Machines',
               description: 'Consulter le registre, les compteurs et dossiers BOM',
-              url: '/?tab=machines',
-              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+              url: `${normalizedBase}?tab=machines`,
+              icons: [{ src: `${normalizedBase}pwa-192x192.png`, sizes: '192x192', type: 'image/png' }],
             },
           ],
           icons: [
             {
-              src: '/pwa-192x192.png',
+              src: `${normalizedBase}pwa-192x192.png`,
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-512x512.png',
+              src: `${normalizedBase}pwa-512x512.png`,
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-maskable-512x512.png',
+              src: `${normalizedBase}pwa-maskable-512x512.png`,
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
@@ -81,13 +84,13 @@ export default defineConfig(() => {
         },
         workbox: {
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-          navigateFallback: '/index.html',
+          navigateFallback: `${normalizedBase}index.html`,
           cleanupOutdatedCaches: true,
-          importScripts: ['/sw-notifications.js'],
+          importScripts: [`${normalizedBase}sw-notifications.js`],
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
         },
         devOptions: {
-          enabled: true,
+          enabled: false,
           type: 'module',
         },
       }),
@@ -111,7 +114,7 @@ export default defineConfig(() => {
       },
     ],
     build: {
-      rolldownOptions: {
+      rollupOptions: {
         output: {
           manualChunks(id: string) {
             if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/')) {

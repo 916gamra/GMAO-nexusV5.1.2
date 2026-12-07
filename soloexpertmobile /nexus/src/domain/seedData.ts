@@ -45,6 +45,14 @@ export const SEED_RECORDS: EngineeringRecord[] = [
     isApproved: true,
     approvedAt: '2026-11-11T15:00:00.000Z',
     approvedBy: 'Youssef — Ingénieur Maintenance',
+    lotoVerification: {
+      required: true,
+      energyIsolated: true,
+      padlocked: true,
+      vatZeroChecked: true,
+      verifiedBy: 'Youssef — Ingénieur Maintenance',
+      verifiedAt: '2026-11-11T15:00:00.000Z',
+    },
     technician: 'Youssef — Ingénieur Maintenance',
     summary:
       "Arrêt complet du chargeur de batterie 48V suite à la fusion simultanée des trois fusibles de protection (2x 30A DC en sortie redresseur et 1x 15A AC au primaire transformateur). Le diagnostic terrain a mis en évidence un court-circuit franc au châssis métallique provoqué par le pincement et le cisaillement des câbles de puissance sous le capot de coffre batterie lors de la charge, combiné à un déséquilibre d'électrolyte lié à un bouchon flotteur BFS défectueux.",
@@ -226,6 +234,14 @@ export const SEED_RECORDS: EngineeringRecord[] = [
     isApproved: true,
     approvedAt: '2026-11-08T11:00:00.000Z',
     approvedBy: 'Youssef — Ingénieur Maintenance',
+    lotoVerification: {
+      required: true,
+      energyIsolated: true,
+      padlocked: true,
+      vatZeroChecked: true,
+      verifiedBy: 'Youssef — Ingénieur Maintenance',
+      verifiedAt: '2026-11-08T11:00:00.000Z',
+    },
     technician: 'Youssef — Ingénieur Maintenance',
     summary:
       "Exécution de la gamme préventive trimestrielle sur le chariot élévateur électrique 48V (ELV-06) : contrôle de la densité d'électrolyte sur les 24 éléments 2V, inspection thermique des cosses de puissance, graissage des glissières de mât duplex et test d'étanchéité des vérins d'inclinaison.",

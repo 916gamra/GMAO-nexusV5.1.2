@@ -20,7 +20,7 @@ export function buildCspHeaderValue(params: {
       ? `'self' 'nonce-${params.nonce}'`
       : `'self'`
     : `'self' 'unsafe-inline'`;
-  return `default-src 'self' blob: data:; script-src ${scriptSrc}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://api.dicebear.com https://fonts.gstatic.com https://www.gstatic.com; connect-src 'self' blob: data: https://fonts.googleapis.com https://fonts.gstatic.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self';`;
+  return `default-src 'self' blob: data:; script-src ${scriptSrc}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://api.dicebear.com https://fonts.gstatic.com https://www.gstatic.com; connect-src 'self' ws: wss: blob: data: https://fonts.googleapis.com https://fonts.gstatic.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self';`;
 }
 
 /**
@@ -126,6 +126,8 @@ export function createLanCorsMiddleware(port: number): express.RequestHandler {
       'x-gmao-actor',
       'x-gmao-actor-id',
       'x-gmao-role',
+      'x-sync-pin',
+      'x-gmao-pin',
     ],
     maxAge: 600,
   };
@@ -178,7 +180,7 @@ export function createSecurityHeadersMiddleware(isProduction: boolean): express.
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-XSS-Protection', '1; mode=block');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
     next();
   };
 }

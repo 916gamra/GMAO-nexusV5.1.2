@@ -1,6 +1,6 @@
 import React from 'react';
-import { AlertTriangle, ChevronDown, ChevronUp, ShieldCheck } from 'lucide-react';
-import { RecordType } from '../domain/types';
+import { AlertTriangle, ChevronDown, ChevronUp, Lock, ShieldCheck } from 'lucide-react';
+import { LotoVerification, RecordType } from '../domain/types';
 import { QUICK_UNIT_TOKENS } from '../domain/recordMeta';
 
 interface EditorActionsSectionProps {
@@ -15,6 +15,10 @@ interface EditorActionsSectionProps {
   onChangeSafetyNote: (value: string) => void;
   isApproved: boolean;
   onChangeIsApproved: (value: boolean) => void;
+  lotoRequired?: boolean;
+  lotoVerification?: LotoVerification;
+  onChangeLotoVerification?: (next: LotoVerification) => void;
+  lotoBlockingReason?: string | null;
   actionsLabel: string;
   actionsPlaceholder: string;
   recoLabel: string;
@@ -33,6 +37,10 @@ export const EditorActionsSection: React.FC<EditorActionsSectionProps> = ({
   onChangeSafetyNote,
   isApproved,
   onChangeIsApproved,
+  lotoRequired = false,
+  lotoVerification,
+  onChangeLotoVerification,
+  lotoBlockingReason,
   actionsLabel,
   actionsPlaceholder,
   recoLabel,
@@ -133,6 +141,76 @@ export const EditorActionsSection: React.FC<EditorActionsSectionProps> = ({
             </div>
           </div>
 
+          {lotoRequired && lotoVerification && onChangeLotoVerification && (
+            <div className="rounded-2xl border border-amber-300/90 bg-amber-50/60 p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#B45309] uppercase tracking-wider">
+                  <Lock className="w-4 h-4 shrink-0" />
+                  <span>Grille Consignation LOTO Obligatoire (NF C 18-510)</span>
+                </div>
+                <span className="font-mono text-[10px] font-bold text-[#B45309] bg-white px-2 py-0.5 rounded-full border border-amber-200">
+                  3 Points
+                </span>
+              </div>
+
+              <div className="space-y-1.5 text-xs text-slate-800">
+                <label className="flex items-center gap-2.5 p-2 rounded-xl bg-white/90 border border-amber-200/80 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={lotoVerification.energyIsolated}
+                    onChange={(e) =>
+                      onChangeLotoVerification({
+                        ...lotoVerification,
+                        energyIsolated: e.target.checked,
+                      })
+                    }
+                    className="w-4 h-4 rounded accent-[#B45309] shrink-0"
+                  />
+                  <span className="font-semibold">
+                    1. Coupure &amp; séparation des sources d’énergie (Sectionneur / Vanne)
+                  </span>
+                </label>
+
+                <label className="flex items-center gap-2.5 p-2 rounded-xl bg-white/90 border border-amber-200/80 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={lotoVerification.padlockApplied}
+                    onChange={(e) =>
+                      onChangeLotoVerification({
+                        ...lotoVerification,
+                        padlockApplied: e.target.checked,
+                      })
+                    }
+                    className="w-4 h-4 rounded accent-[#B45309] shrink-0"
+                  />
+                  <span className="font-semibold">
+                    2. Pose cadenas personnel nominatif &amp; pancarte LOTO
+                  </span>
+                </label>
+
+                <label className="flex items-center gap-2.5 p-2 rounded-xl bg-white/90 border border-amber-200/80 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={lotoVerification.vatZeroVerified}
+                    onChange={(e) =>
+                      onChangeLotoVerification({
+                        ...lotoVerification,
+                        vatZeroVerified: e.target.checked,
+                        verifiedAt: e.target.checked
+                          ? new Date().toISOString()
+                          : lotoVerification.verifiedAt,
+                      })
+                    }
+                    className="w-4 h-4 rounded accent-[#B45309] shrink-0"
+                  />
+                  <span className="font-semibold">
+                    3. Vérification d’Absence de Tension (VAT 0.0V) / Purge résiduelle (0 bar)
+                  </span>
+                </label>
+              </div>
+            </div>
+          )}
+
           <div className="pt-1 border-t border-slate-100">
             <label className="flex items-start gap-3 p-3 rounded-2xl border border-slate-200 bg-[#F8FAFC] cursor-pointer hover:border-[#0284C7]/40 transition-colors">
               <input
@@ -150,6 +228,11 @@ export const EditorActionsSection: React.FC<EditorActionsSectionProps> = ({
                   Une fiche approuvée devient immuable avec signature horodatée sur la feuille A4.
                   Toute modification ultérieure générera une nouvelle révision (Rév. N+1).
                 </p>
+                {isApproved && lotoBlockingReason && (
+                  <p className="text-[11px] font-bold text-[#BE123C] mt-1">
+                    {lotoBlockingReason}
+                  </p>
+                )}
               </div>
             </label>
           </div>

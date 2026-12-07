@@ -36,12 +36,18 @@ import {
 import { mountAuthRoutes } from './src/server/routes/authRoutes.ts';
 import { mountEntityAndStateRoutes } from './src/server/routes/entityRoutes.ts';
 import { createSystemRoutesController } from './src/server/routes/systemRoutes.ts';
+import {
+  attachSoloSyncRoutes,
+  handleSoloSyncWsUpgrade,
+} from './soloexpertmobile /nexus/syncServerCore.ts';
 
 export { ALLOWED_ENTITIES, buildCspHeaderValue, renderHtmlWithCspNonce };
 export type { CreateGmaoApiAppOptions };
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const SOLO_MOBILE_ROOT_DIR = path.join(__dirname, 'soloexpertmobile /nexus');
+const SOLO_MOBILE_DIST_DIR = path.join(SOLO_MOBILE_ROOT_DIR, 'dist');
 
 // Prevent aborted pre-warm sockets or transient stream errors from killing the dev server process
 process.on('uncaughtException', (err: NodeJS.ErrnoException) => {
@@ -140,6 +146,9 @@ export function createGmaoApiApp(options: CreateGmaoApiAppOptions = {}) {
 
   const securityCache = createSecurityCacheController(sessionStore);
   app.use('/api', securityCache.apiRateLimiter);
+
+  // Mount Solo Field Ledger Peer Sync API routes (/api/sync/*)
+  attachSoloSyncRoutes(app, PORT);
 
   // Hydrate durable state (SQLite Single-File ACID default, or legacy Atomic JSON fallback)
   let broadcastStateEvent: ((eventPayload: Record<string, unknown>) => void) | null = null;
@@ -275,6 +284,93 @@ export async function startServer() {
   const { app, port: PORT, isProduction, mountProductionStaticWithCspNonce, cleanup } =
     createGmaoApiApp();
 
+  // Redirect bare /solo-mobile to /solo-mobile/ preserving query string
+  app.use((req, res, next) => {
+    if (req.path === '/solo-mobile' && !req.originalUrl.startsWith('/solo-mobile/')) {
+      const qIdx = req.originalUrl.indexOf('?');
+      const query = qIdx >= 0 ? req.originalUrl.slice(qIdx) : '';
+      res.redirect(302, `/solo-mobile/${query}`);
+      return;
+    }
+    next();
+  });
+
+  // If pre-built Field Ledger bundle exists in soloexpertmobile /nexus/dist, serve it directly at /solo-mobile/
+  if (fs.existsSync(path.join(SOLO_MOBILE_DIST_DIR, 'index.html'))) {
+    app.use('/solo-mobile', express.static(SOLO_MOBILE_DIST_DIR, { index: false }));
+    app.get(['/solo-mobile/', '/solo-mobile/*splat'], (_req, res) => {
+      const indexHtmlPath = path.join(SOLO_MOBILE_DIST_DIR, 'index.html');
+      const rawHtml = fs.readFileSync(indexHtmlPath, 'utf-8');
+      const nonce = (res.locals && typeof res.locals.cspNonce === 'string' && res.locals.cspNonce) || '';
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache');
+      if (isProduction && nonce) {
+        res.setHeader(
+          'Content-Security-Policy',
+          buildCspHeaderValue({ isProduction: true, nonce, isHtml: true })
+        );
+        res.send(renderHtmlWithCspNonce(rawHtml, nonce));
+      } else {
+        res.send(rawHtml);
+      }
+    });
+    serverLogger.info('[Server] Mounted GMAO Field Ledger at /solo-mobile/ from soloexpertmobile /nexus/dist');
+  } else if (!isProduction && fs.existsSync(path.join(SOLO_MOBILE_ROOT_DIR, 'index.html'))) {
+    let soloViteInstance: Awaited<ReturnType<typeof import('vite')['createServer']>> | null = null;
+    let soloVitePromise: Promise<Awaited<ReturnType<typeof import('vite')['createServer']>> | null> | null = null;
+
+    const getSoloViteServer = () => {
+      if (soloViteInstance) return Promise.resolve(soloViteInstance);
+      if (!soloVitePromise) {
+        soloVitePromise = import('vite')
+          .then(({ createServer: createViteServer }) =>
+            createViteServer({
+              root: SOLO_MOBILE_ROOT_DIR,
+              base: '/solo-mobile/',
+              configFile: path.join(SOLO_MOBILE_ROOT_DIR, 'vite.config.ts'),
+              server: {
+                middlewareMode: true,
+                hmr: false,
+                ws: false,
+                allowedHosts: true,
+                watch: {
+                  ignored: ['**/dist/**', '**/node_modules/**', '**/.git/**'],
+                },
+              },
+              appType: 'spa',
+            })
+          )
+          .then((v) => {
+            soloViteInstance = v;
+            serverLogger.info('[Server] Mounted GMAO Field Ledger live Vite middleware at /solo-mobile/');
+            return v;
+          })
+          .catch((err) => {
+            serverLogger.error('[Server] Failed to initialize /solo-mobile/ Vite middleware:', err);
+            return null;
+          });
+      }
+      return soloVitePromise;
+    };
+
+    app.use(async (req, res, next) => {
+      if (!req.path.startsWith('/solo-mobile/')) {
+        next();
+        return;
+      }
+      try {
+        const soloVite = await getSoloViteServer();
+        if (soloVite && soloVite.middlewares) {
+          soloVite.middlewares(req, res, next);
+        } else {
+          next();
+        }
+      } catch (err) {
+        next(err);
+      }
+    });
+  }
+
   if (!isProduction) {
     // In dev mode, neutralize any previously installed Service Worker so browsers never serve stale cached chunks
     app.get(['/service-worker.js', '/sw.js', '/registerSW.js'], (_req, res) => {
@@ -307,7 +403,7 @@ self.addEventListener('activate', (event) => {
             ws: false,
             allowedHosts: true,
             watch: {
-              ignored: ['**/dist/**', '**/coverage/**', '**/data/**', '**/node_modules/**', '**/.git/**'],
+              ignored: ['**/dist/**', '**/coverage/**', '**/data/**', '**/node_modules/**', '**/.git/**', '**/soloexpertmobile */**'],
             },
           },
           appType: 'spa',
@@ -364,6 +460,12 @@ self.addEventListener('activate', (event) => {
     const httpServer = app.listen(port, '0.0.0.0', () => {
       activeHttpServer = httpServer;
       serverLogger.info(`🚀 GMAO Enterprise Server running on http://localhost:${port}`);
+    });
+
+    httpServer.on('upgrade', (req, socket, head) => {
+      if (handleSoloSyncWsUpgrade(req, socket, head, port)) {
+        return;
+      }
     });
 
     httpServer.on('error', (err: NodeJS.ErrnoException) => {

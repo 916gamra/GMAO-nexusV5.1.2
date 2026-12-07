@@ -20,6 +20,7 @@ import {
   Lock,
   PanelLeftOpen,
   SlidersHorizontal,
+  Smartphone,
 } from 'lucide-react';
 import PWAInstallButton from '../common/PWAInstallButton';
 import LanguageSwitcher from '../common/LanguageSwitcher';
@@ -35,6 +36,8 @@ import {
   useWorkspaceProfile,
   isTabVisibleInWorkspace,
 } from '../../../core/workspace/workspaceProfile';
+import { launchSoloFieldLedgerFromNexus } from '../../../core/workspace/soloFieldLedgerBridge';
+import { useGmaoStore } from '../../../store/useGmaoStore';
 import {
   canViewMakerCheckerValidation,
   normalizeTabsCapsuleMode,
@@ -741,36 +744,62 @@ export default function Header({
         {/* Right: Actions & Tools (Smartly decongested per Workspace Mode, Role & Tabs Mode) */}
         <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           {workspaceProfile.preset === 'SOLO_EXPERT' && (
-            <button
-              type="button"
-              data-testid="header-workspace-mode-pill"
-              onClick={() => {
-                if (!canAccessSettings) return;
-                storageService.setItem(STORAGE_KEYS.SETTINGS_TARGET_TAB, 'admin');
-                setCurrentTab('settings');
-              }}
-              className={`h-8 hidden sm:inline-flex items-center gap-1.5 px-2 sm:px-2.5 rounded-full text-[11px] font-extrabold border transition shrink-0 ${
-                canAccessSettings
-                  ? 'bg-amber-50 hover:bg-amber-100 border-amber-300/90 text-amber-800 cursor-pointer'
-                  : 'bg-amber-50/80 border-amber-200 text-amber-800 cursor-default'
-              }`}
-              title={
-                canAccessSettings
-                  ? 'Mode Solo Expert actif (Exécution directe terrain) — Cliquer pour configurer dans Paramètres > Sécurité & Comptes'
-                  : 'Mode Solo Expert actif (Exécution directe terrain)'
-              }
-              aria-label="Mode Solo Expert actif"
-            >
-              <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" aria-hidden="true" />
-              {isInlineTabsActive ? (
-                <>
-                  <span className="tracking-tight 2xl:hidden">SOLO</span>
-                  <span className="tracking-tight hidden 2xl:inline">SOLO EXPERT</span>
-                </>
-              ) : (
-                <span className="tracking-tight">SOLO EXPERT</span>
+            <>
+              <button
+                type="button"
+                data-testid="header-workspace-mode-pill"
+                onClick={() => {
+                  if (!canAccessSettings) return;
+                  storageService.setItem(STORAGE_KEYS.SETTINGS_TARGET_TAB, 'admin');
+                  setCurrentTab('settings');
+                }}
+                className={`h-8 hidden sm:inline-flex items-center gap-1.5 px-2 sm:px-2.5 rounded-full text-[11px] font-extrabold border transition shrink-0 ${
+                  canAccessSettings
+                    ? 'bg-amber-50 hover:bg-amber-100 border-amber-300/90 text-amber-800 cursor-pointer'
+                    : 'bg-amber-50/80 border-amber-200 text-amber-800 cursor-default'
+                }`}
+                title={
+                  canAccessSettings
+                    ? 'Mode Solo Expert actif (Exécution directe terrain) — Cliquer pour configurer dans Paramètres > Sécurité & Comptes'
+                    : 'Mode Solo Expert actif (Exécution directe terrain)'
+                }
+                aria-label="Mode Solo Expert actif"
+              >
+                <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" aria-hidden="true" />
+                {isInlineTabsActive ? (
+                  <>
+                    <span className="tracking-tight 2xl:hidden">SOLO</span>
+                    <span className="tracking-tight hidden 2xl:inline">SOLO EXPERT</span>
+                  </>
+                ) : (
+                  <span className="tracking-tight">SOLO EXPERT</span>
+                )}
+              </button>
+              {Boolean(currentUser) && (
+                <button
+                  type="button"
+                  data-testid="header-launch-solo-field-ledger-btn"
+                  onClick={() => {
+                    const st = useGmaoStore.getState();
+                    launchSoloFieldLedgerFromNexus({
+                      source: 'NEXUS_DESKTOP',
+                      currentUser,
+                      zones: st.zones,
+                      machines: st.machines,
+                      stockItems: st.rawStock,
+                      correctiveInterventions: st.correctiveInterventions,
+                      preventiveTasks: st.preventiveTasks,
+                    });
+                  }}
+                  className="h-8 inline-flex items-center gap-1.5 px-2.5 rounded-full text-[11px] font-extrabold bg-blue-600 hover:bg-blue-700 text-white border border-blue-500 shadow-xs transition cursor-pointer shrink-0"
+                  title="Ouvrir GMAO Field Ledger Mobile (One UI 8.5) synchronisé avec votre session Solo Expert"
+                  aria-label="Ouvrir Field Ledger Mobile (One UI)"
+                >
+                  <Smartphone size={13} className="shrink-0" aria-hidden="true" />
+                  <span className="tracking-tight">Field Ledger</span>
+                </button>
               )}
-            </button>
+            </>
           )}
           {canViewValidation && (() => {
               const totalPending =

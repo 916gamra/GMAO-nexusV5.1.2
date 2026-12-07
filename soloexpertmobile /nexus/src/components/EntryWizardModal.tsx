@@ -20,6 +20,7 @@ import {
   CustomField,
   EngineeringRecord,
   InterventionSubOrder,
+  LotoVerification,
   Machine,
   RcaRow,
   RECORD_STATUS_OPTIONS,
@@ -37,6 +38,11 @@ import {
   generateReportReference,
   validateRecordInput,
 } from '../domain/ledgerLogic';
+import {
+  createDefaultLotoVerification,
+  evaluateLotoGate,
+  isLotoRequiredForRecord,
+} from '../domain/lotoGate';
 import {
   DEFAULT_TECHNICIAN,
   EDITOR_SECTION_LABELS,
@@ -77,6 +83,7 @@ interface SavedDraftEnvelope {
   safetyNote: string;
   customFields: CustomField[];
   subOrders?: InterventionSubOrder[];
+  lotoVerification?: LotoVerification;
 }
 
 interface EntryWizardModalProps {
@@ -176,6 +183,10 @@ export const EntryWizardModal: React.FC<EntryWizardModalProps> = ({
   );
   const [revision, setRevision] = useState<number>(initialRecord?.revision || 1);
   const [isApproved, setIsApproved] = useState<boolean>(Boolean(initialRecord?.isApproved));
+  const [lotoVerification, setLotoVerification] = useState<LotoVerification>(
+    initialRecord?.lotoVerification ||
+      createDefaultLotoVerification(Boolean(initialRecord?.isApproved))
+  );
 
   const [recoveredDraft, setRecoveredDraft] = useState<SavedDraftEnvelope | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -232,6 +243,10 @@ export const EntryWizardModal: React.FC<EntryWizardModalProps> = ({
       setSubOrders(initialRecord.subOrders || []);
       setRevision(initialRecord.revision || 1);
       setIsApproved(Boolean(initialRecord.isApproved));
+      setLotoVerification(
+        initialRecord.lotoVerification ||
+          createDefaultLotoVerification(Boolean(initialRecord.isApproved))
+      );
       setRecoveredDraft(null);
     } else {
       const startType = initialRecordType || 'corrective';
@@ -253,6 +268,7 @@ export const EntryWizardModal: React.FC<EntryWizardModalProps> = ({
       setSubOrders([]);
       setRevision(1);
       setIsApproved(false);
+      setLotoVerification(createDefaultLotoVerification(false));
 
       try {
         const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
@@ -321,6 +337,7 @@ export const EntryWizardModal: React.FC<EntryWizardModalProps> = ({
           safetyNote,
           customFields,
           subOrders,
+          lotoVerification,
         };
         localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(payload));
       } catch {
@@ -348,6 +365,7 @@ export const EntryWizardModal: React.FC<EntryWizardModalProps> = ({
     safetyNote,
     customFields,
     subOrders,
+    lotoVerification,
   ]);
 
   const machineSelectOptions = useMemo<SelectOption[]>(
@@ -376,6 +394,21 @@ export const EntryWizardModal: React.FC<EntryWizardModalProps> = ({
     [machines, machineId]
   );
 
+  const lotoRequired = useMemo(
+    () => isLotoRequiredForRecord({ type, safetyNote }),
+    [type, safetyNote]
+  );
+
+  const lotoGateEvaluation = useMemo(
+    () =>
+      evaluateLotoGate({
+        type,
+        safetyNote,
+        lotoVerification,
+      }),
+    [type, safetyNote, lotoVerification]
+  );
+
   const liveDraftRecord = useMemo<EngineeringRecord>(
     () =>
       buildEngineeringRecord(
@@ -399,6 +432,7 @@ export const EntryWizardModal: React.FC<EntryWizardModalProps> = ({
           subOrders,
           revision,
           isApproved,
+          lotoVerification,
           approvedAt: activeBaseRecord?.approvedAt,
           approvedBy: activeBaseRecord?.approvedBy,
           createdAt: activeBaseRecord?.createdAt,
@@ -425,6 +459,7 @@ export const EntryWizardModal: React.FC<EntryWizardModalProps> = ({
       subOrders,
       revision,
       isApproved,
+      lotoVerification,
       existingRecords,
     ]
   );
@@ -498,6 +533,9 @@ export const EntryWizardModal: React.FC<EntryWizardModalProps> = ({
     setSafetyNote(recoveredDraft.safetyNote || '');
     setCustomFields(Array.isArray(recoveredDraft.customFields) ? recoveredDraft.customFields : []);
     setSubOrders(Array.isArray(recoveredDraft.subOrders) ? recoveredDraft.subOrders : []);
+    if (recoveredDraft.lotoVerification) {
+      setLotoVerification(recoveredDraft.lotoVerification);
+    }
     setRecoveredDraft(null);
   };
 
@@ -567,6 +605,17 @@ export const EntryWizardModal: React.FC<EntryWizardModalProps> = ({
       return;
     }
 
+    if (isApproved && !lotoGateEvaluation.allowed) {
+      setValidationError(
+        lotoGateEvaluation.reason ||
+          'Consignation LOTO incomplète : cochez les 3 points LOTO avant d’approuver le rapport.'
+      );
+      const workIdx = steps.findIndex((s) => s.id === 'work');
+      if (workIdx >= 0) setStepIndex(workIdx);
+      scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
     skipAutosaveRef.current = true;
     try {
       localStorage.removeItem(DRAFT_STORAGE_KEY);
@@ -595,6 +644,7 @@ export const EntryWizardModal: React.FC<EntryWizardModalProps> = ({
         subOrders,
         revision,
         isApproved,
+        lotoVerification,
         approvedAt: activeBaseRecord?.approvedAt,
         approvedBy: activeBaseRecord?.approvedBy,
         createdAt: activeBaseRecord?.createdAt,
@@ -1086,6 +1136,12 @@ export const EntryWizardModal: React.FC<EntryWizardModalProps> = ({
                     onChangeSafetyNote={setSafetyNote}
                     isApproved={isApproved}
                     onChangeIsApproved={setIsApproved}
+                    lotoRequired={lotoRequired}
+                    lotoVerification={lotoVerification}
+                    onChangeLotoVerification={setLotoVerification}
+                    lotoBlockingReason={
+                      !lotoGateEvaluation.allowed ? lotoGateEvaluation.reason : null
+                    }
                     actionsLabel={labels.actionsLabel}
                     actionsPlaceholder={labels.actionsPlaceholder}
                     recoLabel={labels.recoLabel}

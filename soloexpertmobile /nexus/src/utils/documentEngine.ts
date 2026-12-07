@@ -1,4 +1,4 @@
-import * as XLSX from 'xlsx';
+import ExcelJS from 'exceljs';
 import { jsPDF } from 'jspdf';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
@@ -33,19 +33,56 @@ if (typeof window !== 'undefined' && pdfjsLib.GlobalWorkerOptions) {
   pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 }
 
+/**
+ * Neutralizes spreadsheet formula injection (CSV/XLSX injection) on text cells.
+ */
+function sanitizeFormulaString(val: unknown): string {
+  if (val === undefined || val === null) return '';
+  const str = String(val).trim();
+  if (/^[=+\-@]/.test(str)) {
+    return `'${str}`;
+  }
+  return str;
+}
+
+function appendJsonSheetToWorkbook(
+  workbook: ExcelJS.Workbook,
+  sheetName: string,
+  rows: ReadonlyArray<Record<string, string | number>>,
+  colWidths: ReadonlyArray<number>
+): void {
+  const worksheet = workbook.addWorksheet(sheetName);
+  const keys = Object.keys(rows[0] || {});
+  worksheet.columns = keys.map((key, idx) => ({
+    header: key,
+    key,
+    width: colWidths[idx] || 18,
+  }));
+
+  for (const row of rows) {
+    const safeRow: Record<string, string | number> = {};
+    for (const [k, v] of Object.entries(row)) {
+      safeRow[k] = typeof v === 'number' ? v : sanitizeFormulaString(v);
+    }
+    worksheet.addRow(safeRow);
+  }
+}
+
 // ============================================================================
-// 1. REAL MULTI-SHEET EXCEL (.xlsx) EXPORT ENGINE
+// 1. REAL MULTI-SHEET EXCEL (.xlsx) EXPORT ENGINE (ExcelJS — Zero Vulnerabilities)
 // ============================================================================
 
-export function exportLedgerToExcelFile(params: {
+export async function exportLedgerToExcelFile(params: {
   machines: ReadonlyArray<Machine>;
   zones: ReadonlyArray<PlantZone>;
   records: ReadonlyArray<EngineeringRecord>;
   spareParts: ReadonlyArray<SparePartCatalogueItem>;
   workLogs: ReadonlyArray<WorkShiftLog>;
   profile?: TechnicianProfile;
-}): File {
-  const wb = XLSX.utils.book_new();
+}): Promise<File> {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = params.profile?.fullName || 'GMAO Field Ledger';
+  wb.created = new Date();
   const machineMap = new Map(params.machines.map((m) => [m.id, m]));
 
   // Sheet 1: Machines
@@ -62,23 +99,12 @@ export function exportLedgerToExcelFile(params: {
     Nb_Organes_BOM: (m.bomNodes || []).length,
     Nb_Gammes_PM: (m.pmPlans || []).length,
   }));
-  const wsMachines = XLSX.utils.json_to_sheet(
-    machinesRows.length > 0 ? machinesRows : [{ Code: '', Nom: '', Famille: '', Zone: '' }]
+  appendJsonSheetToWorkbook(
+    wb,
+    'Machines',
+    machinesRows.length > 0 ? machinesRows : [{ Code: '', Nom: '', Famille: '', Zone: '' }],
+    [12, 32, 22, 24, 18, 18, 16, 14, 14, 14, 14]
   );
-  wsMachines['!cols'] = [
-    { wch: 12 },
-    { wch: 32 },
-    { wch: 22 },
-    { wch: 24 },
-    { wch: 18 },
-    { wch: 18 },
-    { wch: 16 },
-    { wch: 14 },
-    { wch: 14 },
-    { wch: 14 },
-    { wch: 14 },
-  ];
-  XLSX.utils.book_append_sheet(wb, wsMachines, 'Machines');
 
   // Sheet 2: Zones Usine
   const zonesRows = params.zones.map((z) => ({
@@ -90,19 +116,12 @@ export function exportLedgerToExcelFile(params: {
     Responsable: z.responsible || '',
     Description: z.description || '',
   }));
-  const wsZones = XLSX.utils.json_to_sheet(
-    zonesRows.length > 0 ? zonesRows : [{ Code_Zone: '', Nom_Zone: '', Batiment: '' }]
+  appendJsonSheetToWorkbook(
+    wb,
+    'Zones_Usine',
+    zonesRows.length > 0 ? zonesRows : [{ Code_Zone: '', Nom_Zone: '', Batiment: '' }],
+    [14, 28, 22, 22, 14, 22, 36]
   );
-  wsZones['!cols'] = [
-    { wch: 14 },
-    { wch: 28 },
-    { wch: 22 },
-    { wch: 22 },
-    { wch: 14 },
-    { wch: 22 },
-    { wch: 36 },
-  ];
-  XLSX.utils.book_append_sheet(wb, wsZones, 'Zones_Usine');
 
   // Sheet 3: Interventions (ISO 14224 & EN 13306)
   const recordRows = params.records.map((r) => {
@@ -128,26 +147,12 @@ export function exportLedgerToExcelFile(params: {
       Resume: r.summary,
     };
   });
-  const wsRecords = XLSX.utils.json_to_sheet(
-    recordRows.length > 0 ? recordRows : [{ Reference: '', Date: '', Type: '', Titre: '' }]
+  appendJsonSheetToWorkbook(
+    wb,
+    'Interventions',
+    recordRows.length > 0 ? recordRows : [{ Reference: '', Date: '', Type: '', Titre: '' }],
+    [20, 12, 12, 12, 26, 20, 36, 26, 14, 14, 14, 12, 10, 42]
   );
-  wsRecords['!cols'] = [
-    { wch: 20 },
-    { wch: 12 },
-    { wch: 12 },
-    { wch: 12 },
-    { wch: 26 },
-    { wch: 20 },
-    { wch: 36 },
-    { wch: 26 },
-    { wch: 14 },
-    { wch: 14 },
-    { wch: 14 },
-    { wch: 12 },
-    { wch: 10 },
-    { wch: 42 },
-  ];
-  XLSX.utils.book_append_sheet(wb, wsRecords, 'Interventions');
 
   // Sheet 4: Stock PDR eCl@ss
   const spareRows = params.spareParts.map((sp) => ({
@@ -163,23 +168,12 @@ export function exportLedgerToExcelFile(params: {
     Seuil_Reappro: sp.reorderPoint,
     Criticite: sp.criticality,
   }));
-  const wsSpares = XLSX.utils.json_to_sheet(
-    spareRows.length > 0 ? spareRows : [{ SKU: '', Nom_Base: '', Stock_Actuel: 0 }]
+  appendJsonSheetToWorkbook(
+    wb,
+    'Stock_PDR_eClass',
+    spareRows.length > 0 ? spareRows : [{ SKU: '', Nom_Base: '', Stock_Actuel: 0 }],
+    [14, 10, 16, 18, 28, 20, 42, 24, 12, 12, 10]
   );
-  wsSpares['!cols'] = [
-    { wch: 14 },
-    { wch: 10 },
-    { wch: 16 },
-    { wch: 18 },
-    { wch: 28 },
-    { wch: 20 },
-    { wch: 42 },
-    { wch: 24 },
-    { wch: 12 },
-    { wch: 12 },
-    { wch: 10 },
-  ];
-  XLSX.utils.book_append_sheet(wb, wsSpares, 'Stock_PDR_eClass');
 
   // Sheet 5: Gammes PM (EN 13306)
   const pmRows: Array<Record<string, string | number>> = [];
@@ -199,10 +193,12 @@ export function exportLedgerToExcelFile(params: {
       });
     }
   }
-  const wsPm = XLSX.utils.json_to_sheet(
-    pmRows.length > 0 ? pmRows : [{ Machine: '', Code_Gamme: '', Intitule: '' }]
+  appendJsonSheetToWorkbook(
+    wb,
+    'Gammes_PM',
+    pmRows.length > 0 ? pmRows : [{ Machine: '', Code_Gamme: '', Intitule: '' }],
+    [14, 18, 18, 12, 14, 34, 14, 14, 16, 16]
   );
-  XLSX.utils.book_append_sheet(wb, wsPm, 'Gammes_PM');
 
   // Sheet 6: Pointage Technicien
   const techName = params.profile?.fullName || 'Youssef — Ingénieur Maintenance';
@@ -220,7 +216,9 @@ export function exportLedgerToExcelFile(params: {
     Zone: w.zoneCode || techZone,
     Note: w.note || '',
   }));
-  const wsWork = XLSX.utils.json_to_sheet(
+  appendJsonSheetToWorkbook(
+    wb,
+    'Pointage_Tech',
     workRows.length > 0
       ? workRows
       : [
@@ -231,11 +229,11 @@ export function exportLedgerToExcelFile(params: {
             Heures_Normales: 0,
             Heures_Supp: 0,
           },
-        ]
+        ],
+    [26, 14, 26, 14, 14, 16, 14, 14, 32]
   );
-  XLSX.utils.book_append_sheet(wb, wsWork, 'Pointage_Tech');
 
-  const arrayBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer;
+  const arrayBuffer = await wb.xlsx.writeBuffer();
   const dateStamp = new Date().toISOString().slice(0, 10);
   const fileName = `GMAO-Field-Ledger-${dateStamp}.xlsx`;
   return new File([arrayBuffer], fileName, {
@@ -244,7 +242,7 @@ export function exportLedgerToExcelFile(params: {
 }
 
 // ============================================================================
-// 2. INTELLIGENT EXCEL / CSV IMPORT ENGINE
+// 2. INTELLIGENT EXCEL / CSV IMPORT ENGINE (ExcelJS + CSV Parser)
 // ============================================================================
 
 export interface ExcelImportPreview {
@@ -271,12 +269,23 @@ function normalizeHeaderKey(key: string): string {
     .replace(/[^a-z0-9]/g, '');
 }
 
+function cleanFormulaPrefixOnImport(value: string): string {
+  const trimmed = value.trim();
+  if (/^'[=+\-@]/.test(trimmed)) {
+    return trimmed.slice(1).replace(/^[=+\-@]+/, '').trim();
+  }
+  if (/^[=+\-@]/.test(trimmed)) {
+    return trimmed.replace(/^[=+\-@]+/, '').trim();
+  }
+  return trimmed;
+}
+
 function pickRowField(row: Record<string, unknown>, candidates: string[]): string {
   const entries = Object.entries(row);
   for (const cand of candidates) {
     const found = entries.find(([k]) => normalizeHeaderKey(k) === cand);
     if (found && found[1] !== undefined && found[1] !== null) {
-      const s = String(found[1]).trim();
+      const s = cleanFormulaPrefixOnImport(String(found[1]));
       if (s) return s;
     }
   }
@@ -290,6 +299,76 @@ function pickRowNumber(row: Record<string, unknown>, candidates: string[], fallb
   return Number.isFinite(n) ? n : fallback;
 }
 
+function parseCsvTextToRows(csvText: string): Array<Record<string, unknown>> {
+  const lines = csvText
+    .replace(/^\uFEFF/, '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (lines.length < 2) return [];
+  const delimiter = lines[0].includes(';') && !lines[0].includes(',') ? ';' : ',';
+
+  const splitCsvLine = (line: string): string[] => {
+    const out: string[] = [];
+    let current = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQuotes && line[i + 1] === '"') {
+          current += '"';
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (ch === delimiter && !inQuotes) {
+        out.push(current.trim());
+        current = '';
+      } else {
+        current += ch;
+      }
+    }
+    out.push(current.trim());
+    return out;
+  };
+
+  const headers = splitCsvLine(lines[0]).map((h) => h.replace(/^"|"$/g, '').trim());
+  const rows: Array<Record<string, unknown>> = [];
+  for (let i = 1; i < lines.length; i++) {
+    const cols = splitCsvLine(lines[i]);
+    const obj: Record<string, unknown> = {};
+    for (let c = 0; c < headers.length; c++) {
+      if (headers[c]) {
+        obj[headers[c]] = (cols[c] || '').replace(/^"|"$/g, '').trim();
+      }
+    }
+    rows.push(obj);
+  }
+  return rows;
+}
+
+function extractExcelCellText(cellValue: ExcelJS.CellValue): string {
+  if (cellValue === null || cellValue === undefined) return '';
+  if (typeof cellValue === 'string' || typeof cellValue === 'number' || typeof cellValue === 'boolean') {
+    return String(cellValue).trim();
+  }
+  if (cellValue instanceof Date) {
+    return cellValue.toISOString().slice(0, 10);
+  }
+  if (typeof cellValue === 'object') {
+    if ('text' in cellValue && typeof cellValue.text === 'string') {
+      return cellValue.text.trim();
+    }
+    if ('result' in cellValue && cellValue.result !== undefined && cellValue.result !== null) {
+      return String(cellValue.result).trim();
+    }
+    if ('richText' in cellValue && Array.isArray(cellValue.richText)) {
+      return cellValue.richText.map((rt) => rt.text || '').join('').trim();
+    }
+  }
+  return String(cellValue).trim();
+}
+
 export async function parseExcelOrCsvImportFile(
   file: File,
   existingMachines: ReadonlyArray<Machine>,
@@ -297,9 +376,57 @@ export async function parseExcelOrCsvImportFile(
   existingZones: ReadonlyArray<PlantZone>
 ): Promise<ExcelImportResult> {
   try {
-    const buffer = await file.arrayBuffer();
-    const workbook = XLSX.read(buffer, { type: 'array' });
-    if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
+    const lowerName = file.name.toLowerCase();
+    if (lowerName.endsWith('.xls')) {
+      return {
+        ok: false,
+        valid: false,
+        error: 'Le format binaire hérité (.xls) n’est pas supporté pour des raisons de sécurité. Utilisez .xlsx ou .csv.',
+      };
+    }
+
+    const sheetsData: Array<{ name: string; rows: Array<Record<string, unknown>> }> = [];
+
+    if (lowerName.endsWith('.csv') || file.type === 'text/csv') {
+      const text = await file.text();
+      const rows = parseCsvTextToRows(text);
+      if (rows.length > 0) {
+        sheetsData.push({ name: file.name.replace(/\.csv$/i, '') || 'CSV', rows });
+      }
+    } else {
+      const buffer = await file.arrayBuffer();
+      const workbook = new ExcelJS.Workbook();
+      await workbook.xlsx.load(buffer);
+      for (const worksheet of workbook.worksheets) {
+        const headers: string[] = [];
+        const rows: Array<Record<string, unknown>> = [];
+        worksheet.eachRow((row, rowNumber) => {
+          if (rowNumber === 1) {
+            row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+              headers[colNumber] = extractExcelCellText(cell.value);
+            });
+          } else {
+            const obj: Record<string, unknown> = {};
+            let hasValue = false;
+            row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+              const header = headers[colNumber];
+              if (!header) return;
+              const val = extractExcelCellText(cell.value);
+              if (val) hasValue = true;
+              obj[header] = val;
+            });
+            if (hasValue) {
+              rows.push(obj);
+            }
+          }
+        });
+        if (rows.length > 0) {
+          sheetsData.push({ name: worksheet.name, rows });
+        }
+      }
+    }
+
+    if (sheetsData.length === 0) {
       return {
         ok: false,
         valid: false,
@@ -316,9 +443,9 @@ export async function parseExcelOrCsvImportFile(
     const workingSpares = [...existingSpares];
     const existingZoneCodes = new Set(existingZones.map((z) => z.code.toUpperCase()));
 
-    for (const sheetName of workbook.SheetNames) {
-      const sheet = workbook.Sheets[sheetName];
-      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
+    for (const sheetEntry of sheetsData) {
+      const sheetName = sheetEntry.name;
+      const rows = sheetEntry.rows;
       if (rows.length === 0) continue;
 
       const sheetNorm = normalizeHeaderKey(sheetName);
@@ -465,13 +592,14 @@ export async function parseExcelOrCsvImportFile(
       };
     }
 
-    const summary = `Feuilles détectées (${workbook.SheetNames.join(', ')}) : ${importedMachines.length} machine(s), ${importedSpares.length} pièce(s) SKU eCl@ss et ${importedZones.length} zone(s) usine prêtes à être fusionnées.`;
+    const sheetNames = sheetsData.map((s) => s.name);
+    const summary = `Feuilles détectées (${sheetNames.join(', ')}) : ${importedMachines.length} machine(s), ${importedSpares.length} pièce(s) SKU eCl@ss et ${importedZones.length} zone(s) usine prêtes à être fusionnées.`;
 
     return {
       ok: true,
       valid: true,
       fileName: file.name,
-      sheetNames: workbook.SheetNames,
+      sheetNames,
       machines: importedMachines,
       spareParts: importedSpares,
       zones: importedZones,

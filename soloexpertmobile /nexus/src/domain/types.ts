@@ -67,7 +67,50 @@ export type AuditActionType =
   | 'DOCUMENT_DELETED'
   | 'PROFILE_UPDATED'
   | 'PEER_SYNC_IMPORTED'
-  | 'EXCEL_IMPORTED';
+  | 'EXCEL_IMPORTED'
+  | 'STOCK_MOVED'
+  | 'BASE_EMPTIED'
+  | 'NEXUS_BRIDGE_SYNCED';
+
+export interface LotoVerification {
+  required?: boolean;
+  energyIsolated: boolean; // Coupure des sources d'énergie (380V AC / 48V DC / Hydraulique)
+  padlocked?: boolean; // Pose cadenas personnel nominatif & pancarte LOTO
+  padlockApplied?: boolean;
+  vatZeroChecked?: boolean; // Vérification d'Absence de Tension (VAT 0.0V) / Purge 0 bar
+  vatZeroVerified?: boolean;
+  lockCode?: string;
+  verifiedBy?: string;
+  verifiedAt?: string;
+}
+
+export type StockMovementKind =
+  | 'ENTREE'
+  | 'SORTIE'
+  | 'AJUSTEMENT'
+  | 'SORTIE_OT'
+  | 'SORTIE_PM'
+  | 'ENTREE_MAGASIN'
+  | 'RCA_CONSUME'
+  | 'PM_CONSUME'
+  | 'MANUAL_ADJUST';
+
+export interface StockMovementEntry {
+  id: string;
+  sku: string;
+  kind: StockMovementKind;
+  delta?: number;
+  deltaQty?: number;
+  previousQty?: number;
+  nextQty?: number;
+  qtyAfter?: number;
+  targetCode?: string; // e.g. GMAO-RPT-2026-001 or PM-MTR-MON-01 or MANUAL
+  reason?: string;
+  recordRef?: string;
+  machineCode?: string;
+  actor: string;
+  timestamp: string;
+}
 
 export interface AuditLogEntry {
   id: string;
@@ -103,6 +146,7 @@ export interface SparePartCatalogueItem {
   reorderPoint: number;
   criticality: CriticalityClass;
   linkedMachineTags: string[]; // Functional location tags using this SKU
+  rev?: number;
 }
 
 export interface MachineBomNode {
@@ -158,6 +202,7 @@ export interface Machine {
   lastMeterUpdatedAt?: string; // ISO timestamp
   bomNodes?: MachineBomNode[];
   pmPlans?: MachinePmPlanItem[];
+  rev?: number; // Monotonic revision counter for conflict-safe LWW sync
   createdAt: string;
   updatedAt: string;
 }
@@ -226,9 +271,11 @@ export interface EngineeringRecord {
   actions: string;
   recommendations: string;
   safetyNote?: string;
+  lotoVerification?: LotoVerification; // Mandatory 3-point LOTO Consignation gate before approval on hazardous interventions
   customFields: CustomField[];
   subOrders?: InterventionSubOrder[]; // EN 13306 / ISO 55000 Controlled Holds & Sub-Orders (PR / BR / SORT-EXT)
   revision?: number; // Default 1; incremented when creating a revision from an approved record
+  rev?: number; // Monotonic sync revision counter
   isApproved?: boolean; // Read-only once approved; editing spawns a new Revision (Rev. N+1)
   approvedAt?: string; // ISO-8601 timestamp
   approvedBy?: string; // Approver / Engineer signature
@@ -244,6 +291,7 @@ export interface LedgerBackupPayload {
   records: EngineeringRecord[];
   spareParts?: SparePartCatalogueItem[];
   auditLogs?: AuditLogEntry[];
+  stockMovements?: StockMovementEntry[];
   zones?: PlantZone[];
   techNotes?: TechKnowledgeNote[];
   workLogs?: WorkShiftLog[];

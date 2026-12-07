@@ -6,21 +6,25 @@
  */
 
 self.addEventListener('push', (event) => {
+  const scopeUrl = new URL(self.registration.scope || '/', self.location.origin);
+  const scopeBasePath = scopeUrl.pathname.endsWith('/') ? scopeUrl.pathname : `${scopeUrl.pathname}/`;
   let payload = {
     title: 'GMAO Field Ledger — Maintenance',
     body: 'Nouvelle alerte préventive ou ordre de travail à consulter.',
     tag: 'gmao-alert',
-    url: '/?tab=preventive',
+    url: `${scopeBasePath}?tab=preventive`,
   };
 
   if (event.data) {
     try {
       const parsed = event.data.json();
+      const candidateUrl = typeof parsed.url === 'string' ? parsed.url.trim() : '';
+      const isSafeRelative = candidateUrl.startsWith('/') && !candidateUrl.startsWith('//');
       payload = {
         title: typeof parsed.title === 'string' && parsed.title.trim() ? parsed.title : payload.title,
         body: typeof parsed.body === 'string' && parsed.body.trim() ? parsed.body : payload.body,
         tag: typeof parsed.tag === 'string' && parsed.tag.trim() ? parsed.tag : payload.tag,
-        url: typeof parsed.url === 'string' && parsed.url.startsWith('/') ? parsed.url : payload.url,
+        url: isSafeRelative ? candidateUrl : payload.url,
       };
     } catch {
       const text = event.data.text();
@@ -31,8 +35,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: '/pwa-192x192.png',
-      badge: '/pwa-192x192.png',
+      icon: `${scopeBasePath}pwa-192x192.png`,
+      badge: `${scopeBasePath}pwa-192x192.png`,
       tag: payload.tag,
       vibrate: [120, 60, 120],
       renotify: true,
@@ -43,15 +47,18 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  const scopeUrl = new URL(self.registration.scope || '/', self.location.origin);
+  const scopeBasePath = scopeUrl.pathname.endsWith('/') ? scopeUrl.pathname : `${scopeUrl.pathname}/`;
   const rawUrl =
     event.notification &&
     event.notification.data &&
     typeof event.notification.data.url === 'string'
-      ? event.notification.data.url
-      : '/?tab=preventive';
+      ? event.notification.data.url.trim()
+      : `${scopeBasePath}?tab=preventive`;
 
-  // Enforce same-origin relative path to prevent open redirects
-  const safePath = rawUrl.startsWith('/') ? rawUrl : '/';
+  // Enforce strict same-origin single-slash relative path (reject protocol-relative "//evil.tld")
+  const safePath =
+    rawUrl.startsWith('/') && !rawUrl.startsWith('//') ? rawUrl : scopeBasePath;
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {

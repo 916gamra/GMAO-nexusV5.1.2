@@ -5,6 +5,7 @@ import {
   EngineeringRecord,
   IsoPmActivityCode,
   LocalPeerSyncConfig,
+  LotoVerification,
   Machine,
   MachineConditionType,
   MachineDocCategory,
@@ -17,6 +18,8 @@ import {
   ReceivedPeerInboxItem,
   SparePartCatalogueItem,
   SparePartDomainPrefix,
+  StockMovementEntry,
+  StockMovementKind,
   TechKnowledgeNote,
   TechnicianProfile,
   WorkShiftLog,
@@ -31,6 +34,11 @@ import {
   SEED_ZONES,
 } from '../domain/profileAndZonesLogic';
 import { createAuditLogEntry, mergeLedgerData } from '../domain/ledgerLogic';
+import { evaluateLotoGate } from '../domain/lotoGate';
+import {
+  readSoloBridgePayloadFromStorage,
+  translateNexusBridgeToFieldLedger,
+} from '../domain/soloNexusBridge';
 import {
   adjustSparePartStockQty,
   buildCustomMachinePmPlan,
@@ -50,6 +58,7 @@ import {
 import {
   deleteMachineDocumentRecord,
   loadLedgerData,
+  markEmptyFactoryMode,
   persistLedgerData,
   PersistentStorageDiagnostics,
   requestAndInspectPersistentStorage,
@@ -61,15 +70,14 @@ import { PeerNetworkClient, PeerSyncSnapshot } from '../platform/peerNetworkClie
 import { normalizeSyncChannelCode } from '../domain/peerSyncProtocol';
 
 export function useLedgerStore() {
-  const [rawMachines, setRawMachines] = useState<Machine[]>(SEED_MACHINES);
-  const [records, setRecords] = useState<EngineeringRecord[]>(SEED_RECORDS);
-  const [spareParts, setSpareParts] = useState<SparePartCatalogueItem[]>(
-    INITIAL_SPARE_PARTS_CATALOGUE
-  );
+  const [rawMachines, setRawMachines] = useState<Machine[]>([]);
+  const [records, setRecords] = useState<EngineeringRecord[]>([]);
+  const [spareParts, setSpareParts] = useState<SparePartCatalogueItem[]>([]);
+  const [stockMovements, setStockMovements] = useState<StockMovementEntry[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
-  const [zones, setZones] = useState<PlantZone[]>(SEED_ZONES);
-  const [techNotes, setTechNotes] = useState<TechKnowledgeNote[]>(SEED_TECH_NOTES);
-  const [workLogs, setWorkLogs] = useState<WorkShiftLog[]>(SEED_WORK_LOGS);
+  const [zones, setZones] = useState<PlantZone[]>([]);
+  const [techNotes, setTechNotes] = useState<TechKnowledgeNote[]>([]);
+  const [workLogs, setWorkLogs] = useState<WorkShiftLog[]>([]);
   const [profile, setProfile] = useState<TechnicianProfile>(DEFAULT_TECHNICIAN_PROFILE);
   const [localSyncConfig, setLocalSyncConfig] = useState<LocalPeerSyncConfig>(
     DEFAULT_LOCAL_SYNC_CONFIG
@@ -113,6 +121,7 @@ export function useLedgerStore() {
   const machinesRef = useRef<Machine[]>(machines);
   const recordsRef = useRef<EngineeringRecord[]>(records);
   const sparePartsRef = useRef<SparePartCatalogueItem[]>(spareParts);
+  const stockMovementsRef = useRef<StockMovementEntry[]>(stockMovements);
   const auditLogsRef = useRef<AuditLogEntry[]>(auditLogs);
   const zonesRef = useRef<PlantZone[]>(zones);
   const techNotesRef = useRef<TechKnowledgeNote[]>(techNotes);
@@ -121,16 +130,31 @@ export function useLedgerStore() {
   const localSyncConfigRef = useRef<LocalPeerSyncConfig>(localSyncConfig);
   const documentsMetaRef = useRef<MachineDocumentMeta[]>(documentsMeta);
 
-  machinesRef.current = machines;
-  recordsRef.current = records;
-  sparePartsRef.current = spareParts;
-  auditLogsRef.current = auditLogs;
-  zonesRef.current = zones;
-  techNotesRef.current = techNotes;
-  workLogsRef.current = workLogs;
-  profileRef.current = profile;
-  localSyncConfigRef.current = localSyncConfig;
-  documentsMetaRef.current = documentsMeta;
+  useEffect(() => {
+    machinesRef.current = machines;
+    recordsRef.current = records;
+    sparePartsRef.current = spareParts;
+    stockMovementsRef.current = stockMovements;
+    auditLogsRef.current = auditLogs;
+    zonesRef.current = zones;
+    techNotesRef.current = techNotes;
+    workLogsRef.current = workLogs;
+    profileRef.current = profile;
+    localSyncConfigRef.current = localSyncConfig;
+    documentsMetaRef.current = documentsMeta;
+  }, [
+    machines,
+    records,
+    spareParts,
+    stockMovements,
+    auditLogs,
+    zones,
+    techNotes,
+    workLogs,
+    profile,
+    localSyncConfig,
+    documentsMeta,
+  ]);
 
   const refreshStorageDiagnostics = useCallback(async () => {
     const diag = await requestAndInspectPersistentStorage();
@@ -262,6 +286,7 @@ export function useLedgerStore() {
       setRecords(data.records);
       setAuditLogs(data.auditLogs);
       setSpareParts(data.spareParts);
+      setStockMovements(data.stockMovements || []);
       setZones(data.zones);
       setTechNotes(data.techNotes);
       setWorkLogs(data.workLogs);
@@ -303,6 +328,7 @@ export function useLedgerStore() {
       nextAuditLogs: AuditLogEntry[] = auditLogsRef.current,
       nextSpareParts: SparePartCatalogueItem[] = sparePartsRef.current,
       extras?: {
+        stockMovements?: StockMovementEntry[];
         zones?: PlantZone[];
         techNotes?: TechKnowledgeNote[];
         workLogs?: WorkShiftLog[];
@@ -313,6 +339,7 @@ export function useLedgerStore() {
       const enrichedMachines = nextMachines.map((m) =>
         ensureMachineBomAndPmInitialized(m, nextRecords)
       );
+      const nextStockMovements = extras?.stockMovements ?? stockMovementsRef.current;
       const nextZones = extras?.zones ?? zonesRef.current;
       const nextTechNotes = extras?.techNotes ?? techNotesRef.current;
       const nextWorkLogs = extras?.workLogs ?? workLogsRef.current;
@@ -323,6 +350,7 @@ export function useLedgerStore() {
       recordsRef.current = nextRecords;
       auditLogsRef.current = nextAuditLogs;
       sparePartsRef.current = nextSpareParts;
+      stockMovementsRef.current = nextStockMovements;
       zonesRef.current = nextZones;
       techNotesRef.current = nextTechNotes;
       workLogsRef.current = nextWorkLogs;
@@ -333,6 +361,7 @@ export function useLedgerStore() {
       setRecords(nextRecords);
       setAuditLogs(nextAuditLogs);
       setSpareParts(nextSpareParts);
+      setStockMovements(nextStockMovements);
       setZones(nextZones);
       setTechNotes(nextTechNotes);
       setWorkLogs(nextWorkLogs);
@@ -345,6 +374,7 @@ export function useLedgerStore() {
         nextAuditLogs,
         nextSpareParts,
         {
+          stockMovements: nextStockMovements,
           zones: nextZones,
           techNotes: nextTechNotes,
           workLogs: nextWorkLogs,
@@ -385,6 +415,7 @@ export function useLedgerStore() {
         auditLogsRef.current,
         nextParts,
         {
+          stockMovements: stockMovementsRef.current,
           zones: zonesRef.current,
           techNotes: techNotesRef.current,
           workLogs: workLogsRef.current,
@@ -466,20 +497,37 @@ export function useLedgerStore() {
       const previous = currentRecords.find((r) => r.id === savedRecord.id);
       const exists = Boolean(previous);
 
-      const nextRecords = exists
-        ? currentRecords.map((r) => (r.id === savedRecord.id ? savedRecord : r))
-        : [savedRecord, ...currentRecords];
+      // LOTO Safety Gate: Prevent saving as approved if LOTO verification is required but incomplete
+      let effectiveRecord = savedRecord;
+      if (effectiveRecord.isApproved) {
+        const lotoCheck = evaluateLotoGate(effectiveRecord);
+        if (!lotoCheck.allowed) {
+          effectiveRecord = {
+            ...effectiveRecord,
+            isApproved: false,
+            approvedAt: undefined,
+            approvedBy: undefined,
+          };
+        }
+      }
 
-      const targetMachine = machinesRef.current.find((m) => m.id === savedRecord.machineId);
+      const nextRecords = exists
+        ? currentRecords.map((r) => (r.id === effectiveRecord.id ? effectiveRecord : r))
+        : [effectiveRecord, ...currentRecords];
+
+      const targetMachine = machinesRef.current.find((m) => m.id === effectiveRecord.machineId);
       const machineCode = targetMachine?.code || 'N/A';
 
       // Reverse Engineering: link any consumed spare part SKUs in RCA rows to the Functional Location Tag
       let nextParts = sparePartsRef.current;
-      if (savedRecord.type === 'corrective' && savedRecord.rca?.length > 0) {
+      const newMovements: StockMovementEntry[] = [];
+      const newAudits: AuditLogEntry[] = [];
+
+      if (effectiveRecord.type === 'corrective' && effectiveRecord.rca?.length > 0) {
         let partsChanged = false;
         const candidateParts = sparePartsRef.current.map((sp) => {
           let updatedSp = sp;
-          for (const row of savedRecord.rca) {
+          for (const row of effectiveRecord.rca) {
             if (row.sparePartSku === sp.sku) {
               const tagToLink = row.bomNodeTag || `${machineCode}-PWR`;
               if (!updatedSp.linkedMachineTags.includes(tagToLink)) {
@@ -490,11 +538,36 @@ export function useLedgerStore() {
                 partsChanged = true;
               }
               if (!exists && row.sparePartQty && row.sparePartQty > 0) {
+                const prevQty = updatedSp.stockQty;
+                const nextQty = Math.max(0, prevQty - row.sparePartQty);
                 updatedSp = {
                   ...updatedSp,
-                  stockQty: Math.max(0, updatedSp.stockQty - row.sparePartQty),
+                  stockQty: nextQty,
                 };
                 partsChanged = true;
+                const nowIso = new Date().toISOString();
+                newMovements.push({
+                  id: `mov_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                  sku: sp.sku,
+                  kind: 'SORTIE',
+                  delta: -(prevQty - nextQty),
+                  previousQty: prevQty,
+                  nextQty,
+                  actor: effectiveRecord.technician || formatTechnicianSignature(profileRef.current),
+                  reason: `Consommation RCA ${effectiveRecord.refNumber} (${tagToLink})`,
+                  recordRef: effectiveRecord.refNumber,
+                  machineCode,
+                  timestamp: nowIso,
+                });
+                newAudits.push(
+                  createAuditLogEntry({
+                    actor: effectiveRecord.technician,
+                    action: 'STOCK_MOVED',
+                    targetCode: `${sp.sku} · ${machineCode}`,
+                    summary: `Sortie stock RCA (${effectiveRecord.refNumber}) : -${row.sparePartQty} sur SKU ${sp.sku} (${prevQty} ➔ ${nextQty}).`,
+                    nowIso,
+                  })
+                );
               }
             }
           }
@@ -506,61 +579,86 @@ export function useLedgerStore() {
         }
       }
 
-      const newAudits: AuditLogEntry[] = [];
       const isNewRevision =
-        exists && (savedRecord.revision || 1) > (previous?.revision || 1);
+        exists && (effectiveRecord.revision || 1) > (previous?.revision || 1);
 
       newAudits.push(
         createAuditLogEntry({
-          actor: savedRecord.technician,
+          actor: effectiveRecord.technician,
           action: isNewRevision
             ? 'RECORD_NEW_REVISION'
             : exists
             ? 'RECORD_UPDATED'
             : 'RECORD_CREATED',
-          targetCode: `${savedRecord.refNumber} (${machineCode})`,
+          targetCode: `${effectiveRecord.refNumber} (${machineCode})`,
           summary: isNewRevision
-            ? `Révision Rév. ${savedRecord.revision} enregistrée : ${savedRecord.title}`
-            : `${exists ? 'Mise à jour' : 'Création'} fiche [${savedRecord.status}] : ${savedRecord.title}`,
+            ? `Révision Rév. ${effectiveRecord.revision} enregistrée : ${effectiveRecord.title}`
+            : `${exists ? 'Mise à jour' : 'Création'} fiche [${effectiveRecord.status}] : ${effectiveRecord.title}`,
         })
       );
 
       if (
-        savedRecord.safetyNote &&
-        savedRecord.safetyNote !== (previous?.safetyNote || '')
+        effectiveRecord.safetyNote &&
+        effectiveRecord.safetyNote !== (previous?.safetyNote || '')
       ) {
         newAudits.push(
           createAuditLogEntry({
-            actor: savedRecord.technician,
+            actor: effectiveRecord.technician,
             action: 'LOTO_SAFETY_UPDATED',
-            targetCode: `${machineCode} · ${savedRecord.refNumber}`,
-            summary: `Consignation LOTO / HSE : ${savedRecord.safetyNote}`,
+            targetCode: `${machineCode} · ${effectiveRecord.refNumber}`,
+            summary: `Consignation LOTO / HSE : ${effectiveRecord.safetyNote}`,
           })
         );
       }
 
-      if (savedRecord.isApproved && !previous?.isApproved) {
+      if (effectiveRecord.isApproved && !previous?.isApproved) {
         newAudits.push(
           createAuditLogEntry({
-            actor: savedRecord.approvedBy || savedRecord.technician,
+            actor: effectiveRecord.approvedBy || effectiveRecord.technician,
             action: 'RECORD_APPROVED',
-            targetCode: `${savedRecord.refNumber} (Rév. ${savedRecord.revision || 1})`,
+            targetCode: `${effectiveRecord.refNumber} (Rév. ${effectiveRecord.revision || 1})`,
             summary: `Approbation et verrouillage officiel de la fiche technique.`,
           })
         );
       }
 
       const nextAuditLogs = [...newAudits, ...auditLogsRef.current].slice(0, 300);
-      await syncData(machinesRef.current, nextRecords, nextAuditLogs, nextParts);
+      const nextStockMovements =
+        newMovements.length > 0
+          ? [...newMovements, ...stockMovementsRef.current].slice(0, 500)
+          : stockMovementsRef.current;
+
+      await syncData(machinesRef.current, nextRecords, nextAuditLogs, nextParts, {
+        stockMovements: nextStockMovements,
+      });
       return exists;
     },
     [syncData]
   );
 
   const approveRecord = useCallback(
-    async (recordId: string, approverName?: string) => {
+    async (
+      recordId: string,
+      approverName?: string,
+      lotoOverride?: LotoVerification
+    ): Promise<{ ok: boolean; error?: string }> => {
       const target = recordsRef.current.find((r) => r.id === recordId);
-      if (!target || target.isApproved) return;
+      if (!target) return { ok: false, error: 'Fiche introuvable.' };
+      if (target.isApproved) return { ok: true };
+
+      const candidateRecord: EngineeringRecord = lotoOverride
+        ? { ...target, lotoVerification: lotoOverride }
+        : target;
+
+      const lotoCheck = evaluateLotoGate(candidateRecord);
+      if (!lotoCheck.allowed) {
+        return {
+          ok: false,
+          error:
+            lotoCheck.reason ||
+            'Consignation LOTO obligatoire non validée (Isolement + Cadenas + VAT 0V).',
+        };
+      }
 
       const nowIso = new Date().toISOString();
       const actor = (
@@ -570,11 +668,12 @@ export function useLedgerStore() {
         ''
       ).trim();
       const updatedRecord: EngineeringRecord = {
-        ...target,
+        ...candidateRecord,
         isApproved: true,
         approvedAt: nowIso,
         approvedBy: actor || target.technician,
         updatedAt: nowIso,
+        rev: (target.rev || target.revision || 1) + 1,
       };
 
       const nextRecords = recordsRef.current.map((r) =>
@@ -592,6 +691,7 @@ export function useLedgerStore() {
         auditEntry,
         ...auditLogsRef.current,
       ]);
+      return { ok: true };
     },
     [syncData]
   );
@@ -988,7 +1088,9 @@ export function useLedgerStore() {
   );
 
   const importPeerPacketRef = useRef(importPeerPacket);
-  importPeerPacketRef.current = importPeerPacket;
+  useEffect(() => {
+    importPeerPacketRef.current = importPeerPacket;
+  }, [importPeerPacket]);
 
   // Start real-time PeerNetworkClient (WebSocket + BroadcastChannel + Offline Outbox) once IndexedDB is loaded
   useEffect(() => {
@@ -1131,12 +1233,14 @@ export function useLedgerStore() {
       importedAuditLogs: AuditLogEntry[] = [],
       importedSpareParts: SparePartCatalogueItem[] = [],
       extras?: {
+        stockMovements?: StockMovementEntry[];
         zones?: PlantZone[];
         techNotes?: TechKnowledgeNote[];
         workLogs?: WorkShiftLog[];
         profile?: TechnicianProfile;
       }
     ) => {
+      markEmptyFactoryMode(false);
       const importAudit = createAuditLogEntry({
         actor: formatTechnicianSignature(profileRef.current),
         action: 'BACKUP_IMPORTED',
@@ -1155,6 +1259,10 @@ export function useLedgerStore() {
           [importAudit, ...importedAuditLogs],
           nextSpares,
           {
+            stockMovements:
+              extras?.stockMovements !== undefined
+                ? extras.stockMovements
+                : stockMovementsRef.current,
             zones: extras?.zones && extras.zones.length > 0 ? extras.zones : zonesRef.current,
             techNotes:
               extras?.techNotes && extras.techNotes.length > 0
@@ -1189,6 +1297,7 @@ export function useLedgerStore() {
   );
 
   const restoreSeedData = useCallback(async () => {
+    markEmptyFactoryMode(false);
     const resetAudit = createAuditLogEntry({
       actor: formatTechnicianSignature(profileRef.current),
       action: 'BACKUP_IMPORTED',
@@ -1201,6 +1310,7 @@ export function useLedgerStore() {
       [resetAudit],
       [...INITIAL_SPARE_PARTS_CATALOGUE],
       {
+        stockMovements: [],
         zones: [...SEED_ZONES],
         techNotes: [...SEED_TECH_NOTES],
         workLogs: [...SEED_WORK_LOGS],
@@ -1208,24 +1318,141 @@ export function useLedgerStore() {
     );
   }, [syncData]);
 
-  const updateSparePartStock = useCallback((sku: string, delta: number) => {
-    const nextParts = adjustSparePartStockQty(sparePartsRef.current, sku, delta);
-    sparePartsRef.current = nextParts;
-    setSpareParts(nextParts);
-    void persistLedgerData(
+  const clearAllForEmptyFactory = useCallback(async () => {
+    markEmptyFactoryMode(true);
+    const emptyAudit = createAuditLogEntry({
+      actor: formatTechnicianSignature(profileRef.current),
+      action: 'BASE_EMPTIED',
+      targetCode: 'USINE-VIDE',
+      summary: 'Réinitialisation base usine vide (0 machines, 0 fiches, 0 SKUs) — Aucune réinjection silencieuse.',
+    });
+    await syncData([], [], [emptyAudit], [], {
+      stockMovements: [],
+      zones: [],
+      techNotes: [],
+      workLogs: [],
+    });
+  }, [syncData]);
+
+  const importFromNexusSoloBridge = useCallback(async (): Promise<{
+    synced: boolean;
+    machineCount: number;
+    recordCount: number;
+    sparePartCount: number;
+  }> => {
+    const payload = readSoloBridgePayloadFromStorage();
+    if (!payload) {
+      return { synced: false, machineCount: 0, recordCount: 0, sparePartCount: 0 };
+    }
+    markEmptyFactoryMode(false);
+    const translated = translateNexusBridgeToFieldLedger(
+      payload,
       machinesRef.current,
       recordsRef.current,
-      auditLogsRef.current,
-      nextParts,
+      sparePartsRef.current,
+      zonesRef.current,
+      profileRef.current
+    );
+    const merged = mergeLedgerData(
+      machinesRef.current,
+      recordsRef.current,
+      translated.machines,
+      translated.records,
+      sparePartsRef.current,
+      translated.spareParts
+    );
+    const zoneMap = new Map(zonesRef.current.map((z) => [z.code, z]));
+    for (const z of translated.zones) {
+      zoneMap.set(z.code, z);
+    }
+    const bridgeAudit = createAuditLogEntry({
+      actor: formatTechnicianSignature(translated.profilePatch),
+      action: 'NEXUS_BRIDGE_SYNCED',
+      targetCode: 'SOLO-EXPERT-BRIDGE',
+      summary: `Synchronisation directe Nexus GMAO (Solo Expert) : ${translated.machines.length} machine(s), ${translated.records.length} fiche(s), ${translated.spareParts.length} SKU(s).`,
+    });
+    await syncData(
+      merged.machines,
+      merged.records,
+      [bridgeAudit, ...auditLogsRef.current].slice(0, 300),
+      merged.spareParts,
       {
-        zones: zonesRef.current,
-        techNotes: techNotesRef.current,
-        workLogs: workLogsRef.current,
-        profile: profileRef.current,
-        localSyncConfig: localSyncConfigRef.current,
+        zones: Array.from(zoneMap.values()),
+        profile: translated.profilePatch,
       }
     );
-  }, []);
+    return {
+      synced: true,
+      machineCount: translated.machines.length,
+      recordCount: translated.records.length,
+      sparePartCount: translated.spareParts.length,
+    };
+  }, [syncData]);
+
+  const updateSparePartStock = useCallback(
+    (sku: string, delta: number, reason?: string) => {
+      if (!delta) return;
+      const targetPart = sparePartsRef.current.find((sp) => sp.sku === sku);
+      const prevQty = targetPart?.stockQty ?? 0;
+      const nextParts = adjustSparePartStockQty(sparePartsRef.current, sku, delta);
+      const updatedPart = nextParts.find((sp) => sp.sku === sku);
+      const nextQty = updatedPart?.stockQty ?? prevQty;
+      const effectiveDelta = nextQty - prevQty;
+      if (effectiveDelta === 0) return;
+
+      const actor = formatTechnicianSignature(profileRef.current);
+      const nowIso = new Date().toISOString();
+      const kind: StockMovementKind = effectiveDelta > 0 ? 'ENTREE' : 'SORTIE';
+      const movEntry: StockMovementEntry = {
+        id: `mov_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        sku,
+        kind,
+        delta: effectiveDelta,
+        previousQty: prevQty,
+        nextQty,
+        actor,
+        reason:
+          reason ||
+          (effectiveDelta > 0
+            ? 'Réception / Entrée magasin terrain'
+            : 'Sortie rapide magasin terrain'),
+        timestamp: nowIso,
+      };
+      const auditEntry = createAuditLogEntry({
+        actor,
+        action: 'STOCK_MOVED',
+        targetCode: `${sku} (${kind})`,
+        summary: `Mouvement stock [${kind}] SKU ${sku} : ${effectiveDelta > 0 ? `+${effectiveDelta}` : effectiveDelta} (${prevQty} ➔ ${nextQty}).`,
+        nowIso,
+      });
+
+      const nextMovements = [movEntry, ...stockMovementsRef.current].slice(0, 500);
+      const nextAudits = [auditEntry, ...auditLogsRef.current].slice(0, 300);
+
+      sparePartsRef.current = nextParts;
+      stockMovementsRef.current = nextMovements;
+      auditLogsRef.current = nextAudits;
+      setSpareParts(nextParts);
+      setStockMovements(nextMovements);
+      setAuditLogs(nextAudits);
+
+      void persistLedgerData(
+        machinesRef.current,
+        recordsRef.current,
+        nextAudits,
+        nextParts,
+        {
+          stockMovements: nextMovements,
+          zones: zonesRef.current,
+          techNotes: techNotesRef.current,
+          workLogs: workLogsRef.current,
+          profile: profileRef.current,
+          localSyncConfig: localSyncConfigRef.current,
+        }
+      );
+    },
+    []
+  );
 
   const addCustomPmPlanToMachine = useCallback(
     async (input: {
@@ -1331,16 +1558,35 @@ export function useLedgerStore() {
       const nextRecords = [generatedRecord, ...recordsRef.current];
 
       let nextSpareParts = sparePartsRef.current;
+      let nextMovements = stockMovementsRef.current;
       let stockNote = '';
       if (pmPlan.isoActivity === 'RPL' && pmPlan.linkedSparePartSku) {
-        const skuExists = nextSpareParts.some((sp) => sp.sku === pmPlan.linkedSparePartSku);
-        if (skuExists) {
+        const targetPart = nextSpareParts.find((sp) => sp.sku === pmPlan.linkedSparePartSku);
+        if (targetPart) {
+          const prevQty = targetPart.stockQty;
           nextSpareParts = adjustSparePartStockQty(
             nextSpareParts,
             pmPlan.linkedSparePartSku,
             -1
           );
+          const nextQty = Math.max(0, prevQty - 1);
           stockNote = ` · Stock -1 (${pmPlan.linkedSparePartSku})`;
+          if (prevQty !== nextQty) {
+            const pmMovement: StockMovementEntry = {
+              id: `mov_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              sku: pmPlan.linkedSparePartSku,
+              kind: 'SORTIE',
+              delta: -1,
+              previousQty: prevQty,
+              nextQty,
+              actor: techSignature,
+              reason: `Validation 1-clic PM ${pmPlan.taskCode} (${generatedRecord.refNumber})`,
+              recordRef: generatedRecord.refNumber,
+              machineCode: targetMachine.code,
+              timestamp: new Date().toISOString(),
+            };
+            nextMovements = [pmMovement, ...nextMovements].slice(0, 500);
+          }
         }
       }
 
@@ -1355,7 +1601,8 @@ export function useLedgerStore() {
         nextMachines,
         nextRecords,
         [auditEntry, ...auditLogsRef.current],
-        nextSpareParts
+        nextSpareParts,
+        { stockMovements: nextMovements }
       );
 
       return generatedRecord;
@@ -1416,6 +1663,7 @@ export function useLedgerStore() {
     machines,
     records,
     spareParts,
+    stockMovements,
     auditLogs,
     zones,
     techNotes,
@@ -1461,5 +1709,7 @@ export function useLedgerStore() {
     updateMachineOperatingHours,
     importData,
     restoreSeedData,
+    clearAllForEmptyFactory,
+    importFromNexusSoloBridge,
   };
 }

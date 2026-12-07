@@ -847,7 +847,7 @@ test('Backup v2.2 round-trip and mergeLedgerData preserve BOM trees, PM plans, I
     [],
     INITIAL_SPARE_PARTS_CATALOGUE
   );
-  assert.equal(payload.schemaVersion, '2.2');
+  assert.equal(payload.schemaVersion, '2.3');
   assert.equal(payload.spareParts?.length, INITIAL_SPARE_PARTS_CATALOGUE.length);
 
   const parsed = parseAndValidateBackupJson(JSON.stringify(payload));

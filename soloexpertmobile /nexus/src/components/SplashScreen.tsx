@@ -39,16 +39,18 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
   const [visualStageIdx, setVisualStageIdx] = useState(0);
   const [reducedMotion, setReducedMotion] = useState(false);
 
-  const mountedAtRef = useRef<number>(
-    typeof performance !== 'undefined' ? performance.now() : Date.now()
-  );
+  const mountedAtRef = useRef<number>(0);
   const onCompleteRef = useRef(onComplete);
-  onCompleteRef.current = onComplete;
+  useEffect(() => {
+    onCompleteRef.current = onComplete;
+  }, [onComplete]);
 
   const actualStageIdx = getBootStageIndex(bootState.stage);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    mountedAtRef.current =
+      typeof performance !== 'undefined' ? performance.now() : Date.now();
 
     const params = new URLSearchParams(window.location.search);
     if (params.get('autostart') === '1') {

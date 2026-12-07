@@ -27,6 +27,8 @@ import {
   Machine,
   PlantZone,
   SparePartCatalogueItem,
+  StockMovementEntry,
+  TechKnowledgeNote,
   TechnicianProfile,
   WorkShiftLog,
 } from '../domain/types';
@@ -72,7 +74,9 @@ interface BackupViewProps {
   records: EngineeringRecord[];
   auditLogs: AuditLogEntry[];
   spareParts: SparePartCatalogueItem[];
+  stockMovements?: StockMovementEntry[];
   zones?: PlantZone[];
+  techNotes?: TechKnowledgeNote[];
   workLogs?: WorkShiftLog[];
   profile?: TechnicianProfile;
   overduePmCount: number;
@@ -85,7 +89,14 @@ interface BackupViewProps {
     importedRecords: EngineeringRecord[],
     mode: 'merge' | 'replace',
     importedAuditLogs?: AuditLogEntry[],
-    importedSpareParts?: SparePartCatalogueItem[]
+    importedSpareParts?: SparePartCatalogueItem[],
+    extras?: {
+      stockMovements?: StockMovementEntry[];
+      zones?: PlantZone[];
+      techNotes?: TechKnowledgeNote[];
+      workLogs?: WorkShiftLog[];
+      profile?: TechnicianProfile;
+    }
   ) => void;
   onImportExcelBatch?: (batch: {
     machines: Machine[];
@@ -93,6 +104,7 @@ interface BackupViewProps {
     zones: PlantZone[];
   }) => Promise<void>;
   onRestoreSeedData: () => void;
+  onClearEmptyFactory?: () => Promise<void> | void;
 }
 
 export const BackupView: React.FC<BackupViewProps> = ({
@@ -100,7 +112,9 @@ export const BackupView: React.FC<BackupViewProps> = ({
   records,
   auditLogs,
   spareParts,
+  stockMovements = [],
   zones = [],
+  techNotes = [],
   workLogs = [],
   profile,
   overduePmCount,
@@ -111,6 +125,7 @@ export const BackupView: React.FC<BackupViewProps> = ({
   onImportData,
   onImportExcelBatch,
   onRestoreSeedData,
+  onClearEmptyFactory,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const excelInputRef = useRef<HTMLInputElement | null>(null);
@@ -124,6 +139,11 @@ export const BackupView: React.FC<BackupViewProps> = ({
     records: EngineeringRecord[];
     auditLogs: AuditLogEntry[];
     spareParts: SparePartCatalogueItem[];
+    stockMovements?: StockMovementEntry[];
+    zones?: PlantZone[];
+    techNotes?: TechKnowledgeNote[];
+    workLogs?: WorkShiftLog[];
+    profile?: TechnicianProfile;
   } | null>(null);
 
   const [pendingExcelImport, setPendingExcelImport] = useState<{
@@ -147,46 +167,63 @@ export const BackupView: React.FC<BackupViewProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [confirmSeedReset, setConfirmSeedReset] = useState(false);
+  const [confirmEmptyFactory, setConfirmEmptyFactory] = useState(false);
 
   const canShareFiles = canUseNativeFileShare();
 
-  const handleExportExcel = () => {
+  const backupExtras = {
+    stockMovements,
+    zones,
+    techNotes,
+    workLogs,
+    profile,
+  };
+
+  const handleExportExcel = async () => {
     setErrorMsg(null);
-    const excelFile = exportLedgerToExcelFile({
-      machines,
-      zones,
-      records,
-      spareParts,
-      workLogs,
-      profile,
-    });
-    triggerDirectFileDownload(excelFile);
-    triggerHaptic('success');
-    setSuccessMsg(
-      `Classeur Excel (.xlsx — 6 feuilles) téléchargé : ${machines.length} machines, ${zones.length} zones, ${records.length} interventions, ${spareParts.length} SKUs eCl@ss.`
-    );
+    try {
+      const excelFile = await exportLedgerToExcelFile({
+        machines,
+        zones,
+        records,
+        spareParts,
+        workLogs,
+        profile,
+      });
+      triggerDirectFileDownload(excelFile);
+      triggerHaptic('success');
+      setSuccessMsg(
+        `Classeur Excel (.xlsx — 6 feuilles) téléchargé : ${machines.length} machines, ${zones.length} zones, ${records.length} interventions, ${spareParts.length} SKUs eCl@ss.`
+      );
+    } catch (err) {
+      setErrorMsg((err as Error)?.message || 'Erreur lors de la génération Excel.');
+    }
   };
 
   const handleShareExcelAndroid = async () => {
     setErrorMsg(null);
-    const excelFile = exportLedgerToExcelFile({
-      machines,
-      zones,
-      records,
-      spareParts,
-      workLogs,
-      profile,
-    });
-    const outcome = await shareFilesOrTextNative({
-      title: 'GMAO Field Ledger — Export Excel 6 Feuilles (.xlsx)',
-      text: `Export GMAO multi-feuilles (${machines.length} machines, ${records.length} rapports, ${spareParts.length} SKUs).`,
-      files: [excelFile],
-    });
-    if (outcome.status === 'shared' || outcome.status === 'downloaded_fallback') {
-      triggerHaptic('success');
-      setSuccessMsg(outcome.detail);
-    } else if (outcome.status === 'error') {
-      setErrorMsg(outcome.detail);
+    try {
+      const excelFile = await exportLedgerToExcelFile({
+        machines,
+        zones,
+        records,
+        spareParts,
+        workLogs,
+        profile,
+      });
+      const outcome = await shareFilesOrTextNative({
+        title: 'GMAO Field Ledger — Export Excel 6 Feuilles (.xlsx)',
+        text: `Export GMAO multi-feuilles (${machines.length} machines, ${records.length} rapports, ${spareParts.length} SKUs).`,
+        files: [excelFile],
+      });
+      if (outcome.status === 'shared' || outcome.status === 'downloaded_fallback') {
+        triggerHaptic('success');
+        setSuccessMsg(outcome.detail);
+      } else if (outcome.status === 'error') {
+        setErrorMsg(outcome.detail);
+      }
+    } catch (err) {
+      setErrorMsg((err as Error)?.message || 'Erreur lors de la génération Excel.');
     }
   };
 
@@ -252,7 +289,7 @@ export const BackupView: React.FC<BackupViewProps> = ({
 
   const handleExportJson = () => {
     setErrorMsg(null);
-    downloadLedgerBackupJson(machines, records, auditLogs, spareParts);
+    downloadLedgerBackupJson(machines, records, auditLogs, spareParts, backupExtras);
     setSuccessMsg(
       `Sauvegarde JSON v2.3 téléchargée (${machines.length} machine(s), ${records.length} entrée(s), ${spareParts.length} SKU(s), ${auditLogs.length} événement(s) d'audit).`
     );
@@ -273,7 +310,8 @@ export const BackupView: React.FC<BackupViewProps> = ({
         records,
         auditLogs,
         exportPassword,
-        spareParts
+        spareParts,
+        backupExtras
       );
       setSuccessMsg(
         `Sauvegarde chiffrée AES-256-GCM (PBKDF2-SHA256) téléchargée avec succès.`
@@ -288,7 +326,13 @@ export const BackupView: React.FC<BackupViewProps> = ({
 
   const handleNativeAndroidShare = async () => {
     setErrorMsg(null);
-    const outcome = await shareLedgerBackupJson(machines, records, auditLogs, spareParts);
+    const outcome = await shareLedgerBackupJson(
+      machines,
+      records,
+      auditLogs,
+      spareParts,
+      backupExtras
+    );
     if (outcome === 'shared') {
       setSuccessMsg('Sauvegarde partagée via le menu natif de l’appareil.');
     } else if (outcome === 'fallback_downloaded') {
@@ -326,6 +370,11 @@ export const BackupView: React.FC<BackupViewProps> = ({
           records: result.records,
           auditLogs: result.auditLogs,
           spareParts: result.spareParts,
+          stockMovements: result.stockMovements,
+          zones: result.zones,
+          techNotes: result.techNotes,
+          workLogs: result.workLogs,
+          profile: result.profile,
         });
       }
     };
@@ -356,6 +405,11 @@ export const BackupView: React.FC<BackupViewProps> = ({
         records: result.records,
         auditLogs: result.auditLogs,
         spareParts: result.spareParts,
+        stockMovements: result.stockMovements,
+        zones: result.zones,
+        techNotes: result.techNotes,
+        workLogs: result.workLogs,
+        profile: result.profile,
       });
       setPendingEncryptedRaw(null);
       setDecryptPassword('');
@@ -371,7 +425,14 @@ export const BackupView: React.FC<BackupViewProps> = ({
       pendingImport.records,
       mode,
       pendingImport.auditLogs,
-      pendingImport.spareParts
+      pendingImport.spareParts,
+      {
+        stockMovements: pendingImport.stockMovements,
+        zones: pendingImport.zones,
+        techNotes: pendingImport.techNotes,
+        workLogs: pendingImport.workLogs,
+        profile: pendingImport.profile,
+      }
     );
     setSuccessMsg(
       mode === 'replace'
@@ -1052,37 +1113,76 @@ export const BackupView: React.FC<BackupViewProps> = ({
             </p>
           </div>
 
-          {!confirmSeedReset ? (
-            <button
-              type="button"
-              onClick={() => setConfirmSeedReset(true)}
-              className="min-h-[44px] px-4 py-2 rounded-2xl border border-slate-200 bg-[#F2F4F7] hover:bg-slate-200/70 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>Restaurer exemples (ELV-06)</span>
-            </button>
-          ) : (
-            <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {!confirmSeedReset ? (
               <button
                 type="button"
-                onClick={() => {
-                  onRestoreSeedData();
-                  setConfirmSeedReset(false);
-                  setSuccessMsg('Données de référence restaurées.');
-                }}
-                className="min-h-[44px] px-4 py-2 rounded-2xl bg-[#BE123C] text-white text-xs font-bold cursor-pointer"
+                onClick={() => setConfirmSeedReset(true)}
+                className="min-h-[44px] px-4 py-2 rounded-2xl border border-slate-200 bg-[#F2F4F7] hover:bg-slate-200/70 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
               >
-                Confirmer
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Restaurer exemples (ELV-06)</span>
               </button>
+            ) : (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onRestoreSeedData();
+                    setConfirmSeedReset(false);
+                    setSuccessMsg('Données de référence restaurées.');
+                  }}
+                  className="min-h-[44px] px-4 py-2 rounded-2xl bg-[#BE123C] text-white text-xs font-bold cursor-pointer"
+                >
+                  Confirmer
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmSeedReset(false)}
+                  className="min-h-[44px] px-4 py-2 rounded-2xl border border-slate-200 bg-white text-slate-600 text-xs font-semibold cursor-pointer"
+                >
+                  Annuler
+                </button>
+              </div>
+            )}
+
+            {onClearEmptyFactory && !confirmEmptyFactory && (
               <button
                 type="button"
-                onClick={() => setConfirmSeedReset(false)}
-                className="min-h-[44px] px-4 py-2 rounded-2xl border border-slate-200 bg-white text-slate-600 text-xs font-semibold cursor-pointer"
+                data-testid="btn-empty-factory"
+                onClick={() => setConfirmEmptyFactory(true)}
+                className="min-h-[44px] px-4 py-2 rounded-2xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-[#BE123C] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
               >
-                Annuler
+                <span>Base usine vide (0 données)</span>
               </button>
-            </div>
-          )}
+            )}
+
+            {onClearEmptyFactory && confirmEmptyFactory && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="btn-confirm-empty-factory"
+                  onClick={async () => {
+                    await onClearEmptyFactory();
+                    setConfirmEmptyFactory(false);
+                    setSuccessMsg(
+                      'Base usine vidée (0 machines, 0 fiches, 0 SKUs) — Aucune réinjection au rechargement.'
+                    );
+                  }}
+                  className="min-h-[44px] px-4 py-2 rounded-2xl bg-[#BE123C] text-white text-xs font-bold cursor-pointer"
+                >
+                  Confirmer 0 données
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmEmptyFactory(false)}
+                  className="min-h-[44px] px-4 py-2 rounded-2xl border border-slate-200 bg-white text-slate-600 text-xs font-semibold cursor-pointer"
+                >
+                  Annuler
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </motion.div>
     </div>

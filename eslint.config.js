@@ -8,8 +8,11 @@ export default [
   {
     ignores: [
       'dist/**',
+      '**/dist/**',
       'node_modules/**',
+      '**/node_modules/**',
       'dev-dist/**',
+      '**/dev-dist/**',
       'coverage/**',
       'playwright-report/**',
       'test-results/**',

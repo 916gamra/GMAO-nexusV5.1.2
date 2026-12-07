@@ -9,12 +9,14 @@ import {
   InterventionSubOrder,
   IsoPmActivityCode,
   LedgerBackupPayload,
+  LotoVerification,
   Machine,
   MachineBomNode,
   MachineConditionType,
   MachinePmPlanItem,
   MachineSubSystemCode,
   MonthlyRecordGroup,
+  PlantZone,
   PmStrategyType,
   RcaRow,
   RECORD_STATUS_OPTIONS,
@@ -23,7 +25,12 @@ import {
   RecordType,
   SparePartCatalogueItem,
   SparePartDomainPrefix,
+  StockMovementEntry,
+  StockMovementKind,
   SubOrderStatus,
+  TechKnowledgeNote,
+  TechnicianProfile,
+  WorkShiftLog,
   WorkshopOperationType,
 } from './types';
 import { DEFAULT_TECHNICIAN, RECORD_TYPE_META } from './recordMeta';
@@ -320,9 +327,11 @@ export interface RecordDraftInput {
   actions: string;
   recommendations: string;
   safetyNote?: string;
+  lotoVerification?: LotoVerification;
   customFields: ReadonlyArray<CustomField>;
   subOrders?: ReadonlyArray<InterventionSubOrder>;
   revision?: number;
+  rev?: number;
   isApproved?: boolean;
   approvedAt?: string;
   approvedBy?: string;
@@ -420,6 +429,8 @@ export function buildEngineeringRecord(
 
   const trimmedRef = draft.refNumber.trim();
   const tech = draft.technician?.trim() || DEFAULT_TECHNICIAN;
+  const previousRecord = draft.id ? existingRecords.find((r) => r.id === draft.id) : undefined;
+  const nextRev = Math.max(1, draft.rev ?? (previousRecord?.rev || 0) + 1);
 
   return {
     id: draft.id || createUniqueId('r'),
@@ -437,9 +448,11 @@ export function buildEngineeringRecord(
     actions: draft.actions.trim(),
     recommendations: draft.recommendations.trim(),
     safetyNote: draft.safetyNote?.trim() || undefined,
+    lotoVerification: draft.lotoVerification,
     customFields: cleanedCustomFields,
     subOrders: cleanedSubOrders.length > 0 ? cleanedSubOrders : undefined,
     revision: Math.max(1, draft.revision || 1),
+    rev: nextRev,
     isApproved: Boolean(draft.isApproved),
     approvedAt: draft.isApproved ? draft.approvedAt || nowIso : undefined,
     approvedBy: draft.isApproved ? draft.approvedBy?.trim() || tech : undefined,
@@ -803,9 +816,38 @@ export function computeDashboardStats(
   };
 }
 
+const MAX_FUTURE_CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
+
+function isTimestampPlausible(iso?: string): boolean {
+  if (!iso) return false;
+  const ts = Date.parse(iso);
+  if (Number.isNaN(ts)) return false;
+  return ts <= Date.now() + MAX_FUTURE_CLOCK_SKEW_MS;
+}
+
+function shouldAcceptIncomingEntity(
+  existing: { updatedAt?: string; rev?: number },
+  incoming: { updatedAt?: string; rev?: number }
+): boolean {
+  const existingRev = typeof existing.rev === 'number' ? existing.rev : 0;
+  const incomingRev = typeof incoming.rev === 'number' ? incoming.rev : 0;
+
+  if (existingRev > 0 && incomingRev > 0 && existingRev !== incomingRev) {
+    return incomingRev > existingRev;
+  }
+
+  // Defend against far-future clock skew (e.g., year 2099) unless incoming rev is strictly higher
+  if (!isTimestampPlausible(incoming.updatedAt) && isTimestampPlausible(existing.updatedAt)) {
+    return incomingRev > existingRev;
+  }
+
+  return (incoming.updatedAt || '') >= (existing.updatedAt || '');
+}
+
 /**
- * Merges imported machines, records, and spare parts with existing data using Last-Write-Wins (updatedAt comparison),
- * preventing older backup imports from overwriting newer local field updates.
+ * Merges imported machines, records, and spare parts with existing data using
+ * Revision-Aware + Clock-Skew-Resistant Last-Write-Wins, and protects LOTO-approved
+ * records from being downgraded to unapproved by stale peer packets.
  */
 export function mergeLedgerData(
   currentMachines: ReadonlyArray<Machine>,
@@ -823,8 +865,13 @@ export function mergeLedgerData(
   for (const m of currentMachines) mergedMachineMap.set(m.id, m);
   for (const impM of importedMachines) {
     const existing = mergedMachineMap.get(impM.id);
-    if (!existing || (impM.updatedAt || '') >= (existing.updatedAt || '')) {
-      mergedMachineMap.set(impM.id, impM);
+    if (!existing || shouldAcceptIncomingEntity(existing, impM)) {
+      mergedMachineMap.set(impM.id, {
+        ...existing,
+        ...impM,
+        operatingHours: Math.max(existing?.operatingHours ?? 0, impM.operatingHours ?? 0),
+        rev: Math.max(existing?.rev ?? 1, impM.rev ?? 1),
+      });
     }
   }
 
@@ -832,8 +879,25 @@ export function mergeLedgerData(
   for (const r of currentRecords) mergedRecordMap.set(r.id, r);
   for (const impR of importedRecords) {
     const existing = mergedRecordMap.get(impR.id);
-    if (!existing || (impR.updatedAt || '') >= (existing.updatedAt || '')) {
+    if (!existing) {
       mergedRecordMap.set(impR.id, impR);
+      continue;
+    }
+
+    // Never allow an unapproved peer packet of the same or lower revision to overwrite an approved LOTO record
+    if (existing.isApproved && !impR.isApproved && (impR.revision || 1) <= (existing.revision || 1)) {
+      continue;
+    }
+
+    if (
+      (impR.revision || 1) > (existing.revision || 1) ||
+      shouldAcceptIncomingEntity(existing, impR)
+    ) {
+      mergedRecordMap.set(impR.id, {
+        ...existing,
+        ...impR,
+        rev: Math.max(existing.rev ?? 1, impR.rev ?? 1),
+      });
     }
   }
 
@@ -844,9 +908,14 @@ export function mergeLedgerData(
     if (!existing) {
       mergedSpareMap.set(impSp.sku, impSp);
     } else {
+      const existingRev = existing.rev ?? 0;
+      const incomingRev = impSp.rev ?? 0;
+      const useIncomingQty = incomingRev >= existingRev;
       mergedSpareMap.set(impSp.sku, {
         ...existing,
         ...impSp,
+        stockQty: useIncomingQty ? impSp.stockQty : existing.stockQty,
+        rev: Math.max(existingRev, incomingRev),
         linkedMachineTags: Array.from(
           new Set([...existing.linkedMachineTags, ...impSp.linkedMachineTags])
         ),
@@ -935,6 +1004,10 @@ function sanitizePmPlans(rawPlans: unknown, machineId: string): MachinePmPlanIte
         ? obj.frequencyUnit
         : 'DAYS';
 
+    const rawNextDue = obj.nextDueDate ? String(obj.nextDueDate).trim() : '';
+    const rawLastExec = obj.lastExecutedDate ? String(obj.lastExecutedDate).trim() : '';
+    const rawMeter = Number(obj.lastExecutedMeter);
+
     cleaned.push({
       id: String(obj.id || `pm_${machineId}_${i}`),
       taskCode,
@@ -955,6 +1028,14 @@ function sanitizePmPlans(rawPlans: unknown, machineId: string): MachinePmPlanIte
       acceptanceCriteria: String(obj.acceptanceCriteria || '').trim(),
       linkedSparePartSku: obj.linkedSparePartSku
         ? String(obj.linkedSparePartSku).trim() || undefined
+        : undefined,
+      nextDueDate: isValidIsoDate(rawNextDue) ? rawNextDue : undefined,
+      lastExecutedDate: isValidIsoDate(rawLastExec) ? rawLastExec : undefined,
+      lastExecutedMeter:
+        Number.isFinite(rawMeter) && rawMeter >= 0 ? Math.round(rawMeter) : undefined,
+      scheduledTime: obj.scheduledTime ? String(obj.scheduledTime).trim() || undefined : undefined,
+      standardProcedureSteps: Array.isArray(obj.standardProcedureSteps)
+        ? obj.standardProcedureSteps.map((s) => String(s).trim()).filter(Boolean)
         : undefined,
     });
   }
@@ -994,13 +1075,14 @@ function sanitizeSpareParts(rawParts: unknown): SparePartCatalogueItem[] | undef
       linkedMachineTags: Array.isArray(obj.linkedMachineTags)
         ? obj.linkedMachineTags.map((t) => String(t).trim()).filter(Boolean)
         : [],
+      rev: typeof obj.rev === 'number' && obj.rev > 0 ? Math.round(obj.rev) : undefined,
     });
   }
   return Array.from(map.values());
 }
 
 /**
- * Validates and normalizes an imported JSON backup payload (supports v1.0 legacy, v2.0, v2.1, and v2.2 with BOM/PM/eCl@ss).
+ * Validates and normalizes an imported JSON backup payload (supports v1.0 legacy, v2.0, v2.1, v2.2, and v2.3 with full BOM/PM/eCl@ss/LOTO/StockMovements/Zones/Notes/WorkLogs/Profile).
  */
 export function parseAndValidateBackupJson(rawJsonString: string):
   | {
@@ -1009,6 +1091,11 @@ export function parseAndValidateBackupJson(rawJsonString: string):
       records: EngineeringRecord[];
       spareParts: SparePartCatalogueItem[];
       auditLogs: AuditLogEntry[];
+      stockMovements: StockMovementEntry[];
+      zones?: PlantZone[];
+      techNotes?: TechKnowledgeNote[];
+      workLogs?: WorkShiftLog[];
+      profile?: TechnicianProfile;
     }
   | {
       valid: false;
@@ -1047,6 +1134,10 @@ export function parseAndValidateBackupJson(rawJsonString: string):
         };
       }
       const id = String(rawM.id).trim();
+      const rawOpHours = Number(rawM.operatingHours);
+      const rawDailyHours = Number(rawM.dailyOperatingHours);
+      const rawRev = Number(rawM.rev);
+
       machineMap.set(id, {
         id,
         code: normalizedCode,
@@ -1056,6 +1147,16 @@ export function parseAndValidateBackupJson(rawJsonString: string):
         serialNumber: rawM.serialNumber ? String(rawM.serialNumber).trim() || undefined : undefined,
         manufacturer: rawM.manufacturer ? String(rawM.manufacturer).trim() || undefined : undefined,
         powerRating: rawM.powerRating ? String(rawM.powerRating).trim() || undefined : undefined,
+        operatingHours:
+          Number.isFinite(rawOpHours) && rawOpHours >= 0 ? Math.round(rawOpHours) : undefined,
+        dailyOperatingHours:
+          Number.isFinite(rawDailyHours) && rawDailyHours > 0
+            ? Math.min(24, Math.max(1, Math.round(rawDailyHours)))
+            : undefined,
+        lastMeterUpdatedAt: rawM.lastMeterUpdatedAt
+          ? String(rawM.lastMeterUpdatedAt).trim() || undefined
+          : undefined,
+        rev: Number.isFinite(rawRev) && rawRev > 0 ? Math.round(rawRev) : undefined,
         bomNodes: sanitizeBomNodes(rawM.bomNodes, id),
         pmPlans: sanitizePmPlans(rawM.pmPlans, id),
         createdAt: String(rawM.createdAt || nowIso),
@@ -1227,6 +1328,25 @@ export function parseAndValidateBackupJson(rawJsonString: string):
       const rawRef = rawR.refNumber ? String(rawR.refNumber).trim() : '';
       const tech = rawR.technician ? String(rawR.technician).trim() : DEFAULT_TECHNICIAN;
       const isApproved = Boolean(rawR.isApproved);
+      const rawRecRev = Number(rawR.rev);
+
+      let lotoVerification: LotoVerification | undefined;
+      if (rawR.lotoVerification && typeof rawR.lotoVerification === 'object') {
+        const lv = rawR.lotoVerification as Record<string, unknown>;
+        const pad = Boolean(lv.padlocked ?? lv.padlockApplied);
+        const vat = Boolean(lv.vatZeroChecked ?? lv.vatZeroVerified);
+        lotoVerification = {
+          required: lv.required !== undefined ? Boolean(lv.required) : true,
+          energyIsolated: Boolean(lv.energyIsolated),
+          padlocked: pad,
+          padlockApplied: pad,
+          vatZeroChecked: vat,
+          vatZeroVerified: vat,
+          lockCode: lv.lockCode ? String(lv.lockCode).trim() || undefined : undefined,
+          verifiedBy: lv.verifiedBy ? String(lv.verifiedBy).trim() || undefined : undefined,
+          verifiedAt: lv.verifiedAt ? String(lv.verifiedAt).trim() || undefined : undefined,
+        };
+      }
 
       recordMap.set(id, {
         id,
@@ -1246,9 +1366,11 @@ export function parseAndValidateBackupJson(rawJsonString: string):
         actions: String(rawR.actions || '').trim(),
         recommendations: String(rawR.recommendations ?? rawR.reco ?? '').trim(),
         safetyNote: rawR.safetyNote ? String(rawR.safetyNote).trim() || undefined : undefined,
+        lotoVerification,
         customFields,
         subOrders: subOrders.length > 0 ? subOrders : undefined,
         revision: Math.max(1, Number(rawR.revision) || 1),
+        rev: Number.isFinite(rawRecRev) && rawRecRev > 0 ? Math.round(rawRecRev) : undefined,
         isApproved,
         approvedAt: isApproved ? String(rawR.approvedAt || nowIso) : undefined,
         approvedBy: isApproved ? String(rawR.approvedBy || tech) : undefined,
@@ -1276,12 +1398,63 @@ export function parseAndValidateBackupJson(rawJsonString: string):
           }))
       : [];
 
+    const stockMovements: StockMovementEntry[] = Array.isArray(parsed.stockMovements)
+      ? (parsed.stockMovements as unknown[])
+          .filter((sm): sm is Record<string, unknown> => Boolean(sm && typeof sm === 'object' && (sm as Record<string, unknown>).id))
+          .map((sm) => {
+            const deltaVal = Number(sm.delta ?? sm.deltaQty) || 0;
+            const nextVal = Number(sm.nextQty ?? sm.qtyAfter) || 0;
+            const prevVal = Number(sm.previousQty) || 0;
+            return {
+              id: String(sm.id),
+              sku: String(sm.sku || ''),
+              kind: (sm.kind as StockMovementKind) || 'AJUSTEMENT',
+              delta: deltaVal,
+              deltaQty: deltaVal,
+              previousQty: prevVal,
+              nextQty: nextVal,
+              qtyAfter: nextVal,
+              targetCode: sm.targetCode ? String(sm.targetCode) : undefined,
+              reason: sm.reason ? String(sm.reason) : undefined,
+              recordRef: sm.recordRef ? String(sm.recordRef) : undefined,
+              machineCode: sm.machineCode ? String(sm.machineCode) : undefined,
+              actor: String(sm.actor || DEFAULT_TECHNICIAN),
+              timestamp: String(sm.timestamp || nowIso),
+            };
+          })
+      : [];
+
+    const zones: PlantZone[] | undefined = Array.isArray(parsed.zones)
+      ? (parsed.zones as unknown[])
+          .filter((z): z is PlantZone => Boolean(z && typeof z === 'object' && (z as PlantZone).id && (z as PlantZone).code))
+      : undefined;
+
+    const techNotes: TechKnowledgeNote[] | undefined = Array.isArray(parsed.techNotes)
+      ? (parsed.techNotes as unknown[])
+          .filter((n): n is TechKnowledgeNote => Boolean(n && typeof n === 'object' && (n as TechKnowledgeNote).id && (n as TechKnowledgeNote).title))
+      : undefined;
+
+    const workLogs: WorkShiftLog[] | undefined = Array.isArray(parsed.workLogs)
+      ? (parsed.workLogs as unknown[])
+          .filter((w): w is WorkShiftLog => Boolean(w && typeof w === 'object' && (w as WorkShiftLog).id && (w as WorkShiftLog).date))
+      : undefined;
+
+    const profile: TechnicianProfile | undefined =
+      parsed.profile && typeof parsed.profile === 'object' && (parsed.profile as TechnicianProfile).fullName
+        ? (parsed.profile as TechnicianProfile)
+        : undefined;
+
     return {
       valid: true,
       machines,
       records: Array.from(recordMap.values()),
       spareParts: spareParts ?? [],
       auditLogs,
+      stockMovements,
+      zones,
+      techNotes,
+      workLogs,
+      profile,
     };
   } catch {
     return {
@@ -1292,21 +1465,33 @@ export function parseAndValidateBackupJson(rawJsonString: string):
 }
 
 /**
- * Serializes current machines, records, spare parts, and audit trail into a timestamped v2.2 backup payload.
+ * Serializes current machines, records, spare parts, audit trail, and optional v2.3 entities into a timestamped backup payload.
  */
 export function buildBackupPayload(
   machines: Machine[],
   records: EngineeringRecord[],
   auditLogs: AuditLogEntry[] = [],
-  spareParts: SparePartCatalogueItem[] = []
+  spareParts: SparePartCatalogueItem[] = [],
+  extras?: {
+    stockMovements?: StockMovementEntry[];
+    zones?: PlantZone[];
+    techNotes?: TechKnowledgeNote[];
+    workLogs?: WorkShiftLog[];
+    profile?: TechnicianProfile;
+  }
 ): LedgerBackupPayload {
   return {
-    schemaVersion: '2.2',
+    schemaVersion: '2.3',
     app: 'GMAO Field Ledger',
     exportedAt: new Date().toISOString(),
     machines,
     records,
     spareParts,
     auditLogs,
+    stockMovements: extras?.stockMovements,
+    zones: extras?.zones,
+    techNotes: extras?.techNotes,
+    workLogs: extras?.workLogs,
+    profile: extras?.profile,
   };
 }

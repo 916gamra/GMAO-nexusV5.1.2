@@ -9,8 +9,11 @@ import {
   QrCode,
   CheckCircle2,
   X,
+  Smartphone,
 } from 'lucide-react';
 import { useAppShell } from '../../../core/shell/shellPolicy';
+import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
+import { launchSoloFieldLedgerFromNexus } from '../../../core/workspace/soloFieldLedgerBridge';
 import {
   isTechnicianRole,
   buildTechnicianDashboardScope,
@@ -98,6 +101,7 @@ export default function MobileShell({
   setToast,
 }: MobileShellProps) {
   const { mode, resolved, setMode } = useAppShell();
+  const workspaceProfile = useWorkspaceProfile();
   const isTech = isTechnicianRole(currentUser);
 
   const [activeTab, setActiveTab] = useState<MobileTabId>('today');
@@ -245,6 +249,28 @@ export default function MobileShell({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {workspaceProfile.preset === 'SOLO_EXPERT' && (
+            <button
+              type="button"
+              onClick={() =>
+                launchSoloFieldLedgerFromNexus({
+                  source: 'NEXUS_MOBILE',
+                  currentUser,
+                  zones,
+                  machines,
+                  stockItems,
+                  correctiveInterventions,
+                  preventiveTasks,
+                })
+              }
+              data-testid="mobile-shell-launch-solo-field-ledger-btn"
+              className="px-2.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center gap-1 shadow-xs cursor-pointer"
+              title="Ouvrir GMAO Field Ledger (One UI — Solo Expert)"
+            >
+              <Smartphone className="w-4 h-4" />
+              <span>Ledger</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setIsQrScannerOpen(true)}

@@ -1,6 +1,7 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  ArrowLeft,
   BarChart3,
   Bell,
   Moon,
@@ -27,6 +28,7 @@ interface AppHeaderProps {
   onToggleLanguage: () => void;
   onOpenNotifications: () => void;
   onSelectTab: (tab: ActiveTab) => void;
+  onReturnToNexus?: () => void;
 }
 
 export const AppHeader: React.FC<AppHeaderProps> = ({
@@ -42,6 +44,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onToggleLanguage,
   onOpenNotifications,
   onSelectTab,
+  onReturnToNexus,
 }) => {
   const isStatsActive = activeTab === 'stats';
   const badgeText =
@@ -57,21 +60,36 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           className="oneui-top-nav-capsule pointer-events-auto w-full max-w-[430px] mx-auto h-[50px] px-2.5 rounded-full bg-white/78 backdrop-blur-2xl backdrop-saturate-180 border border-white/95 ring-1 ring-slate-900/[0.08] shadow-[0_14px_34px_-8px_rgba(15,23,42,0.20),0_4px_12px_-4px_rgba(15,23,42,0.09),inset_0_1px_1px_rgba(255,255,255,0.98)] flex items-center justify-between gap-2 will-change-transform"
         >
           {/* Left: Brand Identity (always LTR anchor) */}
-          <a
-            href="#dashboard"
-            onClick={(e) => {
-              e.preventDefault();
-              onSelectTab('dashboard');
-            }}
-            className="flex items-center gap-1.5 pl-1 text-[13px] font-extrabold tracking-tight text-[#0F172A] whitespace-nowrap shrink-0"
-          >
-            <img
-              src="/pwa-192x192.png"
-              alt=""
-              className="w-[24px] h-[24px] rounded-full shadow-2xs shrink-0"
-            />
-            <span>Nexus GMAO</span>
-          </a>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {onReturnToNexus && (
+              <button
+                type="button"
+                onClick={onReturnToNexus}
+                data-testid="btn-return-nexus"
+                title="Retourner vers Nexus GMAO (Solo Expert)"
+                aria-label="Retourner vers Nexus GMAO"
+                className="min-h-[32px] px-2 rounded-full bg-[#0369A1]/10 hover:bg-[#0369A1]/20 border border-[#0369A1]/25 text-[#0369A1] text-[10px] font-extrabold inline-flex items-center gap-1 transition-all active:scale-[0.94] cursor-pointer"
+              >
+                <ArrowLeft className="w-3 h-3" />
+                <span>Nexus</span>
+              </button>
+            )}
+            <a
+              href="#dashboard"
+              onClick={(e) => {
+                e.preventDefault();
+                onSelectTab('dashboard');
+              }}
+              className="flex items-center gap-1.5 pl-0.5 text-[13px] font-extrabold tracking-tight text-[#0F172A] whitespace-nowrap shrink-0"
+            >
+              <img
+                src={`${import.meta.env.BASE_URL}pwa-192x192.png`}
+                alt=""
+                className="w-[24px] h-[24px] rounded-full shadow-2xs shrink-0"
+              />
+              <span>Field Ledger</span>
+            </a>
+          </div>
 
           {/* Right: Isolated Top Controls (Bell · Stats · FR/AR · Theme) */}
           <div className="flex items-center gap-1.5 shrink-0">

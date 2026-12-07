@@ -20,6 +20,8 @@ import {
 } from '../../../../core/security/validationReconciliation';
 import { hasPreventiveExecutionAnomaly } from '../../../../application/services/MachineHealthPassportService';
 import { buildShiftOrWeeklyReport } from '../../../../application/services/MonthlyReportCalculationService';
+import { useWorkspaceProfile } from '../../../../core/workspace/workspaceProfile';
+import { launchSoloFieldLedgerFromNexus } from '../../../../core/workspace/soloFieldLedgerBridge';
 import ShellModeSwitcher from '../../common/ShellModeSwitcher';
 
 interface SupervisoryMobileCockpitProps {
@@ -60,6 +62,8 @@ export default function SupervisoryMobileCockpit({
   showToast,
 }: SupervisoryMobileCockpitProps) {
   const profile = useMemo(() => resolveMobileSupervisoryProfile(currentUser), [currentUser]);
+  const workspaceProfile = useWorkspaceProfile();
+  const zones = useGmaoStore((s) => s.zones);
 
   // Store Maker-Checker review actions
   const reviewCorrective = useGmaoStore((s) => s.handleReviewInterventionValidation);
@@ -461,6 +465,29 @@ export default function SupervisoryMobileCockpit({
             >
               <PlusCircle className="w-5 h-5" />
               <span>Signaler une Panne / Demande d'Intervention (DI)</span>
+            </button>
+          )}
+
+          {/* Solo Expert One-Tap Field Ledger (One UI) Launcher */}
+          {workspaceProfile.preset === 'SOLO_EXPERT' && (
+            <button
+              type="button"
+              data-testid="supervisory-launch-solo-field-ledger-btn"
+              onClick={() =>
+                launchSoloFieldLedgerFromNexus({
+                  source: 'NEXUS_MOBILE',
+                  currentUser,
+                  zones,
+                  machines,
+                  stockItems,
+                  correctiveInterventions,
+                  preventiveTasks,
+                })
+              }
+              className="w-full py-3.5 px-4 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-blue-600/25 border border-blue-400/40 transition cursor-pointer"
+            >
+              <Smartphone className="w-4 h-4 shrink-0" />
+              <span>Ouvrir GMAO Field Ledger (One UI — Solo Expert)</span>
             </button>
           )}
 

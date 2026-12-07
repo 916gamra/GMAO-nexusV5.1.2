@@ -7,6 +7,7 @@ import {
   MachineDocumentRecord,
   PlantZone,
   SparePartCatalogueItem,
+  StockMovementEntry,
   TechKnowledgeNote,
   TechnicianProfile,
   WorkShiftLog,
@@ -24,8 +25,8 @@ import {
 } from '../domain/profileAndZonesLogic';
 
 const DB_NAME = 'gmao_field_ledger_idb_v2';
-// v1 -> v2 (audit + status index) -> v3 (eCl@ss spare_parts) -> v4 (zones, tech_notes, work_logs, profile, documents)
-const DB_VERSION = 4;
+// v1 -> v2 (audit + status index) -> v3 (eCl@ss spare_parts) -> v4 (zones, tech_notes, work_logs, profile, documents) -> v5 (stock_movements)
+const DB_VERSION = 5;
 
 const STORE_MACHINES = 'machines';
 const STORE_RECORDS = 'records';
@@ -36,6 +37,7 @@ const STORE_TECH_NOTES = 'tech_notes';
 const STORE_WORK_LOGS = 'work_logs';
 const STORE_PROFILE = 'profile';
 const STORE_DOCUMENTS = 'documents';
+const STORE_STOCK_MOVEMENTS = 'stock_movements';
 
 const LS_MACHINES_KEY = 'gmao_eng_machines_v2';
 const LS_RECORDS_KEY = 'gmao_eng_records_v2';
@@ -46,7 +48,9 @@ const LS_TECH_NOTES_KEY = 'gmao_tech_notes_v4';
 const LS_WORK_LOGS_KEY = 'gmao_work_logs_v4';
 const LS_PROFILE_KEY = 'gmao_tech_profile_v4';
 const LS_LOCAL_SYNC_KEY = 'gmao_local_sync_cfg_v4';
+const LS_STOCK_MOVEMENTS_KEY = 'gmao_stock_movements_v5';
 const LS_SEEDED_KEY = 'gmao_eng_seeded_v2';
+const LS_EMPTY_FACTORY_KEY = 'gmao_eng_empty_factory_v1';
 const MAX_LOCALSTORAGE_MIRROR_BYTES = 2 * 1024 * 1024; // 2 MB safety ceiling
 
 export type StorageBackendType = 'IndexedDB' | 'localStorage';
@@ -63,6 +67,7 @@ export interface FullLedgerSnapshot {
   records: EngineeringRecord[];
   auditLogs: AuditLogEntry[];
   spareParts: SparePartCatalogueItem[];
+  stockMovements: StockMovementEntry[];
   zones: PlantZone[];
   techNotes: TechKnowledgeNote[];
   workLogs: WorkShiftLog[];
@@ -70,6 +75,28 @@ export interface FullLedgerSnapshot {
   localSyncConfig: LocalPeerSyncConfig;
   documentsMeta: MachineDocumentMeta[];
   backend: StorageBackendType;
+}
+
+export function isEmptyFactoryModeActive(): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(LS_EMPTY_FACTORY_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function markEmptyFactoryMode(active: boolean): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (active) {
+      localStorage.setItem(LS_EMPTY_FACTORY_KEY, 'true');
+      localStorage.setItem(LS_SEEDED_KEY, 'true');
+    } else {
+      localStorage.removeItem(LS_EMPTY_FACTORY_KEY);
+    }
+  } catch {
+    // Ignore LS restrictions
+  }
 }
 
 let writeQueue: Promise<StorageBackendType> = Promise.resolve('IndexedDB');
@@ -141,6 +168,15 @@ function openDatabase(): Promise<IDBDatabase> {
           docsStore.createIndex('by_machine', 'machineId', { unique: false });
         }
       }
+
+      // Migration v4 -> v5: Dedicated Stock Movement Ledger
+      if (oldVersion < 5) {
+        if (!db.objectStoreNames.contains(STORE_STOCK_MOVEMENTS)) {
+          const movStore = db.createObjectStore(STORE_STOCK_MOVEMENTS, { keyPath: 'id' });
+          movStore.createIndex('by_sku', 'sku', { unique: false });
+          movStore.createIndex('by_timestamp', 'timestamp', { unique: false });
+        }
+      }
     };
 
     request.onsuccess = () => resolve(request.result);
@@ -191,6 +227,7 @@ function replaceStructuredStoresAtomic(
     records: ReadonlyArray<EngineeringRecord>;
     auditLogs: ReadonlyArray<AuditLogEntry>;
     spareParts: ReadonlyArray<SparePartCatalogueItem>;
+    stockMovements: ReadonlyArray<StockMovementEntry>;
     zones: ReadonlyArray<PlantZone>;
     techNotes: ReadonlyArray<TechKnowledgeNote>;
     workLogs: ReadonlyArray<WorkShiftLog>;
@@ -209,6 +246,9 @@ function replaceStructuredStoresAtomic(
       STORE_WORK_LOGS,
       STORE_PROFILE,
     ];
+    if (db.objectStoreNames.contains(STORE_STOCK_MOVEMENTS)) {
+      storeNames.push(STORE_STOCK_MOVEMENTS);
+    }
     const tx = db.transaction(storeNames, 'readwrite');
 
     const machineStore = tx.objectStore(STORE_MACHINES);
@@ -226,6 +266,12 @@ function replaceStructuredStoresAtomic(
     const spareStore = tx.objectStore(STORE_SPARE_PARTS);
     spareStore.clear();
     for (const part of payload.spareParts) spareStore.put(part);
+
+    if (db.objectStoreNames.contains(STORE_STOCK_MOVEMENTS)) {
+      const movStore = tx.objectStore(STORE_STOCK_MOVEMENTS);
+      movStore.clear();
+      for (const mov of payload.stockMovements) movStore.put(mov);
+    }
 
     const zoneStore = tx.objectStore(STORE_ZONES);
     zoneStore.clear();
@@ -254,6 +300,7 @@ function mirrorToLocalStorage(payload: {
   records: ReadonlyArray<EngineeringRecord>;
   auditLogs: ReadonlyArray<AuditLogEntry>;
   spareParts: ReadonlyArray<SparePartCatalogueItem>;
+  stockMovements?: ReadonlyArray<StockMovementEntry>;
   zones?: ReadonlyArray<PlantZone>;
   techNotes?: ReadonlyArray<TechKnowledgeNote>;
   workLogs?: ReadonlyArray<WorkShiftLog>;
@@ -265,6 +312,7 @@ function mirrorToLocalStorage(payload: {
     const rJson = JSON.stringify(payload.records);
     const aJson = JSON.stringify(payload.auditLogs.slice(0, 250));
     const sJson = JSON.stringify(payload.spareParts);
+    const smJson = JSON.stringify((payload.stockMovements || []).slice(0, 250));
     const zJson = JSON.stringify(payload.zones || []);
     const nJson = JSON.stringify(payload.techNotes || []);
     const wJson = JSON.stringify(payload.workLogs || []);
@@ -276,6 +324,7 @@ function mirrorToLocalStorage(payload: {
       rJson.length +
       aJson.length +
       sJson.length +
+      smJson.length +
       zJson.length +
       nJson.length +
       wJson.length +
@@ -290,6 +339,7 @@ function mirrorToLocalStorage(payload: {
     localStorage.setItem(LS_RECORDS_KEY, rJson);
     localStorage.setItem(LS_AUDIT_KEY, aJson);
     localStorage.setItem(LS_SPARE_PARTS_KEY, sJson);
+    if (payload.stockMovements) localStorage.setItem(LS_STOCK_MOVEMENTS_KEY, smJson);
     if (payload.zones) localStorage.setItem(LS_ZONES_KEY, zJson);
     if (payload.techNotes) localStorage.setItem(LS_TECH_NOTES_KEY, nJson);
     if (payload.workLogs) localStorage.setItem(LS_WORK_LOGS_KEY, wJson);
@@ -313,12 +363,11 @@ function readJsonFromLs<T>(key: string): T | null {
 
 function readLegacySparePartsFromLocalStorage(): SparePartCatalogueItem[] | null {
   const parsed = readJsonFromLs<unknown>(LS_SPARE_PARTS_KEY);
-  if (!Array.isArray(parsed) || parsed.length === 0) return null;
-  const valid = parsed.filter(
+  if (!Array.isArray(parsed)) return null;
+  return parsed.filter(
     (p): p is SparePartCatalogueItem =>
       Boolean(p && typeof p === 'object' && typeof (p as SparePartCatalogueItem).sku === 'string')
   );
-  return valid.length > 0 ? valid : null;
 }
 
 function normalizeTechnicianProfile(raw: unknown): TechnicianProfile {
@@ -408,6 +457,9 @@ function readValidatedLocalStorageFallback(): Omit<
     const parsedR = readJsonFromLs<unknown>(LS_RECORDS_KEY);
     if (!Array.isArray(parsedM) || !Array.isArray(parsedR)) return null;
 
+    const alreadySeeded = localStorage.getItem(LS_SEEDED_KEY) === 'true';
+    const emptyMode = isEmptyFactoryModeActive();
+
     const validMachines = parsedM.filter(
       (m): m is Machine => Boolean(m && typeof m === 'object' && m.id && m.code && m.name)
     );
@@ -421,12 +473,23 @@ function readValidatedLocalStorageFallback(): Omit<
           (a): a is AuditLogEntry => Boolean(a && typeof a === 'object' && a.id && a.summary)
         )
       : [];
+    const legacySpares = readLegacySparePartsFromLocalStorage();
     const validSpareParts =
-      readLegacySparePartsFromLocalStorage() || [...INITIAL_SPARE_PARTS_CATALOGUE];
-    const zones = readJsonFromLs<PlantZone[]>(LS_ZONES_KEY) || [...SEED_ZONES];
+      legacySpares !== null
+        ? legacySpares
+        : alreadySeeded || emptyMode
+        ? []
+        : [...INITIAL_SPARE_PARTS_CATALOGUE];
+    const stockMovements = readJsonFromLs<StockMovementEntry[]>(LS_STOCK_MOVEMENTS_KEY) || [];
+    const zones =
+      readJsonFromLs<PlantZone[]>(LS_ZONES_KEY) ??
+      (alreadySeeded || emptyMode ? [] : [...SEED_ZONES]);
     const techNotes =
-      readJsonFromLs<TechKnowledgeNote[]>(LS_TECH_NOTES_KEY) || [...SEED_TECH_NOTES];
-    const workLogs = readJsonFromLs<WorkShiftLog[]>(LS_WORK_LOGS_KEY) || [...SEED_WORK_LOGS];
+      readJsonFromLs<TechKnowledgeNote[]>(LS_TECH_NOTES_KEY) ??
+      (alreadySeeded || emptyMode ? [] : [...SEED_TECH_NOTES]);
+    const workLogs =
+      readJsonFromLs<WorkShiftLog[]>(LS_WORK_LOGS_KEY) ??
+      (alreadySeeded || emptyMode ? [] : [...SEED_WORK_LOGS]);
     const profile = normalizeTechnicianProfile(readJsonFromLs<TechnicianProfile>(LS_PROFILE_KEY));
     const localSyncConfig = normalizeLocalSyncConfig(
       readJsonFromLs<LocalPeerSyncConfig>(LS_LOCAL_SYNC_KEY)
@@ -437,6 +500,7 @@ function readValidatedLocalStorageFallback(): Omit<
       records: validRecords,
       auditLogs: validAudit,
       spareParts: validSpareParts,
+      stockMovements,
       zones,
       techNotes,
       workLogs,
@@ -535,6 +599,7 @@ export async function loadLedgerData(
       records,
       auditLogs,
       spareParts,
+      stockMovements,
       zones,
       techNotes,
       workLogs,
@@ -545,6 +610,7 @@ export async function loadLedgerData(
       readAllFromStore<EngineeringRecord>(db, STORE_RECORDS),
       readAllFromStore<AuditLogEntry>(db, STORE_AUDIT),
       readAllFromStore<SparePartCatalogueItem>(db, STORE_SPARE_PARTS),
+      readAllFromStore<StockMovementEntry>(db, STORE_STOCK_MOVEMENTS),
       readAllFromStore<PlantZone>(db, STORE_ZONES),
       readAllFromStore<TechKnowledgeNote>(db, STORE_TECH_NOTES),
       readAllFromStore<WorkShiftLog>(db, STORE_WORK_LOGS),
@@ -560,15 +626,17 @@ export async function loadLedgerData(
     );
 
     const alreadySeeded = localStorage.getItem(LS_SEEDED_KEY) === 'true';
+    const emptyMode = isEmptyFactoryModeActive();
     let needsPersist = false;
 
-    if (machines.length === 0 && records.length === 0 && !alreadySeeded) {
+    if (machines.length === 0 && records.length === 0 && !alreadySeeded && !emptyMode) {
       const fallback = readValidatedLocalStorageFallback();
       if (fallback) {
         machines = fallback.machines;
         records = fallback.records;
         auditLogs = fallback.auditLogs.length > 0 ? fallback.auditLogs : [...INITIAL_SEED_AUDIT];
         spareParts = fallback.spareParts;
+        stockMovements = fallback.stockMovements;
         zones = fallback.zones;
         techNotes = fallback.techNotes;
         workLogs = fallback.workLogs;
@@ -579,6 +647,7 @@ export async function loadLedgerData(
         records = [...SEED_RECORDS];
         auditLogs = [...INITIAL_SEED_AUDIT];
         spareParts = [...INITIAL_SPARE_PARTS_CATALOGUE];
+        stockMovements = [];
         zones = [...SEED_ZONES];
         techNotes = [...SEED_TECH_NOTES];
         workLogs = [...SEED_WORK_LOGS];
@@ -590,33 +659,10 @@ export async function loadLedgerData(
       }
       needsPersist = true;
     } else {
-      if (auditLogs.length === 0) {
-        auditLogs = [...INITIAL_SEED_AUDIT];
-        needsPersist = true;
-      }
-      if (spareParts.length === 0) {
-        spareParts =
-          readLegacySparePartsFromLocalStorage() || [...INITIAL_SPARE_PARTS_CATALOGUE];
-        needsPersist = true;
-      }
+      // ZERO SILENT SEED REINJECTION: If alreadySeeded or emptyMode, empty collections (0 records) are valid factory states.
       const upgradedSpares = ensureSeedTemplateSkusPresent(spareParts);
       if (upgradedSpares.changed) {
         spareParts = upgradedSpares.parts;
-        needsPersist = true;
-      }
-
-      // Seamless v3 -> v4 upgrade: seed new stores if empty on first v4 launch
-      if (zones.length === 0) {
-        zones = readJsonFromLs<PlantZone[]>(LS_ZONES_KEY) || [...SEED_ZONES];
-        needsPersist = true;
-      }
-      if (techNotes.length === 0) {
-        techNotes =
-          readJsonFromLs<TechKnowledgeNote[]>(LS_TECH_NOTES_KEY) || [...SEED_TECH_NOTES];
-        needsPersist = true;
-      }
-      if (workLogs.length === 0) {
-        workLogs = readJsonFromLs<WorkShiftLog[]>(LS_WORK_LOGS_KEY) || [...SEED_WORK_LOGS];
         needsPersist = true;
       }
       if (!profile) {
@@ -627,16 +673,6 @@ export async function loadLedgerData(
         localSyncConfig = normalizeLocalSyncConfig(
           readJsonFromLs<LocalPeerSyncConfig>(LS_LOCAL_SYNC_KEY)
         );
-        needsPersist = true;
-      }
-
-      const octSeed = SEED_RECORDS.find((r) => r.id === 'r_poi04_oct_prev');
-      if (
-        octSeed &&
-        records.some((r) => r.id === 'r_init_elv06') &&
-        !records.some((r) => r.id === 'r_poi04_oct_prev')
-      ) {
-        records = [...records, octSeed];
         needsPersist = true;
       }
     }
@@ -657,6 +693,7 @@ export async function loadLedgerData(
         records,
         auditLogs,
         spareParts,
+        stockMovements,
         zones,
         techNotes,
         workLogs,
@@ -668,6 +705,7 @@ export async function loadLedgerData(
         records,
         auditLogs,
         spareParts,
+        stockMovements,
         zones,
         techNotes,
         workLogs,
@@ -677,6 +715,7 @@ export async function loadLedgerData(
     }
 
     auditLogs.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+    stockMovements.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
     workLogs.sort((a, b) => b.date.localeCompare(a.date));
     const documentsMeta = documentRecords
       .map(extractDocumentMeta)
@@ -698,6 +737,7 @@ export async function loadLedgerData(
       records,
       auditLogs,
       spareParts,
+      stockMovements,
       zones,
       techNotes,
       workLogs,
@@ -727,39 +767,52 @@ export async function loadLedgerData(
       };
     }
 
+    const alreadySeeded =
+      typeof localStorage !== 'undefined' && localStorage.getItem(LS_SEEDED_KEY) === 'true';
+    const emptyMode = isEmptyFactoryModeActive();
     const defaultProfile: TechnicianProfile = {
       ...DEFAULT_TECHNICIAN_PROFILE,
       deviceId: generatePersistentDeviceId(),
     };
     const defaultSync: LocalPeerSyncConfig = { ...DEFAULT_LOCAL_SYNC_CONFIG };
 
+    const initMachines = alreadySeeded || emptyMode ? [] : [...SEED_MACHINES];
+    const initRecords = alreadySeeded || emptyMode ? [] : [...SEED_RECORDS];
+    const initAudits = alreadySeeded || emptyMode ? [] : [...INITIAL_SEED_AUDIT];
+    const initSpares = alreadySeeded || emptyMode ? [] : [...INITIAL_SPARE_PARTS_CATALOGUE];
+    const initZones = alreadySeeded || emptyMode ? [] : [...SEED_ZONES];
+    const initNotes = alreadySeeded || emptyMode ? [] : [...SEED_TECH_NOTES];
+    const initLogs = alreadySeeded || emptyMode ? [] : [...SEED_WORK_LOGS];
+
     mirrorToLocalStorage({
-      machines: SEED_MACHINES,
-      records: SEED_RECORDS,
-      auditLogs: INITIAL_SEED_AUDIT,
-      spareParts: INITIAL_SPARE_PARTS_CATALOGUE,
-      zones: SEED_ZONES,
-      techNotes: SEED_TECH_NOTES,
-      workLogs: SEED_WORK_LOGS,
+      machines: initMachines,
+      records: initRecords,
+      auditLogs: initAudits,
+      spareParts: initSpares,
+      stockMovements: [],
+      zones: initZones,
+      techNotes: initNotes,
+      workLogs: initLogs,
       profile: defaultProfile,
       localSyncConfig: defaultSync,
     });
     onProgress?.({
       stage: 'DATA_HYDRATED',
       backend: 'localStorage',
-      machineCount: SEED_MACHINES.length,
-      recordCount: SEED_RECORDS.length,
-      sparePartCount: INITIAL_SPARE_PARTS_CATALOGUE.length,
-      auditCount: INITIAL_SEED_AUDIT.length,
+      machineCount: initMachines.length,
+      recordCount: initRecords.length,
+      sparePartCount: initSpares.length,
+      auditCount: initAudits.length,
     });
     return {
-      machines: [...SEED_MACHINES],
-      records: [...SEED_RECORDS],
-      auditLogs: [...INITIAL_SEED_AUDIT],
-      spareParts: [...INITIAL_SPARE_PARTS_CATALOGUE],
-      zones: [...SEED_ZONES],
-      techNotes: [...SEED_TECH_NOTES],
-      workLogs: [...SEED_WORK_LOGS],
+      machines: initMachines,
+      records: initRecords,
+      auditLogs: initAudits,
+      spareParts: initSpares,
+      stockMovements: [],
+      zones: initZones,
+      techNotes: initNotes,
+      workLogs: initLogs,
       profile: defaultProfile,
       localSyncConfig: defaultSync,
       documentsMeta: [],
@@ -775,6 +828,7 @@ async function performPersistLedgerData(payload: {
   records: ReadonlyArray<EngineeringRecord>;
   auditLogs: ReadonlyArray<AuditLogEntry>;
   spareParts: ReadonlyArray<SparePartCatalogueItem>;
+  stockMovements: ReadonlyArray<StockMovementEntry>;
   zones: ReadonlyArray<PlantZone>;
   techNotes: ReadonlyArray<TechKnowledgeNote>;
   workLogs: ReadonlyArray<WorkShiftLog>;
@@ -798,8 +852,9 @@ export function persistLedgerData(
   machines: ReadonlyArray<Machine>,
   records: ReadonlyArray<EngineeringRecord>,
   auditLogs: ReadonlyArray<AuditLogEntry> = [],
-  spareParts: ReadonlyArray<SparePartCatalogueItem> = INITIAL_SPARE_PARTS_CATALOGUE,
+  spareParts: ReadonlyArray<SparePartCatalogueItem> = [],
   extras?: {
+    stockMovements?: ReadonlyArray<StockMovementEntry>;
     zones?: ReadonlyArray<PlantZone>;
     techNotes?: ReadonlyArray<TechKnowledgeNote>;
     workLogs?: ReadonlyArray<WorkShiftLog>;
@@ -812,9 +867,10 @@ export function persistLedgerData(
     records,
     auditLogs,
     spareParts,
-    zones: extras?.zones ?? SEED_ZONES,
-    techNotes: extras?.techNotes ?? SEED_TECH_NOTES,
-    workLogs: extras?.workLogs ?? SEED_WORK_LOGS,
+    stockMovements: extras?.stockMovements ?? [],
+    zones: extras?.zones ?? [],
+    techNotes: extras?.techNotes ?? [],
+    workLogs: extras?.workLogs ?? [],
     profile: extras?.profile ?? DEFAULT_TECHNICIAN_PROFILE,
     localSyncConfig: extras?.localSyncConfig ?? DEFAULT_LOCAL_SYNC_CONFIG,
   };

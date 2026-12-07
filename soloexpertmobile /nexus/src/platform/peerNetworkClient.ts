@@ -212,7 +212,9 @@ export class PeerNetworkClient {
       const roomCode = normalizeSyncChannelCode(this.syncConfig.syncChannelCode);
       const headers: Record<string, string> = {};
       if (this.syncConfig.syncChannelPin?.trim()) {
-        headers['x-gmao-pin'] = this.syncConfig.syncChannelPin.trim();
+        const cleanPin = this.syncConfig.syncChannelPin.trim();
+        headers['x-sync-pin'] = cleanPin;
+        headers['x-gmao-pin'] = cleanPin;
       }
 
       const roomRes = await fetch(
@@ -226,6 +228,14 @@ export class PeerNetworkClient {
           lastError: 'Code PIN atelier incorrect pour ce canal.',
         });
         return { ok: false, latencyMs: rtt, error: 'Code PIN atelier incorrect.' };
+      }
+      if (roomRes.status === 404) {
+        if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+          this.connectWebSocket();
+        } else {
+          this.sendHello();
+        }
+        return { ok: true, latencyMs: rtt };
       }
       if (!roomRes.ok) {
         throw new Error(`HTTP ${roomRes.status}`);

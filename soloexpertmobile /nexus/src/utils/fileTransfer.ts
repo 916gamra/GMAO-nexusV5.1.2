@@ -3,9 +3,22 @@ import {
   AuditLogEntry,
   EngineeringRecord,
   Machine,
+  PlantZone,
   SparePartCatalogueItem,
+  StockMovementEntry,
+  TechKnowledgeNote,
+  TechnicianProfile,
+  WorkShiftLog,
 } from '../domain/types';
 import { encryptBackupPayloadJson } from './backupCrypto';
+
+export interface BackupTransferExtras {
+  stockMovements?: StockMovementEntry[];
+  zones?: PlantZone[];
+  techNotes?: TechKnowledgeNote[];
+  workLogs?: WorkShiftLog[];
+  profile?: TechnicianProfile;
+}
 
 export function formatBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return '0 Ko';
@@ -41,9 +54,10 @@ export function downloadLedgerBackupJson(
   machines: Machine[],
   records: EngineeringRecord[],
   auditLogs: AuditLogEntry[] = [],
-  spareParts: SparePartCatalogueItem[] = []
+  spareParts: SparePartCatalogueItem[] = [],
+  extras?: BackupTransferExtras
 ): void {
-  const payload = buildBackupPayload(machines, records, auditLogs, spareParts);
+  const payload = buildBackupPayload(machines, records, auditLogs, spareParts, extras);
   const dateStamp = new Date().toISOString().slice(0, 10);
   triggerJsonBlobDownload(
     JSON.stringify(payload, null, 2),
@@ -59,9 +73,10 @@ export async function downloadEncryptedLedgerBackupJson(
   records: EngineeringRecord[],
   auditLogs: AuditLogEntry[],
   passphrase: string,
-  spareParts: SparePartCatalogueItem[] = []
+  spareParts: SparePartCatalogueItem[] = [],
+  extras?: BackupTransferExtras
 ): Promise<void> {
-  const payload = buildBackupPayload(machines, records, auditLogs, spareParts);
+  const payload = buildBackupPayload(machines, records, auditLogs, spareParts, extras);
   const plainJson = JSON.stringify(payload);
   const envelope = await encryptBackupPayloadJson(plainJson, passphrase);
   const dateStamp = new Date().toISOString().slice(0, 10);
@@ -83,10 +98,11 @@ export async function shareLedgerBackupJson(
   machines: Machine[],
   records: EngineeringRecord[],
   auditLogs: AuditLogEntry[] = [],
-  spareParts: SparePartCatalogueItem[] = []
+  spareParts: SparePartCatalogueItem[] = [],
+  extras?: BackupTransferExtras
 ): Promise<'shared' | 'cancelled' | 'fallback_downloaded'> {
   try {
-    const payload = buildBackupPayload(machines, records, auditLogs, spareParts);
+    const payload = buildBackupPayload(machines, records, auditLogs, spareParts, extras);
     const dateStamp = new Date().toISOString().slice(0, 10);
     const file = new File(
       [JSON.stringify(payload, null, 2)],
@@ -108,7 +124,7 @@ export async function shareLedgerBackupJson(
     }
   }
 
-  downloadLedgerBackupJson(machines, records, auditLogs, spareParts);
+  downloadLedgerBackupJson(machines, records, auditLogs, spareParts, extras);
   return 'fallback_downloaded';
 }
 
