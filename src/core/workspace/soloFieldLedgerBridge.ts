@@ -81,14 +81,14 @@ export interface BuildSoloBridgeInput {
   correctiveInterventions?: ReadonlyArray<CorrectiveInterventionItem>;
   preventiveTasks?: ReadonlyArray<PreventiveTaskItem>;
   currentUser?: {
-    id?: string;
+    id?: string | number;
     name?: string;
     nom?: string;
     username?: string;
     role?: string;
     titleFr?: string;
-    personnelId?: string;
-    id_technician?: string;
+    personnelId?: string | number;
+    id_technician?: string | number;
   } | null;
   source?: 'NEXUS_DESKTOP' | 'NEXUS_MOBILE';
   exportedAt?: string;
@@ -282,11 +282,12 @@ export function buildSoloBridgePayloadFromNexus(
     source,
     operator: {
       fullName: operatorName,
-      employeeId:
+      employeeId: String(
         input.currentUser?.personnelId ||
-        input.currentUser?.id_technician ||
-        input.currentUser?.id ||
-        'SOLO-01',
+          input.currentUser?.id_technician ||
+          input.currentUser?.id ||
+          'SOLO-01'
+      ),
       role: input.currentUser?.titleFr || input.currentUser?.role || 'Solo Expert Maintenance',
       companyName: 'GMAO/EAM Nexus v5.1.3',
     },
