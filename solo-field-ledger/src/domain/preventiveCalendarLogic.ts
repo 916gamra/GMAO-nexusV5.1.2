@@ -3,7 +3,7 @@ import {
   Machine,
   MachinePmPlanItem,
 } from './types';
-import { generateReportReference } from './ledgerLogic';
+import { createUniqueId, generateReportReference } from './ledgerLogic';
 import { DEFAULT_TECHNICIAN } from './recordMeta';
 
 export type PmDueStatus = 'OVERDUE' | 'DUE_TODAY' | 'DUE_SOON' | 'SCHEDULED';
@@ -316,7 +316,7 @@ export function applyOneTapPmCompletion(
     pmPlan.isoActivity === 'RPL' && pmPlan.linkedSparePartSku
       ? [
           {
-            id: `rca_pm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            id: createUniqueId('rca_pm'),
             bomNodeTag: pmPlan.bomNodeTag,
             comp: pmPlan.bomNodeTag,
             constat: `Remplacement préventif programmé (${pmPlan.taskCode})`,
@@ -329,7 +329,7 @@ export function applyOneTapPmCompletion(
       : [];
 
   const generatedRecord: EngineeringRecord = {
-    id: `rec_pm_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    id: createUniqueId('rec_pm'),
     refNumber,
     machineId: machine.id,
     type: 'preventive',

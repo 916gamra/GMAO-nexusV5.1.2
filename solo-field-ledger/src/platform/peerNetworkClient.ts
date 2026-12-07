@@ -517,7 +517,12 @@ export class PeerNetworkClient {
   private scheduleReconnect(): void {
     if (this.destroyed || this.reconnectTimer !== null) return;
     const baseDelay = Math.min(15000, 1000 * Math.pow(1.6, this.reconnectAttempt));
-    const jitter = Math.round(Math.random() * 600);
+    let jitter = (this.reconnectAttempt * 137) % 600;
+    if (typeof globalThis !== 'undefined' && globalThis.crypto?.getRandomValues) {
+      const buf = new Uint16Array(1);
+      globalThis.crypto.getRandomValues(buf);
+      jitter = buf[0] % 600;
+    }
     this.reconnectAttempt += 1;
     this.reconnectTimer = window.setTimeout(() => {
       this.reconnectTimer = null;

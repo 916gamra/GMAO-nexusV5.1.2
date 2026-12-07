@@ -42,13 +42,26 @@ let monotonicCounter = 0;
  */
 export function createUniqueId(prefix: string): string {
   monotonicCounter = (monotonicCounter + 1) % 1_000_000;
-  const randomUuid =
+  let randomPart: string;
+  if (
     typeof globalThis !== 'undefined' &&
     globalThis.crypto &&
     typeof globalThis.crypto.randomUUID === 'function'
-      ? globalThis.crypto.randomUUID()
-      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-  return `${prefix}_${monotonicCounter}_${randomUuid}`;
+  ) {
+    randomPart = globalThis.crypto.randomUUID();
+  } else if (
+    typeof globalThis !== 'undefined' &&
+    globalThis.crypto &&
+    typeof globalThis.crypto.getRandomValues === 'function'
+  ) {
+    const bytes = new Uint8Array(8);
+    globalThis.crypto.getRandomValues(bytes);
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    randomPart = `${Date.now().toString(36)}-${hex}`;
+  } else {
+    randomPart = `${Date.now().toString(36)}-${monotonicCounter.toString(36)}`;
+  }
+  return `${prefix}_${monotonicCounter}_${randomPart}`;
 }
 
 /**

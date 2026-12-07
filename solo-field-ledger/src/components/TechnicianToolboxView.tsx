@@ -39,6 +39,7 @@ import {
   filterTechKnowledgeNotes,
   formatTechnicianSignature,
 } from '../domain/profileAndZonesLogic';
+import { createUniqueId } from '../domain/ledgerLogic';
 import { buildPeerSyncPacket } from '../domain/peerSyncProtocol';
 import { shareFilesOrTextNative } from '../platform/nativeBridge';
 import { OneUISelect, SelectOption } from './OneUISelect';
@@ -346,7 +347,7 @@ export const TechnicianToolboxView: React.FC<TechnicianToolboxViewProps> = ({
       .filter(Boolean);
 
     const saved: TechKnowledgeNote = {
-      id: editingNote?.id || `tn_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      id: editingNote?.id || createUniqueId('tn'),
       title: draftTitle.trim(),
       category: draftCategory,
       taskContext: draftTaskContext.trim() || 'Intervention générale terrain',
@@ -380,7 +381,7 @@ export const TechnicianToolboxView: React.FC<TechnicianToolboxViewProps> = ({
     const nowIso = new Date().toISOString();
     const machineTag = selectedMachine ? `${selectedMachine.code} (${selectedMachine.name})` : null;
     const saved: TechKnowledgeNote = {
-      id: `tn_calc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      id: createUniqueId('tn_calc'),
       title: machineTag ? `[${selectedMachine!.code}] ${params.title}` : params.title,
       category: params.category,
       taskContext: params.taskContext,

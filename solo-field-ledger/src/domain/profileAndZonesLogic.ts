@@ -54,8 +54,20 @@ export const SEED_ZONES: PlantZone[] = [
 ];
 
 export function generatePersistentDeviceId(): string {
-  const rand = Math.random().toString(36).slice(2, 8).toUpperCase();
-  return `GMAO-DEV-${rand}`;
+  if (
+    typeof globalThis !== 'undefined' &&
+    globalThis.crypto &&
+    typeof globalThis.crypto.getRandomValues === 'function'
+  ) {
+    const bytes = new Uint8Array(4);
+    globalThis.crypto.getRandomValues(bytes);
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0'))
+      .join('')
+      .slice(0, 6)
+      .toUpperCase();
+    return `GMAO-DEV-${hex}`;
+  }
+  return `GMAO-DEV-${Date.now().toString(36).slice(-6).toUpperCase()}`;
 }
 
 export const DEFAULT_TECHNICIAN_PROFILE: TechnicianProfile = {

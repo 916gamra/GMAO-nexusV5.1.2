@@ -14,6 +14,7 @@ import {
   SOLO_BRIDGE_STORAGE_KEY,
 } from './domain/soloNexusBridge';
 import {
+  createUniqueId,
   filterAndSortRecords,
   generateReportReference,
   getAvailableMonthsFromRecords,
@@ -237,7 +238,7 @@ export default function App() {
       metaCode = 'JOURNAL'
     ) => {
       const msg: SystemActivityMessage = {
-        id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        id: createUniqueId('msg'),
         title,
         body,
         severity,

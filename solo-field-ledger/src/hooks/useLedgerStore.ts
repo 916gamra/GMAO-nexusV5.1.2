@@ -33,7 +33,7 @@ import {
   SEED_WORK_LOGS,
   SEED_ZONES,
 } from '../domain/profileAndZonesLogic';
-import { createAuditLogEntry, mergeLedgerData } from '../domain/ledgerLogic';
+import { createAuditLogEntry, createUniqueId, mergeLedgerData } from '../domain/ledgerLogic';
 import { evaluateLotoGate } from '../domain/lotoGate';
 import {
   readSoloBridgePayloadFromStorage,
@@ -547,7 +547,7 @@ export function useLedgerStore() {
                 partsChanged = true;
                 const nowIso = new Date().toISOString();
                 newMovements.push({
-                  id: `mov_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                  id: createUniqueId('mov'),
                   sku: sp.sku,
                   kind: 'SORTIE',
                   delta: -(prevQty - nextQty),
@@ -882,7 +882,7 @@ export function useLedgerStore() {
       const nowIso = new Date().toISOString();
       const newLog: WorkShiftLog = {
         ...draft,
-        id: `shift_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        id: createUniqueId('shift'),
         createdAt: nowIso,
       };
       const nextLogs = [newLog, ...workLogsRef.current.filter((w) => w.date !== draft.date)];
@@ -962,7 +962,7 @@ export function useLedgerStore() {
       const arrayBuffer = await params.file.arrayBuffer();
       const inspection = await inspectPdfArrayBuffer(arrayBuffer);
       const nowIso = new Date().toISOString();
-      const docId = `doc_${params.machineId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const docId = createUniqueId(`doc_${params.machineId}`);
       const cleanTitle =
         (params.customTitle || '').trim() ||
         params.file.name.replace(/\.pdf$/i, '');
@@ -1404,7 +1404,7 @@ export function useLedgerStore() {
       const nowIso = new Date().toISOString();
       const kind: StockMovementKind = effectiveDelta > 0 ? 'ENTREE' : 'SORTIE';
       const movEntry: StockMovementEntry = {
-        id: `mov_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        id: createUniqueId('mov'),
         sku,
         kind,
         delta: effectiveDelta,
@@ -1573,7 +1573,7 @@ export function useLedgerStore() {
           stockNote = ` · Stock -1 (${pmPlan.linkedSparePartSku})`;
           if (prevQty !== nextQty) {
             const pmMovement: StockMovementEntry = {
-              id: `mov_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              id: createUniqueId('mov'),
               sku: pmPlan.linkedSparePartSku,
               kind: 'SORTIE',
               delta: -1,

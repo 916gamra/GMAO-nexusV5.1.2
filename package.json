@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tsx server.ts",
     "start": "node server.ts",
-    "build": "vite build && VITE_BASE_PATH=/solo-mobile/ vite build \"soloexpertmobile /nexus\" --config \"soloexpertmobile /nexus/vite.config.ts\"",
+    "build": "vite build && VITE_BASE_PATH=/solo-mobile/ vite build solo-field-ledger --config solo-field-ledger/vite.config.ts",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",

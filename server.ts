@@ -39,14 +39,14 @@ import { createSystemRoutesController } from './src/server/routes/systemRoutes.t
 import {
   attachSoloSyncRoutes,
   handleSoloSyncWsUpgrade,
-} from './soloexpertmobile /nexus/syncServerCore.ts';
+} from './solo-field-ledger/syncServerCore.ts';
 
 export { ALLOWED_ENTITIES, buildCspHeaderValue, renderHtmlWithCspNonce };
 export type { CreateGmaoApiAppOptions };
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const SOLO_MOBILE_ROOT_DIR = path.join(__dirname, 'soloexpertmobile /nexus');
+const SOLO_MOBILE_ROOT_DIR = path.join(__dirname, 'solo-field-ledger');
 const SOLO_MOBILE_DIST_DIR = path.join(SOLO_MOBILE_ROOT_DIR, 'dist');
 
 // Prevent aborted pre-warm sockets or transient stream errors from killing the dev server process
@@ -295,7 +295,7 @@ export async function startServer() {
     next();
   });
 
-  // If pre-built Field Ledger bundle exists in soloexpertmobile /nexus/dist, serve it directly at /solo-mobile/
+  // If pre-built Field Ledger bundle exists in solo-field-ledger/dist, serve it directly at /solo-mobile/
   if (fs.existsSync(path.join(SOLO_MOBILE_DIST_DIR, 'index.html'))) {
     app.use('/solo-mobile', express.static(SOLO_MOBILE_DIST_DIR, { index: false }));
     app.get(['/solo-mobile/', '/solo-mobile/*splat'], (_req, res) => {
@@ -314,7 +314,7 @@ export async function startServer() {
         res.send(rawHtml);
       }
     });
-    serverLogger.info('[Server] Mounted GMAO Field Ledger at /solo-mobile/ from soloexpertmobile /nexus/dist');
+    serverLogger.info('[Server] Mounted GMAO Field Ledger at /solo-mobile/ from solo-field-ledger/dist');
   } else if (!isProduction && fs.existsSync(path.join(SOLO_MOBILE_ROOT_DIR, 'index.html'))) {
     let soloViteInstance: Awaited<ReturnType<typeof import('vite')['createServer']>> | null = null;
     let soloVitePromise: Promise<Awaited<ReturnType<typeof import('vite')['createServer']>> | null> | null = null;
@@ -403,7 +403,7 @@ self.addEventListener('activate', (event) => {
             ws: false,
             allowedHosts: true,
             watch: {
-              ignored: ['**/dist/**', '**/coverage/**', '**/data/**', '**/node_modules/**', '**/.git/**', '**/soloexpertmobile */**'],
+              ignored: ['**/dist/**', '**/coverage/**', '**/data/**', '**/node_modules/**', '**/.git/**', '**/solo-field-ledger/**'],
             },
           },
           appType: 'spa',

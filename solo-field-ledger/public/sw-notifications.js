@@ -1,4 +1,3 @@
-/* eslint-disable no-restricted-globals */
 /**
  * GMAO Field Ledger — Native OS Push & Notification Click Handler
  * Imported into Workbox generateSW via workbox.importScripts.
