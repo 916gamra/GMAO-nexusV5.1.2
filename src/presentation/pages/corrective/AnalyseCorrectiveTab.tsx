@@ -42,6 +42,8 @@ import {
 } from '../../../domain/stock/autoCriticalityService';
 import { AutoCriticalityProposalsCard } from '../../components/stock/AutoCriticalityProposalsCard';
 import type { IStockItem } from '../../../types/domain';
+import { computeAntiGamingKpiReport } from '../../../domain/reliability/antiGamingKpiEngine';
+import AntiGamingKpiCockpit from '../../components/reliability/AntiGamingKpiCockpit';
 
 export default function AnalyseCorrectiveTab({
   interventions = [],
@@ -60,6 +62,9 @@ export default function AnalyseCorrectiveTab({
   const { symbol } = useCurrency();
   const workspaceProfile = useWorkspaceProfile();
   const storePreventiveTasks = useGmaoStore((s) => s.preventiveTasks || []);
+  const storePreventiveExecutions = useGmaoStore((s) => s.preventiveExecutions || []);
+  const storeMouvements = useGmaoStore((s) => s.mouvements || []);
+  const storeSortiesExterne = useGmaoStore((s) => s.sortiesExterne || []);
   const iso14224CustomCodes = useGmaoStore((s) => s.iso14224CustomCodes);
   const { user } = useAuth();
   const canManagePreventive =
@@ -70,6 +75,7 @@ export default function AnalyseCorrectiveTab({
   const [selectedZone, setSelectedZone] = useState('ALL');
   const [selectedTypePanne, setSelectedTypePanne] = useState('ALL');
   const [mtbfWindowDays, setMtbfWindowDays] = useState<number>(365);
+  const [antiGamingRollingMonths, setAntiGamingRollingMonths] = useState<6 | 12>(6);
   const [periodFilter, setPeriodFilter] = useState<PeriodFilterState>({ preset: 'ALL' });
   const [rawParetoDimension, setParetoDimension] = useState<ParetoDimension>('COUNT');
   const paretoDimension: ParetoDimension =
@@ -529,6 +535,33 @@ export default function AnalyseCorrectiveTab({
     };
   }, [filteredInterventions, activeMachinesForKpi, periodFilter, stockMap, machineMap, technicianMap]);
 
+  // Anti-Gaming KPI Cross-Validation & Rolling Trend Engine (Factory / AssetClass Scope)
+  const antiGamingReport = useMemo(() => {
+    return computeAntiGamingKpiReport({
+      machines: registeredMachines,
+      correctiveInterventions: interventions,
+      preventiveTasks: storePreventiveTasks,
+      preventiveExecutions: storePreventiveExecutions,
+      mouvements: storeMouvements,
+      stockItems,
+      technicians,
+      sortiesExterne: storeSortiesExterne,
+      assetClass: selectedAssetClass,
+      rollingMonthsCount: antiGamingRollingMonths,
+    });
+  }, [
+    registeredMachines,
+    interventions,
+    storePreventiveTasks,
+    storePreventiveExecutions,
+    storeMouvements,
+    stockItems,
+    technicians,
+    storeSortiesExterne,
+    selectedAssetClass,
+    antiGamingRollingMonths,
+  ]);
+
   // Wave 4.1: Explicit adoption of MTBF -> PM proposal (Proposal -> User Confirm -> Audited Plan Creation)
   const handleAdoptRecommendation = (rec: (typeof dynamicRecommendations)[number]) => {
     if (!canManagePreventive) {
@@ -856,6 +889,16 @@ export default function AnalyseCorrectiveTab({
           </div>
         )}
       </div>
+
+      {/* 1.2. Anti-Gaming KPI Cross-Validation, True Backlog Weeks (EN 13306) & Rolling Trend */}
+      <AntiGamingKpiCockpit
+        report={antiGamingReport}
+        mode="FACTORY"
+        rollingMonths={antiGamingRollingMonths}
+        onChangeRollingMonths={setAntiGamingRollingMonths}
+        showFinance={workspaceProfile.moduleVisibility.showFinance}
+        currencySymbol={symbol}
+      />
 
       {/* 1.25. Ventilation Financière TCO (Direct vs Indirect Production Stoppage) */}
       {workspaceProfile.moduleVisibility.showFinance && (

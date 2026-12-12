@@ -48,6 +48,8 @@ import Action3DButton from '../common/Action3DButton';
 import FormulasModalButton from '../common/FormulasModalButton';
 import GmaoKpiCard, { GmaoKpiGrid } from '../common/GmaoKpiCard';
 import TablePaginationCard from '../common/TablePaginationCard';
+import { computeAntiGamingKpiReport } from '../../../domain/reliability/antiGamingKpiEngine';
+import AntiGamingKpiCockpit from '../reliability/AntiGamingKpiCockpit';
 
 interface MonthlyExecutiveReportViewProps {
   stockItems?: any[];
@@ -138,10 +140,12 @@ export default function MonthlyExecutiveReportView({
 
   const storeSortiesExterne = useGmaoStore((s) => s.sortiesExterne || []);
   const storeMachines = useGmaoStore((s) => s.machines || []);
+  const storeTechnicians = useGmaoStore((s) => s.technicians || []);
   const sortiesExterne = propSortiesExterne ?? storeSortiesExterne;
   const machines = propMachines && propMachines.length > 0 ? propMachines : storeMachines;
 
   const [assetClass, setAssetClass] = useState<ReportAssetClassFilter>('ALL');
+  const [rollingMonths, setRollingMonths] = useState<6 | 12>(6);
   const [focusedPillar, setFocusedPillar] = useState<string | null>(null);
   const [showFormulasModal, setShowFormulasModal] = useState(false);
 
@@ -207,6 +211,46 @@ export default function MonthlyExecutiveReportView({
     preventiveExecutions,
     sortiesExterne,
     machines,
+  ]);
+
+  // Anchor Anti-Gaming rolling report to selectedMonth end (or today if current month)
+  const executiveAntiGamingReport = useMemo(() => {
+    const now = new Date();
+    const currentYm = now.toISOString().slice(0, 7);
+    let refDate: Date = now;
+    if (selectedMonth && selectedMonth !== currentYm) {
+      const [yStr, mStr] = selectedMonth.split('-');
+      const y = Number(yStr);
+      const m = Number(mStr);
+      if (Number.isFinite(y) && Number.isFinite(m) && m >= 1 && m <= 12) {
+        refDate = new Date(y, m, 0);
+      }
+    }
+    return computeAntiGamingKpiReport({
+      machines,
+      correctiveInterventions,
+      preventiveTasks,
+      preventiveExecutions,
+      mouvements,
+      stockItems,
+      technicians: storeTechnicians,
+      sortiesExterne,
+      assetClass,
+      referenceDate: refDate,
+      rollingMonthsCount: rollingMonths,
+    });
+  }, [
+    selectedMonth,
+    machines,
+    correctiveInterventions,
+    preventiveTasks,
+    preventiveExecutions,
+    mouvements,
+    stockItems,
+    storeTechnicians,
+    sortiesExterne,
+    assetClass,
+    rollingMonths,
   ]);
 
   const { currentReport, previousMonth } = comparison;
@@ -771,6 +815,16 @@ export default function MonthlyExecutiveReportView({
           </div>
         </div>
       </div>
+
+      {/* 2.5. Anti-Gaming KPI Integrity & Multi-Month Rolling Reliability Cockpit */}
+      <AntiGamingKpiCockpit
+        report={executiveAntiGamingReport}
+        mode="FACTORY"
+        rollingMonths={rollingMonths}
+        onChangeRollingMonths={setRollingMonths}
+        showFinance={showFinance}
+        currencySymbol={currencySymbol}
+      />
 
       {/* 3. Detailed Executive Grids (2x2 Layout with Framed Excel Headers) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

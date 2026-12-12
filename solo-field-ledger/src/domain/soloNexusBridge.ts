@@ -8,12 +8,14 @@ import {
   RECORD_STATUS_OPTIONS,
   SparePartCatalogueItem,
   SparePartDomainPrefix,
+  StockMovementEntry,
   TechnicianProfile,
   ZoneRiskLevel,
 } from './types';
 import {
   buildEngineeringRecord,
   buildMachineRecord,
+  createUniqueId,
   normalizeMachineCode,
 } from './ledgerLogic';
 import {
@@ -23,6 +25,7 @@ import {
 import { buildPlantZone } from './profileAndZonesLogic';
 
 export const SOLO_BRIDGE_STORAGE_KEY = 'gmao_solo_expert_bridge_v1';
+export const SOLO_BRIDGE_RETURN_STORAGE_KEY = 'gmao_field_ledger_return_v1';
 export const SOLO_BRIDGE_CHANNEL_NAME = 'gmao_solo_expert_bridge_v1';
 
 export interface SoloNexusBridgeZone {
@@ -76,6 +79,22 @@ export interface SoloNexusBridgeRecord {
   safetyNote?: string;
   downtime?: string;
   interventionDuration?: string;
+  failureModeCode?: string;
+  failureCauseCode?: string;
+  maintenanceActionCode?: string;
+  subsystemCode?: string;
+}
+
+export interface FieldLedgerReturnStockMovement {
+  id: string;
+  sku: string;
+  kind: 'ENTREE' | 'SORTIE' | 'AJUSTEMENT';
+  delta: number;
+  actor: string;
+  reason: string;
+  recordRef?: string;
+  machineCode?: string;
+  timestamp: string;
 }
 
 export interface SoloNexusBridgePayload {
@@ -92,6 +111,22 @@ export interface SoloNexusBridgePayload {
   machines?: SoloNexusBridgeMachine[];
   spareParts?: SoloNexusBridgeSparePart[];
   records?: SoloNexusBridgeRecord[];
+}
+
+export interface FieldLedgerReturnPayloadV1 {
+  schema: 'GMAO_FIELD_LEDGER_RETURN_V1';
+  envelopeId: string;
+  exportedAt: string;
+  source: 'FIELD_LEDGER';
+  operator: {
+    fullName: string;
+    employeeId?: string;
+    role?: string;
+  };
+  zones: SoloNexusBridgeZone[];
+  machines: SoloNexusBridgeMachine[];
+  records: SoloNexusBridgeRecord[];
+  stockMovements: FieldLedgerReturnStockMovement[];
 }
 
 export function isSoloNexusBridgePayload(raw: unknown): raw is SoloNexusBridgePayload {
@@ -375,4 +410,145 @@ export function translateNexusBridgeToFieldLedger(
         }
       : profile,
   };
+}
+
+/**
+ * Builds an outbound GMAO_FIELD_LEDGER_RETURN_V1 delta envelope so field work
+ * performed in Field Ledger (interventions, 1-tap PM executions, meter updates,
+ * new zones, and stock movements) flows safely back into Nexus SSOT.
+ */
+export function buildFieldLedgerReturnPayload(input: {
+  zones: ReadonlyArray<PlantZone>;
+  machines: ReadonlyArray<Machine>;
+  records: ReadonlyArray<EngineeringRecord>;
+  stockMovements: ReadonlyArray<StockMovementEntry>;
+  profile: TechnicianProfile;
+  exportedAt?: string;
+  envelopeId?: string;
+}): FieldLedgerReturnPayloadV1 {
+  const exportedAt = input.exportedAt || new Date().toISOString();
+  const envelopeId = input.envelopeId || createUniqueId('fl_ret');
+  const machineCodeById = new Map(input.machines.map((m) => [m.id, m.code]));
+
+  const zones: SoloNexusBridgeZone[] = input.zones.slice(0, 200).map((z) => ({
+    id: z.id,
+    code: z.code,
+    name: z.name,
+    building: z.building,
+    riskLevel: z.riskLevel,
+    description: z.description,
+  }));
+
+  const machines: SoloNexusBridgeMachine[] = input.machines.slice(0, 500).map((m) => ({
+    id: m.id,
+    code: m.code,
+    name: m.name,
+    family: m.family,
+    zoneName: m.zone,
+    manufacturer: m.manufacturer,
+    serialNumber: m.serialNumber,
+    powerRating: m.powerRating,
+    operatingHours: m.operatingHours,
+    dailyOperatingHours: m.dailyOperatingHours,
+  }));
+
+  const records: SoloNexusBridgeRecord[] = input.records
+    .filter((r) => r.type === 'corrective' || r.type === 'preventive')
+    .slice(0, 300)
+    .map((r) => {
+      const primaryRca = Array.isArray(r.rca) && r.rca.length > 0 ? r.rca[0] : undefined;
+      return {
+        id: r.id,
+        refNumber: r.refNumber,
+        machineId: r.machineId,
+        machineCode: machineCodeById.get(r.machineId),
+        type: r.type,
+        date: r.date,
+        title: r.title,
+        status: r.status,
+        technician: r.technician,
+        summary: r.summary,
+        actions: r.actions,
+        recommendations: r.recommendations,
+        safetyNote: r.safetyNote,
+        downtime: r.downtime,
+        interventionDuration: r.interventionDuration,
+        failureModeCode: primaryRca?.failureModeCode,
+        failureCauseCode: primaryRca?.failureCauseCode,
+        maintenanceActionCode: primaryRca?.maintenanceActionCode,
+        subsystemCode: primaryRca?.subSystem,
+      };
+    });
+
+  const stockMovements: FieldLedgerReturnStockMovement[] = input.stockMovements
+    .map((m) => {
+      const effectiveDelta =
+        typeof m?.delta === 'number' && Number.isFinite(m.delta)
+          ? m.delta
+          : typeof m?.deltaQty === 'number' && Number.isFinite(m.deltaQty)
+            ? m.deltaQty
+            : 0;
+      const normalizedKind: 'ENTREE' | 'SORTIE' | 'AJUSTEMENT' =
+        m.kind === 'ENTREE' || m.kind === 'ENTREE_MAGASIN'
+          ? 'ENTREE'
+          : m.kind === 'AJUSTEMENT' || m.kind === 'MANUAL_ADJUST'
+            ? 'AJUSTEMENT'
+            : 'SORTIE';
+      return {
+        id: m.id,
+        sku: m.sku,
+        kind: normalizedKind,
+        delta: effectiveDelta,
+        actor: m.actor,
+        reason: m.reason || m.targetCode || 'Mouvement Field Ledger',
+        recordRef: m.recordRef || m.targetCode,
+        machineCode: m.machineCode,
+        timestamp: m.timestamp,
+      };
+    })
+    .filter((m) => Boolean(m.id && m.sku && Number.isFinite(m.delta) && m.delta !== 0))
+    .slice(0, 300);
+
+  return {
+    schema: 'GMAO_FIELD_LEDGER_RETURN_V1',
+    envelopeId,
+    exportedAt,
+    source: 'FIELD_LEDGER',
+    operator: {
+      fullName: input.profile.fullName,
+      employeeId: input.profile.employeeId,
+      role: input.profile.role,
+    },
+    zones,
+    machines,
+    records,
+    stockMovements,
+  };
+}
+
+export function publishFieldLedgerReturnSnapshot(input: {
+  zones: ReadonlyArray<PlantZone>;
+  machines: ReadonlyArray<Machine>;
+  records: ReadonlyArray<EngineeringRecord>;
+  stockMovements: ReadonlyArray<StockMovementEntry>;
+  profile: TechnicianProfile;
+}): FieldLedgerReturnPayloadV1 {
+  const payload = buildFieldLedgerReturnPayload(input);
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(SOLO_BRIDGE_RETURN_STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignore storage quota errors
+    }
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        const channel = new BroadcastChannel(SOLO_BRIDGE_CHANNEL_NAME);
+        channel.postMessage(payload);
+        channel.close();
+      } catch {
+        // Ignore BroadcastChannel errors
+      }
+    }
+  }
+  return payload;
 }

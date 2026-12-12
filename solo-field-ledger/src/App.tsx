@@ -10,6 +10,7 @@ import {
   RecordType,
 } from './domain/types';
 import {
+  publishFieldLedgerReturnSnapshot,
   SOLO_BRIDGE_CHANNEL_NAME,
   SOLO_BRIDGE_STORAGE_KEY,
 } from './domain/soloNexusBridge';
@@ -772,14 +773,19 @@ export default function App() {
       try {
         const raw = localStorage.getItem(SOLO_BRIDGE_STORAGE_KEY);
         if (!raw) return;
-        const parsed = JSON.parse(raw) as { exportedAtIso?: string };
-        if (
-          parsed?.exportedAtIso &&
-          lastSoloBridgeSyncIsoRef.current === parsed.exportedAtIso
-        ) {
+        const parsed = JSON.parse(raw) as {
+          schema?: string;
+          exportedAt?: string;
+          source?: string;
+        };
+        if (parsed?.schema !== 'GMAO_NEXUS_SOLO_BRIDGE_V1' || parsed?.source === 'FIELD_LEDGER') {
           return;
         }
-        lastSoloBridgeSyncIsoRef.current = parsed?.exportedAtIso || 'synced';
+        const stamp = parsed.exportedAt || '';
+        if (stamp && lastSoloBridgeSyncIsoRef.current === stamp) {
+          return;
+        }
+        lastSoloBridgeSyncIsoRef.current = stamp || 'synced';
         const outcome = await importFromNexusSoloBridge();
         if (outcome.synced && notifyToast) {
           showToast(
@@ -798,7 +804,9 @@ export default function App() {
     };
 
     const params = new URLSearchParams(window.location.search);
-    void trySyncBridge(params.get('bridge') === 'solo_expert');
+    const launchedFromNexus =
+      params.get('from') === 'nexus-solo' || params.get('bridge') === 'solo_expert';
+    void trySyncBridge(launchedFromNexus);
 
     const onStorage = (e: StorageEvent) => {
       if (e.key === SOLO_BRIDGE_STORAGE_KEY && e.newValue) {
@@ -811,8 +819,11 @@ export default function App() {
     if (typeof BroadcastChannel !== 'undefined') {
       try {
         bc = new BroadcastChannel(SOLO_BRIDGE_CHANNEL_NAME);
-        bc.onmessage = () => {
-          void trySyncBridge(true);
+        bc.onmessage = (event: MessageEvent) => {
+          const msg = event?.data as { schema?: string; source?: string } | undefined;
+          if (msg?.schema === 'GMAO_NEXUS_SOLO_BRIDGE_V1' && msg.source !== 'FIELD_LEDGER') {
+            void trySyncBridge(true);
+          }
         };
       } catch {
         bc = null;
@@ -824,6 +835,54 @@ export default function App() {
       bc?.close();
     };
   }, [importFromNexusSoloBridge, isLoaded, pushSystemMessage, showToast]);
+
+  // Publish debounced return snapshots back to Nexus SSOT whenever field work mutates under /solo-mobile
+  const isMountedUnderNexusSolo =
+    typeof window !== 'undefined' &&
+    (window.location.pathname.startsWith('/solo-mobile') ||
+      new URLSearchParams(window.location.search).get('from') === 'nexus-solo' ||
+      new URLSearchParams(window.location.search).get('bridge') === 'solo_expert');
+
+  const lastPublishedReturnSigRef = useRef<string>('');
+  useEffect(() => {
+    if (!isLoaded || !isMountedUnderNexusSolo) return;
+    if (
+      records.length === 0 &&
+      stockMovements.length === 0 &&
+      machines.length === 0 &&
+      zones.length === 0
+    ) {
+      return;
+    }
+    const signature = [
+      zones.length,
+      machines.map((m) => `${m.id}:${m.operatingHours ?? ''}`).join(','),
+      records.map((r) => `${r.id}:${r.status}:${r.updatedAt}`).join(','),
+      stockMovements.map((s) => `${s.id}:${s.delta}`).join(','),
+    ].join('|');
+
+    // Skip publishing on initial cold mount before any real user mutation occurs
+    if (!lastPublishedReturnSigRef.current) {
+      lastPublishedReturnSigRef.current = signature;
+      return;
+    }
+    if (lastPublishedReturnSigRef.current === signature) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      lastPublishedReturnSigRef.current = signature;
+      publishFieldLedgerReturnSnapshot({
+        zones,
+        machines,
+        records,
+        stockMovements,
+        profile,
+      });
+    }, 350);
+
+    return () => window.clearTimeout(timer);
+  }, [isLoaded, isMountedUnderNexusSolo, zones, machines, records, stockMovements, profile]);
 
   const handleRestoreSeed = useCallback(async () => {
     await restoreSeedData();
@@ -1079,11 +1138,23 @@ export default function App() {
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           onReturnToNexus={
-            typeof window !== 'undefined' &&
-            (window.location.pathname.startsWith('/solo-mobile') ||
-              new URLSearchParams(window.location.search).get('bridge') === 'solo_expert')
+            isMountedUnderNexusSolo
               ? () => {
-                  window.location.assign('/');
+                  if (
+                    records.length > 0 ||
+                    stockMovements.length > 0 ||
+                    machines.length > 0 ||
+                    zones.length > 0
+                  ) {
+                    publishFieldLedgerReturnSnapshot({
+                      zones,
+                      machines,
+                      records,
+                      stockMovements,
+                      profile,
+                    });
+                  }
+                  window.location.assign('/?from=field-ledger');
                 }
               : undefined
           }

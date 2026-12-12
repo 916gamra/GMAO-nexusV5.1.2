@@ -32,6 +32,7 @@
 | **[`docs/WINDOWS_DESKTOP_AND_SQLITE.md`](./docs/WINDOWS_DESKTOP_AND_SQLITE.md)** | دليل التشغيل المحلي على Windows وتخزين SQLite أحادي الملف (`scripts/windows/`). |
 | **[`docs/DEPLOYMENT.md`](./docs/DEPLOYMENT.md)** | تعليمات البناء الإنتاجي (`npm run build`) وتشغيل خادم الشبكة المحلية (`server.ts`). |
 | **[`docs/INDUSTRIAL_STANDARDS_ROADMAP.md`](./docs/INDUSTRIAL_STANDARDS_ROADMAP.md)** | **سجل دمج المعايير الصناعية العالمية (الموجات 1–4 + `R1–R5` — ✅ مكتملة ومُتحقَّق منها):** `ISO 14224` (ترميز الأعطال الرباعي)، `EN 13306` (وراثة `CompTemplate`، `Bimestriel 2M`، ومعايير القبول والتوقف)، `IEC 81346` (`Functional Location Tag` والتدوير الذري `Swap`)، و`ISO 22745` (`0.8×MTBF ➔ PM` و`Auto-Criticality ABC` و`Noun-Modifier`). |
+| **[`docs/ANTI_GAMING_KPI_ENGINE.md`](./docs/ANTI_GAMING_KPI_ENGINE.md)** | **محرك التحقق المتقاطع لمؤشرات الأداء ومكافحة التحايل (`Anti-Gaming KPI Engine` — قانون جودهارت · `EN 13306` · `ISO 14224`):** مؤشر الإصلاح من المرة الأولى (`FTFR / Rework 14j`) مقابل `MTTR`، كاشف الأعطال الشبح (`Ghost Failures PDR ±2j`) مقابل `MTBF`، عائد الصيانة الوقائية (`PM Yield`)، الـ `Backlog` الحقيقي بالأسابيع وتقسيم `Ready / Waiting (MLD)` مع شرائح التعمير (`Aging`)، واتجاهات الاعتمادية المتدحرجة `6M / 12M`. |
 
 ---
 

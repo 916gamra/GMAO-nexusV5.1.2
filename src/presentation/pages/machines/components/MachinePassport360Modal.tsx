@@ -17,6 +17,8 @@ import { getMachineAssetClass } from '../../../../utils/activeMachines';
 import { resolveMachineHierarchyContext } from '../../../../utils/assetHierarchy';
 import { buildUnifiedMachineNexusElements } from '../../../../core/domain';
 import { computeMachineHealthPassport } from '../../../../application/services/MachineHealthPassportService';
+import { computeAntiGamingKpiReport } from '../../../../domain/reliability/antiGamingKpiEngine';
+import AntiGamingKpiCockpit from '../../../components/reliability/AntiGamingKpiCockpit';
 import { useCurrency } from '../../../../utils/currencyService';
 import { useWorkspaceProfile } from '../../../../core/workspace/workspaceProfile';
 import { APP_VERSION } from '../../../../config/appVersion';
@@ -61,6 +63,7 @@ export default function MachinePassport360Modal({
   const [bomPosition, setBomPosition] = useState('');
   const [bomNotes, setBomNotes] = useState('');
   const [bomFeedback, setBomFeedback] = useState<string | null>(null);
+  const [machineRollingMonths, setMachineRollingMonths] = useState<6 | 12>(6);
 
   const { formatCurrency, currencySymbol } = useCurrency();
   const workspaceProfile = useWorkspaceProfile();
@@ -75,6 +78,7 @@ export default function MachinePassport360Modal({
   const preventiveExecutions = useGmaoStore((s) => s.preventiveExecutions) || [];
   const correctiveInterventions = useGmaoStore((s) => s.correctiveInterventions) || [];
   const sortiesExterne = useGmaoStore((s) => s.sortiesExterne) || [];
+  const mouvements = useGmaoStore((s) => s.mouvements) || [];
   const rawStock = useGmaoStore((s) => s.rawStock) || [];
   const machineElementsLedger = useGmaoStore((s) => s.machineElementsLedger) || [];
   const warehouseItems = useGmaoStore((s) => s.warehouseItems) || [];
@@ -127,6 +131,34 @@ export default function MachinePassport360Modal({
       stockItems: rawStock,
     });
   }, [machine, correctiveInterventions, preventiveExecutions, sortiesExterne, rawStock]);
+
+  // Machine-Scoped Anti-Gaming Cross-Validation & Rolling Reliability Report
+  const machineAntiGamingReport = useMemo(() => {
+    if (!machineCode) return null;
+    return computeAntiGamingKpiReport({
+      machines,
+      correctiveInterventions,
+      preventiveTasks,
+      preventiveExecutions,
+      mouvements,
+      stockItems: rawStock,
+      technicians,
+      sortiesExterne,
+      machineCode,
+      rollingMonthsCount: machineRollingMonths,
+    });
+  }, [
+    machineCode,
+    machines,
+    correctiveInterventions,
+    preventiveTasks,
+    preventiveExecutions,
+    mouvements,
+    rawStock,
+    technicians,
+    sortiesExterne,
+    machineRollingMonths,
+  ]);
 
   // Machine Meter History (supports both canonical machineId and legacy id_machine)
   const machineMeters = useMemo(() => {
@@ -628,6 +660,19 @@ export default function MachinePassport360Modal({
                     ))}
                   </div>
                 </div>
+              )}
+
+              {/* Per-Machine Anti-Gaming KPI Cross-Validation & Rolling Reliability Trend */}
+              {machineAntiGamingReport && (
+                <AntiGamingKpiCockpit
+                  report={machineAntiGamingReport}
+                  mode="MACHINE"
+                  rollingMonths={machineRollingMonths}
+                  onChangeRollingMonths={setMachineRollingMonths}
+                  showFinance={showFinance}
+                  currencySymbol={currencySymbol}
+                  compact
+                />
               )}
 
               {/* Quick Actions Footer */}

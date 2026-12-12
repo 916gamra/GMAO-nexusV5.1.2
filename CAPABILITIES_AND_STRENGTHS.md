@@ -445,6 +445,7 @@ alerte      = stockActuel <= 0 ? 'RUPTURE' : (stockActuel <= seuil ? 'ALERTE' : 
 | **المعايير الصناعية — الموجة 3 (`IEC 81346` + `Atomic Swap`)** | الأنظمة الفرعية `SYS-CTRL/PWR/MECH/UTIL`، وسم الموقع الوظيفي `Functional Location Tag`، والتبديل الذري `AssetSwapService` دون لمس `rawStock` مع `AUDIT_EVENTS` | `src/tests/unit/AssetSwapAndFunctionalTag.test.ts` |
 | **المعايير الصناعية — الموجة 4 (`MTBF ➔ PM` / `ABC` / `ISO 22745`)** | حساب `0.8 × MTBF ➔ PM` (`1S..6M` بما فيها `2M`)، اقتراحات ترقية الحرجية `ABC` (`B/C ➔ A`)، ومولد التسمية `Noun-Modifier` وكاشف التكرار `findSimilarStockItems` | `src/tests/unit/ClosedLoopReliabilityAndMdm.test.ts` |
 | **الاستيراد الموحد (`Type A` JSON / `.xlsx`) ومجلد القرص (`GMAO_Data/`)** | القوالب السبع الرسمية `Type A` (بما فيها حقول الموجتين 2 و3 في `PM_CATALOG` و`ENTREPOT_BOM`)، حظر `Type B`، ومجلد `GMAO_Data/` (29 ملف JSON + `ZIP CRC-32` + `financialBudgetsByYear` / `exchangeRates` / `iso14224CustomCodes`) | `src/tests/unit/UnifiedImportPipeline.test.ts`<br>`src/tests/unit/FolderStoreEngine.test.ts` |
+| **محرك النزاهة ومكافحة التحايل على المؤشرات (`Anti-Gaming KPI Engine`)** | أزواج المؤشرات المضادة (`MTTR↔FTFR 14j`, `MTBF↔Ghost PDR ±2j`, `Taux PM↔PM Yield`, `Backlog↔Weeks & MLD EN 13306 & Aging`)، قواعد كشف التناقضات الـ 7، والاتجاهات المتدحرجة `6M/12M` (مصنع وآلة) | `src/tests/unit/antiGamingKpiEngine.test.ts` |
 
 ---
 
@@ -455,6 +456,18 @@ alerte      = stockActuel <= 0 ? 'RUPTURE' : (stockActuel <= seuil ? 'ALERTE' : 
   1. **`TEAM_FULL` (الوضع الكامل للفريق — افتراضي ونشط):** حوكمة `TEAM_MAKER_CHECKER` الكاملة مع إظهار كافة الوحدات (المالية، المخزون، المخططات المعرفية، وإدارة الفريق).
   2. **`SOLO_EXPERT` (وضع الخبير الميداني المستقل — نشط وقابل للتبديل الفوري):** إسقاط تنقل يركّز على الصيانة الميدانية (الآلات والـ BOM المباشر دون اشتراط `Blueprint`، الوقائي، التصحيحي الكامل مع الورشة والاحتياجات، المستودع، وسجل الصرف السريع)، مع حوكمة `SOLO_DIRECT` محروسة بقاعدة `Fail-Closed` لدور `ADMIN` فقط وتوثيق `executionMode: 'SOLO_DIRECT'` في `AUDIT_EVENTS`، مع الحفاظ الكامل على `LOTO` و`SYSTEM_GENERAL` و4 مفاتيح إظهار اختيارية.
   3. **`SOLO_LIGHT` (الوضع المبسّط — قيد التصميم ومغلق):** ظاهر في البنية والإعدادات والتوثيق كخارطة طريق وغير قابل للتفعيل حالياً (`enabled: false`, `COMING_SOON`).
+
+---
+
+## 17c. محرك التحقق المتقاطع لمؤشرات الأداء ومكافحة التحايل (`Anti-Gaming KPI & Rolling Reliability Engine`)
+
+- **المرجع المعماري:** [`docs/ANTI_GAMING_KPI_ENGINE.md`](./docs/ANTI_GAMING_KPI_ENGINE.md) · النواة المجردة: `src/domain/reliability/antiGamingKpiEngine.ts` · قمرة القيادة التفاعلية: `src/presentation/components/reliability/AntiGamingKpiCockpit.tsx`.
+- **الفلسفة الصناعية (قانون جودهارت + `EN 13306` + `ISO 14224`):** لا يُقرأ أي مؤشر صيانة بمعزل عن مؤشر مضاد يكشف التشويه أو الترقيع:
+  1. **`MTTR` ↔ معدل الإصلاح من المرة الأولى (`FTFR / Rework 14j`):** يرصد تكرار العطل على نفس الآلة والعضو خلال 14 يوماً لكشف فخ الترقيع السريع (`PATCHWORK_REPAIR_TRAP`) مع عزل تصريحات `Maker-Checker` غير المعتمدة.
+  2. **`MTBF` ↔ كاشف الأعطال الشبح (`Ghost Failures PDR ±2j`):** يطابق حركات صرف قطع الغيار للآلات مع وجود أمر عمل (`BT`) أو زيارة وقائية (`PM`) ضمن هامش يومين لكشف الأعطال المخفية وتكلفتها غير المعلنة (`GHOST_FAILURES_MTBF_INFLATION`).
+  3. **تغطية الوقائي ↔ عائد الصيانة الوقائية (`PM Yield`):** يقيس نسبة اكتشاف العيوب الاستباقية في الزيارات الوقائية مقابل استمرار الأعطال لكشف «الوقائي الورقي / نفض الغبار» (`PAPER_PM_DUSTING_TRAP`).
+  4. **الـ `Backlog` الحقيقي بالأسابيع وتقسيم `EN 13306` (`Ready vs Waiting MLD` + `Aging`):** يحسب حمل العمل الفعلي بأسابيع الطاقم (`Total / Ready Weeks`)، نسبة الانتظار اللوجستي لقطع الغيار/الورشة (`MLD`)، وشرائح تقادم التذاكر (`0–14j`, `15–30j`, `31–60j`, `>60j`) مع رصد فخ الإغلاق المبكر (`BACKLOG_SUSPICIOUS_UNDERFLOW`).
+  5. **المسار المتدحرج التفاعلي (`6M / 12M Rolling Trend`):** مخطط `SVG` متجاوب يعرض `CM vs PM` ومنحنى الجاهزية `Availability %` واتجاهات التحسن/التدهور مع جدول أدلة فحص جنائي (`Forensic Drill-Down`) ومندمج في 3 شاشات رئيسية: التحليل التصحيحي (`AnalyseCorrectiveTab`)، جواز الآلة 360° (`MachinePassport360Modal`)، والتقرير التنفيذي الشهري (`MonthlyExecutiveReportView`).
 
 ---
 
