@@ -149,34 +149,164 @@ export function getDefaultCorrectiveCatalogState(): CorrectiveCatalogState {
   };
 }
 
+const ALLOWED_MODE_CATEGORIES = new Set<IsoFailureModeDef['category']>([
+  'ELECTRIQUE',
+  'HYDRAULIQUE',
+  'MECANIQUE',
+  'SECURITE',
+]);
+const ALLOWED_CRITICALITIES = new Set<CriticalityClass>(['A', 'B', 'C']);
+const ALLOWED_PM_ACTIVITIES = new Set<IsoPmActivityCode>([
+  'INS',
+  'MON',
+  'LUB',
+  'CLN',
+  'ADJ',
+  'RPL',
+]);
+const ALLOWED_STRATEGIES = new Set<PreventiveStandardProcedure['strategy']>([
+  'SYSTEMATIC',
+  'CBM',
+]);
+const ALLOWED_FREQ_UNITS = new Set<'DAYS' | 'HOURS' | 'CYCLES'>([
+  'DAYS',
+  'HOURS',
+  'CYCLES',
+]);
+const ALLOWED_CONDITIONS = new Set<PreventiveStandardProcedure['machineCondition']>([
+  'SHUTDOWN',
+  'RUNNING',
+]);
+
+function isPlainRecord(val: unknown): val is Record<string, unknown> {
+  return typeof val === 'object' && val !== null && !Array.isArray(val);
+}
+
+function cleanText(val: unknown, fallback = '', maxLen = 500): string {
+  if (typeof val !== 'string') return fallback;
+  return val.trim().slice(0, maxLen);
+}
+
+function cleanStringArray(val: unknown, maxItems = 40): string[] {
+  if (!Array.isArray(val)) return [];
+  return val
+    .map((entry) => cleanText(entry, '', 300))
+    .filter(Boolean)
+    .slice(0, maxItems);
+}
+
+export function sanitizeCorrectiveCatalogState(input: unknown): CorrectiveCatalogState {
+  const defaults = getDefaultCorrectiveCatalogState();
+  if (!isPlainRecord(input)) return defaults;
+
+  const sanitizeMode = (raw: unknown): IsoFailureModeDef | null => {
+    if (!isPlainRecord(raw)) return null;
+    const code = cleanText(raw.code, '', 32).toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    const label = cleanText(raw.label, '', 200);
+    if (!code || !label) return null;
+    const cat = cleanText(raw.category, 'MECANIQUE', 24) as IsoFailureModeDef['category'];
+    const crit = cleanText(raw.defaultCriticality, 'B', 4) as CriticalityClass;
+    return {
+      code,
+      label,
+      category: ALLOWED_MODE_CATEGORIES.has(cat) ? cat : 'MECANIQUE',
+      defaultCriticality: ALLOWED_CRITICALITIES.has(crit) ? crit : 'B',
+      suggestedCauseCodes: cleanStringArray(raw.suggestedCauseCodes, 20),
+    };
+  };
+
+  const sanitizeCause = (raw: unknown): IsoFailureCauseDef | null => {
+    if (!isPlainRecord(raw)) return null;
+    const code = cleanText(raw.code, '', 32).toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    const label = cleanText(raw.label, '', 200);
+    if (!code || !label) return null;
+    return {
+      code,
+      label,
+      suggestedActionCodes: cleanStringArray(raw.suggestedActionCodes, 20),
+    };
+  };
+
+  const sanitizeAction = (raw: unknown): IsoMaintenanceActionDef | null => {
+    if (!isPlainRecord(raw)) return null;
+    const code = cleanText(raw.code, '', 32).toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    const label = cleanText(raw.label, '', 200);
+    if (!code || !label) return null;
+    return { code, label };
+  };
+
+  const sanitizePlaybook = (raw: unknown): CorrectivePlaybookItem | null => {
+    if (!isPlainRecord(raw)) return null;
+    const id = cleanText(raw.id, '', 64);
+    const code = cleanText(raw.code, '', 40);
+    const title = cleanText(raw.title, '', 200);
+    if (!id || !code || !title) return null;
+    return {
+      id,
+      code,
+      title,
+      failureModeCode: cleanText(raw.failureModeCode, '', 32),
+      failureCauseCode: cleanText(raw.failureCauseCode, '', 32),
+      maintenanceActionCode: cleanText(raw.maintenanceActionCode, '', 32),
+      safetyLotoNote: cleanText(raw.safetyLotoNote, '', 500),
+      standardSteps: cleanStringArray(raw.standardSteps, 30),
+      ...(raw.isCustom === true ? { isCustom: true } : {}),
+    };
+  };
+
+  const sanitizeProcedure = (raw: unknown): PreventiveStandardProcedure | null => {
+    if (!isPlainRecord(raw)) return null;
+    const id = cleanText(raw.id, '', 64);
+    const code = cleanText(raw.code, '', 40);
+    const title = cleanText(raw.title, '', 200);
+    if (!id || !code || !title) return null;
+    const isoActivity = cleanText(raw.isoActivity, 'INS', 16) as IsoPmActivityCode;
+    const strategy = cleanText(raw.strategy, 'SYSTEMATIC', 20) as PreventiveStandardProcedure['strategy'];
+    const unit = cleanText(raw.defaultFrequencyUnit, 'DAYS', 16) as 'DAYS' | 'HOURS' | 'CYCLES';
+    const condition = cleanText(raw.machineCondition, 'SHUTDOWN', 16) as PreventiveStandardProcedure['machineCondition'];
+    const freqNum = Number(raw.defaultFrequencyValue);
+    return {
+      id,
+      code,
+      assemblyCategory: cleanText(raw.assemblyCategory, 'Assemblage Standard', 120),
+      isoActivity: ALLOWED_PM_ACTIVITIES.has(isoActivity) ? isoActivity : 'INS',
+      strategy: ALLOWED_STRATEGIES.has(strategy) ? strategy : 'SYSTEMATIC',
+      title,
+      defaultFrequencyValue: Number.isFinite(freqNum) && freqNum >= 1 ? Math.round(freqNum) : 30,
+      defaultFrequencyUnit: ALLOWED_FREQ_UNITS.has(unit) ? unit : 'DAYS',
+      machineCondition: ALLOWED_CONDITIONS.has(condition) ? condition : 'SHUTDOWN',
+      acceptanceCriteria: cleanText(raw.acceptanceCriteria, '', 300),
+      steps: cleanStringArray(raw.steps, 30),
+      ...(raw.isCustom === true ? { isCustom: true } : {}),
+    };
+  };
+
+  const mapValid = <T,>(arr: unknown, fn: (item: unknown) => T | null, fallback: T[]): T[] => {
+    if (!Array.isArray(arr)) return fallback;
+    const cleaned = arr.map(fn).filter((v): v is T => v !== null);
+    return cleaned.length > 0 ? cleaned : fallback;
+  };
+
+  return {
+    failureModes: mapValid(input.failureModes, sanitizeMode, defaults.failureModes),
+    failureCauses: mapValid(input.failureCauses, sanitizeCause, defaults.failureCauses),
+    maintenanceActions: mapValid(input.maintenanceActions, sanitizeAction, defaults.maintenanceActions),
+    playbooks: mapValid(input.playbooks, sanitizePlaybook, defaults.playbooks),
+    preventiveProcedures: mapValid(
+      input.preventiveProcedures,
+      sanitizeProcedure,
+      defaults.preventiveProcedures
+    ),
+  };
+}
+
 export function loadCorrectiveCatalogState(): CorrectiveCatalogState {
   const defaults = getDefaultCorrectiveCatalogState();
   try {
     const raw = localStorage.getItem(LS_CORRECTIVE_CATALOG_KEY);
     if (!raw) return defaults;
-    const parsed = JSON.parse(raw) as Partial<CorrectiveCatalogState>;
-    return {
-      failureModes:
-        Array.isArray(parsed.failureModes) && parsed.failureModes.length > 0
-          ? parsed.failureModes
-          : defaults.failureModes,
-      failureCauses:
-        Array.isArray(parsed.failureCauses) && parsed.failureCauses.length > 0
-          ? parsed.failureCauses
-          : defaults.failureCauses,
-      maintenanceActions:
-        Array.isArray(parsed.maintenanceActions) && parsed.maintenanceActions.length > 0
-          ? parsed.maintenanceActions
-          : defaults.maintenanceActions,
-      playbooks:
-        Array.isArray(parsed.playbooks) && parsed.playbooks.length > 0
-          ? parsed.playbooks
-          : defaults.playbooks,
-      preventiveProcedures:
-        Array.isArray(parsed.preventiveProcedures) && parsed.preventiveProcedures.length > 0
-          ? parsed.preventiveProcedures
-          : defaults.preventiveProcedures,
-    };
+    const parsed: unknown = JSON.parse(raw);
+    return sanitizeCorrectiveCatalogState(parsed);
   } catch {
     return defaults;
   }
@@ -184,7 +314,8 @@ export function loadCorrectiveCatalogState(): CorrectiveCatalogState {
 
 export function saveCorrectiveCatalogState(state: CorrectiveCatalogState): void {
   try {
-    localStorage.setItem(LS_CORRECTIVE_CATALOG_KEY, JSON.stringify(state));
+    const sanitized = sanitizeCorrectiveCatalogState(state);
+    localStorage.setItem(LS_CORRECTIVE_CATALOG_KEY, JSON.stringify(sanitized));
   } catch {
     // ignore storage quota failure
   }

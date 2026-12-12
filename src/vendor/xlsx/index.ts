@@ -51,7 +51,7 @@ export interface ParsingOptions {
 
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
-function isSafeObjectKey(key: string): boolean {
+export function isSafeObjectKey(key: string): boolean {
   return Boolean(key) && !UNSAFE_KEYS.has(key);
 }
 
@@ -646,6 +646,51 @@ function buildWorksheetXml(ws: WorkSheet): string {
   );
 }
 
+function extractInlineXmlText(xmlSlice: string): string {
+  const parts: string[] = [];
+  let tPos = 0;
+  while (true) {
+    const tStart = xmlSlice.indexOf('<t', tPos);
+    if (tStart === -1) break;
+    const nextChar = xmlSlice.charAt(tStart + 2);
+    if (nextChar !== '>' && nextChar !== ' ') {
+      tPos = tStart + 2;
+      continue;
+    }
+    const tOpenEnd = xmlSlice.indexOf('>', tStart);
+    const tClose = xmlSlice.indexOf('</t>', tOpenEnd);
+    if (tOpenEnd === -1 || tClose === -1) break;
+    parts.push(unescapeXml(xmlSlice.slice(tOpenEnd + 1, tClose)));
+    tPos = tClose + 4;
+  }
+  return parts.join('');
+}
+
+export function parseOpenXmlCellValue(
+  cInner: string,
+  cellType: string,
+  sharedStrings: string[]
+): string | number | boolean {
+  if (cellType === 'inlineStr') {
+    return extractInlineXmlText(cInner);
+  }
+  const vStart = cInner.indexOf('<v>');
+  const vEnd = vStart !== -1 ? cInner.indexOf('</v>', vStart + 3) : -1;
+  const rawV = vStart !== -1 && vEnd !== -1 ? unescapeXml(cInner.slice(vStart + 3, vEnd)) : '';
+  if (cellType === 's') {
+    const sIdx = Number(rawV);
+    return Number.isFinite(sIdx) && sharedStrings[sIdx] !== undefined ? sharedStrings[sIdx] : '';
+  }
+  if (cellType === 'b') {
+    return rawV === '1' || rawV.toLowerCase() === 'true';
+  }
+  if (cellType === 'str' || cellType === 'e') {
+    return rawV;
+  }
+  const num = Number(rawV);
+  return rawV !== '' && Number.isFinite(num) ? num : rawV;
+}
+
 export function parseSharedStringsXml(xml: string): string[] {
   const result: string[] = [];
   let pos = 0;
@@ -656,24 +701,7 @@ export function parseSharedStringsXml(xml: string): string[] {
     if (siOpenEnd === -1) break;
     const siEnd = xml.indexOf('</si>', siOpenEnd);
     if (siEnd === -1) break;
-    const block = xml.slice(siOpenEnd + 1, siEnd);
-    const parts: string[] = [];
-    let tPos = 0;
-    while (true) {
-      const tStart = block.indexOf('<t', tPos);
-      if (tStart === -1) break;
-      const nextChar = block.charAt(tStart + 2);
-      if (nextChar !== '>' && nextChar !== ' ') {
-        tPos = tStart + 2;
-        continue;
-      }
-      const tOpenEnd = block.indexOf('>', tStart);
-      const tClose = block.indexOf('</t>', tOpenEnd);
-      if (tOpenEnd === -1 || tClose === -1) break;
-      parts.push(unescapeXml(block.slice(tOpenEnd + 1, tClose)));
-      tPos = tClose + 4;
-    }
-    result.push(parts.join(''));
+    result.push(extractInlineXmlText(xml.slice(siOpenEnd + 1, siEnd)));
     pos = siEnd + 5;
   }
   return result;
@@ -738,41 +766,7 @@ function parseWorksheetXml(xml: string, sharedStrings: string[]): WorkSheet {
       if (cClose === -1) break;
       const cInner = rowInner.slice(cOpenEnd + 1, cClose);
 
-      let parsedValue: unknown = '';
-      if (cellType === 'inlineStr') {
-        const tParts: string[] = [];
-        let tPos = 0;
-        while (true) {
-          const tStart = cInner.indexOf('<t', tPos);
-          if (tStart === -1) break;
-          const chAfter = cInner.charAt(tStart + 2);
-          if (chAfter !== '>' && chAfter !== ' ') {
-            tPos = tStart + 2;
-            continue;
-          }
-          const tOpenEnd = cInner.indexOf('>', tStart);
-          const tEnd = cInner.indexOf('</t>', tOpenEnd);
-          if (tOpenEnd === -1 || tEnd === -1) break;
-          tParts.push(unescapeXml(cInner.slice(tOpenEnd + 1, tEnd)));
-          tPos = tEnd + 4;
-        }
-        parsedValue = tParts.join('');
-      } else {
-        const vStart = cInner.indexOf('<v>');
-        const vEnd = vStart !== -1 ? cInner.indexOf('</v>', vStart + 3) : -1;
-        const rawV = vStart !== -1 && vEnd !== -1 ? unescapeXml(cInner.slice(vStart + 3, vEnd)) : '';
-        if (cellType === 's') {
-          const sIdx = Number(rawV);
-          parsedValue = Number.isFinite(sIdx) && sharedStrings[sIdx] !== undefined ? sharedStrings[sIdx] : '';
-        } else if (cellType === 'b') {
-          parsedValue = rawV === '1' || rawV.toLowerCase() === 'true';
-        } else if (cellType === 'str' || cellType === 'e') {
-          parsedValue = rawV;
-        } else {
-          const num = Number(rawV);
-          parsedValue = rawV !== '' && Number.isFinite(num) ? num : rawV;
-        }
-      }
+      const parsedValue = parseOpenXmlCellValue(cInner, cellType, sharedStrings);
 
       if (finalRow > maxRow) maxRow = finalRow;
       if (finalCol > maxCol) maxCol = finalCol;
@@ -1016,13 +1010,12 @@ export function write(wb: WorkBook, _opts?: WritingOptions): Uint8Array {
   return createZipArchive(zipFiles);
 }
 
-export function read(data: ArrayBuffer | Uint8Array | string, _opts?: ParsingOptions): WorkBook {
-  const bytes =
-    typeof data === 'string'
-      ? Uint8Array.from(data, (ch) => ch.charCodeAt(0) & 0xff)
-      : data instanceof Uint8Array
-        ? data
-        : new Uint8Array(data);
+export interface OpenXmlWorkbookPackage {
+  sharedStrings: string[];
+  sheets: Array<{ name: string; xml?: string }>;
+}
+
+export function readOpenXmlWorkbookPackage(bytes: Uint8Array): OpenXmlWorkbookPackage {
   const zipEntries = readZipArchive(bytes);
 
   const getEntryText = (targetPath: string): string | undefined => {
@@ -1046,7 +1039,6 @@ export function read(data: ArrayBuffer | Uint8Array | string, _opts?: ParsingOpt
   const sharedStringsXml = getEntryText('xl/sharedStrings.xml');
   const sharedStrings = sharedStringsXml ? parseSharedStringsXml(sharedStringsXml) : [];
 
-  // Map relationship IDs from xl/_rels/workbook.xml.rels
   const relMap = new Map<string, string>();
   const workbookRelsXml = getEntryText('xl/_rels/workbook.xml.rels') || '';
   let relPos = 0;
@@ -1069,7 +1061,7 @@ export function read(data: ArrayBuffer | Uint8Array | string, _opts?: ParsingOpt
     relPos = rEnd + 1;
   }
 
-  const wb = utils.book_new();
+  const sheets: Array<{ name: string; xml?: string }> = [];
   let sPos = 0;
   let sheetFallbackIndex = 1;
   while (true) {
@@ -1089,15 +1081,34 @@ export function read(data: ArrayBuffer | Uint8Array | string, _opts?: ParsingOpt
       (rId && relMap.get(rId)) || `xl/worksheets/sheet${sheetFallbackIndex}.xml`;
     sheetFallbackIndex++;
 
-    const wsXml = getEntryText(targetPath);
-    const ws = wsXml ? parseWorksheetXml(wsXml, sharedStrings) : populateSheetFromAoa({}, []);
     if (isSafeObjectKey(sheetName)) {
-      wb.SheetNames.push(sheetName);
-      wb.Sheets[sheetName] = ws;
+      sheets.push({
+        name: sheetName,
+        xml: getEntryText(targetPath),
+      });
     }
     sPos = sEnd + 1;
   }
 
+  return { sharedStrings, sheets };
+}
+
+export function read(data: ArrayBuffer | Uint8Array | string, _opts?: ParsingOptions): WorkBook {
+  const bytes =
+    typeof data === 'string'
+      ? Uint8Array.from(data, (ch) => ch.charCodeAt(0) & 0xff)
+      : data instanceof Uint8Array
+        ? data
+        : new Uint8Array(data);
+  const pkg = readOpenXmlWorkbookPackage(bytes);
+  const wb = utils.book_new();
+  for (const sheet of pkg.sheets) {
+    const ws = sheet.xml
+      ? parseWorksheetXml(sheet.xml, pkg.sharedStrings)
+      : populateSheetFromAoa({}, []);
+    wb.SheetNames.push(sheet.name);
+    wb.Sheets[sheet.name] = ws;
+  }
   return wb;
 }
 

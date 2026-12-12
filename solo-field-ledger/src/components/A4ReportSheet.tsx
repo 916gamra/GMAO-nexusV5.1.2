@@ -191,15 +191,15 @@ export const A4ReportDocumentContent: React.FC<{
         <table className="w-full min-w-[520px] sm:min-w-0 border-collapse text-xs">
           <tbody>
             <tr>
-              <td className="border border-[#CBD5E1] bg-[#F1F5F9] font-bold text-[#0F172A] px-3 py-1.5 w-[20%]">
+              <th scope="row" className="text-left border border-[#CBD5E1] bg-[#F1F5F9] font-bold text-[#0F172A] px-3 py-1.5 w-[20%]">
                 Équipement / Machine
-              </td>
+              </th>
               <td className="border border-[#CBD5E1] px-3 py-1.5 w-[35%] font-bold text-[#0F172A]">
                 {mName}
               </td>
-              <td className="border border-[#CBD5E1] bg-[#F1F5F9] font-bold text-[#0F172A] px-3 py-1.5 w-[20%]">
+              <th scope="row" className="text-left border border-[#CBD5E1] bg-[#F1F5F9] font-bold text-[#0F172A] px-3 py-1.5 w-[20%]">
                 Code Fonctionnel
-              </td>
+              </th>
               <td className="border border-[#CBD5E1] px-3 py-1.5 w-[25%]">
                 <span className="font-mono font-extrabold text-[#0369A1] bg-[#E0F2FE] border border-sky-200 px-1.5 py-0.5 rounded-xs tabular-nums">
                   {mCode}
@@ -207,52 +207,52 @@ export const A4ReportDocumentContent: React.FC<{
               </td>
             </tr>
             <tr>
-              <td className="border border-[#CBD5E1] bg-[#F1F5F9] font-bold text-[#0F172A] px-3 py-1.5">
+              <th scope="row" className="text-left border border-[#CBD5E1] bg-[#F1F5F9] font-bold text-[#0F172A] px-3 py-1.5">
                 Famille &amp; Zone
-              </td>
+              </th>
               <td className="border border-[#CBD5E1] px-3 py-1.5 text-[#1E293B]">
                 {mFamily} · <span className="text-[#475569]">{mZone}</span>
               </td>
-              <td className="border border-[#CBD5E1] bg-[#F1F5F9] font-bold text-[#0F172A] px-3 py-1.5">
+              <th scope="row" className="text-left border border-[#CBD5E1] bg-[#F1F5F9] font-bold text-[#0F172A] px-3 py-1.5">
                 Constructeur / N° Série
-              </td>
+              </th>
               <td className="border border-[#CBD5E1] px-3 py-1.5 font-mono text-[11px] text-[#1E293B] tabular-nums">
                 {mManufacturer} · S/N: {mSerial}
               </td>
             </tr>
             <tr>
-              <td className="border border-[#CBD5E1] bg-[#F1F5F9] font-bold text-[#0F172A] px-3 py-1.5">
+              <th scope="row" className="text-left border border-[#CBD5E1] bg-[#F1F5F9] font-bold text-[#0F172A] px-3 py-1.5">
                 Calibre / Puissance
-              </td>
+              </th>
               <td className="border border-[#CBD5E1] px-3 py-1.5 font-mono text-[11px] text-[#1E293B]">
                 {mPower}
               </td>
-              <td className="border border-[#CBD5E1] bg-[#F1F5F9] font-bold text-[#0F172A] px-3 py-1.5">
+              <th scope="row" className="text-left border border-[#CBD5E1] bg-[#F1F5F9] font-bold text-[#0F172A] px-3 py-1.5">
                 Immobilisation / Travail
-              </td>
+              </th>
               <td className="border border-[#CBD5E1] px-3 py-1.5 font-mono text-[11px] tabular-nums">
                 <strong>Arrêt:</strong> {record.downtime || '0h 00min'} ·{' '}
                 <strong>Net:</strong> {record.interventionDuration || 'Standard'}
               </td>
             </tr>
             <tr>
-              <td className="border border-[#CBD5E1] bg-[#F1F5F9] font-bold text-[#0F172A] px-3 py-1.5">
+              <th scope="row" className="text-left border border-[#CBD5E1] bg-[#F1F5F9] font-bold text-[#0F172A] px-3 py-1.5">
                 Intervenant Principal
-              </td>
+              </th>
               <td className="border border-[#CBD5E1] px-3 py-1.5 font-semibold text-[#0F172A]">
                 {record.technician || DEFAULT_TECHNICIAN}
               </td>
-              <td className="border border-[#CBD5E1] bg-[#F1F5F9] font-bold text-[#0F172A] px-3 py-1.5">
+              <th scope="row" className="text-left border border-[#CBD5E1] bg-[#F1F5F9] font-bold text-[#0F172A] px-3 py-1.5">
                 Nature / Catégorie
-              </td>
+              </th>
               <td className="border border-[#CBD5E1] px-3 py-1.5 font-bold text-[#0F172A]">
                 {headerInfo.label} ({record.type.toUpperCase()})
               </td>
             </tr>
             <tr>
-              <td className="border border-[#CBD5E1] bg-[#F1F5F9] font-bold text-[#0F172A] px-3 py-1.5">
+              <th scope="row" className="text-left border border-[#CBD5E1] bg-[#F1F5F9] font-bold text-[#0F172A] px-3 py-1.5">
                 Objet Technique
-              </td>
+              </th>
               <td className="border border-[#CBD5E1] px-3 py-1.5 font-extrabold text-[#0F172A]" colSpan={3}>
                 {record.title}
               </td>

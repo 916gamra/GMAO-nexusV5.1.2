@@ -496,7 +496,7 @@ export function detectBadActors(
 
       if (!isBadActor) continue;
 
-      const sortedDates = (hist?.dates || []).slice().sort();
+      const sortedDates = (hist?.dates || []).slice().sort((a, b) => a.localeCompare(b));
       let mtbfDays: number | null = null;
       let isAccelerating = false;
 

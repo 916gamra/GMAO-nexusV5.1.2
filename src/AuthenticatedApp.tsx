@@ -47,6 +47,76 @@ import {
   type FieldLedgerReturnPayloadV1,
 } from './core/workspace/soloFieldLedgerBridge';
 
+function applyFieldLedgerReturnPayload(
+  payload: FieldLedgerReturnPayloadV1,
+  showToast?: (message: string, type?: 'success' | 'warning' | 'error' | 'info') => void
+): void {
+  if (!isFieldLedgerReturnPayload(payload)) return;
+  if (hasIngestedFieldLedgerEnvelope(payload.envelopeId)) return;
+
+  const store = useGmaoStore.getState();
+  const result = reconcileFieldLedgerReturnIntoNexus(payload, {
+    zones: store.zones || [],
+    machines: store.machines || [],
+    rawStock: store.rawStock || [],
+    mouvements: store.mouvements || [],
+    correctiveInterventions: store.correctiveInterventions || [],
+    preventiveExecutions: store.preventiveExecutions || [],
+  });
+
+  const { summary } = result;
+  if (summary.zonesAdded > 0) {
+    store.setZones(result.nextZones);
+  }
+  if (summary.metersUpdated > 0) {
+    store.setMachines(result.nextMachines);
+  }
+  if (summary.correctiveAdded > 0 || summary.correctiveUpdated > 0) {
+    store.setCorrectiveInterventions(result.nextCorrectiveInterventions);
+  }
+  if (summary.preventiveAdded > 0) {
+    store.setPreventiveExecutions(result.nextPreventiveExecutions);
+  }
+  if (summary.movementsAdded > 0) {
+    store.setMouvements(result.nextMouvements);
+  }
+
+  markFieldLedgerEnvelopeIngested(payload.envelopeId);
+
+  if (summary.totalApplied > 0) {
+    const parts: string[] = [];
+    if (summary.correctiveAdded > 0) parts.push(`+${summary.correctiveAdded} BT`);
+    if (summary.correctiveUpdated > 0) parts.push(`${summary.correctiveUpdated} BT MAJ`);
+    if (summary.preventiveAdded > 0) parts.push(`+${summary.preventiveAdded} PM`);
+    if (summary.movementsAdded > 0) parts.push(`+${summary.movementsAdded} mvt stock`);
+    if (summary.metersUpdated > 0) parts.push(`${summary.metersUpdated} compteur(s)`);
+    if (summary.zonesAdded > 0) parts.push(`+${summary.zonesAdded} zone(s)`);
+    const summaryLabel = parts.join(' · ');
+
+    store.appendAuditEvent({
+      actionType: 'FIELD_LEDGER_SYNC_INGESTED',
+      entityType: 'BACKUP_RESTORE',
+      entityId: payload.envelopeId,
+      before: null,
+      after: {
+        zonesAdded: summary.zonesAdded,
+        metersUpdated: summary.metersUpdated,
+        correctiveAdded: summary.correctiveAdded,
+        correctiveUpdated: summary.correctiveUpdated,
+        preventiveAdded: summary.preventiveAdded,
+        movementsAdded: summary.movementsAdded,
+        totalApplied: summary.totalApplied,
+      },
+      meta: {
+        source: 'FIELD_LEDGER',
+        summary: `Synchronisation Solo Field Ledger (${summaryLabel})`,
+      },
+    });
+
+    showToast?.(`Synchronisation Field Ledger : ${summaryLabel}`, 'success');
+  }
+}
+
 export default function AuthenticatedApp() {
   const { user: currentUser, logout } = useAuth();
   const shell = useAppShell();
@@ -244,76 +314,9 @@ export default function AuthenticatedApp() {
       return;
     }
 
-    const ingestReturnPayload = (payload: FieldLedgerReturnPayloadV1) => {
-      if (!isFieldLedgerReturnPayload(payload)) return;
-      if (hasIngestedFieldLedgerEnvelope(payload.envelopeId)) return;
-
-      const store = useGmaoStore.getState();
-      const result = reconcileFieldLedgerReturnIntoNexus(payload, {
-        zones: store.zones || [],
-        machines: store.machines || [],
-        rawStock: store.rawStock || [],
-        mouvements: store.mouvements || [],
-        correctiveInterventions: store.correctiveInterventions || [],
-        preventiveExecutions: store.preventiveExecutions || [],
-      });
-
-      const { summary } = result;
-      if (summary.zonesAdded > 0) {
-        store.setZones(result.nextZones);
-      }
-      if (summary.metersUpdated > 0) {
-        store.setMachines(result.nextMachines);
-      }
-      if (summary.correctiveAdded > 0 || summary.correctiveUpdated > 0) {
-        store.setCorrectiveInterventions(result.nextCorrectiveInterventions);
-      }
-      if (summary.preventiveAdded > 0) {
-        store.setPreventiveExecutions(result.nextPreventiveExecutions);
-      }
-      if (summary.movementsAdded > 0) {
-        store.setMouvements(result.nextMouvements);
-      }
-
-      markFieldLedgerEnvelopeIngested(payload.envelopeId);
-
-      if (summary.totalApplied > 0) {
-        const parts: string[] = [];
-        if (summary.correctiveAdded > 0) parts.push(`+${summary.correctiveAdded} BT`);
-        if (summary.correctiveUpdated > 0) parts.push(`${summary.correctiveUpdated} BT MAJ`);
-        if (summary.preventiveAdded > 0) parts.push(`+${summary.preventiveAdded} PM`);
-        if (summary.movementsAdded > 0) parts.push(`+${summary.movementsAdded} mvt stock`);
-        if (summary.metersUpdated > 0) parts.push(`${summary.metersUpdated} compteur(s)`);
-        if (summary.zonesAdded > 0) parts.push(`+${summary.zonesAdded} zone(s)`);
-        const summaryLabel = parts.join(' · ');
-
-        store.appendAuditEvent({
-          actionType: 'FIELD_LEDGER_SYNC_INGESTED',
-          entityType: 'BACKUP_RESTORE',
-          entityId: payload.envelopeId,
-          before: null,
-          after: {
-            zonesAdded: summary.zonesAdded,
-            metersUpdated: summary.metersUpdated,
-            correctiveAdded: summary.correctiveAdded,
-            correctiveUpdated: summary.correctiveUpdated,
-            preventiveAdded: summary.preventiveAdded,
-            movementsAdded: summary.movementsAdded,
-            totalApplied: summary.totalApplied,
-          },
-          meta: {
-            source: 'FIELD_LEDGER',
-            summary: `Synchronisation Solo Field Ledger (${summaryLabel})`,
-          },
-        });
-
-        showToast?.(`Synchronisation Field Ledger : ${summaryLabel}`, 'success');
-      }
-    };
-
     const initialPayload = readFieldLedgerReturnPayloadFromStorage();
     if (initialPayload) {
-      ingestReturnPayload(initialPayload);
+      applyFieldLedgerReturnPayload(initialPayload, showToast);
     }
 
     try {
@@ -333,7 +336,7 @@ export default function AuthenticatedApp() {
       try {
         const parsed: unknown = JSON.parse(event.newValue);
         if (isFieldLedgerReturnPayload(parsed)) {
-          ingestReturnPayload(parsed);
+          applyFieldLedgerReturnPayload(parsed, showToast);
         }
       } catch {
         // ignore malformed return payload
@@ -347,132 +350,7 @@ export default function AuthenticatedApp() {
         channel = new BroadcastChannel(SOLO_BRIDGE_CHANNEL_NAME);
         channel.onmessage = (event: MessageEvent) => {
           if (isFieldLedgerReturnPayload(event?.data)) {
-            ingestReturnPayload(event.data);
-          }
-        };
-      } catch {
-        channel = null;
-      }
-    }
-
-    return () => {
-      window.removeEventListener('storage', onStorage);
-      channel?.close();
-    };
-  }, [currentUser, showToast]);
-
-  // Bidirectional Solo Field Ledger -> Nexus SSOT return ingestion (storage + BroadcastChannel + return URL)
-  useEffect(() => {
-    if (typeof window === 'undefined' || !currentUser) return;
-    const normalizedRole = String(currentUser.role || '').trim().toUpperCase();
-    if (normalizedRole === 'VIEWER' || normalizedRole === 'OBSERVATEUR') {
-      return;
-    }
-
-    const ingestReturnPayload = (payload: FieldLedgerReturnPayloadV1) => {
-      if (!isFieldLedgerReturnPayload(payload)) return;
-      if (hasIngestedFieldLedgerEnvelope(payload.envelopeId)) return;
-
-      const store = useGmaoStore.getState();
-      const result = reconcileFieldLedgerReturnIntoNexus(payload, {
-        zones: store.zones || [],
-        machines: store.machines || [],
-        rawStock: store.rawStock || [],
-        mouvements: store.mouvements || [],
-        correctiveInterventions: store.correctiveInterventions || [],
-        preventiveExecutions: store.preventiveExecutions || [],
-      });
-
-      const { summary } = result;
-      if (summary.zonesAdded > 0) {
-        store.setZones(result.nextZones);
-      }
-      if (summary.metersUpdated > 0) {
-        store.setMachines(result.nextMachines);
-      }
-      if (summary.correctiveAdded > 0 || summary.correctiveUpdated > 0) {
-        store.setCorrectiveInterventions(result.nextCorrectiveInterventions);
-      }
-      if (summary.preventiveAdded > 0) {
-        store.setPreventiveExecutions(result.nextPreventiveExecutions);
-      }
-      if (summary.movementsAdded > 0) {
-        store.setMouvements(result.nextMouvements);
-      }
-
-      markFieldLedgerEnvelopeIngested(payload.envelopeId);
-
-      if (summary.totalApplied > 0) {
-        const parts: string[] = [];
-        if (summary.correctiveAdded > 0) parts.push(`+${summary.correctiveAdded} BT`);
-        if (summary.correctiveUpdated > 0) parts.push(`${summary.correctiveUpdated} BT MAJ`);
-        if (summary.preventiveAdded > 0) parts.push(`+${summary.preventiveAdded} PM`);
-        if (summary.movementsAdded > 0) parts.push(`+${summary.movementsAdded} mvt stock`);
-        if (summary.metersUpdated > 0) parts.push(`${summary.metersUpdated} compteur(s)`);
-        if (summary.zonesAdded > 0) parts.push(`+${summary.zonesAdded} zone(s)`);
-        const summaryLabel = parts.join(' · ');
-
-        store.appendAuditEvent({
-          actionType: 'FIELD_LEDGER_SYNC_INGESTED',
-          entityType: 'BACKUP_RESTORE',
-          entityId: payload.envelopeId,
-          before: null,
-          after: {
-            zonesAdded: summary.zonesAdded,
-            metersUpdated: summary.metersUpdated,
-            correctiveAdded: summary.correctiveAdded,
-            correctiveUpdated: summary.correctiveUpdated,
-            preventiveAdded: summary.preventiveAdded,
-            movementsAdded: summary.movementsAdded,
-            totalApplied: summary.totalApplied,
-          },
-          meta: {
-            source: 'FIELD_LEDGER',
-            summary: `Synchronisation Solo Field Ledger (${summaryLabel})`,
-          },
-        });
-
-        showToast?.(`Synchronisation Field Ledger : ${summaryLabel}`, 'success');
-      }
-    };
-
-    const initialPayload = readFieldLedgerReturnPayloadFromStorage();
-    if (initialPayload) {
-      ingestReturnPayload(initialPayload);
-    }
-
-    try {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('from') === 'field-ledger') {
-        params.delete('from');
-        const nextQuery = params.toString();
-        const nextUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}${window.location.hash}`;
-        window.history.replaceState({}, '', nextUrl);
-      }
-    } catch {
-      // ignore history errors
-    }
-
-    const onStorage = (event: StorageEvent) => {
-      if (event.key !== SOLO_BRIDGE_RETURN_STORAGE_KEY || !event.newValue) return;
-      try {
-        const parsed: unknown = JSON.parse(event.newValue);
-        if (isFieldLedgerReturnPayload(parsed)) {
-          ingestReturnPayload(parsed);
-        }
-      } catch {
-        // ignore malformed return payload
-      }
-    };
-    window.addEventListener('storage', onStorage);
-
-    let channel: BroadcastChannel | null = null;
-    if (typeof BroadcastChannel !== 'undefined') {
-      try {
-        channel = new BroadcastChannel(SOLO_BRIDGE_CHANNEL_NAME);
-        channel.onmessage = (event: MessageEvent) => {
-          if (isFieldLedgerReturnPayload(event?.data)) {
-            ingestReturnPayload(event.data);
+            applyFieldLedgerReturnPayload(event.data, showToast);
           }
         };
       } catch {

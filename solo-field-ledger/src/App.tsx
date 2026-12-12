@@ -355,7 +355,7 @@ export default function App() {
   );
 
   const distinctFamilies = useMemo(
-    () => Array.from(new Set(machines.map((m) => m.family))).sort(),
+    () => Array.from(new Set(machines.map((m) => m.family))).sort((a, b) => a.localeCompare(b)),
     [machines]
   );
 

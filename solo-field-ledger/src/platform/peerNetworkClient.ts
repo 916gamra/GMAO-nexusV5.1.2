@@ -280,7 +280,7 @@ export class PeerNetworkClient {
     } catch (err) {
       const msg = (err as Error)?.message || 'Serveur de synchronisation injoignable.';
       this.updateSnapshot({
-        status: navigator.onLine ? 'offline' : 'offline',
+        status: 'offline',
         lastError: msg,
       });
       return { ok: false, latencyMs: null, error: msg };

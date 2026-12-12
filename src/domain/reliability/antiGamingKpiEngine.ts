@@ -384,7 +384,7 @@ function resolveOrganOrFaultKey(ci: AnyDomainRecord): { key: string; label: stri
     .split(' ')
     .filter((w) => w.length >= 4)
     .slice(0, 3)
-    .sort()
+    .sort((a, b) => a.localeCompare(b))
     .join('_');
   if (rawAnomaly) {
     return {

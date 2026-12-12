@@ -1688,6 +1688,9 @@ export const TechnicianToolboxView: React.FC<TechnicianToolboxViewProps> = ({
           onClick={(e) => {
             if (e.target === e.currentTarget) setIsNoteModalOpen(false);
           }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setIsNoteModalOpen(false);
+          }}
         >
           <form
             onSubmit={handleSaveNoteSubmit}

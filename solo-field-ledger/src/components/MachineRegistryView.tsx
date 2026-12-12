@@ -231,7 +231,7 @@ export const MachineRegistryView: React.FC<MachineRegistryViewProps> = ({
   const [isAdvancedFilterOpen, setIsAdvancedFilterOpen] = useState(false);
 
   const distinctFamilies = useMemo(
-    () => Array.from(new Set(machines.map((m) => m.family))).sort(),
+    () => Array.from(new Set(machines.map((m) => m.family))).sort((a, b) => a.localeCompare(b)),
     [machines]
   );
 
@@ -239,7 +239,7 @@ export const MachineRegistryView: React.FC<MachineRegistryViewProps> = ({
     () =>
       Array.from(
         new Set(machines.map((m) => (m.zone || '').trim()).filter(Boolean))
-      ).sort(),
+      ).sort((a, b) => a.localeCompare(b)),
     [machines]
   );
 

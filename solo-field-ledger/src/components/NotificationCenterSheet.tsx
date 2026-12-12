@@ -346,8 +346,16 @@ export const NotificationCenterSheet: React.FC<NotificationCenterSheetProps> = (
               return (
                 <div
                   key={item.id}
+                  role="button"
+                  tabIndex={0}
                   onClick={() => {
                     if (isUnread) onMarkRead(item.id);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      if (isUnread) onMarkRead(item.id);
+                    }
                   }}
                   className={`rounded-[22px] border p-3 transition-all ${
                     isUnread

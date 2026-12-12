@@ -17,8 +17,9 @@ import {
   encodeCol,
   escapeXml,
   extractXmlAttr,
-  parseSharedStringsXml,
-  readZipArchive,
+  isSafeObjectKey,
+  parseOpenXmlCellValue,
+  readOpenXmlWorkbookPackage,
   splitCellRef,
   unescapeXml,
   type ZipFileInput,
@@ -107,12 +108,7 @@ export interface WorksheetAddOptions {
   views?: WorksheetView[];
 }
 
-const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const textEncoder = new TextEncoder();
-
-function isSafeKey(key: string): boolean {
-  return Boolean(key) && !UNSAFE_KEYS.has(key);
-}
 
 function normalizeArgb(raw?: string): string {
   if (!raw) return 'FF000000';
@@ -281,7 +277,7 @@ export class Worksheet {
     let hasAnyHeader = false;
     this._columns.forEach((col, idx) => {
       const colNumber = idx + 1;
-      if (col.key && isSafeKey(col.key)) {
+      if (col.key && isSafeObjectKey(col.key)) {
         this._columnKeyMap.set(col.key, colNumber);
       }
       if (col.header !== undefined) {
@@ -455,7 +451,7 @@ export class Worksheet {
 
     if (data && typeof data === 'object') {
       for (const [key, val] of Object.entries(data)) {
-        if (!isSafeKey(key)) continue;
+        if (!isSafeObjectKey(key)) continue;
         let colIdx = this._columnKeyMap.get(key);
         if (colIdx === undefined) {
           colIdx = this._columns.length + 1;
@@ -866,41 +862,7 @@ function populateWorksheetFromXml(ws: Worksheet, xml: string, sharedStrings: str
         }
       }
 
-      let parsedValue: CellValue = '';
-      if (cellType === 'inlineStr') {
-        const tParts: string[] = [];
-        let tPos = 0;
-        while (true) {
-          const tStart = cInner.indexOf('<t', tPos);
-          if (tStart === -1) break;
-          const chAfter = cInner.charAt(tStart + 2);
-          if (chAfter !== '>' && chAfter !== ' ') {
-            tPos = tStart + 2;
-            continue;
-          }
-          const tOpenEnd = cInner.indexOf('>', tStart);
-          const tEnd = cInner.indexOf('</t>', tOpenEnd);
-          if (tOpenEnd === -1 || tEnd === -1) break;
-          tParts.push(unescapeXml(cInner.slice(tOpenEnd + 1, tEnd)));
-          tPos = tEnd + 4;
-        }
-        parsedValue = tParts.join('');
-      } else {
-        const vStart = cInner.indexOf('<v>');
-        const vEnd = vStart !== -1 ? cInner.indexOf('</v>', vStart + 3) : -1;
-        const rawV = vStart !== -1 && vEnd !== -1 ? unescapeXml(cInner.slice(vStart + 3, vEnd)) : '';
-        if (cellType === 's') {
-          const sIdx = Number(rawV);
-          parsedValue = Number.isFinite(sIdx) && sharedStrings[sIdx] !== undefined ? sharedStrings[sIdx] : '';
-        } else if (cellType === 'b') {
-          parsedValue = rawV === '1' || rawV.toLowerCase() === 'true';
-        } else if (cellType === 'str' || cellType === 'e') {
-          parsedValue = rawV;
-        } else {
-          const num = Number(rawV);
-          parsedValue = rawV !== '' && Number.isFinite(num) ? num : rawV;
-        }
-      }
+      const parsedValue: CellValue = parseOpenXmlCellValue(cInner, cellType, sharedStrings);
 
       if (formulaStr !== undefined) {
         rowObj.getCell(colNum).value = {
@@ -959,7 +921,7 @@ export class Workbook {
 
   addWorksheet(name?: string, options?: WorksheetAddOptions): Worksheet {
     const cleanName = String(name || `Sheet${this._nextSheetId}`).trim();
-    if (!isSafeKey(cleanName)) {
+    if (!isSafeObjectKey(cleanName)) {
       throw new Error(`Invalid worksheet name: ${cleanName}`);
     }
     const existing = this._worksheets.find((w) => w.name === cleanName);
@@ -1080,82 +1042,16 @@ export class Workbook {
 
   private _loadFromBuffer(input: ArrayBuffer | Uint8Array): void {
     const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
-    const zipEntries = readZipArchive(bytes);
-    const decoder = new TextDecoder('utf-8');
-
-    const getEntryText = (targetPath: string): string | undefined => {
-      const norm = targetPath.replace(/^\/+/, '');
-      const direct = zipEntries.get(norm);
-      if (direct) return decoder.decode(direct);
-      const lower = norm.toLowerCase();
-      for (const [k, v] of zipEntries.entries()) {
-        if (k.replace(/^\/+/, '').toLowerCase() === lower) {
-          return decoder.decode(v);
-        }
-      }
-      return undefined;
-    };
-
-    const workbookXml = getEntryText('xl/workbook.xml');
-    if (!workbookXml) {
-      throw new Error('Fichier xl/workbook.xml manquant dans le classeur XLSX');
-    }
-
-    const sharedStringsXml = getEntryText('xl/sharedStrings.xml');
-    const sharedStrings = sharedStringsXml ? parseSharedStringsXml(sharedStringsXml) : [];
-
-    const relMap = new Map<string, string>();
-    const workbookRelsXml = getEntryText('xl/_rels/workbook.xml.rels') || '';
-    let relPos = 0;
-    while (true) {
-      const rStart = workbookRelsXml.indexOf('<Relationship', relPos);
-      if (rStart === -1) break;
-      const rEnd = workbookRelsXml.indexOf('>', rStart);
-      if (rEnd === -1) break;
-      const rTag = workbookRelsXml.slice(rStart, rEnd + 1);
-      const id = extractXmlAttr(rTag, 'Id');
-      const target = extractXmlAttr(rTag, 'Target');
-      if (id && target) {
-        const normalizedTarget = target.startsWith('/')
-          ? target.slice(1)
-          : target.startsWith('xl/')
-            ? target
-            : `xl/${target.replace(/^\.\//, '')}`;
-        relMap.set(id, normalizedTarget);
-      }
-      relPos = rEnd + 1;
-    }
+    const pkg = readOpenXmlWorkbookPackage(bytes);
 
     this._worksheets = [];
     this._nextSheetId = 1;
 
-    let sPos = 0;
-    let sheetFallbackIndex = 1;
-    while (true) {
-      const sStart = workbookXml.indexOf('<sheet', sPos);
-      if (sStart === -1) break;
-      const nextCh = workbookXml.charAt(sStart + 6);
-      if (nextCh !== ' ' && nextCh !== '>' && nextCh !== '/') {
-        sPos = sStart + 6;
-        continue;
+    for (const sheet of pkg.sheets) {
+      const ws = this.addWorksheet(sheet.name);
+      if (sheet.xml) {
+        populateWorksheetFromXml(ws, sheet.xml, pkg.sharedStrings);
       }
-      const sEnd = workbookXml.indexOf('>', sStart);
-      if (sEnd === -1) break;
-      const sTag = workbookXml.slice(sStart, sEnd + 1);
-      const sheetName = extractXmlAttr(sTag, 'name') || `Sheet${sheetFallbackIndex}`;
-      const rId = extractXmlAttr(sTag, 'r:id') || extractXmlAttr(sTag, 'id');
-      const targetPath =
-        (rId && relMap.get(rId)) || `xl/worksheets/sheet${sheetFallbackIndex}.xml`;
-      sheetFallbackIndex++;
-
-      if (isSafeKey(sheetName)) {
-        const ws = this.addWorksheet(sheetName);
-        const wsXml = getEntryText(targetPath);
-        if (wsXml) {
-          populateWorksheetFromXml(ws, wsXml, sharedStrings);
-        }
-      }
-      sPos = sEnd + 1;
     }
   }
 }

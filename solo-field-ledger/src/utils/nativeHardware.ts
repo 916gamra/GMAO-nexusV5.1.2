@@ -47,7 +47,7 @@ export function updateSystemBarsColor(hexColor: string, isDark: boolean): void {
   if (appleStatus) {
     appleStatus.setAttribute(
       'content',
-      isDark ? 'black-translucent' : 'black-translucent'
+      isDark ? 'black-translucent' : 'default'
     );
   }
 }
