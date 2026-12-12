@@ -1,7 +1,6 @@
 import { STORAGE_KEYS } from '../../infrastructure/persistence/storageKeys';
 import { storageService } from '../../utils/storageService';
 import { indexedDBService } from '../../infrastructure/database/IndexedDBService';
-import { serverSyncService } from '../../services/serverSyncService';
 import type {
   IAtelierNote,
   IMachineDocument,
@@ -14,11 +13,13 @@ const DEFAULT_PLANT_LAYOUT: IPlantLayout2DConfig = { positions: {} };
 function persistAndSync<T>(key: string, _entityName: string, data: T): T {
   storageService.setItem(key, data);
   indexedDBService.setItem(key, data).catch(() => {});
-  try {
-    serverSyncService.scheduleAutoPush();
-  } catch {
-    // Ignore in headless tests without LAN server
-  }
+  void import('../../services/serverSyncService')
+    .then(({ serverSyncService }) => {
+      serverSyncService.scheduleAutoPush();
+    })
+    .catch(() => {
+      // Ignore in headless tests without LAN server
+    });
   return data;
 }
 

@@ -93,3 +93,15 @@ L'onglet **Analyse Corrective (`#corrective_analyse`)** exploite les données r�
 | **Rapport Technique A4 (`RCA`)** | Rédigé par le technicien ou l'ingénieur fiabilité et visé par le responsable maintenance (`CORRECTIVE_RCA_SAVED`). | **Identique et 100 % actif :** permet à l'expert solo de documenter ses analyses `RCA` sur les pannes critiques et d'imprimer un rapport A4 professionnel. |
 | **Valorisation Financière & Devise** | Coûts PDR, atelier et coûts totaux affichés et exportés dans la **devise active (`useCurrency()`)**. | Blocs et colonnes financières masqués automatiquement lorsque `showFinance: false` afin de garder une vue 100 % fiabilité/temps (réactivables à tout moment). |
 | **Pareto 80/20, `MTTR` / `MTBF` & Performance Techniciens** | Pilotage par le service Méthodes / Fiabilité. | **Outil d'aide à la décision directe :** suit le `MTTR` et la charge de vacation de **tous les techniciens actifs**, isole les machines critiques et propose les gammes préventives prioritaires. |
+
+---
+
+## 6. Cockpit Anti-Gaming KPI & Découpage `EN 13306` (`MWT` vs `MTTR`)
+
+Pour éviter les biais classiques des indicateurs lus isolément, l'analyse corrective et le rapport mensuel intègrent un **moteur de validation croisée Anti-Gaming (`antiGamingKpiEngine.ts`)** ainsi que le **découpage normé EN 13306 (`maintenanceWorkloadAndMwtService.ts`)** :
+- **`FTFR` & Taux de Récidive (14 jours) :** détecte les réparations superficielles (« scotch ») qui font baisser artificiellement le `MTTR` mais provoquent un retour de panne sur la même machine dans les 14 jours.
+- **Pannes Fantômes (`Ghost Failures`) :** croise les sorties de pièces `PDR` affectées à une machine avec les `BT` et exécutions `PM` sur une fenêtre de `±2 jours` afin de repérer les dépannages non déclarés qui gonflent artificiellement le `MTBF`.
+- **Rendement Préventif Réel :** vérifie que le taux de préventif produit une détection réelle d'anomalies et ne repose pas sur des gammes de remplissage sans valeur.
+- **Backlog Réel (`EN 13306` en semaines d'équipe) :** sépare le backlog *Prêt à exécuter* du backlog bloqué en attente logistique (`MLD — En attente PDR`).
+- **Séparation `MWT` (Temps Moyen d'Attente / Réactivité) vs `MTTR` (Temps Moyen de Réparation) :** identifie automatiquement si un arrêt long provient d'un **goulot de réactivité (`REACTIVE_BOTTLENECK`)** ou d'une **complexité technique de réparation (`REPAIR_COMPLEXITY`)**.
+

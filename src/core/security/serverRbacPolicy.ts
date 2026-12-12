@@ -27,6 +27,10 @@ export const ADMIN_ONLY_ENTITIES = new Set<string>([
   'financialBudgets',
   'currencyConfig',
   'iso14224CustomCodes',
+  'regulatoryControls',
+  'supplierContracts',
+  'technicianHabilitations',
+  'plantLayout2D',
 ]);
 
 export const STOCK_LEDGER_ENTITIES = new Set<string>([
@@ -53,6 +57,7 @@ export const CATALOG_PROTECTED_ENTITIES = new Set<string>([
   'templates',
   'blueprints',
   'machineElementsLedger',
+  'machineDocuments',
 ]);
 
 export const FIELD_WRITABLE_ENTITIES = new Set<string>([

@@ -103,3 +103,12 @@ Dans l'espace **Compteurs & Heures** :
 
 > **Conseil terrain `SOLO_EXPERT` :**  
 > Créez vos techniciens dans **Équipe Terrain (`#utilisateurs`)**, affectez-leur leurs tâches dans **Planning Préventif**, imprimez leurs **OT** depuis le Cockpit du lundi matin, puis suivez chaque vendredi leur taux de conformité et leurs heures réalisées dans **Historique & Analytics ➔ Charge & Performance par Technicien**.
+
+---
+
+## 4. Charge Préventive Annuelle & Dimensionnement d’Équipe (`ETP`)
+
+Dans **Historique & Analytics** (et en synthèse dans `#executive_report`), la carte **Charge Préventive Annuelle (`PreventiveAnnualWorkloadCard`)** projette automatiquement l'ensemble de vos gammes actives (calendaires et périodiques) sur 12 mois :
+- **Volume Horaire Annuel (`h/an`), Mensuel (`h/mois`) et Hebdomadaire (`h/sem`)** calculé à partir de la fréquence (`1J`, `1S`, `2S`, `1M`, `2M`, `3M`, `6M`, `1A`) et de la durée estimée de chaque tâche active.
+- **Équivalent Temps Plein (`ETP` — base 1 600 h/an) :** mesure instantanément la capacité humaine requise pour tenir votre plan préventif à 100 % et détecte les zones ou machines les plus consommatrices de main-d'œuvre (disponible en `TEAM_FULL` et `SOLO_EXPERT`).
+

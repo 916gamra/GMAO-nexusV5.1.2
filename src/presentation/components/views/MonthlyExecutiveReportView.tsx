@@ -29,6 +29,9 @@ import {
   Calculator,
   X,
   RotateCcw,
+  Clock,
+  Award,
+  Building2,
 } from 'lucide-react';
 import {
   MonthlyReportCalculationService,
@@ -50,6 +53,16 @@ import GmaoKpiCard, { GmaoKpiGrid } from '../common/GmaoKpiCard';
 import TablePaginationCard from '../common/TablePaginationCard';
 import { computeAntiGamingKpiReport } from '../../../domain/reliability/antiGamingKpiEngine';
 import AntiGamingKpiCockpit from '../reliability/AntiGamingKpiCockpit';
+import {
+  evaluateHabilitationsRegistry,
+  evaluateRegulatoryRegistry,
+  evaluateSupplierContracts,
+  todayYmd,
+} from '../../../domain/compliance/regulatoryControlService';
+import {
+  computeAnnualPreventiveWorkload,
+  computeMwtVsMttrReport,
+} from '../../../domain/reliability/maintenanceWorkloadAndMwtService';
 
 interface MonthlyExecutiveReportViewProps {
   stockItems?: any[];
@@ -141,6 +154,9 @@ export default function MonthlyExecutiveReportView({
   const storeSortiesExterne = useGmaoStore((s) => s.sortiesExterne || []);
   const storeMachines = useGmaoStore((s) => s.machines || []);
   const storeTechnicians = useGmaoStore((s) => s.technicians || []);
+  const storeRegulatoryControls = useGmaoStore((s) => s.regulatoryControls || []);
+  const storeSupplierContracts = useGmaoStore((s) => s.supplierContracts || []);
+  const storeTechnicianHabilitations = useGmaoStore((s) => s.technicianHabilitations || []);
   const sortiesExterne = propSortiesExterne ?? storeSortiesExterne;
   const machines = propMachines && propMachines.length > 0 ? propMachines : storeMachines;
 
@@ -254,6 +270,36 @@ export default function MonthlyExecutiveReportView({
   ]);
 
   const { currentReport, previousMonth } = comparison;
+
+  const executiveGovernanceSummary = useMemo(() => {
+    const refToday = todayYmd();
+    const regulatory = evaluateRegulatoryRegistry(storeRegulatoryControls, refToday);
+    const habilitations = evaluateHabilitationsRegistry(
+      storeTechnicianHabilitations,
+      storeTechnicians,
+      refToday
+    );
+    const contracts = evaluateSupplierContracts(
+      storeSupplierContracts,
+      correctiveInterventions,
+      sortiesExterne,
+      refToday
+    );
+    const mwtReport = computeMwtVsMttrReport(correctiveInterventions);
+    const annualPm = computeAnnualPreventiveWorkload(preventiveTasks, machines, {
+      hoursPerFteYear: 1600,
+    });
+    return { regulatory, habilitations, contracts, mwtReport, annualPm };
+  }, [
+    storeRegulatoryControls,
+    storeTechnicianHabilitations,
+    storeTechnicians,
+    storeSupplierContracts,
+    correctiveInterventions,
+    sortiesExterne,
+    preventiveTasks,
+    machines,
+  ]);
 
   const handleExportExcel = () => {
     if (!canExportReport) return;
@@ -825,6 +871,203 @@ export default function MonthlyExecutiveReportView({
         showFinance={showFinance}
         currencySymbol={currencySymbol}
       />
+
+      {/* 2.6. Gouvernance HSE, Conformité Légale & Découpage EN 13306 (MWT vs MTTR / Charge PM) */}
+      <section
+        data-testid="executive-governance-en13306-strip"
+        className="bg-white rounded-2xl border border-slate-200/90 shadow-[0_8px_24px_-6px_rgba(0,0,0,0.06)] overflow-hidden"
+      >
+        <div className="px-5 py-3.5 border-b border-slate-200/80 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-700 shrink-0">
+              <ShieldCheck className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-xs font-black uppercase tracking-wider text-slate-900">
+                Conformité Réglementaire, HSE & Performance EN 13306
+              </h2>
+              <p className="text-[10px] text-slate-500 font-medium">
+                Synthèse temps réel VGP/Q18, habilitations équipe, découpage MWT (attente) vs MTTR (réparation) et charge préventive annuelle
+              </p>
+            </div>
+          </div>
+          {onNavigateToTab && (
+            <button
+              type="button"
+              onClick={() => onNavigateToTab('compliance_hub')}
+              className="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[11px] font-bold text-blue-700 border border-blue-200 flex items-center gap-1 cursor-pointer transition print:hidden"
+            >
+              <span>Conformité & Contrats</span>
+              <ArrowRight className="w-3 h-3" />
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/80">
+          {/* 1. Contrôles Réglementaires VGP / Q18 */}
+          <div className="p-4 flex flex-col justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                Contrôles Légaux (VGP / Q18)
+              </span>
+              <ShieldAlert
+                className={`w-4 h-4 ${
+                  executiveGovernanceSummary.regulatory.expireCount > 0 ||
+                  executiveGovernanceSummary.regulatory.totalOpenReserves > 0
+                    ? 'text-rose-600'
+                    : 'text-emerald-600'
+                }`}
+              />
+            </div>
+            <div className="flex items-baseline gap-2">
+              <span className="text-2xl font-black font-mono text-slate-900">
+                {executiveGovernanceSummary.regulatory.complianceRatePct}%
+              </span>
+              <span className="text-[11px] font-semibold text-slate-500">
+                ({executiveGovernanceSummary.regulatory.total} registre)
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+              <span
+                className={`px-2 py-0.5 rounded-md border ${
+                  executiveGovernanceSummary.regulatory.expireCount > 0
+                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                    : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                }`}
+              >
+                {executiveGovernanceSummary.regulatory.expireCount} expiré(s)
+              </span>
+              <span
+                className={`px-2 py-0.5 rounded-md border ${
+                  executiveGovernanceSummary.regulatory.totalOpenReserves > 0
+                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                    : 'bg-slate-100 text-slate-600 border-slate-200'
+                }`}
+              >
+                {executiveGovernanceSummary.regulatory.totalOpenReserves} réserve(s)
+              </span>
+            </div>
+          </div>
+
+          {/* 2. Habilitations HSE & Contrats SLA */}
+          <div className="p-4 flex flex-col justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                Habilitations HSE & Contrats
+              </span>
+              <Award
+                className={`w-4 h-4 ${
+                  executiveGovernanceSummary.habilitations.expiredCount > 0
+                    ? 'text-rose-600'
+                    : 'text-blue-600'
+                }`}
+              />
+            </div>
+            <div className="flex items-baseline gap-2">
+              <span className="text-2xl font-black font-mono text-slate-900">
+                {executiveGovernanceSummary.habilitations.validCount}
+              </span>
+              <span className="text-[11px] font-semibold text-slate-500">
+                / {executiveGovernanceSummary.habilitations.total} valides
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] font-bold text-slate-600">
+              <span
+                className={`px-2 py-0.5 rounded-md border ${
+                  executiveGovernanceSummary.habilitations.expiredCount > 0
+                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                    : executiveGovernanceSummary.habilitations.expiringSoonCount > 0
+                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                    : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                }`}
+              >
+                {executiveGovernanceSummary.habilitations.expiredCount} exp. ·{' '}
+                {executiveGovernanceSummary.habilitations.expiringSoonCount} ≤30j
+              </span>
+              <span className="inline-flex items-center gap-1 text-slate-600">
+                <Building2 className="w-3 h-3 text-slate-400" />
+                {executiveGovernanceSummary.contracts.activeCount} SLA
+                {showFinance && executiveGovernanceSummary.contracts.annualCommitmentTotal > 0
+                  ? ` (${formatCurrency(executiveGovernanceSummary.contracts.annualCommitmentTotal)})`
+                  : ''}
+              </span>
+            </div>
+          </div>
+
+          {/* 3. Découpage EN 13306 : MWT (Attente) vs MTTR (Réparation) */}
+          <div className="p-4 flex flex-col justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                EN 13306 · MWT vs MTTR
+              </span>
+              <Clock className="w-4 h-4 text-indigo-600" />
+            </div>
+            <div className="flex items-baseline gap-2">
+              <span className="text-xl font-black font-mono text-slate-900">
+                {executiveGovernanceSummary.mwtReport.avgMwtMinutes != null
+                  ? `${Math.round(executiveGovernanceSummary.mwtReport.avgMwtMinutes)}m`
+                  : '—'}
+              </span>
+              <span className="text-[11px] font-bold text-slate-400">/</span>
+              <span className="text-xl font-black font-mono text-indigo-700">
+                {executiveGovernanceSummary.mwtReport.avgMttrMinutes != null
+                  ? `${Math.round(executiveGovernanceSummary.mwtReport.avgMttrMinutes)}m`
+                  : '—'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-1 text-[10px] font-bold">
+              <span
+                className={`px-2 py-0.5 rounded-md border ${
+                  executiveGovernanceSummary.mwtReport.diagnosis === 'REACTIVE_BOTTLENECK'
+                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                    : executiveGovernanceSummary.mwtReport.diagnosis === 'REPAIR_COMPLEXITY'
+                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                    : executiveGovernanceSummary.mwtReport.diagnosis === 'BALANCED'
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-slate-100 text-slate-600 border-slate-200'
+                }`}
+              >
+                {executiveGovernanceSummary.mwtReport.diagnosis === 'REACTIVE_BOTTLENECK'
+                  ? 'Goulot Réactivité (MWT)'
+                  : executiveGovernanceSummary.mwtReport.diagnosis === 'REPAIR_COMPLEXITY'
+                  ? 'Complexité Technique'
+                  : executiveGovernanceSummary.mwtReport.diagnosis === 'BALANCED'
+                  ? 'Équilibré EN 13306'
+                  : 'Échantillon insuffisant'}
+              </span>
+              {executiveGovernanceSummary.mwtReport.waitingSharePct != null && (
+                <span className="font-mono text-slate-500">
+                  Attente {Math.round(executiveGovernanceSummary.mwtReport.waitingSharePct)}%
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* 4. Charge Préventive Annuelle & Capacité ETP */}
+          <div className="p-4 flex flex-col justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                Charge Préventive / An
+              </span>
+              <Calendar className="w-4 h-4 text-emerald-600" />
+            </div>
+            <div className="flex items-baseline gap-2">
+              <span className="text-2xl font-black font-mono text-slate-900">
+                {executiveGovernanceSummary.annualPm.annualHours.toFixed(1)}h
+              </span>
+              <span className="text-[11px] font-semibold text-slate-500">
+                ({executiveGovernanceSummary.annualPm.estimatedFte.toFixed(2)} ETP)
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-1 text-[10px] font-bold text-slate-600">
+              <span>{executiveGovernanceSummary.annualPm.activeTasksCount} plan(s) actif(s)</span>
+              <span className="font-mono text-slate-500">
+                {executiveGovernanceSummary.annualPm.weeklyHours.toFixed(1)}h/sem · base 1 600h
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
 
       {/* 3. Detailed Executive Grids (2x2 Layout with Framed Excel Headers) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

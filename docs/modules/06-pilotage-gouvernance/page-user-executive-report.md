@@ -60,3 +60,16 @@ En mode **Solo Expert**, la page reste accessible et s'adapte automatiquement en
 - **Filtre de classe d'actifs :** sépare les lignes de **Production** des utilités du **Système Général** ou affiche la vue consolidée de l'usine.
 - **Impression mise en page :** génère une sortie A4 prête pour PDF ou archivage de réunion mensuelle.
 - **Export Excel (`MonthlyReportExportService`) :** accessible aux profils dotés de `report.export` (format Type B non réimportable, protégé contre l'injection de formules).
+
+---
+
+## 5. Cockpit Anti-Gaming KPI & Bandeau Conformité / `EN 13306`
+
+Directement sous les filtres mensuels, le rapport consolidé embarque deux synthèses stratégiques actives en **`TEAM_FULL`** et **`SOLO_EXPERT`** :
+1. **Cockpit d'Intégrité KPI & Anti-Gaming (`6 Mois / 12 Mois` glissants) :** affiche le score d'intégrité global, le taux de réussite au premier coup (`FTFR / Rework 14j`), la détection des *Pannes Fantômes* (sorties `PDR` hors `BT/PM`), le rendement réel du préventif et le backlog réel `EN 13306` en semaines d'équipe.
+2. **Bandeau Conformité Réglementaire, HSE & Performance `EN 13306` :**
+   - **Contrôles Légaux (`VGP / Q18`) :** taux de conformité du parc, nombre de contrôles expirés et réserves ouvertes (lien direct vers `#compliance_hub`).
+   - **Habilitations HSE & Contrats SLA :** titres valides / expirés / `≤ 30j` et nombre de contrats prestataires actifs (avec engagement annuel affiché uniquement lorsque `showFinance` est actif).
+   - **Découpage `MWT` vs `MTTR` :** compare le temps d'attente moyen (`MWT`) au temps de réparation (`MTTR`) avec diagnostic automatique (`Goulot Réactivité`, `Complexité Technique` ou `Équilibré EN 13306`).
+   - **Charge Préventive Annuelle (`h/an` & `ETP`) :** capacité préventive nécessaire sur la base standard `1 600 h/an`.
+

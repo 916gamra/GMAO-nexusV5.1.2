@@ -110,3 +110,12 @@ Dans une GMAO industrielle, **on ne détruit jamais un membre ayant un historiqu
 | **Export Excel (Type B)** | Inclut la colonne `Accès GMAO`. | Exporte l'annuaire opérationnel sans la colonne `Accès GMAO`. |
 
 > **Bascule réversible :** Si votre atelier passe un jour en mode multi-utilisateurs (`TEAM_FULL`), tous vos techniciens déjà créés en `SOLO_EXPERT` sont immédiatement prêts : il vous suffit d'activer leurs comptes de connexion depuis la colonne **Accès GMAO** (ou de réactiver l'interrupteur *Comptes & Accès Multi-Utilisateurs* dans *Paramètres ➔ Sécurité & Comptes*).
+
+---
+
+## 6. Suivi des Habilitations Sécurité `HSE` (`Électrique`, `CACES`, `SST`, `ATEX`)
+
+En mode **`TEAM_FULL`** comme en mode **`SOLO_EXPERT`**, chaque fiche technicien intègre le suivi de ses **Habilitations HSE** (synchronisé avec `#compliance_hub` et `#executive_report`) :
+- **Titres gérés :** Habilitation Électrique (`B0/H0V/B1V/B2V/BR/BC/HC`), `CACES` (chariot, nacelle, pont roulant), `SST` (Sauveteur Secouriste du Travail), `ATEX`, Travail en Hauteur, Soudure/Permis Feu.
+- **Alertes automatiques d'échéance :** calcul en direct des titres **`Valides`**, **`À renouveler (≤ 30 jours)`** et **`Expirés`**, avec numéro de certificat et organisme formateur.
+

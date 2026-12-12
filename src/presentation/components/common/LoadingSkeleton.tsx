@@ -44,11 +44,13 @@ export default function LoadingSkeleton({ currentTab = 'dashboard' }: { currentT
       return <ValidationCenterSkeleton />;
     case 'shift_weekly_report':
     case 'executive_report':
+    case 'compliance_hub':
       return <ExecutiveReportSkeleton />;
     case 'settings':
       return <SettingsSkeleton />;
     case 'nexus':
     case 'guide':
+    case 'action_board':
       return <GenericTableSkeleton />;
 
     // ─── L1 Operational Pages ───

@@ -315,10 +315,14 @@ export default function ComplianceGovernanceView({
       demandeur: currentUser?.nom || currentUser?.username || 'Conformité HSE',
       demande_date: today,
     });
-    const rawDiRef = String(createdDi?.num_bt || createdDi?.id || 'DI-REG').trim();
+    if (!createdDi) {
+      showToast?.('Impossible de créer la Demande d’Intervention pour cette réserve.', 'error');
+      return;
+    }
+    const rawDiRef = String(createdDi.num_bt || createdDi.id || 'DI-REG').trim();
     const diRef =
       rawDiRef.length > 18 && rawDiRef.includes('-')
-        ? `${rawDiRef.startsWith('DI-') ? 'DI-' : 'DI-'}${rawDiRef.replace(/^DI-/i, '').slice(0, 8).toUpperCase()}`
+        ? `DI-${rawDiRef.replace(/^DI-/i, '').slice(0, 8).toUpperCase()}`
         : rawDiRef;
     handleLinkRegulatoryReserveToDI(controlId, reserveId, diRef);
     showToast?.(`DI Corrective ${diRef} créée et liée à la réserve réglementaire.`, 'success');

@@ -405,6 +405,9 @@ describe('SOLO-EXPERT-P1 — Workspace Operating Modes, Fail-Closed SOLO_DIRECT 
       'corrective_bt',
       'preventive',
       'sortie',
+      'action_board',
+      'compliance_hub',
+      'executive_report',
     ]);
 
     expect(container.querySelector('[data-testid="guide-active-workspace-badge"]')?.textContent).toContain(

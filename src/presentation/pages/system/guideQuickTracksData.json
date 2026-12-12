@@ -85,6 +85,24 @@
         }
       },
       {
+        "tabId": "compliance_hub",
+        "groupId": "06-pilotage-gouvernance",
+        "label": {
+          "fr": "Conformité Légale (VGP / SLA / HSE)",
+          "ar": "الامتثال الصناعي وعقود SLA وHSE",
+          "en": "Industrial Compliance (VGP / SLA / HSE)"
+        }
+      },
+      {
+        "tabId": "action_board",
+        "groupId": "06-pilotage-gouvernance",
+        "label": {
+          "fr": "Tableau d’Actions & Notes Atelier",
+          "ar": "لوحة إجراءات وملاحظات الورشة",
+          "en": "Workshop Action Board & Notes"
+        }
+      },
+      {
         "tabId": "executive_report",
         "groupId": "06-pilotage-gouvernance",
         "label": {
@@ -176,6 +194,15 @@
           "fr": "Demander une Pièce PDR",
           "ar": "طلب صرف قطعة غيار (PDR)",
           "en": "Request Spare Part"
+        }
+      },
+      {
+        "tabId": "action_board",
+        "groupId": "06-pilotage-gouvernance",
+        "label": {
+          "fr": "Notes Atelier & Escalade DI/PM",
+          "ar": "ملاحظات الورشة وتحويلها إلى DI/PM",
+          "en": "Workshop Notes & DI/PM Escalation"
         }
       },
       {
@@ -354,6 +381,33 @@
         "fr": "Sortie Rapide PDR (Journal Retrait)",
         "ar": "السحب السريع لقطع الغيار (Sortie Rapide)",
         "en": "Quick PDR Issue Log"
+      }
+    },
+    {
+      "tabId": "action_board",
+      "groupId": "06-pilotage-gouvernance",
+      "label": {
+        "fr": "Tableau d’Actions & Notes Atelier (→ DI/PM)",
+        "ar": "لوحة إجراءات وملاحظات الورشة (→ DI/PM)",
+        "en": "Workshop Action Board & Notes (→ DI/PM)"
+      }
+    },
+    {
+      "tabId": "compliance_hub",
+      "groupId": "06-pilotage-gouvernance",
+      "label": {
+        "fr": "Conformité VGP/Q18, Garanties & HSE",
+        "ar": "الامتثال VGP/Q18 والضمانات وتأهيلات HSE",
+        "en": "VGP/Q18 Compliance, Warranties & HSE"
+      }
+    },
+    {
+      "tabId": "executive_report",
+      "groupId": "06-pilotage-gouvernance",
+      "label": {
+        "fr": "Bilan Mensuel, KPI Anti-Gaming & EN 13306",
+        "ar": "التقرير الشهري ومؤشرات Anti-Gaming وEN 13306",
+        "en": "Monthly Report, Anti-Gaming KPIs & EN 13306"
       }
     }
   ]

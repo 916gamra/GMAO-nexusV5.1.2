@@ -223,18 +223,31 @@ export default function AtelierActionBoardView({
         String(m.id_machine_registered || m.code || m.id).toUpperCase() ===
         String(note.machineCode || '').toUpperCase()
     );
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const machineLabel = matchedMachine?.designation || matchedMachine?.nom || note.machineCode || 'Atelier Général';
+    const anomalieText = `[Note Atelier ${note.id}] ${note.title}${note.description ? ` — ${note.description}` : ''}`;
     const createdDi = handleAddDemandeIntervention({
       code_machine: note.machineCode || '',
-      machine_nom: matchedMachine?.nom || note.machineCode || 'Atelier Général',
-      id_zone: note.zoneId || matchedMachine?.id_zone_default || '',
-      description: `[Note Atelier ${note.id}] ${note.title}${note.description ? ` — ${note.description}` : ''}`,
-      priorite: note.priority === 'URGENT' ? 'CRITIQUE' : note.priority === 'MOYEN' ? 'HAUTE' : 'NORMALE',
+      id_machine_registered: note.machineCode || '',
+      machine: machineLabel,
+      zone: note.zoneId || matchedMachine?.id_zone_default || '',
+      anomalie: anomalieText,
+      travail_a_faire: note.description ? `${note.title} — ${note.description}` : note.title,
+      priorite: note.priority === 'URGENT' ? 'Critique' : note.priority === 'MOYEN' ? 'Haute' : 'Moyenne',
       type_panne: 'Observation Atelier',
-      maintenance_category: 'CORRECTIF',
-      demandeur: note.createdBy || currentUser?.name || 'Atelier',
-      date_demande: new Date().toISOString().slice(0, 10),
+      demandeur: note.createdBy || currentUser?.name || currentUser?.nom || 'Atelier',
+      demande_date: todayIso,
+      date_demande: todayIso,
     });
-    const refId = String(createdDi?.num_bt || createdDi?.id || 'DI');
+    if (!createdDi) {
+      showToast?.('Impossible de créer la Demande d’Intervention (vérifiez vos permissions ou la machine).', 'error');
+      return;
+    }
+    const rawRef = String(createdDi.num_bt || createdDi.id || 'DI').trim();
+    const refId =
+      rawRef.length > 18 && rawRef.includes('-')
+        ? `DI-${rawRef.replace(/^DI-/i, '').slice(0, 8).toUpperCase()}`
+        : rawRef;
     handleMarkAtelierNoteConverted(note.id, 'DI', refId);
     showToast?.(`Note convertie en Demande d’Intervention (${refId}).`, 'success');
   };
