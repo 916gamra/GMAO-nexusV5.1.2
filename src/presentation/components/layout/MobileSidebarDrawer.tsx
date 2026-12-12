@@ -32,6 +32,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Clock,
+  ClipboardList,
   PanelLeftClose,
 } from 'lucide-react';
 import { HubIcon } from '../common/icons/HubIcon';
@@ -82,6 +83,15 @@ const SIDEBAR_ITEM_VISUALS: Record<string, SidebarItemVisualMeta> = {
     dualToneFill: 'fill-blue-500/15',
     labelKey: 'nav.dashboard',
     defaultLabel: 'Dashboard',
+  },
+  action_board: {
+    icon: ClipboardList,
+    isSubItem: true,
+    l1ColorLight: 'text-blue-600',
+    l1ColorDark: 'text-blue-400',
+    dualToneFill: 'fill-blue-500/15',
+    labelKey: 'nav.subtabs.action_board',
+    defaultLabel: 'Notes & Actions Atelier',
   },
   validation_center: {
     icon: ShieldCheck,
@@ -425,6 +435,8 @@ export default function MobileSidebarDrawer({
             {t('nav.groups.up_to_date', 'À jour')}
           </span>
         );
+      case 'action_board':
+        return <span className={getBadgeClass('action_board')}>Atelier</span>;
       case 'shift_weekly_report':
         return <span className={getBadgeClass('shift_weekly_report')}>Exploit.</span>;
       case 'executive_report':

@@ -6,6 +6,7 @@ import usePageOrchestrator from '../components/common/usePageOrchestrator';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 
 const DashboardView = lazyWithRetry(() => import('../pages/dashboard/DashboardView'), 'DashboardView');
+const AtelierActionBoardView = lazyWithRetry(() => import('../pages/operations/AtelierActionBoardView'), 'AtelierActionBoardView');
 const ValidationCenterView = lazyWithRetry(() => import('../pages/validation/ValidationCenterView'), 'ValidationCenterView');
 const FinanceView = lazyWithRetry(() => import('../pages/finance/FinanceView'), 'FinanceView');
 const ShiftWeeklyReportView = lazyWithRetry(() => import('../components/views/ShiftWeeklyReportView'), 'ShiftWeeklyReportView');
@@ -112,6 +113,15 @@ export default function AppRouter({
                       {currentTab === 'dashboard' && (
                         <ErrorBoundary sectionName="Tableau de Bord Operations">
                           <DashboardView {...props.dashboard} />
+                        </ErrorBoundary>
+                      )}
+
+                      {currentTab === 'action_board' && (
+                        <ErrorBoundary sectionName="Tableau d'Actions & Notes Atelier">
+                          <AtelierActionBoardView
+                            onNavigateTab={_setCurrentTab}
+                            showToast={props?.zones?.showToast || props?.dashboard?.showToast}
+                          />
                         </ErrorBoundary>
                       )}
 

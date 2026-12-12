@@ -2,6 +2,7 @@ import type { MouseEvent } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  Clock,
   Edit,
   Inbox,
   Lock,
@@ -10,6 +11,7 @@ import {
   SlidersHorizontal,
   TrendingDown,
   TrendingUp,
+  Truck,
   XCircle,
 } from 'lucide-react';
 import { StockItem } from '../../../../core/domain';
@@ -18,6 +20,7 @@ import { resolveStockUnitPrice } from '../../../../domain/stock/stockCockpitServ
 import { useCurrency } from '../../../../utils/currencyService';
 import type { IStockItem, IType, PdrGroup } from '../../../../types/domain';
 import type { ReservedStockEntry } from '../../../../core/security/validationReconciliation';
+import type { StockItemIntelligence } from '../../../../domain/stock/stockIntelligenceService';
 
 const TYPE_STYLES: Record<string, string> = {
   Foret: 'bg-amber-50 text-amber-700 border-amber-200',
@@ -46,6 +49,7 @@ interface StockDataGridRowProps {
   types: IType[];
   effectivePdrGroups: PdrGroup[];
   reservedEntry: ReservedStockEntry | null;
+  intelligenceEntry?: StockItemIntelligence;
   isMenuOpen: boolean;
   canCreateMovement: boolean;
   canEditStock: boolean;
@@ -67,6 +71,7 @@ export function StockDataGridRow({
   types,
   effectivePdrGroups,
   reservedEntry,
+  intelligenceEntry,
   isMenuOpen,
   canCreateMovement,
   canEditStock,
@@ -276,31 +281,67 @@ export function StockDataGridRow({
       </td>
 
       <td className="py-3 px-3 text-center whitespace-nowrap">
-        {domainItem.getCriticite() === 'RUPTURE' && (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-rose-50 text-rose-700 border border-rose-300">
-            <XCircle className="w-3.5 h-3.5" />
-            <span>{t('stock.status_rupture', 'RUPTURE')}</span>
-          </span>
-        )}
-        {domainItem.getCriticite() === 'ALERTE' && (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-50 text-amber-700 border border-amber-300">
-            <AlertTriangle className="w-3.5 h-3.5" />
-            <span>{t('stock.status_alert', 'ALERTE')}</span>
-          </span>
-        )}
-        {domainItem.getCriticite() === 'OK' && (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-300">
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            <span>{t('stock.status_ok', 'OK')}</span>
-          </span>
-        )}
+        <div className="inline-flex flex-col items-center gap-1">
+          {domainItem.getCriticite() === 'RUPTURE' && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-rose-50 text-rose-700 border border-rose-300">
+              <XCircle className="w-3.5 h-3.5" />
+              <span>{t('stock.status_rupture', 'RUPTURE')}</span>
+            </span>
+          )}
+          {domainItem.getCriticite() === 'ALERTE' && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-50 text-amber-700 border border-amber-300">
+              <AlertTriangle className="w-3.5 h-3.5" />
+              <span>{t('stock.status_alert', 'ALERTE')}</span>
+            </span>
+          )}
+          {domainItem.getCriticite() === 'OK' && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-300">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>{t('stock.status_ok', 'OK')}</span>
+            </span>
+          )}
+          {intelligenceEntry && intelligenceEntry.inTransitQty > 0 && (
+            <span
+              className="inline-flex items-center gap-1 px-2 py-0.2 rounded-full text-[9.5px] font-mono font-bold bg-sky-50 text-sky-800 border border-sky-200"
+              title={`Anti-double commande : +${intelligenceEntry.inTransitQty} ${uom} déjà en commande fournisseur (Stock effectif: ${intelligenceEntry.effectiveStock} ${uom})`}
+            >
+              <Truck className="w-2.5 h-2.5 text-sky-600" />
+              <span>En cde +{intelligenceEntry.inTransitQty}</span>
+            </span>
+          )}
+        </div>
       </td>
 
       <td className="py-3 px-3.5 font-mono text-slate-700 whitespace-nowrap">
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200 text-xs font-semibold">
-          <MapPin className="w-3 h-3 text-purple-500" />
-          <span>{item.emplacement || t('stock.not_assigned', 'Non assigné')}</span>
-        </span>
+        <div className="flex flex-col items-start gap-1">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200 text-xs font-semibold">
+            <MapPin className="w-3 h-3 text-purple-500" />
+            <span>{item.emplacement || t('stock.not_assigned', 'Non assigné')}</span>
+          </span>
+          {intelligenceEntry &&
+            actuel > 0 &&
+            intelligenceEntry.dormantTier !== 'ACTIVE' && (
+              <span
+                className={`inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[9.5px] font-mono font-bold border ${
+                  intelligenceEntry.dormantTier === 'DORMANT_365D'
+                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                    : 'bg-amber-50 text-amber-800 border-amber-200'
+                }`}
+                title={
+                  intelligenceEntry.lastMovementDate
+                    ? `Dernier mouvement enregistré : ${intelligenceEntry.lastMovementDate} (${intelligenceEntry.daysSinceLastMovement} jours)`
+                    : 'Aucun mouvement enregistré depuis la création de l’article'
+                }
+              >
+                <Clock className="w-2.5 h-2.5" />
+                <span>
+                  {intelligenceEntry.dormantTier === 'NEVER_MOVED'
+                    ? 'Jamais sorti'
+                    : `Dormant ${intelligenceEntry.daysSinceLastMovement}j`}
+                </span>
+              </span>
+            )}
+        </div>
       </td>
 
       {isInventoryMode && (() => {

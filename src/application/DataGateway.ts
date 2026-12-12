@@ -11,6 +11,7 @@ import {
   CorrectiveRepo,
   FinanceRepo,
   MachineRepo,
+  OperationalExcellenceRepo,
   PersonnelRepo,
   PreventiveRepo,
   StockRepo,
@@ -32,6 +33,12 @@ import {
 } from './services/preventive/ComponentTemplateInheritanceService';
 import type { GmaoStoreSetters } from '../types/store';
 import type { IAuditEvent } from '../types/audit';
+import type {
+  IAtelierNote,
+  IMachineDocument,
+  IPlantLayout2DConfig,
+  IShiftHandoverRecord,
+} from '../types/operationalExcellence';
 import {
   exportCmCatalogBundle,
   exportEntrepotBomBundle,
@@ -284,6 +291,18 @@ export const DataGateway = {
   getAuditEvents: AuditRepo.getAuditEvents.bind(AuditRepo),
   saveAuditEvents: AuditRepo.saveAuditEvents.bind(AuditRepo),
   appendAuditEvent: AuditRepo.appendAuditEvent.bind(AuditRepo),
+
+  // ==========================================
+  // 7d. OPERATIONAL EXCELLENCE BATCH 1 (delegated to OperationalExcellenceRepo)
+  // ==========================================
+  getAtelierNotes: OperationalExcellenceRepo.getAtelierNotes.bind(OperationalExcellenceRepo),
+  saveAtelierNotes: OperationalExcellenceRepo.saveAtelierNotes.bind(OperationalExcellenceRepo),
+  getShiftHandovers: OperationalExcellenceRepo.getShiftHandovers.bind(OperationalExcellenceRepo),
+  saveShiftHandovers: OperationalExcellenceRepo.saveShiftHandovers.bind(OperationalExcellenceRepo),
+  getPlantLayout2D: OperationalExcellenceRepo.getPlantLayout2D.bind(OperationalExcellenceRepo),
+  savePlantLayout2D: OperationalExcellenceRepo.savePlantLayout2D.bind(OperationalExcellenceRepo),
+  getMachineDocuments: OperationalExcellenceRepo.getMachineDocuments.bind(OperationalExcellenceRepo),
+  saveMachineDocuments: OperationalExcellenceRepo.saveMachineDocuments.bind(OperationalExcellenceRepo),
 
   // ==========================================
   // 8. EXPLICIT DEMO DATA LOADER & FACTORY CLEAR
@@ -744,6 +763,10 @@ export const DataGateway = {
     this.saveSortiesExterne([]);
     this.saveFinancialBudget({ ...EMPTY_FISCAL_BUDGET, updatedAt: new Date().toISOString() }, 'FACTORY_RESET');
     this.saveAuditEvents([]);
+    this.saveAtelierNotes([]);
+    this.saveShiftHandovers([]);
+    this.savePlantLayout2D({ positions: {} });
+    this.saveMachineDocuments([]);
 
     if (setters.setMachines) setters.setMachines([]);
     if (setters.setGeneralSystemTypes) setters.setGeneralSystemTypes([]);
@@ -778,6 +801,10 @@ export const DataGateway = {
     if (setters.setIso14224CustomCodes) {
       setters.setIso14224CustomCodes({ modes: [], causes: [], actions: [] });
     }
+    if (setters.setAtelierNotes) setters.setAtelierNotes([]);
+    if (setters.setShiftHandovers) setters.setShiftHandovers([]);
+    if (setters.setPlantLayout2D) setters.setPlantLayout2D({ positions: {} });
+    if (setters.setMachineDocuments) setters.setMachineDocuments([]);
 
     if (setters.setUsers) setters.setUsers([]);
     if (setters.setTechnicians) setters.setTechnicians([]);
@@ -980,6 +1007,21 @@ export const DataGateway = {
     const needRequests = (Array.isArray(serverData.needRequests)
       ? serverData.needRequests
       : []) as INeedRequest[];
+    const atelierNotes = (Array.isArray(serverData.atelierNotes)
+      ? serverData.atelierNotes
+      : []) as IAtelierNote[];
+    const shiftHandovers = (Array.isArray(serverData.shiftHandovers)
+      ? serverData.shiftHandovers
+      : []) as IShiftHandoverRecord[];
+    const plantLayout2D: IPlantLayout2DConfig =
+      serverData.plantLayout2D &&
+      typeof serverData.plantLayout2D === 'object' &&
+      !Array.isArray(serverData.plantLayout2D)
+        ? (serverData.plantLayout2D as IPlantLayout2DConfig)
+        : { positions: {} };
+    const machineDocuments = (Array.isArray(serverData.machineDocuments)
+      ? serverData.machineDocuments
+      : []) as IMachineDocument[];
 
     const hasData =
       rawStock.length > 0 ||
@@ -993,6 +1035,9 @@ export const DataGateway = {
       (cbmManualRules ? cbmManualRules.length > 0 : false) ||
       workshopOrders.length > 0 ||
       needRequests.length > 0 ||
+      atelierNotes.length > 0 ||
+      shiftHandovers.length > 0 ||
+      machineDocuments.length > 0 ||
       auditEvents.length > 0;
 
     storageService.setItem(STORAGE_KEYS.DEMO_MODE, false);
@@ -1064,6 +1109,10 @@ export const DataGateway = {
     this.savePartTypes(partTypes);
     this.savePartDesignations(partDesignations);
     this.saveSortiesExterne(sortiesExterne);
+    this.saveAtelierNotes(atelierNotes);
+    this.saveShiftHandovers(shiftHandovers);
+    this.savePlantLayout2D(plantLayout2D);
+    this.saveMachineDocuments(machineDocuments);
 
     if (
       serverData.financialBudgets &&
@@ -1134,6 +1183,10 @@ export const DataGateway = {
         partTypes,
         partDesignations,
         sortiesExterne,
+        atelierNotes,
+        shiftHandovers,
+        plantLayout2D,
+        machineDocuments,
       });
     } else {
       if (setters.setPdrGroups) setters.setPdrGroups(pdrGroups);

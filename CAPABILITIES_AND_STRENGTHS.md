@@ -446,6 +446,7 @@ alerte      = stockActuel <= 0 ? 'RUPTURE' : (stockActuel <= seuil ? 'ALERTE' : 
 | **المعايير الصناعية — الموجة 4 (`MTBF ➔ PM` / `ABC` / `ISO 22745`)** | حساب `0.8 × MTBF ➔ PM` (`1S..6M` بما فيها `2M`)، اقتراحات ترقية الحرجية `ABC` (`B/C ➔ A`)، ومولد التسمية `Noun-Modifier` وكاشف التكرار `findSimilarStockItems` | `src/tests/unit/ClosedLoopReliabilityAndMdm.test.ts` |
 | **الاستيراد الموحد (`Type A` JSON / `.xlsx`) ومجلد القرص (`GMAO_Data/`)** | القوالب السبع الرسمية `Type A` (بما فيها حقول الموجتين 2 و3 في `PM_CATALOG` و`ENTREPOT_BOM`)، حظر `Type B`، ومجلد `GMAO_Data/` (29 ملف JSON + `ZIP CRC-32` + `financialBudgetsByYear` / `exchangeRates` / `iso14224CustomCodes`) | `src/tests/unit/UnifiedImportPipeline.test.ts`<br>`src/tests/unit/FolderStoreEngine.test.ts` |
 | **محرك النزاهة ومكافحة التحايل على المؤشرات (`Anti-Gaming KPI Engine`)** | أزواج المؤشرات المضادة (`MTTR↔FTFR 14j`, `MTBF↔Ghost PDR ±2j`, `Taux PM↔PM Yield`, `Backlog↔Weeks & MLD EN 13306 & Aging`)، قواعد كشف التناقضات الـ 7، والاتجاهات المتدحرجة `6M/12M` (مصنع وآلة) | `src/tests/unit/antiGamingKpiEngine.test.ts` |
+| **حزمة التميز التشغيلي — الحزمة الأولى (`Batch 1 Operational Excellence`)** | لوحة ملاحظات الورشة (`ATELIER_NOTES`)، خريطة مناطق المخزون والمخزون الراكد و5 حالات منع الطلب المزدوج، مخطط المصنع التفاعلي 2D (`PLANT_LAYOUT_2D`)، دفتر تسليم الورديات (`SHIFT_HANDOVERS`)، خزنة الوثائق `PDF Vault` (`MACHINE_DOCUMENTS` بـ `IDB_ONLY`)، تصنيف `Amélioratif EN 13306`، و`Sparklines 6M` | `src/tests/unit/batch1OperationalExcellence.test.ts` |
 
 ---
 
@@ -468,6 +469,18 @@ alerte      = stockActuel <= 0 ? 'RUPTURE' : (stockActuel <= seuil ? 'ALERTE' : 
   3. **تغطية الوقائي ↔ عائد الصيانة الوقائية (`PM Yield`):** يقيس نسبة اكتشاف العيوب الاستباقية في الزيارات الوقائية مقابل استمرار الأعطال لكشف «الوقائي الورقي / نفض الغبار» (`PAPER_PM_DUSTING_TRAP`).
   4. **الـ `Backlog` الحقيقي بالأسابيع وتقسيم `EN 13306` (`Ready vs Waiting MLD` + `Aging`):** يحسب حمل العمل الفعلي بأسابيع الطاقم (`Total / Ready Weeks`)، نسبة الانتظار اللوجستي لقطع الغيار/الورشة (`MLD`)، وشرائح تقادم التذاكر (`0–14j`, `15–30j`, `31–60j`, `>60j`) مع رصد فخ الإغلاق المبكر (`BACKLOG_SUSPICIOUS_UNDERFLOW`).
   5. **المسار المتدحرج التفاعلي (`6M / 12M Rolling Trend`):** مخطط `SVG` متجاوب يعرض `CM vs PM` ومنحنى الجاهزية `Availability %` واتجاهات التحسن/التدهور مع جدول أدلة فحص جنائي (`Forensic Drill-Down`) ومندمج في 3 شاشات رئيسية: التحليل التصحيحي (`AnalyseCorrectiveTab`)، جواز الآلة 360° (`MachinePassport360Modal`)، والتقرير التنفيذي الشهري (`MonthlyExecutiveReportView`).
+
+---
+
+## 17d. حزمة التميز التشغيلي — الحزمة الأولى (`Batch 1 — Operational Excellence`)
+
+- **المرجع المعماري:** [`docs/OPERATIONAL_EXCELLENCE_BATCH1.md`](./docs/OPERATIONAL_EXCELLENCE_BATCH1.md) · الاختبار المعتمد: `src/tests/unit/batch1OperationalExcellence.test.ts`.
+- **الركائز الخمس المنفذة في `SSOT` ومزامنة `LAN`:**
+  1. **لوحة ملاحظات وإجراءات الورشة (`AtelierActionBoardView.tsx` — `#action_board`):** حفظ دائم في `STORAGE_KEYS.ATELIER_NOTES` مع أولويات `URGENT | MOYEN | FAIBLE` وتحويل بنقرة واحدة إلى طلب تدخل تصحيحي (`DI`) أو تخطيط وقائي مع توثيق `AUDIT_EVENTS`.
+  2. **خريطة مناطق المخزون والمخزون الراكد ومنع الطلب المزدوج (`stockIntelligenceService.ts` + `StockStorageZoneMap.tsx`):** عرض بصري لمناطق الرفوف `emplacement`، كشف الأصناف الراكدة (`>180j / >365j / Jamais sorti`)، وحالات التموين الـ 5 (`RUPTURE | RUPTURE_EN_CDE | A_COMMANDER | CDE_EN_COURS | OK`) بدمج أوامر الشراء المفتوحة دون المساس بمعادلة المخزون الحتمية.
+  3. **مخطط المصنع التفاعلي ثنائي الأبعاد (`plantLayout2DService.ts` + `PlantLayout2D.tsx`):** مدمج داخل `ZonesView.tsx` مع حلقات حالة التشغيل الحية (`RUNNING | MAINTENANCE | STOPPED`)، سحب وإفلات محفوظ في `STORAGE_KEYS.PLANT_LAYOUT_2D`، وفتح جواز الآلة 360° بنقرة واحدة.
+  4. **دفتر تسليم الورديات اليومي (`ShiftHandoverSection.tsx`):** مدمج في `ShiftWeeklyReportView.tsx` مع ورديات `MATIN | APRES_MIDI | NUIT`، التقاط آلي للآلات المتوقفة والملاحظات العاجلة، تعليمات السلامة `LOTO`، وتوقيع استلام المشرف (`Accuser réception`).
+  5. **خزنة الوثائق التقنية للآلة (`MachineDocumentsVaultTab.tsx`) + `Amélioratif EN 13306` + `Sparklines 6M`:** التبويب السادس `DOCUMENTS` في جواز الآلة 360° مخزّن حصراً في `IndexedDB` (`IDB_ONLY_KEYS`) بفحص أمني صارم (`PDF/PNG/JPG/WEBP` بحد `3 MB`)، وتصنيف `Amélioratif` المعياري في طلبات التدخل (`DemandesInterventionTab.tsx`)، ومنحنيات اتجاه حتمية لـ 6 أشهر على بطاقات لوحة القيادة (`DashboardKPIs.tsx`).
 
 ---
 

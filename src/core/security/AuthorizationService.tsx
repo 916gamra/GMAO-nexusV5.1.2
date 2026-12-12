@@ -213,6 +213,7 @@ const ROLE_ALLOWED_TABS: Record<string, Set<string> | '*'> = {
   [ROLES.RESPONSABLE_MAINTENANCE]: '*',
   [ROLES.RESPONSABLE_MAGASIN]: new Set([
     'dashboard',
+    'action_board',
     'finance',
     'validation_center',
     'shift_weekly_report',
@@ -243,6 +244,7 @@ const ROLE_ALLOWED_TABS: Record<string, Set<string> | '*'> = {
   ]),
   [ROLES.TECHNICIEN]: new Set([
     'dashboard',
+    'action_board',
     'stock',
     'sortie',
     'machines',
@@ -263,6 +265,7 @@ const ROLE_ALLOWED_TABS: Record<string, Set<string> | '*'> = {
   ]),
   [ROLES.OPERATEUR]: new Set([
     'dashboard',
+    'action_board',
     'stock',
     'sortie',
     'machines',

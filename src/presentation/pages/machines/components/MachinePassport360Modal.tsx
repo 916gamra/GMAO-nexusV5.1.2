@@ -11,8 +11,10 @@ import {
   Info,
   Plus,
   CheckCircle2,
+  FileText,
 } from 'lucide-react';
 import { useGmaoStore } from '../../../../store/useGmaoStore';
+import MachineDocumentsVaultTab from './MachineDocumentsVaultTab';
 import { getMachineAssetClass } from '../../../../utils/activeMachines';
 import { resolveMachineHierarchyContext } from '../../../../utils/assetHierarchy';
 import { buildUnifiedMachineNexusElements } from '../../../../core/domain';
@@ -54,7 +56,7 @@ export default function MachinePassport360Modal({
   onNavigateToQuickSortie,
   onOpenQrSticker,
 }: MachinePassport360ModalProps) {
-  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'COMPTEURS' | 'BOM' | 'CORRECTIF' | 'PREVENTIF'>('OVERVIEW');
+  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'COMPTEURS' | 'BOM' | 'CORRECTIF' | 'PREVENTIF' | 'DOCUMENTS'>('OVERVIEW');
   const [showAddBomForm, setShowAddBomForm] = useState(false);
   const [bomElementType, setBomElementType] = useState<'COMPOSANT' | 'PART' | 'PDR'>('COMPOSANT');
   const [bomDesignation, setBomDesignation] = useState('');
@@ -85,6 +87,7 @@ export default function MachinePassport360Modal({
   const blueprints = useGmaoStore((s) => s.blueprints) || [];
   const generalSystemTypes = useGmaoStore((s) => s.generalSystemTypes) || [];
   const meterReadings: IMeterReading[] = useGmaoStore((s) => s.meterReadings) || [];
+  const machineDocuments = useGmaoStore((s) => s.machineDocuments) || [];
 
   const machineCode = String(
     machine?.id_machine_registered || machine?.id || machine?.code || ''
@@ -499,6 +502,27 @@ export default function MachinePassport360Modal({
           >
             <Calendar className="w-4 h-4" />
             <span>Préventif & Exécutions ({machineExecutions.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('DOCUMENTS')}
+            className={`py-3 px-3.5 text-xs font-bold border-b-2 flex items-center gap-2 transition cursor-pointer whitespace-nowrap ${
+              activeTab === 'DOCUMENTS'
+                ? 'border-sky-600 text-sky-700 bg-sky-50/50'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <FileText className="w-4 h-4" />
+            <span>
+              Documents & Notices (
+              {
+                machineDocuments.filter(
+                  (d) => String(d.machineCode || '').trim().toUpperCase() === machineCodeUpper
+                ).length
+              }
+              )
+            </span>
           </button>
         </div>
 
@@ -1170,6 +1194,11 @@ export default function MachinePassport360Modal({
                 </div>
               )}
             </div>
+          )}
+
+          {/* TAB 6: DOCUMENTS TECHNIQUES & NOTICES PDF (Batch 1) */}
+          {activeTab === 'DOCUMENTS' && machineCode && (
+            <MachineDocumentsVaultTab machineCode={machineCode} />
           )}
         </div>
 

@@ -65,6 +65,8 @@ export const FIELD_WRITABLE_ENTITIES = new Set<string>([
   'workshopOrders',
   'needRequests',
   'machines',
+  'atelierNotes',
+  'shiftHandovers',
   'auditEvents',
 ]);
 
@@ -89,6 +91,8 @@ export const MAGASIN_WRITABLE_ENTITIES = new Set<string>([
   'compTemplates',
   'machines',
   'machineElementsLedger',
+  'atelierNotes',
+  'shiftHandovers',
   'auditEvents',
 ]);
 

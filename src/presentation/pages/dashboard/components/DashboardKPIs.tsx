@@ -19,6 +19,9 @@ import {
   type DashboardWorkspaceProjection,
   type ExecutiveMaintenanceSummary,
 } from '../../../../core/domain/DashboardEngine';
+import { useMemo } from 'react';
+import { useGmaoStore } from '../../../../store/useGmaoStore';
+import { computeDashboardSparklines } from '../../../../domain/dashboard/dashboardSparklineService';
 
 export default function DashboardKPIs({
   stockKPIs = {
@@ -78,6 +81,20 @@ export default function DashboardKPIs({
   onNavigateToSortie?: () => void;
 }) {
   const { t } = useTranslation();
+  const mouvements = useGmaoStore((s) => s.mouvements) || [];
+  const correctiveInterventions = useGmaoStore((s) => s.correctiveInterventions) || [];
+  const preventiveExecutions = useGmaoStore((s) => s.preventiveExecutions) || [];
+
+  const sparklines = useMemo(
+    () =>
+      computeDashboardSparklines({
+        mouvements,
+        correctiveInterventions,
+        preventiveExecutions,
+        monthsCount: 6,
+      }),
+    [mouvements, correctiveInterventions, preventiveExecutions]
+  );
 
   const normalStockRate = computeStockComplianceRate(stockKPIs);
   const machineAvailability =
@@ -144,6 +161,8 @@ export default function DashboardKPIs({
             color={pmOverdueCount > 0 ? 'rose' : 'indigo'}
             valueColored={true}
             pulseIcon={pmOverdueCount > 0}
+            sparkline={sparklines.preventiveCountSeries}
+            sparklineLabel="Exécutions préventives (6 derniers mois)"
             badges={
               <>
                 <span className="text-indigo-700 font-bold bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200/80 font-mono">
@@ -263,6 +282,8 @@ export default function DashboardKPIs({
         icon={Boxes}
         color="emerald"
         valueColored={false}
+        sparkline={sparklines.sortiesCountSeries}
+        sparklineLabel="Sorties PDR mensuelles (6 derniers mois)"
         badges={
           <>
             <span className="text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200/80 font-mono flex items-center gap-0.5">
@@ -317,6 +338,8 @@ export default function DashboardKPIs({
         icon={Factory}
         color="purple"
         valueColored={false}
+        sparkline={sparklines.preventiveShareSeries}
+        sparklineLabel="Part de maintenance préventive (6 derniers mois)"
         badges={
           <>
             <span className="text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200/80 font-mono">

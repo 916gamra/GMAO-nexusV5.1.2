@@ -15,3 +15,4 @@ export { PreventiveRepo, type PreventiveTaskRefLike } from './PreventiveRepo';
 export { CorrectiveRepo, type CorrectiveInterventionRefLike } from './CorrectiveRepo';
 export { WarehouseRepo } from './WarehouseRepo';
 export { PersonnelRepo } from './PersonnelRepo';
+export { OperationalExcellenceRepo } from './OperationalExcellenceRepo';

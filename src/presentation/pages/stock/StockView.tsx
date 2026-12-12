@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
@@ -43,6 +43,8 @@ import {
   type AutoCriticalityProposal,
 } from '../../../domain/stock/autoCriticalityService';
 import { AutoCriticalityProposalsCard } from '../../components/stock/AutoCriticalityProposalsCard';
+import StockStorageZoneMap from './components/StockStorageZoneMap';
+import { computeStockIntelligence } from '../../../domain/stock/stockIntelligenceService';
 import type { IStockItem, StockType } from '../../../types/domain';
 
 export type { StockViewProps };
@@ -150,7 +152,33 @@ export default function StockView(props: StockViewProps) {
   } = ctrl;
 
   const correctiveInterventions = useGmaoStore((s) => s.correctiveInterventions || []);
+  const replenishmentOrders = useGmaoStore((s) => s.replenishmentOrders || []);
   const appendAuditEvent = useGmaoStore((s) => s.appendAuditEvent);
+  const [dormantOnlyFilter, setDormantOnlyFilter] = useState(false);
+
+  const stockIntelligence = useMemo(
+    () =>
+      computeStockIntelligence({
+        stockItems,
+        mouvements,
+        replenishmentOrders,
+      }),
+    [stockItems, mouvements, replenishmentOrders]
+  );
+
+  const { visibleStock, visibleTotalItems } = useMemo(() => {
+    if (!dormantOnlyFilter) {
+      return { visibleStock: displayedStock, visibleTotalItems: totalItems };
+    }
+    const dormantList = effectiveFiltered.filter((item) => {
+      const refKey = String(item.ref || '').trim().toUpperCase();
+      const intel = stockIntelligence.byReference[refKey];
+      return Boolean(intel && intel.stockActuel > 0 && intel.dormantTier !== 'ACTIVE');
+    });
+    const effSize = pageSize === 0 ? Math.max(1, dormantList.length) : pageSize;
+    const sliced = pageSize === 0 ? dormantList : dormantList.slice(startIndex, startIndex + effSize);
+    return { visibleStock: sliced, visibleTotalItems: dormantList.length };
+  }, [dormantOnlyFilter, displayedStock, totalItems, effectiveFiltered, stockIntelligence, pageSize, startIndex]);
 
   const autoCriticalityProposals = useMemo(
     () =>
@@ -458,6 +486,21 @@ export default function StockView(props: StockViewProps) {
         onOpenGroupsModal={() => setShowGroupsModal(true)}
       />
 
+      {/* Batch 1: Visual Storage Zone Map, 5-State Anti-Double-Order & Dormant Stock Filter */}
+      <StockStorageZoneMap
+        intelligence={stockIntelligence}
+        activeEmplacementFilter={stockEmplacementFilter}
+        onSelectEmplacement={(zone) => {
+          setStockEmplacementFilter(zone);
+          setCurrentPage(1);
+        }}
+        dormantOnlyFilter={dormantOnlyFilter}
+        onToggleDormantOnly={() => {
+          setDormantOnlyFilter((v) => !v);
+          setCurrentPage(1);
+        }}
+      />
+
       {/* Phase C2: Batch Physical Inventory Confirmation Bar */}
       {isInventoryMode && canEditStock && (
         <div
@@ -544,7 +587,7 @@ export default function StockView(props: StockViewProps) {
         bannerColor="slate"
         minWidth={isInventoryMode ? 'min-w-[1180px]' : 'min-w-[980px]'}
         columns={stockColumns}
-        data={displayedStock}
+        data={visibleStock}
         isLoading={false}
         loadingRowsCount={8}
         sortField={sortField}
@@ -554,13 +597,17 @@ export default function StockView(props: StockViewProps) {
         startIndex={startIndex}
         showRowNumber={true}
         emptyIcon={<Package className="w-8 h-8 text-slate-300" />}
-        emptyMessage={t('stock.empty_message', 'Aucun article trouvé')}
+        emptyMessage={
+          dormantOnlyFilter
+            ? 'Aucun article en stock dormant (>180j) pour ces critères'
+            : t('stock.empty_message', 'Aucun article trouvé')
+        }
         pagination={{
           currentPage,
           setCurrentPage,
           pageSize,
           setPageSize,
-          totalItems,
+          totalItems: visibleTotalItems,
           pageSizeOptions: [20, 50, 100, 200, 0],
           color: 'cyan',
           itemLabel: t('stock.items_label', 'articles'),
@@ -577,6 +624,7 @@ export default function StockView(props: StockViewProps) {
               types={types}
               effectivePdrGroups={effectivePdrGroups}
               reservedEntry={getReservedEntry(item.ref)}
+              intelligenceEntry={stockIntelligence.byReference[refKey]}
               isMenuOpen={activeActionMenuRef === item.ref}
               canCreateMovement={canCreateMovement}
               canEditStock={canEditStock}

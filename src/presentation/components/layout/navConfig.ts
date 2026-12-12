@@ -40,6 +40,7 @@ export const PARENT_MODULES: ParentModuleDef[] = [
     bgLight: 'bg-blue-50',
     children: [
       { id: 'dashboard', label: 'Dashboard Opérations' },
+      { id: 'action_board', label: 'Notes & Actions Atelier' },
       { id: 'validation_center', label: 'Centre de Validation (À valider)' },
       { id: 'shift_weekly_report', label: 'Rapport Vacation / Hebdo' },
       { id: 'executive_report', label: 'Rapport Mensuel Direction' },

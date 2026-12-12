@@ -17,6 +17,7 @@ import { createStockSlice } from './slices/stockSlice';
 import { createAssetNexusSlice } from './slices/assetNexusSlice';
 import { createPreventiveSlice } from './slices/preventiveSlice';
 import { createCorrectiveSlice } from './slices/correctiveSlice';
+import { createOperationalExcellenceSlice } from './slices/operationalExcellenceSlice';
 
 export const useGmaoStore = create<GmaoStoreState>((set, get) => {
   migrateStorageOnce();
@@ -29,6 +30,7 @@ export const useGmaoStore = create<GmaoStoreState>((set, get) => {
     ...createAssetNexusSlice(set, get),
     ...createPreventiveSlice(set, get),
     ...createCorrectiveSlice(set, get),
+    ...createOperationalExcellenceSlice(set, get),
 
     // ==========================================
     // Global Data Operations (Demo & Real Factory)
@@ -120,6 +122,10 @@ export const useGmaoStore = create<GmaoStoreState>((set, get) => {
         setIso14224CustomCodes: get().setIso14224CustomCodes,
         setWorkshopOrders: get().setWorkshopOrders,
         setNeedRequests: get().setNeedRequests,
+        setAtelierNotes: get().setAtelierNotes,
+        setShiftHandovers: get().setShiftHandovers,
+        setPlantLayout2D: get().setPlantLayout2D,
+        setMachineDocuments: get().setMachineDocuments,
         setAuditEvents: (events: IAuditEvent[]) => set({ auditEvents: events }),
       }),
 
@@ -325,6 +331,22 @@ export const useGmaoStore = create<GmaoStoreState>((set, get) => {
       }
       if (Array.isArray(remoteState.needRequests)) {
         updates.needRequests = remoteState.needRequests;
+      }
+      if (Array.isArray(remoteState.atelierNotes)) {
+        updates.atelierNotes = remoteState.atelierNotes;
+      }
+      if (Array.isArray(remoteState.shiftHandovers)) {
+        updates.shiftHandovers = remoteState.shiftHandovers;
+      }
+      if (
+        remoteState.plantLayout2D &&
+        typeof remoteState.plantLayout2D === 'object' &&
+        !Array.isArray(remoteState.plantLayout2D)
+      ) {
+        updates.plantLayout2D = remoteState.plantLayout2D;
+      }
+      if (Array.isArray(remoteState.machineDocuments)) {
+        updates.machineDocuments = remoteState.machineDocuments;
       }
 
       if (Object.keys(updates).length > 0) {

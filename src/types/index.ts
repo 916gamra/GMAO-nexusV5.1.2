@@ -5,6 +5,7 @@ export * from './security';
 export * from './sync';
 export * from './kpis';
 export * from './store';
+export * from './operationalExcellence';
 
 export type NavigationTab =
   | 'dashboard'

@@ -64,6 +64,15 @@ import type {
   IAssetSwapHistoryEntry,
   AtomicSwapOutgoingStatus,
 } from './domain';
+import type {
+  AtelierNotePriority,
+  IAtelierNote,
+  IMachineDocument,
+  IPlantLayout2DConfig,
+  IShiftHandoverRecord,
+  MachineDocumentCategory,
+  ShiftSlot,
+} from './operationalExcellence';
 
 export interface AtomicComponentSwapInput {
   machineId: string;
@@ -915,6 +924,74 @@ export interface GmaoStoreState {
     payload: Omit<IAuditEvent, 'id' | 'ts' | 'actorId' | 'actorName' | 'actorRole'> &
       Partial<Pick<IAuditEvent, 'id' | 'ts' | 'actorId' | 'actorName' | 'actorRole'>>
   ) => IAuditEvent;
+
+  // ==========================================
+  // 13. Operational Excellence Batch 1 (Atelier Notes, Shift Handover, Plan 2D, Machine Docs)
+  // ==========================================
+  atelierNotes: IAtelierNote[];
+  setAtelierNotes: (notes: StateUpdater<IAtelierNote[]>) => void;
+  handleAddAtelierNote: (input: {
+    title: string;
+    description?: string;
+    priority: AtelierNotePriority;
+    machineCode?: string;
+    zoneId?: string;
+    assignee?: string;
+    dueDate?: string;
+  }) => IAtelierNote | null;
+  handleUpdateAtelierNote: (
+    noteId: string,
+    patch: Partial<
+      Pick<
+        IAtelierNote,
+        'title' | 'description' | 'priority' | 'status' | 'machineCode' | 'zoneId' | 'assignee' | 'dueDate' | 'convertedTo'
+      >
+    >
+  ) => IAtelierNote | null;
+  handleDeleteAtelierNote: (noteId: string) => boolean;
+  handleMarkAtelierNoteConverted: (
+    noteId: string,
+    type: 'DI' | 'PM',
+    refId: string
+  ) => IAtelierNote | null;
+
+  shiftHandovers: IShiftHandoverRecord[];
+  setShiftHandovers: (records: StateUpdater<IShiftHandoverRecord[]>) => void;
+  handleAddShiftHandover: (input: {
+    dateYmd: string;
+    shift: ShiftSlot;
+    incomingSupervisor?: string;
+    stoppedMachines?: string[];
+    openUrgentNotesCount?: number;
+    safetyLotoNotes?: string;
+    handoverNotes: string;
+  }) => IShiftHandoverRecord | null;
+  handleAcknowledgeShiftHandover: (handoverId: string) => IShiftHandoverRecord | null;
+
+  plantLayout2D: IPlantLayout2DConfig;
+  setPlantLayout2D: (config: StateUpdater<IPlantLayout2DConfig>) => void;
+  handleSaveMachinePlantPosition: (
+    machineCode: string,
+    xPct: number,
+    yPct: number,
+    zoneId?: string
+  ) => void;
+  handleResetPlantLayout2D: () => void;
+
+  machineDocuments: IMachineDocument[];
+  setMachineDocuments: (docs: StateUpdater<IMachineDocument[]>) => void;
+  handleAddMachineDocument: (input: {
+    machineCode: string;
+    title?: string;
+    category: MachineDocumentCategory;
+    fileName: string;
+    mimeType: string;
+    sizeBytes: number;
+    dataUrl: string;
+    notes?: string;
+  }) => { ok: boolean; error?: string; document?: IMachineDocument };
+  handleDeleteMachineDocument: (docId: string) => boolean;
+
   [key: string]: unknown;
 }
 
@@ -966,6 +1043,10 @@ export interface GmaoStoreSetters {
   setIso14224CustomCodes?: (codes: Iso14224CustomCodesStore) => void;
   setWorkshopOrders?: (orders: IWorkshopOrder[]) => void;
   setNeedRequests?: (requests: INeedRequest[]) => void;
+  setAtelierNotes?: (notes: IAtelierNote[]) => void;
+  setShiftHandovers?: (records: IShiftHandoverRecord[]) => void;
+  setPlantLayout2D?: (config: IPlantLayout2DConfig) => void;
+  setMachineDocuments?: (docs: IMachineDocument[]) => void;
   applyRemoteStateUpdate?: (remoteState: Record<string, unknown>) => void;
   [key: string]: unknown;
 }

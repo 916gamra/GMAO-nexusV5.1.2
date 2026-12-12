@@ -489,6 +489,31 @@ export const serverSyncService = {
     const auditEvents = Array.isArray(store.auditEvents)
       ? store.auditEvents
       : storageService.getItem(STORAGE_KEYS.AUDIT_EVENTS) || [];
+    const atelierNotes = Array.isArray(store.atelierNotes)
+      ? store.atelierNotes
+      : storageService.getItem(STORAGE_KEYS.ATELIER_NOTES) || [];
+    const shiftHandovers = Array.isArray(store.shiftHandovers)
+      ? store.shiftHandovers
+      : storageService.getItem(STORAGE_KEYS.SHIFT_HANDOVERS) || [];
+    const rawPlantLayout2D =
+      store.plantLayout2D &&
+      typeof store.plantLayout2D === 'object' &&
+      !Array.isArray(store.plantLayout2D)
+        ? store.plantLayout2D
+        : storageService.getItem(STORAGE_KEYS.PLANT_LAYOUT_2D) || { positions: {} };
+    const plantLayout2D = {
+      positions:
+        rawPlantLayout2D &&
+        typeof (rawPlantLayout2D as any).positions === 'object' &&
+        !Array.isArray((rawPlantLayout2D as any).positions)
+          ? (rawPlantLayout2D as any).positions
+          : {},
+      ...((rawPlantLayout2D as any)?.updatedAt ? { updatedAt: (rawPlantLayout2D as any).updatedAt } : {}),
+      ...((rawPlantLayout2D as any)?.updatedBy ? { updatedBy: (rawPlantLayout2D as any).updatedBy } : {}),
+    };
+    const machineDocuments = Array.isArray(store.machineDocuments)
+      ? store.machineDocuments
+      : storageService.getItem(STORAGE_KEYS.MACHINE_DOCUMENTS) || [];
 
     const rawFinancialBudgets =
       store.financialBudgets &&
@@ -559,6 +584,10 @@ export const serverSyncService = {
       meterReadings,
       cbmManualRules,
       auditEvents,
+      atelierNotes,
+      shiftHandovers,
+      plantLayout2D,
+      machineDocuments,
       correctiveInterventions,
       correctiveActionsByPanne,
       correctivePanneCategories,

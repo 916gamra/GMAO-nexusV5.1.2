@@ -244,6 +244,7 @@ export default function DemandesInterventionTab({
     travail_a_faire: '',
     arret_machine: true,
     requires_loto: false,
+    maintenance_category: 'CORRECTIF',
     subsystem_code: '' as Iso14224SubsystemCode | '',
     failure_mode_code: '',
     failure_cause_code: '',
@@ -727,6 +728,7 @@ export default function DemandesInterventionTab({
 
     const created = onAddDemande({
       ...newForm,
+      maintenance_category: newForm.maintenance_category || 'CORRECTIF',
       subsystem_code: cleanSub,
       failure_mode_code: cleanMode || undefined,
       failure_cause_code: cleanCause || undefined,
@@ -740,6 +742,7 @@ export default function DemandesInterventionTab({
     showToast?.(`Demande d'intervention enregistrée pour ${created?.code_machine || newForm.code_machine}`, 'success');
     setNewForm((prev) => ({
       ...prev,
+      maintenance_category: 'CORRECTIF',
       subsystem_code: '',
       failure_mode_code: '',
       failure_cause_code: '',
@@ -969,6 +972,15 @@ export default function DemandesInterventionTab({
                 title={`Origine préventive : ${di.source_preventive_execution_id || 'Auto-DI'}`}
               >
                 Auto-DI Préventif
+              </span>
+            )}
+            {String(di.maintenance_category || '').toUpperCase() === 'AMELIORATIF' && (
+              <span
+                data-testid={`di-amelioratif-badge-${di.id}`}
+                className="px-1.5 py-0.5 rounded text-[9.5px] font-black bg-indigo-50 text-indigo-700 border border-indigo-200 inline-flex items-center gap-1 font-mono"
+                title="Maintenance améliorative / fiabilisation (Norme EN 13306)"
+              >
+                Amélioratif
               </span>
             )}
           </div>

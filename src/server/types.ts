@@ -54,6 +54,10 @@ export const ALLOWED_ENTITIES = [
   'financialBudgets',
   'currencyConfig',
   'auditEvents',
+  'atelierNotes',
+  'shiftHandovers',
+  'plantLayout2D',
+  'machineDocuments',
 ] as const;
 
 export type AllowedEntityKey = (typeof ALLOWED_ENTITIES)[number];
@@ -62,7 +66,8 @@ export type DictionaryEntityKey =
   | 'correctivePanneCategories'
   | 'iso14224CustomCodes'
   | 'financialBudgets'
-  | 'currencyConfig';
+  | 'currencyConfig'
+  | 'plantLayout2D';
 export type ArrayEntityKey = Exclude<AllowedEntityKey, DictionaryEntityKey>;
 
 export const ALLOWED_ENTITY_SET = new Set<string>(ALLOWED_ENTITIES);
@@ -73,6 +78,7 @@ export const OBJECT_ENTITY_SET = new Set<string>([
   'iso14224CustomCodes',
   'financialBudgets',
   'currencyConfig',
+  'plantLayout2D',
 ]);
 
 export const MAX_STATE_PAYLOAD_LIMIT = '10mb';

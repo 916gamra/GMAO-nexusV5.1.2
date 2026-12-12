@@ -41,6 +41,7 @@ import { useCurrency } from '../../../utils/currencyService';
 import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
 import AnimatedPage from '../common/AnimatedPage';
 import PageHeaderIcon from '../common/PageHeaderIcon';
+import ShiftHandoverSection from './ShiftHandoverSection';
 import Action3DButton from '../common/Action3DButton';
 import FormulasModalButton from '../common/FormulasModalButton';
 import GmaoKpiCard, { GmaoKpiGrid } from '../common/GmaoKpiCard';
@@ -1699,6 +1700,9 @@ export default function ShiftWeeklyReportView({
           </div>
         </div>
       </div>
+
+      {/* Daily Shift Handover & Team Consignes (Batch 1) */}
+      <ShiftHandoverSection activeDateYmd={activeTo} />
 
       {/* Formulas Modal */}
       {showFormulasModal && (

@@ -6,7 +6,8 @@ import Action3DButton from '../../components/common/Action3DButton';
 import PageHeaderIcon from '../../components/common/PageHeaderIcon';
 import GmaoIndustrialDataGrid from '../../components/common/GmaoIndustrialDataGrid';
 import { GmaoKpiCard, GmaoKpiGrid } from '../../components/common/GmaoKpiCard';
-import { MapPin, Search, ArrowRight, Users, Wrench, Trash2, Edit2, AlertTriangle, SlidersHorizontal, ArrowUpDown, ChevronDown, ArrowDown, ArrowUp, AlignLeft, Tag, Hash, Key, Shield, User, RotateCcw, X, FileSpreadsheet, Activity, ShieldAlert, CheckCircle2, Calculator } from 'lucide-react';
+import { MapPin, Map as MapIcon, LayoutGrid, Search, ArrowRight, Users, Wrench, Trash2, Edit2, AlertTriangle, SlidersHorizontal, ArrowUpDown, ChevronDown, ArrowDown, ArrowUp, AlignLeft, Tag, Hash, Key, Shield, User, RotateCcw, X, FileSpreadsheet, Activity, ShieldAlert, CheckCircle2, Calculator } from 'lucide-react';
+import PlantLayout2D from '../../components/plant/PlantLayout2D';
 import { useTranslation } from '../../../i18n/I18nContext';
 import { usePermission } from '../../components/common/PermissionGate';
 import { exportTypeBWorkbook } from '../../../utils/safeExcelExport';
@@ -76,6 +77,7 @@ export default function ZonesView({
   const [toDelete, setToDelete] = useState(null);
   const [healthFilter, setHealthFilter] = useState<'ALL' | 'ALERTS' | 'NO_TECH'>('ALL');
   const [typeFilter, setTypeFilter] = useState<string>('ALL');
+  const [viewMode, setViewMode] = useState<'table' | 'plan2d'>('table');
 
   const safeZones = Array.isArray(zones) ? zones : [];
   const safeTechs = Array.isArray(technicians) ? technicians : [];
@@ -801,9 +803,37 @@ export default function ZonesView({
 
       {/* Small-Factory Owner Live Cockpit Strip */}
       <div className="bg-white border border-slate-200/90 rounded-2xl px-4 py-3 shadow-2xs flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-slate-700">
-          <Activity className="w-4 h-4 text-purple-600 shrink-0" />
-          <span>Cockpit Ateliers</span>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-slate-700">
+            <Activity className="w-4 h-4 text-purple-600 shrink-0" />
+            <span>Cockpit Ateliers</span>
+          </div>
+          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200/80">
+            <button
+              type="button"
+              onClick={() => setViewMode('table')}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                viewMode === 'table'
+                  ? 'bg-white text-slate-900 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span>Vue Zones</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('plan2d')}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                viewMode === 'plan2d'
+                  ? 'bg-blue-600 text-white shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <MapIcon className="w-3.5 h-3.5" />
+              <span>Plan 2D Usine</span>
+            </button>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -869,8 +899,19 @@ export default function ZonesView({
         </div>
       </div>
 
+      {/* Interactive 2D Plant Layout View */}
+      {viewMode === 'plan2d' && (
+        <PlantLayout2D
+          zones={safeZones}
+          machines={safeMachines}
+          correctiveInterventions={correctiveInterventions}
+          preventiveTasks={preventiveTasks}
+          showToast={showToast}
+        />
+      )}
+
       {/* Filter Bar */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 md:p-5 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out space-y-4">
+      <div className={`${viewMode === 'plan2d' ? 'hidden' : ''} bg-white border border-slate-200 rounded-2xl p-4 md:p-5 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out space-y-4`}>
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-100">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-200/80 flex items-center justify-center text-amber-700 shadow-2xs shrink-0">
@@ -1114,6 +1155,7 @@ export default function ZonesView({
       </div>
 
       {/* Unified Industrial Data Grid */}
+      {viewMode === 'table' && (
       <GmaoIndustrialDataGrid
         title={t('zones.table.title')}
         icon={<MapPin className="w-4 h-4 text-purple-600" />}
@@ -1171,6 +1213,7 @@ export default function ZonesView({
           itemLabel: t('zones.table.item_label'),
         }}
       />
+      )}
 
       {showAddModal && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">

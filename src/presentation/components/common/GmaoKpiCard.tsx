@@ -47,6 +47,10 @@ export interface GmaoKpiCardProps {
   pulseIcon?: boolean;
   /** Pulse animation on the badge */
   pulseBadge?: boolean;
+  /** Optional real historical trend values (>= 2 points) rendered as a subtle executive micro-sparkline */
+  sparkline?: number[];
+  /** Accessible tooltip label describing the sparkline window */
+  sparklineLabel?: string;
   className?: string;
 }
 
@@ -226,6 +230,8 @@ export function GmaoKpiCard({
   onClick,
   pulseIcon = false,
   pulseBadge = false,
+  sparkline,
+  sparklineLabel,
   className = '',
 }: GmaoKpiCardProps) {
   const theme = COLOR_MAP[color] || COLOR_MAP.blue;
@@ -259,20 +265,58 @@ export function GmaoKpiCard({
           />
         </div>
 
-        {/* Tier 2: Main Monospace Number & Unit */}
-        <div className="flex items-baseline gap-2">
-          <span
-            className={`text-3xl font-black font-mono tracking-tight transition-colors ${
-              valueColored ? theme.valueText : theme.valueHover
-            }`}
-          >
-            {value}
-          </span>
-          {unit && (
-            <span className="text-xs font-bold text-slate-400 font-mono truncate">
-              {unit}
+        {/* Tier 2: Main Monospace Number & Unit + Optional Refined Micro-Sparkline */}
+        <div className="flex items-end justify-between gap-2">
+          <div className="flex items-baseline gap-2 min-w-0">
+            <span
+              className={`text-3xl font-black font-mono tracking-tight transition-colors ${
+                valueColored ? theme.valueText : theme.valueHover
+              }`}
+            >
+              {value}
             </span>
-          )}
+            {unit && (
+              <span className="text-xs font-bold text-slate-400 font-mono truncate">
+                {unit}
+              </span>
+            )}
+          </div>
+          {Array.isArray(sparkline) && sparkline.length >= 2 && sparkline.some((v) => v > 0) && (() => {
+            const maxVal = Math.max(...sparkline, 1);
+            const minVal = Math.min(...sparkline, 0);
+            const span = Math.max(1, maxVal - minVal);
+            const w = 64;
+            const h = 22;
+            const points = sparkline
+              .map((v, i) => {
+                const x = (i / (sparkline.length - 1)) * (w - 4) + 2;
+                const y = h - 3 - ((v - minVal) / span) * (h - 6);
+                return `${x.toFixed(1)},${y.toFixed(1)}`;
+              })
+              .join(' ');
+            const lastPt = points.split(' ').pop()?.split(',') || ['62', '11'];
+            return (
+              <svg
+                width={w}
+                height={h}
+                viewBox={`0 0 ${w} ${h}`}
+                className={`shrink-0 opacity-80 ${theme.iconText}`}
+                role="img"
+                aria-label={sparklineLabel || 'Tendance 6 mois'}
+              >
+                <title>{sparklineLabel || 'Tendance 6 mois'}</title>
+                <polyline
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.75"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  points={points}
+                />
+                <circle cx={lastPt[0]} cy={lastPt[1]} r="2.2" fill="currentColor" />
+              </svg>
+            );
+          })()}
         </div>
 
         {/* Tier 3: Contextual Light Excel Badges */}

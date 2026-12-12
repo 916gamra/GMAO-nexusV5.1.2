@@ -28,6 +28,7 @@ export interface DemandesNewFormState {
   travail_a_faire: string;
   arret_machine: boolean;
   requires_loto: boolean;
+  maintenance_category?: 'CORRECTIF' | 'AMELIORATIF';
   subsystem_code?: Iso14224SubsystemCode | '';
   failure_mode_code?: string;
   failure_cause_code?: string;
@@ -514,6 +515,47 @@ export default function DemandesInterventionModals({
                     <option value="MOYENNE">MOYENNE (Normal - Sous 24h)</option>
                     <option value="BASSE">BASSE (Prévisionnel)</option>
                   </select>
+                </div>
+              </div>
+
+              {/* Nature EN 13306 : Correctif vs Amélioratif */}
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                  Catégorie Maintenance (Norme EN 13306)
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    data-testid="di-cat-correctif"
+                    onClick={() => setNewForm({ ...newForm, maintenance_category: 'CORRECTIF' })}
+                    className={`px-3 py-2 rounded-xl border text-left transition cursor-pointer ${
+                      (newForm.maintenance_category || 'CORRECTIF') === 'CORRECTIF'
+                        ? 'bg-amber-50 border-amber-400 text-amber-950 ring-1 ring-amber-300 font-bold'
+                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    <div className="text-[11px] font-black">Correctif</div>
+                    <div className="text-[10px] opacity-80">Panne / Dépannage curatif</div>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="di-cat-amelioratif"
+                    onClick={() =>
+                      setNewForm({
+                        ...newForm,
+                        maintenance_category: 'AMELIORATIF',
+                        arret_machine: false,
+                      })
+                    }
+                    className={`px-3 py-2 rounded-xl border text-left transition cursor-pointer ${
+                      newForm.maintenance_category === 'AMELIORATIF'
+                        ? 'bg-indigo-50 border-indigo-400 text-indigo-950 ring-1 ring-indigo-300 font-bold'
+                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    <div className="text-[11px] font-black">Amélioratif</div>
+                    <div className="text-[10px] opacity-80">Fiabilisation / Modification</div>
+                  </button>
                 </div>
               </div>
 

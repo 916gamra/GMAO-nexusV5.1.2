@@ -109,6 +109,10 @@ export const STORAGE_KEYS = {
   EXCHANGE_RATES: 'gmao_historical_exchange_rates_v1',
   AUDIT_EVENTS: 'gmao_audit_events_v1',
   WORKSPACE_PROFILE: 'gmao_workspace_profile_v1',
+  ATELIER_NOTES: 'gmao_atelier_notes_v1',
+  SHIFT_HANDOVERS: 'gmao_shift_handovers_v1',
+  PLANT_LAYOUT_2D: 'gmao_plant_layout_2d_v1',
+  MACHINE_DOCUMENTS: 'gmao_machine_documents_v1',
   IDB_OFFLOADED_KEYS: 'gmao_idb_offloaded_keys_v1',
   IDB_PRIMARY_MIGRATED: 'gmao_idb_primary_migrated_v1',
 };
@@ -164,6 +168,10 @@ export const IDB_PRIMARY_KEYS: ReadonlySet<string> = new Set<string>([
   STORAGE_KEYS.FINANCIAL_BUDGETS,
   STORAGE_KEYS.FINANCIAL_BUDGETS_BY_YEAR,
   STORAGE_KEYS.AUDIT_EVENTS,
+  STORAGE_KEYS.ATELIER_NOTES,
+  STORAGE_KEYS.SHIFT_HANDOVERS,
+  STORAGE_KEYS.PLANT_LAYOUT_2D,
+  STORAGE_KEYS.MACHINE_DOCUMENTS,
 ]);
 
 /**
@@ -172,6 +180,7 @@ export const IDB_PRIMARY_KEYS: ReadonlySet<string> = new Set<string>([
  */
 export const IDB_ONLY_KEYS: ReadonlySet<string> = new Set<string>([
   STORAGE_KEYS.FULL_STATE_SNAPSHOT,
+  STORAGE_KEYS.MACHINE_DOCUMENTS,
 ]);
 
 /**
