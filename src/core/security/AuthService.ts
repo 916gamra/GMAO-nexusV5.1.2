@@ -66,8 +66,29 @@ function buildAvatar(nameOrCode = '') {
   return clean.slice(0, 2).toUpperCase();
 }
 
+export interface AuthUserRecord {
+  id: string;
+  code?: string;
+  username: string;
+  passwordHash?: string | null;
+  defaultPass?: string;
+  role: string;
+  name?: string;
+  titleFr?: string;
+  avatar?: string;
+  badgeColor?: string;
+  description?: string;
+  personnelId?: string | null;
+  personnelName?: string | null;
+  id_zone?: string | null;
+  specialite?: string | null;
+  isActive?: boolean;
+  mustChangePassword?: boolean;
+  [key: string]: any;
+}
+
 export class AuthService {
-  static instance = null;
+  static instance: AuthService | null = null;
   static _warnedDevBootstrap = false;
   static _volatileSessionStr: string | null = null;
 
@@ -90,10 +111,10 @@ export class AuthService {
   /**
    * Read the canonical accounts list from SecurityService (with seamless fallback migration).
    */
-  getStoredUsersList() {
-    let users = null;
+  getStoredUsersList(): AuthUserRecord[] {
+    let users: AuthUserRecord[] | null = null;
     try {
-      users = SecurityService.getSecure(USERS_KEY);
+      users = SecurityService.getSecure(USERS_KEY) as AuthUserRecord[] | null;
     } catch {
       users = null;
     }
@@ -112,7 +133,10 @@ export class AuthService {
   /**
    * Persist the canonical accounts list to SecurityService and IndexedDB.
    */
-  saveStoredUsersList(users, emitEvent = true) {
+  saveStoredUsersList(
+    users: AuthUserRecord[] | null | undefined,
+    emitEvent = true
+  ): AuthUserRecord[] {
     const rawUsers = Array.isArray(users) ? users : this.getDefaultUsersList();
     const safeUsers = rawUsers.map((u) => {
       if (!u || typeof u !== 'object') return u;
@@ -133,8 +157,8 @@ export class AuthService {
    * Encrypt and sign session with HMAC-SHA256, storing securely in sessionStorage and encrypted IndexedDB.
    * Eliminates plaintext or vulnerable long-term session storage in localStorage.
    */
-  saveSignedSession(sessionPayload) {
-    const payload = {
+  saveSignedSession(sessionPayload: Record<string, any>) {
+    const payload: Record<string, any> = {
       ...sessionPayload,
       personnelId: sessionPayload.personnelId ?? null,
       personnelName: sessionPayload.personnelName ?? sessionPayload.name ?? null,
@@ -179,7 +203,7 @@ export class AuthService {
     return payload;
   }
 
-  getDefaultUsersList() {
+  getDefaultUsersList(): AuthUserRecord[] {
     return [
       {
         id: 'admin',
@@ -325,21 +349,23 @@ export class AuthService {
     };
   }
 
-  initDefaultUsers() {
-    let users = null;
+  initDefaultUsers(): void {
+    let rawStored: unknown = null;
     try {
-      users = SecurityService.getSecure(USERS_KEY);
+      rawStored = SecurityService.getSecure(USERS_KEY);
     } catch {
-      users = null;
+      rawStored = null;
     }
 
-    const defaultUsers = this.getDefaultUsersList();
+    const defaultUsers: AuthUserRecord[] = this.getDefaultUsersList();
+    let users: AuthUserRecord[];
     let updated = false;
 
-    if (!users || !Array.isArray(users) || users.length === 0) {
+    if (!rawStored || !Array.isArray(rawStored) || rawStored.length === 0) {
       users = [...defaultUsers];
       updated = true;
     } else {
+      users = [...(rawStored as AuthUserRecord[])];
       // Remove legacy generic shared 'tech' account (replaced by individual technician accounts)
       const withoutLegacyGenericTech = users.filter(
         (u) => !(u.id === 'tech' && u.username === 'tech' && !u.personnelId)
@@ -351,7 +377,7 @@ export class AuthService {
 
       // Ensure core default accounts ('admin', 'magasinier', 'viewer') are present and enriched
       defaultUsers.forEach((defUser) => {
-        const idx = users.findIndex((u) => u.username === defUser.username || u.id === defUser.id);
+        const idx = users.findIndex((u: AuthUserRecord) => u.username === defUser.username || u.id === defUser.id);
         if (idx === -1) {
           users.push(defUser);
           updated = true;
@@ -387,7 +413,7 @@ export class AuthService {
           if (rawTechs) {
             const parsedTechs = JSON.parse(rawTechs);
             if (Array.isArray(parsedTechs) && parsedTechs.length > 0) {
-              parsedTechs.forEach((tech) => {
+              parsedTechs.forEach((tech: any) => {
                 const techId = String(tech?.id_technician || tech?.id || '').trim();
                 if (!techId) return;
                 const existingIdx = users.findIndex(
@@ -404,7 +430,7 @@ export class AuthService {
           if (rawOps) {
             const parsedOps = JSON.parse(rawOps);
             if (Array.isArray(parsedOps) && parsedOps.length > 0) {
-              parsedOps.forEach((op) => {
+              parsedOps.forEach((op: any) => {
                 const opId = String(op?.id_operation || op?.id || '').trim();
                 if (!opId) return;
                 const existingIdx = users.findIndex(
@@ -537,7 +563,7 @@ export class AuthService {
   /**
    * Retrieve the AuthAccount associated with a specific personnelId (e.g. 'TECH-01', 'RESP-01', 'OP-01').
    */
-  getAccountForPersonnel(personnelId) {
+  getAccountForPersonnel(personnelId: string | null | undefined) {
     if (!personnelId) return null;
     const cleanId = String(personnelId).trim().toLowerCase();
     const users = this.getStoredUsersList();
@@ -579,6 +605,15 @@ export class AuthService {
     username = '',
     plainPassword = '',
     isActive = true,
+  }: {
+    personnelId: string;
+    nom?: string;
+    id_zone?: string | null;
+    specialite?: string | null;
+    role?: string;
+    username?: string;
+    plainPassword?: string;
+    isActive?: boolean;
   }) {
     const cleanPersonnelId = String(personnelId || '').trim();
     if (!cleanPersonnelId) {
@@ -765,7 +800,7 @@ export class AuthService {
   /**
    * Enable or disable an existing login account without deleting the personnel record.
    */
-  toggleAccountActive(usernameOrIdOrPersonnelId, isActive) {
+  toggleAccountActive(usernameOrIdOrPersonnelId: string, isActive: boolean) {
     const target = String(usernameOrIdOrPersonnelId || '').trim().toLowerCase();
     if (!target) throw new Error('Identifiant du compte requis.');
 
@@ -798,7 +833,7 @@ export class AuthService {
   /**
    * Remove a personnel-linked login account when the person is deleted from UtilisateursView.
    */
-  removePersonnelAuthAccount(personnelId) {
+  removePersonnelAuthAccount(personnelId: string | null | undefined): boolean {
     const target = String(personnelId || '').trim().toLowerCase();
     if (!target) return false;
     const users = this.getStoredUsersList();
@@ -840,7 +875,7 @@ export class AuthService {
       }));
   }
 
-  async updateUserPassword(usernameOrId, newPlainPassword) {
+  async updateUserPassword(usernameOrId: string, newPlainPassword: string) {
     const cleanPass = validatePasswordPolicy(newPlainPassword);
 
     if (LicenseGateService.isLicenseActive()) {
@@ -889,7 +924,7 @@ export class AuthService {
     return users[idx];
   }
 
-  updateUserProfile(usernameOrId, updates = {}) {
+  updateUserProfile(usernameOrId: string, updates: Record<string, any> = {}) {
     const users = [...this.getStoredUsersList()];
     const target = String(usernameOrId || '').trim().toLowerCase();
     const idx = users.findIndex(
@@ -926,27 +961,27 @@ export class AuthService {
     return defaultUsers;
   }
 
-  async hashPassword(plainPassword) {
+  async hashPassword(plainPassword: string) {
     if (!plainPassword) return '';
     return await SecurityService.hashPassword(plainPassword);
   }
 
-  async verifyPassword(plainPassword, hash) {
+  async verifyPassword(plainPassword: string, hash: string) {
     if (!plainPassword || !hash) return false;
     return await SecurityService.comparePassword(plainPassword, hash);
   }
 
-  hashPasswordBCrypt(plainPassword) {
+  hashPasswordBCrypt(plainPassword: string) {
     if (!plainPassword) return '';
     return SecurityService.hashPassword(plainPassword);
   }
 
-  verifyPasswordBCrypt(plainPassword, hash) {
+  verifyPasswordBCrypt(plainPassword: string, hash: string) {
     if (!plainPassword || !hash) return false;
     return SecurityService.comparePassword(plainPassword, hash);
   }
 
-  switchSessionToUser(usernameOrId) {
+  switchSessionToUser(usernameOrId: string) {
     const users = this.getStoredUsersList();
     const target = String(usernameOrId || '').trim().toLowerCase();
     const user = users.find(
@@ -1026,7 +1061,7 @@ export class AuthService {
 
     const adminHash = await SecurityService.hashPassword(cleanAdminPass);
     const storedUsers = [...this.getStoredUsersList()];
-    let adminAccount = null;
+    let adminAccount: AuthUserRecord | null = null;
 
     const updatedUsers = storedUsers.map((u) => {
       if (

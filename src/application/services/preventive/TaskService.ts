@@ -20,14 +20,14 @@ export function computeNextDueDate(
 }
 
 export class TaskService {
-  static getTasks() {
+  static getTasks(): any[] {
     return loadCollection(STORAGE_KEY_TASKS, {
       allowDemoFallback: false,
       demoSeed: [],
     });
   }
 
-  static saveTasks(tasks) {
+  static saveTasks(tasks: any[]): void {
     try {
       storageService.setItem(STORAGE_KEY_TASKS, tasks);
     } catch {
@@ -35,28 +35,30 @@ export class TaskService {
     }
   }
 
-  static deleteTask(taskId) {
+  static deleteTask(taskId: string | number): any[] {
     const current = this.getTasks();
-    const filtered = current.filter(t => t.id !== taskId);
+    const filtered = current.filter((t: any) => t.id !== taskId);
     this.saveTasks(filtered);
     return filtered;
   }
 
-  static updateTask(taskId, updatedFields) {
+  static updateTask(taskId: string | number, updatedFields: Record<string, any>): any[] {
     const current = this.getTasks();
-    const updated = current.map(t => t.id === taskId ? { ...t, ...updatedFields, updated_at: new Date().toISOString() } : t);
+    const updated = current.map((t: any) =>
+      t.id === taskId ? { ...t, ...updatedFields, updated_at: new Date().toISOString() } : t
+    );
     this.saveTasks(updated);
     return updated;
   }
 
-  static updateTaskCounter(taskId, newCounterValue) {
+  static updateTaskCounter(taskId: string | number, newCounterValue: number | string): any[] {
     const current = this.getTasks();
-    const target = current.find((t) => String(t.id) === String(taskId));
+    const target = current.find((t: any) => String(t.id) === String(taskId));
     const targetMachine = String(target?.id_machine || '').trim().toUpperCase();
     const numericVal = Number(newCounterValue || 0);
     const nowIso = new Date().toISOString();
 
-    const updated = current.map((t) => {
+    const updated = current.map((t: any) => {
       const isSameTask = String(t.id) === String(taskId);
       const isSameMachine =
         targetMachine && String(t.id_machine || '').trim().toUpperCase() === targetMachine;
@@ -91,7 +93,7 @@ export class TaskService {
     return updated;
   }
 
-  static markTaskAsDone(taskId, validationData: Record<string, any> = {}) {
+  static markTaskAsDone(taskId: string | number, validationData: Record<string, any> = {}): any[] {
     const current = this.getTasks();
     const nowIso = new Date().toISOString();
     const dateRealisation =
@@ -99,7 +101,7 @@ export class TaskService {
       validationData?.date_execution ||
       nowIso.split('T')[0];
 
-    const targetTask = current.find((t) => String(t.id) === String(taskId));
+    const targetTask = current.find((t: any) => String(t.id) === String(taskId));
     const targetMachine = String(targetTask?.id_machine || '').trim().toUpperCase();
     const releveNum = Number(
       validationData?.compteur_releve ?? validationData?.dernier_releve ?? 0
@@ -112,7 +114,7 @@ export class TaskService {
 
     const isPending = execution.validation_status === 'PENDING_VALIDATION';
 
-    const updated = current.map((t) => {
+    const updated = current.map((t: any) => {
       const isTarget = String(t.id) === String(taskId);
       const isSameMachine =
         targetMachine && String(t.id_machine || '').trim().toUpperCase() === targetMachine;
@@ -237,10 +239,10 @@ export class TaskService {
   /**
    * Nettoyage et injection de données normalisées (usage interne après validation FK machine)
    */
-  static injectRealData(tasksArray) {
+  static injectRealData(tasksArray: any[]): any[] {
     if (!Array.isArray(tasksArray)) return [];
 
-    const sanitized = tasksArray.map((t, idx) => {
+    const sanitized = tasksArray.map((t: any, idx: number) => {
       const rawMachine = String(t?.id_machine || '').trim().toUpperCase();
       if (!rawMachine || rawMachine === 'GLOBAL') {
         throw new Error(
@@ -286,7 +288,9 @@ export class TaskService {
   /**
    * Import depuis fichier Excel avec contrôle FK strict sur ASSETS_MACHINES actives (INGEST-GOV-P9)
    */
-  static async importFromExcel(file) {
+  static async importFromExcel(
+    file: File | Blob | { arrayBuffer: () => Promise<ArrayBuffer> }
+  ): Promise<any[]> {
     const data = await file.arrayBuffer();
     const workbook = XLSX.read(data, { type: 'array' });
     if (workbook.SheetNames.some((n) => n.trim().toUpperCase() === 'README_TYPE_A')) {

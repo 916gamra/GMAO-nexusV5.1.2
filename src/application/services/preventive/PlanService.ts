@@ -7,18 +7,22 @@ import {
   normalizeIsoActivityCode,
 } from './ComponentTemplateInheritanceService';
 
+import type { IPreventivePlanCatalogItem, PreventiveTaskItem } from '../../../types/store';
+
+export type PreventivePlanRecord = Record<string, any>;
+
 export const STORAGE_KEY_PLANS = STORAGE_KEYS.PREVENTIVE_PLANS;
-export const INITIAL_PLANS = [];
+export const INITIAL_PLANS: IPreventivePlanCatalogItem[] = [];
 
 export class PlanService {
-  static getPlans() {
+  static getPlans(): PreventivePlanRecord[] {
     return loadCollection(STORAGE_KEY_PLANS, {
       allowDemoFallback: false,
       demoSeed: INITIAL_PLANS,
     });
   }
 
-  static savePlans(plans) {
+  static savePlans(plans: PreventivePlanRecord[]): void {
     try {
       storageService.setItem(STORAGE_KEY_PLANS, plans);
     } catch {
@@ -26,9 +30,9 @@ export class PlanService {
     }
   }
 
-  static deletePlan(id) {
+  static deletePlan(id: string | number): PreventivePlanRecord[] {
     const current = this.getPlans();
-    const filtered = current.filter(p => p.id !== id);
+    const filtered = current.filter((p: PreventivePlanRecord) => p.id !== id);
     this.savePlans(filtered);
     return filtered;
   }
@@ -36,7 +40,10 @@ export class PlanService {
   /**
    * Créer un plan complet et générer automatiquement toutes les tâches préventives associées
    */
-  static createPlanWithTasks(planData, taskItems = []) {
+  static createPlanWithTasks(
+    planData: PreventivePlanRecord,
+    taskItems: PreventivePlanRecord[] = []
+  ): { plan: IPreventivePlanCatalogItem; tasks: PreventiveTaskItem[] } {
     const currentPlans = this.getPlans();
     const currentTasks = TaskService.getTasks();
 
@@ -68,7 +75,7 @@ export class PlanService {
       created_at: new Date().toISOString(),
     };
 
-    const generatedTasks = taskItems.map((item, index) => {
+    const generatedTasks: PreventiveTaskItem[] = taskItems.map((item: PreventivePlanRecord, index: number) => {
       const compName = item.is_global_machine
         ? 'Machine entière'
         : (item.composant || item.nom_composant || item.nom_part || 'Composant');
@@ -86,8 +93,8 @@ export class PlanService {
 
       const normalizedPdrRequises = Array.isArray(item.pdr_requises)
         ? item.pdr_requises
-            .filter((p) => p && String(p.ref || p.reference || '').trim())
-            .map((p) => {
+            .filter((p: any) => p && String(p.ref || p.reference || '').trim())
+            .map((p: any) => {
               const ref = String(p.ref || p.reference).trim();
               const label = String(p.nom || p.designation || ref).trim();
               return {
@@ -219,12 +226,16 @@ export class PlanService {
     this.savePlans(updatedPlans);
     TaskService.saveTasks(updatedTasks);
 
-    return { plan: newPlan, tasks: generatedTasks };
+    return { plan: newPlan as IPreventivePlanCatalogItem, tasks: generatedTasks };
   }
 
-  static generatePlanningForFrequency(frequency, startWeek = 'S1', actionCode = 'C') {
+  static generatePlanningForFrequency(
+    frequency: string,
+    startWeek = 'S1',
+    actionCode = 'C'
+  ): Record<string, string> {
     const startNum = parseInt(startWeek.replace('S', ''), 10) || 1;
-    const planning = {};
+    const planning: Record<string, string> = {};
 
     const norm = String(frequency || 'Mensuel').trim().toLowerCase();
     let step = 4;
@@ -251,8 +262,8 @@ export class PlanService {
     return planning;
   }
 
-  static getActionLabel(code) {
-    const map = {
+  static getActionLabel(code: string): string {
+    const map: Record<string, string> = {
       C: 'Contrôle',
       N: 'Nettoyage',
       G: 'Graissage',

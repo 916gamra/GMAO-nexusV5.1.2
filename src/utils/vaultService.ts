@@ -26,11 +26,18 @@ const PBKDF2_LEGACY_ITERATIONS = 100000;
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
-// Stockage exclusif du Master PIN et de son empreinte en mémoire vive (RAM) — Jamais dans localStorage
-let masterPinInMemory = null;
-let masterPinHashInMemory = null;
+export interface EncryptedVaultEnvelope {
+  cipherB64: string;
+  ivB64: string;
+  saltB64: string;
+  updatedAt?: number;
+}
 
-export function setMasterPin(pin) {
+// Stockage exclusif du Master PIN et de son empreinte en mémoire vive (RAM) — Jamais dans localStorage
+let masterPinInMemory: string | null = null;
+let masterPinHashInMemory: string | null = null;
+
+export function setMasterPin(pin: unknown): void {
   if (!pin || typeof pin !== 'string') {
     masterPinInMemory = null;
     return;
@@ -40,23 +47,28 @@ export function setMasterPin(pin) {
   SecurityService.removeSecure('gmao_admin_pin');
 }
 
-export function getMasterPin() {
+export function getMasterPin(): string {
   if (!masterPinInMemory) {
     throw new Error('Master PIN not set in memory');
   }
   return masterPinInMemory;
 }
 
-export function clearMasterPin() {
+export function clearMasterPin(): void {
   masterPinInMemory = null;
 }
 
-export function hasMasterPinInMemory() {
+export function hasMasterPinInMemory(): boolean {
   return Boolean(masterPinInMemory);
 }
 
-export function bufToBase64(buf) {
-  const bytes = new Uint8Array(buf);
+export function bufToBase64(buf: ArrayBuffer | ArrayBufferView): string {
+  const bytes =
+    buf instanceof Uint8Array
+      ? buf
+      : ArrayBuffer.isView(buf)
+        ? new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength)
+        : new Uint8Array(buf);
   let binary = '';
   for (let i = 0; i < bytes.byteLength; i++) {
     binary += String.fromCharCode(bytes[i]);
@@ -64,7 +76,7 @@ export function bufToBase64(buf) {
   return btoa(binary);
 }
 
-export function base64ToBuf(b64) {
+export function base64ToBuf(b64: string): ArrayBuffer {
   const bin = atob(b64);
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) {
@@ -109,7 +121,11 @@ export function getOrCreateSalt() {
 }
 
 // Dérivation de clé AES-256-GCM depuis le PIN + Sel via PBKDF2 (600 000 itérations SHA-256)
-export async function deriveKeyFromPin(pin, saltB64, iterations = PBKDF2_STANDARD_ITERATIONS) {
+export async function deriveKeyFromPin(
+  pin: string,
+  saltB64: string,
+  iterations = PBKDF2_STANDARD_ITERATIONS
+): Promise<CryptoKey> {
   const saltBuf = base64ToBuf(saltB64);
   const pinKey = await crypto.subtle.importKey(
     'raw',
@@ -134,7 +150,7 @@ export async function deriveKeyFromPin(pin, saltB64, iterations = PBKDF2_STANDAR
 }
 
 // Chiffrement intégral du coffre en AES-256-GCM (Web Crypto API + persistance IndexedDB)
-export async function encryptVault(vaultObject, pin) {
+export async function encryptVault(vaultObject: unknown, pin: string): Promise<EncryptedVaultEnvelope> {
   const cleanPin = String(pin || '').trim();
   setMasterPin(cleanPin);
   const saltB64 = getOrCreateSalt();
@@ -164,7 +180,7 @@ export async function encryptVault(vaultObject, pin) {
 }
 
 // Déchiffrement du coffre-fort : échec si Master PIN invalide
-export async function decryptVault(pin) {
+export async function decryptVault(pin: string): Promise<any> {
   const cleanPin = String(pin || '').trim();
   let cipherB64 = readVaultStorageString(VAULT_CIPHER_KEY);
   let ivB64 = readVaultStorageString(VAULT_IV_KEY);
@@ -172,7 +188,7 @@ export async function decryptVault(pin) {
 
   // Fallback sur IndexedDB si localStorage a été nettoyé
   if (!cipherB64 || !ivB64 || !saltB64) {
-    const idbRecord = await indexedDBService.getItem(IDB_VAULT_KEY, null);
+    const idbRecord = await indexedDBService.getItem<EncryptedVaultEnvelope | null>(IDB_VAULT_KEY, null);
     if (idbRecord && idbRecord.cipherB64 && idbRecord.ivB64 && idbRecord.saltB64) {
       cipherB64 = idbRecord.cipherB64;
       ivB64 = idbRecord.ivB64;
@@ -272,10 +288,10 @@ export function validateMasterPinPolicy(pin: unknown): string {
 }
 
 // Rotation et changement sécurisé du Master PIN avec régénération complète des clés
-export async function changeMasterPin(currentPin, newPin) {
+export async function changeMasterPin(currentPin: string, newPin: string) {
   const cleanNewPin = validateMasterPinPolicy(newPin);
   // 1. Déchiffrer avec l'ancien PIN pour valider l'accès
-  let vaultData;
+  let vaultData: unknown;
   if (isVaultExists()) {
     vaultData = await decryptVault(currentPin);
   } else {
@@ -319,12 +335,12 @@ export function isVaultExists() {
 }
 
 // Hachage SHA-256 du PIN pour validation rapide
-export async function hashPinSHA256(pin) {
+export async function hashPinSHA256(pin: unknown): Promise<string> {
   const buf = await crypto.subtle.digest('SHA-256', enc.encode(String(pin || '').trim()));
   return bufToBase64(buf);
 }
 
-export async function setPinHash(pin) {
+export async function setPinHash(pin: unknown): Promise<string> {
   const cleanPin = String(pin || '').trim();
   setMasterPin(cleanPin);
   const hash = await SecurityService.hashPassword(cleanPin, null, PBKDF2_STANDARD_ITERATIONS);
@@ -336,14 +352,14 @@ export async function setPinHash(pin) {
   return hash;
 }
 
-export async function verifyPinHash(pin) {
+export async function verifyPinHash(pin: unknown): Promise<boolean> {
   const cleanPin = String(pin || '').trim();
   if (masterPinInMemory && constantTimeEqual(cleanPin, masterPinInMemory)) {
     return true;
   }
-  let stored = masterPinHashInMemory;
+  let stored: string | null = masterPinHashInMemory;
   if (!stored) {
-    stored = await indexedDBService.getItem(VAULT_PIN_HASH_KEY, null);
+    stored = await indexedDBService.getItem<string | null>(VAULT_PIN_HASH_KEY, null);
   }
   if (!stored) {
     try {
@@ -400,7 +416,7 @@ export function createEmptyVault() {
   };
 }
 
-function resolveSymmetricKey(password) {
+function resolveSymmetricKey(password?: string | null): string {
   if (password) return password;
   if (import.meta.env.VITE_CRYPTO_KEY) return import.meta.env.VITE_CRYPTO_KEY;
   if (import.meta.env.PROD || (typeof process !== 'undefined' && process.env?.NODE_ENV === 'production')) {
@@ -411,7 +427,7 @@ function resolveSymmetricKey(password) {
   return getOrCreateSalt();
 }
 
-export function encrypt(text, password) {
+export function encrypt(text: unknown, password?: string | null): string {
   const key = resolveSymmetricKey(password);
   if (!key) {
     throw new Error('[vaultService] Encryption aborted: symmetric key is null or empty');
@@ -424,7 +440,7 @@ export function encrypt(text, password) {
   }
 }
 
-export function decrypt(cipher, password) {
+export function decrypt<T = unknown>(cipher: T, password?: string | null): T | string {
   try {
     if (!cipher || typeof cipher !== 'string') return cipher;
     // Backward compatibility for legacy prefixed cipher strings

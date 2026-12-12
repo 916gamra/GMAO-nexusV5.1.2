@@ -174,8 +174,8 @@ export const DataGateway = {
    * @param payload - Raw object, array, or primitive payload.
    * @returns Sanitized deep clone of `payload`.
    */
-  sanitizePayload(payload) {
-    return sanitizeObject(payload);
+  sanitizePayload<T>(payload: T): T {
+    return sanitizeObject(payload) as T;
   },
 
   /**

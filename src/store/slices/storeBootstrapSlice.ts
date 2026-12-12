@@ -428,11 +428,11 @@ export function getInitialMachines() {
     allowDemoFallback: false,
     demoSeed: [],
   });
-  const loadedZones = loadCollection<IZone>(STORAGE_KEYS.ZONES, {
+  const loadedZones = loadCollection<IZone[]>(STORAGE_KEYS.ZONES, {
     allowDemoFallback: false,
     demoSeed: [],
-  });
-  const zones = loadedZones.map((z) => ({
+  }) as IZone[];
+  const zones = loadedZones.map((z: IZone) => ({
     ...z,
     code_zone: z.code_zone || z.code || z.id_zone,
     id_zone: z.id_zone || z.code_zone || z.code,

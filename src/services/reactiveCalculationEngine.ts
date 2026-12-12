@@ -9,16 +9,75 @@ import { Logger } from '../core/logger/LoggerService';
 import { safeNum, calculateStockStatus } from '../utils/formulaEngine';
 import { stockIndexStore } from '../application/StockIndexStore';
 
+export interface ReactiveStockInput {
+  ref?: string;
+  Ref?: string;
+  stockInitial?: number | string | null;
+  seuil?: number | string | null;
+  statut?: string;
+  status?: string;
+  is_active?: boolean;
+  actif?: boolean;
+  archived?: boolean;
+  entrees?: number;
+  sorties?: number;
+  commandes?: number;
+  stockActuel?: number;
+  alerte?: string;
+  [key: string]: any;
+}
+
+export interface ReactiveMovementInput {
+  ref?: string;
+  Ref?: string;
+  code_article?: string;
+  Référence?: string;
+  quantite?: number | string | null;
+  Quantité?: number | string | null;
+  type?: string;
+  'Type (Entrée/Sortie)'?: string;
+  [key: string]: any;
+}
+
+export interface ReactiveComputedStockItem extends ReactiveStockInput {
+  ref: string;
+  stockInitial: number;
+  entrees: number;
+  sorties: number;
+  commandes: number;
+  stockActuel: number;
+  alerte: string;
+}
+
+export interface StockKpiSummary {
+  total: number;
+  totalArticles: number;
+  archivedCount: number;
+  totalEntrees: number;
+  totalSorties: number;
+  totalStockActuel: number;
+  ruptures: number;
+  alertes: number;
+  ok: number;
+}
+
+export interface ExecutiveKpiInput {
+  stockItems?: Array<Partial<ReactiveComputedStockItem>>;
+  mouvements?: ReactiveMovementInput[];
+  machines?: any[];
+  bonsTravail?: any[];
+}
+
 class ReactiveCalculationEngine {
-  hf: any;
-  stockSheetId: any;
-  _lastRawStock: any;
-  _lastMouvements: any;
+  hf: ReturnType<typeof HyperFormula.buildEmpty> | null;
+  stockSheetId: number | null;
+  _lastRawStock: ReactiveStockInput[] | null;
+  _lastMouvements: ReactiveMovementInput[] | null;
   _lastGlobalVersion: number;
-  _lastComputedItems: any;
+  _lastComputedItems: ReactiveComputedStockItem[] | null;
   _dirtyHyperFormula: boolean;
-  _latestComputedStock: any[];
-  _kpiCache: WeakMap<object, any>;
+  _latestComputedStock: ReactiveComputedStockItem[];
+  _kpiCache: WeakMap<object, StockKpiSummary>;
 
   constructor() {
     this.hf = null;
@@ -59,7 +118,10 @@ class ReactiveCalculationEngine {
    * - Stock Actuel: =StockInitial + Entrées - Sorties
    * - Alerte: =IF(StockActuel <= 0, "RUPTURE", IF(StockActuel <= Seuil, "ALERTE", "OK"))
    */
-  recalculateStockReactive(rawStock = [], mouvements = []) {
+  recalculateStockReactive<T extends ReactiveStockInput = ReactiveComputedStockItem>(
+    rawStock: T[] = [],
+    mouvements: ReactiveMovementInput[] = []
+  ): Array<T & ReactiveComputedStockItem> {
     if (!Array.isArray(rawStock) || rawStock.length === 0) {
       return [];
     }
@@ -82,70 +144,72 @@ class ReactiveCalculationEngine {
         this._lastMouvements === mouvements &&
         this._lastGlobalVersion === currentVersion
       ) {
-        return this._lastComputedItems;
+        return this._lastComputedItems as Array<T & ReactiveComputedStockItem>;
       }
 
-      const computedItems = rawStock.map((item, idx) => {
-        if (!item) return null;
-        const itemRef = String(item.ref || item.Ref || `ART-${idx + 1}`).trim();
-        const itemRefKey = itemRef.toLowerCase();
+      const computedItems = rawStock
+        .map((item, idx): (T & ReactiveComputedStockItem) | null => {
+          if (!item) return null;
+          const itemRef = String(item.ref || item.Ref || `ART-${idx + 1}`).trim();
+          const itemRefKey = itemRef.toLowerCase();
 
-        // Direct O(1) indexed lookups
-        let totals = { entrees: 0, sorties: 0, commandes: 0 };
-        if (hasHydratedStore) {
-          totals = stockIndexStore.index.getTotals(itemRef);
-        } else if (Array.isArray(mouvements)) {
-          let ent = 0;
-          let sor = 0;
-          let cmd = 0;
-          for (let i = 0; i < mouvements.length; i++) {
-            const m = mouvements[i];
-            if (!m) continue;
-            const mRef = String(m.ref || m.Ref || m.code_article || m['Référence'] || '').trim().toLowerCase();
-            if (mRef === itemRefKey) {
-              const qte = safeNum(m.quantite != null ? m.quantite : m['Quantité'], 0);
-              const type = String(m.type || m['Type (Entrée/Sortie)'] || '').trim().toLowerCase();
-              if (type.includes('entr') || type === 'in') {
-                ent += qte;
-              } else if (type.includes('sort') || type === 'out') {
-                sor += qte;
-              } else if (type.includes('comm')) {
-                cmd += qte;
+          // Direct O(1) indexed lookups
+          let totals = { entrees: 0, sorties: 0, commandes: 0 };
+          if (hasHydratedStore) {
+            totals = stockIndexStore.index.getTotals(itemRef);
+          } else if (Array.isArray(mouvements)) {
+            let ent = 0;
+            let sor = 0;
+            let cmd = 0;
+            for (let i = 0; i < mouvements.length; i++) {
+              const m = mouvements[i];
+              if (!m) continue;
+              const mRef = String(m.ref || m.Ref || m.code_article || m['Référence'] || '').trim().toLowerCase();
+              if (mRef === itemRefKey) {
+                const qte = safeNum(m.quantite != null ? m.quantite : m['Quantité'], 0);
+                const type = String(m.type || m['Type (Entrée/Sortie)'] || '').trim().toLowerCase();
+                if (type.includes('entr') || type === 'in') {
+                  ent += qte;
+                } else if (type.includes('sort') || type === 'out') {
+                  sor += qte;
+                } else if (type.includes('comm')) {
+                  cmd += qte;
+                }
               }
             }
+            totals = { entrees: ent, sorties: sor, commandes: cmd };
           }
-          totals = { entrees: ent, sorties: sor, commandes: cmd };
-        }
 
-        let stockInitial = 0;
-        if (
-          item.stockInitial !== undefined &&
-          item.stockInitial !== null &&
-          item.stockInitial !== '' &&
-          !isNaN(Number(item.stockInitial))
-        ) {
-          stockInitial = Number(item.stockInitial);
-        }
+          let stockInitial = 0;
+          if (
+            item.stockInitial !== undefined &&
+            item.stockInitial !== null &&
+            item.stockInitial !== '' &&
+            !isNaN(Number(item.stockInitial))
+          ) {
+            stockInitial = Number(item.stockInitial);
+          }
 
-        const seuil = safeNum(item.seuil, 3);
-        const { stockActuel, alerte } = calculateStockStatus(
-          stockInitial,
-          totals.entrees,
-          totals.sorties,
-          seuil
-        );
+          const seuil = safeNum(item.seuil, 3);
+          const { stockActuel, alerte } = calculateStockStatus(
+            stockInitial,
+            totals.entrees,
+            totals.sorties,
+            seuil
+          );
 
-        return {
-          ...item,
-          ref: itemRef,
-          stockInitial,
-          entrees: totals.entrees,
-          sorties: totals.sorties,
-          commandes: totals.commandes,
-          stockActuel,
-          alerte,
-        };
-      }).filter(Boolean);
+          return {
+            ...item,
+            ref: itemRef,
+            stockInitial,
+            entrees: totals.entrees,
+            sorties: totals.sorties,
+            commandes: totals.commandes,
+            stockActuel,
+            alerte,
+          };
+        })
+        .filter((item): item is T & ReactiveComputedStockItem => item !== null);
 
       // Cache computed items and mark HyperFormula workbook for lazy on-demand sync
       this._lastRawStock = rawStock;
@@ -158,14 +222,14 @@ class ReactiveCalculationEngine {
       return computedItems;
     } catch (err) {
       Logger.error('[ReactiveEngine] Calculation error, fallback to safe conversion:', err, 'reactiveCalculationEngine');
-      return rawStock;
+      return rawStock as Array<T & ReactiveComputedStockItem>;
     }
   }
 
   /**
    * Synchronise l'instance HyperFormula avec le modèle réactif
    */
-  syncHyperFormulaStock(stockItems = []) {
+  syncHyperFormulaStock(stockItems: Array<Partial<ReactiveComputedStockItem>> = []) {
     if (!this.hf) {
       this.initEngine();
     }
@@ -173,26 +237,37 @@ class ReactiveCalculationEngine {
     try {
       const sheetName = 'Stock_Reactive';
       if (this.hf.doesSheetExist(sheetName)) {
-        this.stockSheetId = this.hf.getSheetId(sheetName);
-        this.hf.clearSheet(this.stockSheetId);
+        this.stockSheetId = this.hf.getSheetId(sheetName) ?? null;
+        if (this.stockSheetId !== null) {
+          this.hf.clearSheet(this.stockSheetId);
+        }
       } else {
         this.hf.addSheet(sheetName);
-        this.stockSheetId = this.hf.getSheetId(sheetName);
+        this.stockSheetId = this.hf.getSheetId(sheetName) ?? null;
       }
+      if (this.stockSheetId === null) return;
 
       // Construit la table miroir avec les formules Excel
-      const headers = ['Ref', 'StockInitial', 'Entrees', 'Sorties', 'StockActuel', 'Seuil', 'Alerte'];
-      const rows = [headers];
+      const headers: Array<string | number | boolean | null> = [
+        'Ref',
+        'StockInitial',
+        'Entrees',
+        'Sorties',
+        'StockActuel',
+        'Seuil',
+        'Alerte',
+      ];
+      const rows: Array<Array<string | number | boolean | null>> = [headers];
 
       stockItems.slice(0, 500).forEach((s, idx) => {
         const rowNum = idx + 2;
         rows.push([
-          s.ref,
-          s.stockInitial,
-          s.entrees,
-          s.sorties,
+          s.ref ?? '',
+          s.stockInitial ?? 0,
+          s.entrees ?? 0,
+          s.sorties ?? 0,
           `=B${rowNum}+C${rowNum}-D${rowNum}`,
-          s.seuil,
+          s.seuil ?? 0,
           `=IF(E${rowNum}<=0, "RUPTURE", IF(E${rowNum}<=F${rowNum}, "ALERTE", "OK"))`,
         ]);
       });
@@ -208,9 +283,9 @@ class ReactiveCalculationEngine {
    * Calcule les métriques globales de stock (KPIs) avec détection des alertes et ruptures
    * Utilise un WeakMap pour retourner la même référence en O(1) si stockItems n'a pas changé
    */
-  computeStockKPIs(stockItems = []) {
+  computeStockKPIs(stockItems: Array<Partial<ReactiveComputedStockItem>> = []): StockKpiSummary {
     if (Array.isArray(stockItems) && this._kpiCache.has(stockItems)) {
-      return this._kpiCache.get(stockItems);
+      return this._kpiCache.get(stockItems)!;
     }
 
     let totalArticles = 0;
@@ -269,7 +344,7 @@ class ReactiveCalculationEngine {
    * Évalue une formule Excel arbitraire via HyperFormula
    * Ex: evaluateFormula("=SUM(10, 20, 30)") -> 60
    */
-  evaluateFormula(formulaString) {
+  evaluateFormula(formulaString: string) {
     if (!this.hf) {
       this.initEngine();
     }
@@ -280,14 +355,18 @@ class ReactiveCalculationEngine {
       }
       const cleanFormula = formulaString.startsWith('=') ? formulaString : `=${formulaString}`;
       const sheetName = 'Eval_Temp';
-      
-      let sheetId;
+
+      let sheetId: number | undefined;
       if (this.hf.doesSheetExist(sheetName)) {
         sheetId = this.hf.getSheetId(sheetName);
-        this.hf.clearSheet(sheetId);
+        if (sheetId !== undefined) {
+          this.hf.clearSheet(sheetId);
+        }
       } else {
-        sheetId = this.hf.addSheet(sheetName);
+        this.hf.addSheet(sheetName);
+        sheetId = this.hf.getSheetId(sheetName);
       }
+      if (sheetId === undefined) return null;
 
       this.hf.setCellContents({ sheet: sheetId, col: 0, row: 0 }, [[cleanFormula]]);
       const val = this.hf.getCellValue({ sheet: sheetId, col: 0, row: 0 });
@@ -301,7 +380,12 @@ class ReactiveCalculationEngine {
   /**
    * Calcule les métriques globales de supervision (KPIs) en miroir d'Excel
    */
-  computeExecutiveKpis({ stockItems = [], mouvements = [], machines = [], bonsTravail = [] } = {}) {
+  computeExecutiveKpis({
+    stockItems = [],
+    mouvements = [],
+    machines = [],
+    bonsTravail = [],
+  }: ExecutiveKpiInput = {}) {
     const totalArticles = stockItems.length;
     const articlesEnAlerte = stockItems.filter((s) => s.alerte === 'ALERTE' || s.alerte === 'RUPTURE').length;
     const totalQuantiteStock = stockItems.reduce((acc, s) => acc + (Number(s.stockActuel) || 0), 0);
