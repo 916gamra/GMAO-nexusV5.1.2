@@ -55,3 +55,22 @@
 | **Documentation Map** | [`DOCS_INDEX.md`](./DOCS_INDEX.md) | Read when looking up the exact documentation file for a specific module or screen. |
 | **Specific UI Screen Specs** | `docs/*_VIEW.md` | Open **only** the single `*_VIEW.md` matching the screen you are actively editing. |
 
+---
+
+## 3. Curated On-Demand Engineering Skills (`.agents/skills/`)
+
+> **Token Discipline:** Open a local skill file **only** when the active task matches its scope. Every file below is plain, audited Markdown.
+
+| Skill | Trigger Scope | Path |
+| :--- | :--- | :--- |
+| **`systematic-debugging`** | Any bug, failing test, CI/build error, or crash (root-cause-first) | [`.agents/skills/systematic-debugging/SKILL.md`](./.agents/skills/systematic-debugging/SKILL.md) |
+| **`verification-before-completion`** | Mandatory fresh command/test verification before claiming completion | [`.agents/skills/verification-before-completion/SKILL.md`](./.agents/skills/verification-before-completion/SKILL.md) |
+| **`code-reviewer`** | Diff/PR review for correctness, security, concurrency, and missing tests | [`.agents/skills/code-reviewer/SKILL.md`](./.agents/skills/code-reviewer/SKILL.md) |
+| **`typescript-pro`** | Strict typing (`tsconfig.strict.json`), generics, and inference fixes | [`.agents/skills/typescript-pro/SKILL.md`](./.agents/skills/typescript-pro/SKILL.md) |
+| **`react-best-practices`** | Eliminating render waterfalls, bundle bloat, and hook bottlenecks | [`.agents/skills/react-best-practices/SKILL.md`](./.agents/skills/react-best-practices/SKILL.md) |
+| **`react-component-performance`** | Profiling & isolating fast-changing state in heavy tables/dashboards | [`.agents/skills/react-component-performance/SKILL.md`](./.agents/skills/react-component-performance/SKILL.md) |
+| **`zod-validation-expert`** | Strict schema validation, ingestion transforms, and boundary guards | [`.agents/skills/zod-validation-expert/SKILL.md`](./.agents/skills/zod-validation-expert/SKILL.md) |
+| **`progressive-web-app`** | Offline-first PWA (`solo-field-ledger`), Workbox SW, and installability | [`.agents/skills/progressive-web-app/SKILL.md`](./.agents/skills/progressive-web-app/SKILL.md) |
+| **`accessibility-auditor`** | WCAG 2.1 AA, keyboard listeners (`S1082`), semantic tables (`S5256`) | [`.agents/skills/accessibility-auditor/SKILL.md`](./.agents/skills/accessibility-auditor/SKILL.md) |
+| **`security-review`** | Auth/RBAC, XSS/storage sanitization (`S8475`), secrets, and API routes | [`.agents/skills/security-review/SKILL.md`](./.agents/skills/security-review/SKILL.md) |
+| **`npm-supply-chain-check`** | Mandatory registry/OSV/advisory vetting before installing npm packages | [`.agents/skills/npm-supply-chain-check/SKILL.md`](./.agents/skills/npm-supply-chain-check/SKILL.md) |
