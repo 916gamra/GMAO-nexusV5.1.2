@@ -14,6 +14,7 @@ export default defineConfig(({ command }) => ({
     alias: {
       '@': path.resolve(__dirname, './src'),
       xlsx: path.resolve(__dirname, './src/vendor/xlsx/index.ts'),
+      exceljs: path.resolve(__dirname, './src/vendor/exceljs/index.ts'),
       react: path.resolve(__dirname, './node_modules/react'),
       'react-dom': path.resolve(__dirname, './node_modules/react-dom'),
     },
@@ -35,7 +36,6 @@ export default defineConfig(({ command }) => ({
       'zod',
       '@tanstack/react-virtual',
       'dompurify',
-      'exceljs',
       'hyperformula',
       'lz-string',
       'qrcode',
@@ -202,7 +202,7 @@ export default defineConfig(({ command }) => ({
           }
 
           // 3. Local Hardened OpenXML Vendor Leaf Chunk
-          if (id.includes('src/vendor/xlsx')) {
+          if (id.includes('src/vendor/xlsx') || id.includes('src/vendor/exceljs')) {
             return 'vendor-xlsx';
           }
 

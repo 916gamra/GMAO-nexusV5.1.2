@@ -196,7 +196,7 @@ function extractAoaFromSheet(ws: WorkSheet): unknown[][] {
 // XML Escaping & Unescaping
 // ============================================================================
 
-function escapeXml(str: string): string {
+export function escapeXml(str: string): string {
   return str
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -205,7 +205,7 @@ function escapeXml(str: string): string {
     .replace(/'/g, '&apos;');
 }
 
-function unescapeXml(str: string): string {
+export function unescapeXml(str: string): string {
   return str
     .replace(/&#x([0-9a-fA-F]+);/g, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
     .replace(/&#([0-9]+);/g, (_, dec: string) => String.fromCodePoint(parseInt(dec, 10)))
@@ -216,7 +216,7 @@ function unescapeXml(str: string): string {
     .replace(/&amp;/g, '&');
 }
 
-function extractXmlAttr(tagOpen: string, attrName: string): string | undefined {
+export function extractXmlAttr(tagOpen: string, attrName: string): string | undefined {
   const needleDouble = `${attrName}="`;
   let idx = tagOpen.indexOf(needleDouble);
   if (idx !== -1) {
@@ -261,12 +261,12 @@ function crc32(bytes: Uint8Array): number {
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder('utf-8');
 
-interface ZipFileInput {
+export interface ZipFileInput {
   name: string;
   data: Uint8Array;
 }
 
-function createZipArchive(files: ZipFileInput[]): Uint8Array {
+export function createZipArchive(files: ZipFileInput[]): Uint8Array {
   const localParts: Uint8Array[] = [];
   const centralParts: Uint8Array[] = [];
   let offset = 0;
@@ -348,16 +348,35 @@ function createZipArchive(files: ZipFileInput[]): Uint8Array {
   return out;
 }
 
+const MAX_ZIP_ENTRY_BYTES = 64 * 1024 * 1024;
+const MAX_ZIP_TOTAL_BYTES = 128 * 1024 * 1024;
+
+function assertSafeZipEntryName(name: string): string {
+  if (!name || name.includes('\0')) {
+    throw new Error('ZIP entry name invalid');
+  }
+  const normalized = name.replace(/\\/g, '/');
+  if (
+    normalized.startsWith('/') ||
+    /^[a-zA-Z]:/.test(normalized) ||
+    normalized.split('/').some((seg) => seg === '..')
+  ) {
+    throw new Error(`ZIP path traversal blocked: ${name}`);
+  }
+  return normalized;
+}
+
 // Pure-TypeScript RFC 1951 Raw Inflate (for reading DEFLATE-compressed .xlsx files)
 function inflateRawBytes(src: Uint8Array, expectedSize?: number): Uint8Array {
   let bitBuf = 0;
   let bitCnt = 0;
   let srcPos = 0;
 
-  const out: number[] = [];
-  if (expectedSize && expectedSize > 0 && expectedSize < 32 * 1024 * 1024) {
-    out.length = 0;
+  if (expectedSize && expectedSize > MAX_ZIP_ENTRY_BYTES) {
+    throw new Error(`ZIP entry exceeds max allowed uncompressed size (${MAX_ZIP_ENTRY_BYTES} bytes)`);
   }
+
+  const out: number[] = [];
 
   const bits = (need: number): number => {
     while (bitCnt < need) {
@@ -487,6 +506,12 @@ function inflateRawBytes(src: Uint8Array, expectedSize?: number): Uint8Array {
           const distSym = decodeSymbol(distTree);
           const dist = DIST_BASE[distSym] + (DIST_EXTRA[distSym] ? bits(DIST_EXTRA[distSym]) : 0);
           const start = out.length - dist;
+          if (dist <= 0 || start < 0) {
+            throw new Error('Corrupt DEFLATE back-reference distance');
+          }
+          if (out.length + length > MAX_ZIP_ENTRY_BYTES) {
+            throw new Error('DEFLATE stream exceeded maximum entry limit');
+          }
           for (let i = 0; i < length; i++) {
             out.push(out[start + i]);
           }
@@ -500,7 +525,7 @@ function inflateRawBytes(src: Uint8Array, expectedSize?: number): Uint8Array {
   return new Uint8Array(out);
 }
 
-function readZipArchive(data: Uint8Array): Map<string, Uint8Array> {
+export function readZipArchive(data: Uint8Array): Map<string, Uint8Array> {
   if (!data || data.length < 22) {
     throw new Error('Archive XLSX trop courte ou vide');
   }
@@ -525,6 +550,7 @@ function readZipArchive(data: Uint8Array): Map<string, Uint8Array> {
   const totalEntries = view.getUint16(eocdPos + 10, true);
   let cdOffset = view.getUint32(eocdPos + 16, true);
   const entries = new Map<string, Uint8Array>();
+  let cumulativeBytes = 0;
 
   for (let i = 0; i < totalEntries; i++) {
     if (cdOffset + 46 > data.length || view.getUint32(cdOffset, true) !== 0x02014b50) {
@@ -538,22 +564,33 @@ function readZipArchive(data: Uint8Array): Map<string, Uint8Array> {
     const commentLen = view.getUint16(cdOffset + 32, true);
     const localHeaderOffset = view.getUint32(cdOffset + 42, true);
 
-    const name = textDecoder.decode(data.subarray(cdOffset + 46, cdOffset + 46 + nameLen));
+    const rawName = textDecoder.decode(data.subarray(cdOffset + 46, cdOffset + 46 + nameLen));
+    const name = assertSafeZipEntryName(rawName);
     cdOffset += 46 + nameLen + extraLen + commentLen;
 
     if (localHeaderOffset + 30 > data.length) continue;
     const localNameLen = view.getUint16(localHeaderOffset + 26, true);
     const localExtraLen = view.getUint16(localHeaderOffset + 28, true);
     const dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen;
+    if (dataStart + compSize > data.length) {
+      throw new Error(`Archive XLSX tronquée pour l'entrée ${name}`);
+    }
     const compressedSlice = data.subarray(dataStart, dataStart + compSize);
 
+    let payload: Uint8Array;
     if (method === 0) {
-      entries.set(name, compressedSlice);
+      payload = compressedSlice;
     } else if (method === 8) {
-      entries.set(name, inflateRawBytes(compressedSlice, uncompSize));
+      payload = inflateRawBytes(compressedSlice, uncompSize);
     } else {
       throw new Error(`Méthode de compression ZIP non supportée: ${method}`);
     }
+
+    cumulativeBytes += payload.byteLength;
+    if (cumulativeBytes > MAX_ZIP_TOTAL_BYTES) {
+      throw new Error('Archive XLSX trop volumineuse (limite de décompression dépassée)');
+    }
+    entries.set(name, payload);
   }
 
   return entries;
@@ -609,7 +646,7 @@ function buildWorksheetXml(ws: WorkSheet): string {
   );
 }
 
-function parseSharedStringsXml(xml: string): string[] {
+export function parseSharedStringsXml(xml: string): string[] {
   const result: string[] = [];
   let pos = 0;
   while (true) {

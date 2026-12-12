@@ -19,6 +19,9 @@
     "paths": {
       "@/*": [
         "./*"
+      ],
+      "exceljs": [
+        "../src/vendor/exceljs/index.ts"
       ]
     },
     "allowImportingTsExtensions": true,

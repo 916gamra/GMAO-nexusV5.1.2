@@ -8,6 +8,7 @@ export default defineConfig({
     alias: {
       '@': path.resolve(__dirname, './src'),
       xlsx: path.resolve(__dirname, './src/vendor/xlsx/index.ts'),
+      exceljs: path.resolve(__dirname, './src/vendor/exceljs/index.ts'),
     },
   },
   test: {

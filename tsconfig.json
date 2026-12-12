@@ -26,7 +26,8 @@
     "checkJs": false,
     "paths": {
       "@/*": ["./src/*"],
-      "xlsx": ["./src/vendor/xlsx/index.ts"]
+      "xlsx": ["./src/vendor/xlsx/index.ts"],
+      "exceljs": ["./src/vendor/exceljs/index.ts"]
     }
   },
   "include": ["src"]

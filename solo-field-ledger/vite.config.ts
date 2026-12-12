@@ -131,6 +131,7 @@ export default defineConfig(() => {
       dedupe: ['react', 'react-dom'],
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),
+        exceljs: path.resolve(import.meta.dirname, '../src/vendor/exceljs/index.ts'),
       },
     },
     optimizeDeps: {
