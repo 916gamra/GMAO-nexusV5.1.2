@@ -58,6 +58,9 @@ export const ALLOWED_ENTITIES = [
   'shiftHandovers',
   'plantLayout2D',
   'machineDocuments',
+  'regulatoryControls',
+  'supplierContracts',
+  'technicianHabilitations',
 ] as const;
 
 export type AllowedEntityKey = (typeof ALLOWED_ENTITIES)[number];

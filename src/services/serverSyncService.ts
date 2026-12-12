@@ -514,6 +514,15 @@ export const serverSyncService = {
     const machineDocuments = Array.isArray(store.machineDocuments)
       ? store.machineDocuments
       : storageService.getItem(STORAGE_KEYS.MACHINE_DOCUMENTS) || [];
+    const regulatoryControls = Array.isArray(store.regulatoryControls)
+      ? store.regulatoryControls
+      : storageService.getItem(STORAGE_KEYS.REGULATORY_CONTROLS) || [];
+    const supplierContracts = Array.isArray(store.supplierContracts)
+      ? store.supplierContracts
+      : storageService.getItem(STORAGE_KEYS.SUPPLIER_CONTRACTS) || [];
+    const technicianHabilitations = Array.isArray(store.technicianHabilitations)
+      ? store.technicianHabilitations
+      : storageService.getItem(STORAGE_KEYS.TECHNICIAN_HABILITATIONS) || [];
 
     const rawFinancialBudgets =
       store.financialBudgets &&
@@ -588,6 +597,9 @@ export const serverSyncService = {
       shiftHandovers,
       plantLayout2D,
       machineDocuments,
+      regulatoryControls,
+      supplierContracts,
+      technicianHabilitations,
       correctiveInterventions,
       correctiveActionsByPanne,
       correctivePanneCategories,

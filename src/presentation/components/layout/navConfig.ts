@@ -44,6 +44,7 @@ export const PARENT_MODULES: ParentModuleDef[] = [
       { id: 'validation_center', label: 'Centre de Validation (À valider)' },
       { id: 'shift_weekly_report', label: 'Rapport Vacation / Hebdo' },
       { id: 'executive_report', label: 'Rapport Mensuel Direction' },
+      { id: 'compliance_hub', label: 'Conformité & Contrats' },
     ],
   },
   {

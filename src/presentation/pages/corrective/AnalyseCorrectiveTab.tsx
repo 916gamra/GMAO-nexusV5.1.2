@@ -44,6 +44,8 @@ import { AutoCriticalityProposalsCard } from '../../components/stock/AutoCritica
 import type { IStockItem } from '../../../types/domain';
 import { computeAntiGamingKpiReport } from '../../../domain/reliability/antiGamingKpiEngine';
 import AntiGamingKpiCockpit from '../../components/reliability/AntiGamingKpiCockpit';
+import { computeMwtVsMttrReport } from '../../../domain/reliability/maintenanceWorkloadAndMwtService';
+import MwtVsMttrDecompositionCard from '../../components/reliability/MwtVsMttrDecompositionCard';
 
 export default function AnalyseCorrectiveTab({
   interventions = [],
@@ -209,6 +211,11 @@ export default function AnalyseCorrectiveTab({
       minRecurrences: 3,
     });
   }, [filteredInterventions, mtbfWindowDays]);
+
+  // Batch 2: EN 13306 Response Time (MWT) vs Active Repair Time (MTTR) Decomposition
+  const mwtVsMttrReport = useMemo(() => {
+    return computeMwtVsMttrReport(filteredInterventions);
+  }, [filteredInterventions]);
 
   // Wave 4.2: Auto-Criticality ABC proposals (12-month stoppages joined with rawStock — read-only until approved)
   const autoCriticalityProposals = useMemo(() => {
@@ -899,6 +906,9 @@ export default function AnalyseCorrectiveTab({
         showFinance={workspaceProfile.moduleVisibility.showFinance}
         currencySymbol={symbol}
       />
+
+      {/* 1.22. Batch 2: EN 13306 Response Time (MWT) vs Repair Time (MTTR) */}
+      <MwtVsMttrDecompositionCard report={mwtVsMttrReport} />
 
       {/* 1.25. Ventilation Financière TCO (Direct vs Indirect Production Stoppage) */}
       {workspaceProfile.moduleVisibility.showFinance && (

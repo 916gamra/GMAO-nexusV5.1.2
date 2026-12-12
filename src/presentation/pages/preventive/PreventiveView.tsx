@@ -24,6 +24,7 @@ import PreventiveService from '../../../application/services/PreventiveService';
 import { useGmaoStore } from '../../../store/useGmaoStore';
 import TabMainView from './components/TabMainView';
 import TaskImportModal from './components/TaskImportModal';
+import PreventiveAnnualWorkloadCard from './components/PreventiveAnnualWorkloadCard';
 import { useI18n } from '../../../i18n/I18nContext';
 import { isComponentNature, isPartNature } from '../../../core/domain/EntrepotItem';
 import { useAuth } from '../../../context/AuthContext';
@@ -508,6 +509,9 @@ export default function PreventiveView({
             </div>
           );
         })()}
+
+        {/* Batch 2: Annual Preventive Workload & FTE (ETP) Capacity Sizing */}
+        <PreventiveAnnualWorkloadCard tasks={tasks} machines={machines} />
 
         {/* ========================================================================= */}
         {/* MAIN VIEW CONTENT                                                         */}

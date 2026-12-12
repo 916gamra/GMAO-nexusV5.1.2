@@ -16,3 +16,4 @@ export { CorrectiveRepo, type CorrectiveInterventionRefLike } from './Corrective
 export { WarehouseRepo } from './WarehouseRepo';
 export { PersonnelRepo } from './PersonnelRepo';
 export { OperationalExcellenceRepo } from './OperationalExcellenceRepo';
+export { ComplianceGovernanceRepo } from './ComplianceGovernanceRepo';

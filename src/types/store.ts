@@ -73,6 +73,18 @@ import type {
   MachineDocumentCategory,
   ShiftSlot,
 } from './operationalExcellence';
+import type {
+  ContractType,
+  HabilitationCategory,
+  IRegulatoryControl,
+  IRegulatoryReserve,
+  ISupplierContract,
+  ITechnicianHabilitation,
+  RegulatoryControlResult,
+  RegulatoryControlType,
+  RegulatoryReserveSeverity,
+  SupplierCategory,
+} from './complianceGovernance';
 
 export interface AtomicComponentSwapInput {
   machineId: string;
@@ -992,6 +1004,108 @@ export interface GmaoStoreState {
   }) => { ok: boolean; error?: string; document?: IMachineDocument };
   handleDeleteMachineDocument: (docId: string) => boolean;
 
+  // ==========================================
+  // 14. Industrial Compliance & Governance Batch 2
+  // ==========================================
+  regulatoryControls: IRegulatoryControl[];
+  setRegulatoryControls: (controls: StateUpdater<IRegulatoryControl[]>) => void;
+  handleAddRegulatoryControl: (input: {
+    title: string;
+    controlType: RegulatoryControlType;
+    machineCode: string;
+    machineName?: string;
+    zoneId?: string;
+    organism: string;
+    certificateNumber?: string;
+    periodicityMonths: number;
+    lastControlDate: string;
+    nextDueDate?: string;
+    result: RegulatoryControlResult;
+    initialReserveDescription?: string;
+    initialReserveSeverity?: RegulatoryReserveSeverity;
+    cost?: number;
+    notes?: string;
+  }) => IRegulatoryControl | null;
+  handleUpdateRegulatoryControl: (
+    controlId: string,
+    patch: Partial<
+      Pick<
+        IRegulatoryControl,
+        | 'title'
+        | 'controlType'
+        | 'organism'
+        | 'certificateNumber'
+        | 'periodicityMonths'
+        | 'lastControlDate'
+        | 'nextDueDate'
+        | 'result'
+        | 'cost'
+        | 'notes'
+      >
+    >
+  ) => IRegulatoryControl | null;
+  handleDeleteRegulatoryControl: (controlId: string) => boolean;
+  handleAddRegulatoryReserve: (
+    controlId: string,
+    input: { description: string; severity: RegulatoryReserveSeverity; dueDate?: string }
+  ) => IRegulatoryReserve | null;
+  handleLiftRegulatoryReserve: (
+    controlId: string,
+    reserveId: string,
+    liftNote?: string
+  ) => IRegulatoryControl | null;
+  handleLinkRegulatoryReserveToDI: (
+    controlId: string,
+    reserveId: string,
+    diRef: string
+  ) => IRegulatoryControl | null;
+
+  supplierContracts: ISupplierContract[];
+  setSupplierContracts: (contracts: StateUpdater<ISupplierContract[]>) => void;
+  handleAddSupplierContract: (input: {
+    supplierName: string;
+    category: SupplierCategory;
+    contractType: ContractType;
+    contractNumber?: string;
+    contactName?: string;
+    contactPhone?: string;
+    contactEmail?: string;
+    startDate: string;
+    endDate: string;
+    slaResponseHours: number;
+    slaResolutionHours: number;
+    annualCost?: number;
+    coveredMachineCodes?: string[];
+    notes?: string;
+  }) => ISupplierContract | null;
+  handleToggleSupplierContractActive: (contractId: string) => ISupplierContract | null;
+  handleDeleteSupplierContract: (contractId: string) => boolean;
+
+  technicianHabilitations: ITechnicianHabilitation[];
+  setTechnicianHabilitations: (habs: StateUpdater<ITechnicianHabilitation[]>) => void;
+  handleAddTechnicianHabilitation: (input: {
+    technicianId: string;
+    technicianName?: string;
+    category: HabilitationCategory;
+    code: string;
+    label: string;
+    organism?: string;
+    issuedDate: string;
+    expiryDate: string;
+    certificateNumber?: string;
+    notes?: string;
+  }) => ITechnicianHabilitation | null;
+  handleDeleteTechnicianHabilitation: (habilitationId: string) => boolean;
+
+  handleUpdateMachineWarranty: (
+    machineCode: string,
+    payload: {
+      date_fin_garantie?: string | null;
+      fournisseur_garantie?: string | null;
+      duree_garantie_mois?: number | null;
+    }
+  ) => boolean;
+
   [key: string]: unknown;
 }
 
@@ -1047,6 +1161,9 @@ export interface GmaoStoreSetters {
   setShiftHandovers?: (records: IShiftHandoverRecord[]) => void;
   setPlantLayout2D?: (config: IPlantLayout2DConfig) => void;
   setMachineDocuments?: (docs: IMachineDocument[]) => void;
+  setRegulatoryControls?: (controls: IRegulatoryControl[]) => void;
+  setSupplierContracts?: (contracts: ISupplierContract[]) => void;
+  setTechnicianHabilitations?: (habs: ITechnicianHabilitation[]) => void;
   applyRemoteStateUpdate?: (remoteState: Record<string, unknown>) => void;
   [key: string]: unknown;
 }

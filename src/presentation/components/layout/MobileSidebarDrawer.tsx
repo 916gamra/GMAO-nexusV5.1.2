@@ -93,6 +93,16 @@ const SIDEBAR_ITEM_VISUALS: Record<string, SidebarItemVisualMeta> = {
     labelKey: 'nav.subtabs.action_board',
     defaultLabel: 'Notes & Actions Atelier',
   },
+  compliance_hub: {
+    icon: ShieldCheck,
+    isSubItem: true,
+    l1ColorLight: 'text-emerald-600',
+    l1ColorDark: 'text-emerald-400',
+    dualToneFill: 'fill-emerald-500/15',
+    hideForTech: true,
+    labelKey: 'nav.subtabs.compliance_hub',
+    defaultLabel: 'Conformité & Contrats',
+  },
   validation_center: {
     icon: ShieldCheck,
     isSubItem: true,
@@ -441,6 +451,8 @@ export default function MobileSidebarDrawer({
         return <span className={getBadgeClass('shift_weekly_report')}>Exploit.</span>;
       case 'executive_report':
         return <span className={getBadgeClass('executive_report')}>Direction</span>;
+      case 'compliance_hub':
+        return <span className={getBadgeClass('compliance_hub')}>HSE/SLA</span>;
       case 'finance':
         return (
           <span className="text-[10px] px-1.5 py-0.5 rounded-full font-mono bg-emerald-100 text-emerald-800 font-bold">

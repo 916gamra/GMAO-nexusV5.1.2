@@ -18,6 +18,7 @@ import { createAssetNexusSlice } from './slices/assetNexusSlice';
 import { createPreventiveSlice } from './slices/preventiveSlice';
 import { createCorrectiveSlice } from './slices/correctiveSlice';
 import { createOperationalExcellenceSlice } from './slices/operationalExcellenceSlice';
+import { createComplianceGovernanceSlice } from './slices/complianceGovernanceSlice';
 
 export const useGmaoStore = create<GmaoStoreState>((set, get) => {
   migrateStorageOnce();
@@ -31,6 +32,7 @@ export const useGmaoStore = create<GmaoStoreState>((set, get) => {
     ...createPreventiveSlice(set, get),
     ...createCorrectiveSlice(set, get),
     ...createOperationalExcellenceSlice(set, get),
+    ...createComplianceGovernanceSlice(set, get),
 
     // ==========================================
     // Global Data Operations (Demo & Real Factory)
@@ -126,6 +128,9 @@ export const useGmaoStore = create<GmaoStoreState>((set, get) => {
         setShiftHandovers: get().setShiftHandovers,
         setPlantLayout2D: get().setPlantLayout2D,
         setMachineDocuments: get().setMachineDocuments,
+        setRegulatoryControls: get().setRegulatoryControls,
+        setSupplierContracts: get().setSupplierContracts,
+        setTechnicianHabilitations: get().setTechnicianHabilitations,
         setAuditEvents: (events: IAuditEvent[]) => set({ auditEvents: events }),
       }),
 
@@ -347,6 +352,15 @@ export const useGmaoStore = create<GmaoStoreState>((set, get) => {
       }
       if (Array.isArray(remoteState.machineDocuments)) {
         updates.machineDocuments = remoteState.machineDocuments;
+      }
+      if (Array.isArray(remoteState.regulatoryControls)) {
+        updates.regulatoryControls = remoteState.regulatoryControls;
+      }
+      if (Array.isArray(remoteState.supplierContracts)) {
+        updates.supplierContracts = remoteState.supplierContracts;
+      }
+      if (Array.isArray(remoteState.technicianHabilitations)) {
+        updates.technicianHabilitations = remoteState.technicianHabilitations;
       }
 
       if (Object.keys(updates).length > 0) {

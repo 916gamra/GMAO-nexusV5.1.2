@@ -200,6 +200,10 @@ export interface IMachine {
   /** Régime de travail / postes d'ouverture ('1x8' = 176h/mois, '2x8' = 352h/mois, '3x8' = 720h/mois). */
   regime_travail?: '1x8' | '2x8' | '3x8' | string;
   heures_ouverture_mensuelles?: number;
+  /** Suivi de garantie constructeur (Batch 2 — Radar Garanties). */
+  date_fin_garantie?: string;
+  fournisseur_garantie?: string;
+  duree_garantie_mois?: number;
   [key: string]: unknown;
 }
 

@@ -113,6 +113,9 @@ export const STORAGE_KEYS = {
   SHIFT_HANDOVERS: 'gmao_shift_handovers_v1',
   PLANT_LAYOUT_2D: 'gmao_plant_layout_2d_v1',
   MACHINE_DOCUMENTS: 'gmao_machine_documents_v1',
+  REGULATORY_CONTROLS: 'gmao_regulatory_controls_v1',
+  SUPPLIER_CONTRACTS: 'gmao_supplier_contracts_v1',
+  TECHNICIAN_HABILITATIONS: 'gmao_technician_habilitations_v1',
   IDB_OFFLOADED_KEYS: 'gmao_idb_offloaded_keys_v1',
   IDB_PRIMARY_MIGRATED: 'gmao_idb_primary_migrated_v1',
 };
@@ -172,6 +175,9 @@ export const IDB_PRIMARY_KEYS: ReadonlySet<string> = new Set<string>([
   STORAGE_KEYS.SHIFT_HANDOVERS,
   STORAGE_KEYS.PLANT_LAYOUT_2D,
   STORAGE_KEYS.MACHINE_DOCUMENTS,
+  STORAGE_KEYS.REGULATORY_CONTROLS,
+  STORAGE_KEYS.SUPPLIER_CONTRACTS,
+  STORAGE_KEYS.TECHNICIAN_HABILITATIONS,
 ]);
 
 /**

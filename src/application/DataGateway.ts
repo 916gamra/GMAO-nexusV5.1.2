@@ -8,6 +8,7 @@ import { movementRepository } from './MovementRepository';
 import { StockCalculationService } from '../domain/pdr/services/StockCalculationService';
 import {
   AuditRepo,
+  ComplianceGovernanceRepo,
   CorrectiveRepo,
   FinanceRepo,
   MachineRepo,
@@ -39,6 +40,11 @@ import type {
   IPlantLayout2DConfig,
   IShiftHandoverRecord,
 } from '../types/operationalExcellence';
+import type {
+  IRegulatoryControl,
+  ISupplierContract,
+  ITechnicianHabilitation,
+} from '../types/complianceGovernance';
 import {
   exportCmCatalogBundle,
   exportEntrepotBomBundle,
@@ -303,6 +309,16 @@ export const DataGateway = {
   savePlantLayout2D: OperationalExcellenceRepo.savePlantLayout2D.bind(OperationalExcellenceRepo),
   getMachineDocuments: OperationalExcellenceRepo.getMachineDocuments.bind(OperationalExcellenceRepo),
   saveMachineDocuments: OperationalExcellenceRepo.saveMachineDocuments.bind(OperationalExcellenceRepo),
+
+  // ==========================================
+  // 7e. INDUSTRIAL COMPLIANCE & GOVERNANCE BATCH 2 (delegated to ComplianceGovernanceRepo)
+  // ==========================================
+  getRegulatoryControls: ComplianceGovernanceRepo.getRegulatoryControls.bind(ComplianceGovernanceRepo),
+  saveRegulatoryControls: ComplianceGovernanceRepo.saveRegulatoryControls.bind(ComplianceGovernanceRepo),
+  getSupplierContracts: ComplianceGovernanceRepo.getSupplierContracts.bind(ComplianceGovernanceRepo),
+  saveSupplierContracts: ComplianceGovernanceRepo.saveSupplierContracts.bind(ComplianceGovernanceRepo),
+  getTechnicianHabilitations: ComplianceGovernanceRepo.getTechnicianHabilitations.bind(ComplianceGovernanceRepo),
+  saveTechnicianHabilitations: ComplianceGovernanceRepo.saveTechnicianHabilitations.bind(ComplianceGovernanceRepo),
 
   // ==========================================
   // 8. EXPLICIT DEMO DATA LOADER & FACTORY CLEAR
@@ -767,6 +783,9 @@ export const DataGateway = {
     this.saveShiftHandovers([]);
     this.savePlantLayout2D({ positions: {} });
     this.saveMachineDocuments([]);
+    this.saveRegulatoryControls([]);
+    this.saveSupplierContracts([]);
+    this.saveTechnicianHabilitations([]);
 
     if (setters.setMachines) setters.setMachines([]);
     if (setters.setGeneralSystemTypes) setters.setGeneralSystemTypes([]);
@@ -805,6 +824,9 @@ export const DataGateway = {
     if (setters.setShiftHandovers) setters.setShiftHandovers([]);
     if (setters.setPlantLayout2D) setters.setPlantLayout2D({ positions: {} });
     if (setters.setMachineDocuments) setters.setMachineDocuments([]);
+    if (setters.setRegulatoryControls) setters.setRegulatoryControls([]);
+    if (setters.setSupplierContracts) setters.setSupplierContracts([]);
+    if (setters.setTechnicianHabilitations) setters.setTechnicianHabilitations([]);
 
     if (setters.setUsers) setters.setUsers([]);
     if (setters.setTechnicians) setters.setTechnicians([]);
@@ -1022,6 +1044,15 @@ export const DataGateway = {
     const machineDocuments = (Array.isArray(serverData.machineDocuments)
       ? serverData.machineDocuments
       : []) as IMachineDocument[];
+    const regulatoryControls = (Array.isArray(serverData.regulatoryControls)
+      ? serverData.regulatoryControls
+      : []) as IRegulatoryControl[];
+    const supplierContracts = (Array.isArray(serverData.supplierContracts)
+      ? serverData.supplierContracts
+      : []) as ISupplierContract[];
+    const technicianHabilitations = (Array.isArray(serverData.technicianHabilitations)
+      ? serverData.technicianHabilitations
+      : []) as ITechnicianHabilitation[];
 
     const hasData =
       rawStock.length > 0 ||
@@ -1038,6 +1069,9 @@ export const DataGateway = {
       atelierNotes.length > 0 ||
       shiftHandovers.length > 0 ||
       machineDocuments.length > 0 ||
+      regulatoryControls.length > 0 ||
+      supplierContracts.length > 0 ||
+      technicianHabilitations.length > 0 ||
       auditEvents.length > 0;
 
     storageService.setItem(STORAGE_KEYS.DEMO_MODE, false);
@@ -1113,6 +1147,9 @@ export const DataGateway = {
     this.saveShiftHandovers(shiftHandovers);
     this.savePlantLayout2D(plantLayout2D);
     this.saveMachineDocuments(machineDocuments);
+    this.saveRegulatoryControls(regulatoryControls);
+    this.saveSupplierContracts(supplierContracts);
+    this.saveTechnicianHabilitations(technicianHabilitations);
 
     if (
       serverData.financialBudgets &&
@@ -1187,6 +1224,9 @@ export const DataGateway = {
         shiftHandovers,
         plantLayout2D,
         machineDocuments,
+        regulatoryControls,
+        supplierContracts,
+        technicianHabilitations,
       });
     } else {
       if (setters.setPdrGroups) setters.setPdrGroups(pdrGroups);

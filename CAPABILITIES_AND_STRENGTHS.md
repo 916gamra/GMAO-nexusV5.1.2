@@ -447,6 +447,7 @@ alerte      = stockActuel <= 0 ? 'RUPTURE' : (stockActuel <= seuil ? 'ALERTE' : 
 | **الاستيراد الموحد (`Type A` JSON / `.xlsx`) ومجلد القرص (`GMAO_Data/`)** | القوالب السبع الرسمية `Type A` (بما فيها حقول الموجتين 2 و3 في `PM_CATALOG` و`ENTREPOT_BOM`)، حظر `Type B`، ومجلد `GMAO_Data/` (29 ملف JSON + `ZIP CRC-32` + `financialBudgetsByYear` / `exchangeRates` / `iso14224CustomCodes`) | `src/tests/unit/UnifiedImportPipeline.test.ts`<br>`src/tests/unit/FolderStoreEngine.test.ts` |
 | **محرك النزاهة ومكافحة التحايل على المؤشرات (`Anti-Gaming KPI Engine`)** | أزواج المؤشرات المضادة (`MTTR↔FTFR 14j`, `MTBF↔Ghost PDR ±2j`, `Taux PM↔PM Yield`, `Backlog↔Weeks & MLD EN 13306 & Aging`)، قواعد كشف التناقضات الـ 7، والاتجاهات المتدحرجة `6M/12M` (مصنع وآلة) | `src/tests/unit/antiGamingKpiEngine.test.ts` |
 | **حزمة التميز التشغيلي — الحزمة الأولى (`Batch 1 Operational Excellence`)** | لوحة ملاحظات الورشة (`ATELIER_NOTES`)، خريطة مناطق المخزون والمخزون الراكد و5 حالات منع الطلب المزدوج، مخطط المصنع التفاعلي 2D (`PLANT_LAYOUT_2D`)، دفتر تسليم الورديات (`SHIFT_HANDOVERS`)، خزنة الوثائق `PDF Vault` (`MACHINE_DOCUMENTS` بـ `IDB_ONLY`)، تصنيف `Amélioratif EN 13306`، و`Sparklines 6M` | `src/tests/unit/batch1OperationalExcellence.test.ts` |
+| **حزمة الامتثال الصناعي والحوكمة — الحزمة الثانية (`Batch 2 Compliance & Governance`)** | سجل الفحوصات التنظيمية (`REGULATORY_CONTROLS` + تحفظات ➔ `DI`)، سجل الموردين وعقود الـ `SLA` (`SUPPLIER_CONTRACTS`)، رادار ضمان الآلات، تأهيلات الفنيين (`TECHNICIAN_HABILITATIONS`)، تفكيك `MWT vs MTTR (EN 13306)`، وحساب العبء الوقائي السنوي والـ `ETP` | `src/tests/unit/batch2ComplianceGovernance.test.ts` |
 
 ---
 
@@ -481,6 +482,18 @@ alerte      = stockActuel <= 0 ? 'RUPTURE' : (stockActuel <= seuil ? 'ALERTE' : 
   3. **مخطط المصنع التفاعلي ثنائي الأبعاد (`plantLayout2DService.ts` + `PlantLayout2D.tsx`):** مدمج داخل `ZonesView.tsx` مع حلقات حالة التشغيل الحية (`RUNNING | MAINTENANCE | STOPPED`)، سحب وإفلات محفوظ في `STORAGE_KEYS.PLANT_LAYOUT_2D`، وفتح جواز الآلة 360° بنقرة واحدة.
   4. **دفتر تسليم الورديات اليومي (`ShiftHandoverSection.tsx`):** مدمج في `ShiftWeeklyReportView.tsx` مع ورديات `MATIN | APRES_MIDI | NUIT`، التقاط آلي للآلات المتوقفة والملاحظات العاجلة، تعليمات السلامة `LOTO`، وتوقيع استلام المشرف (`Accuser réception`).
   5. **خزنة الوثائق التقنية للآلة (`MachineDocumentsVaultTab.tsx`) + `Amélioratif EN 13306` + `Sparklines 6M`:** التبويب السادس `DOCUMENTS` في جواز الآلة 360° مخزّن حصراً في `IndexedDB` (`IDB_ONLY_KEYS`) بفحص أمني صارم (`PDF/PNG/JPG/WEBP` بحد `3 MB`)، وتصنيف `Amélioratif` المعياري في طلبات التدخل (`DemandesInterventionTab.tsx`)، ومنحنيات اتجاه حتمية لـ 6 أشهر على بطاقات لوحة القيادة (`DashboardKPIs.tsx`).
+
+---
+
+## 17e. حزمة الامتثال الصناعي والحوكمة المتقدمة — الحزمة الثانية (`Batch 2 — Compliance & Governance`)
+
+- **المرجع المعماري:** [`docs/COMPLIANCE_GOVERNANCE_BATCH2.md`](./docs/COMPLIANCE_GOVERNANCE_BATCH2.md) · الاختبار المعتمد: `src/tests/unit/batch2ComplianceGovernance.test.ts`.
+- **الركائز الخمس المنفذة في `SSOT` ومزامنة `LAN`:**
+  1. **سجل الفحوصات التنظيمية الإلزامية (`ComplianceGovernanceView.tsx` — `#compliance_hub`):** تتبع فحوصات `VGP / Q18 / Étalonnage / Pression / ATEX` في `STORAGE_KEYS.REGULATORY_CONTROLS`، احتساب تلقائي لتاريخ الاستحقاق وأولوية الحالة (`EXPIRE > RESERVE_OUVERTE > A_RENOUVELER > CONFORME`)، مع تحويل أي تحفظ مفتوح إلى طلب تدخل تصحيحي (`DI`) بضغطة واحدة ورفع التحفظات بتتبع `AUDIT_EVENTS`.
+  2. **سجل الموردين وعقود الـ `SLA` (`SUPPLIER_CONTRACTS`):** توثيق عقود الصيانة والاستجابة/الحل (`slaResponseHours / slaResolutionHours`)، التنبيه عند الاقتراب من التجديد (`≤ 60j`)، وقياس نسبة احترام الـ `SLA` فعلياً بمقاطعة أوامر العمل الخارجية وعمليات الخروج للورشة الخارجية.
+  3. **رادار ضمان الآلات (`evaluateMachineWarranties`):** مراقبة الآلات النشطة (`Active / ≤90j / Expirée / Non renseignée`) مع تحديث فوري لبيانات الضمان داخل `machines` SSOT وتوثيق `AUDIT_EVENTS`.
+  4. **تأهيلات الفنيين وسلامة الورش (`TechnicianHabilitationsPanel.tsx` — `TECHNICIAN_HABILITATIONS`):** مدمجة مباشرة في `UtilisateursView.tsx` (وملخصها في `#compliance_hub`) لتتبع `B2V/BR` و`CACES` و`SST` و`ATEX` مع إنذارات التجديد (`≤ 30j`) والمنتهية.
+  5. **فصل `MWT` عن `MTTR` وحساب العبء الوقائي السنوي (`maintenanceWorkloadAndMwtService.ts`):** بطاقة تفكيك `EN 13306` (`MwtVsMttrDecompositionCard.tsx`) داخل `AnalyseCorrectiveTab.tsx` لفصل زمن الاستجابة عن زمن الإصلاح الفعلي، وبطاقة العبء الوقائي السنوي ومكافئ الدوام الكامل `ETP` (`PreventiveAnnualWorkloadCard.tsx`) داخل `PreventiveView.tsx`.
 
 ---
 

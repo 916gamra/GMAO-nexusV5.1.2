@@ -11,6 +11,7 @@ const ValidationCenterView = lazyWithRetry(() => import('../pages/validation/Val
 const FinanceView = lazyWithRetry(() => import('../pages/finance/FinanceView'), 'FinanceView');
 const ShiftWeeklyReportView = lazyWithRetry(() => import('../components/views/ShiftWeeklyReportView'), 'ShiftWeeklyReportView');
 const MonthlyExecutiveReportView = lazyWithRetry(() => import('../components/views/MonthlyExecutiveReportView'), 'MonthlyExecutiveReportView');
+const ComplianceGovernanceView = lazyWithRetry(() => import('../pages/compliance/ComplianceGovernanceView'), 'ComplianceGovernanceView');
 const StockView = lazyWithRetry(() => import('../pages/stock/StockView'), 'StockView');
 const PdrGroupView = lazyWithRetry(() => import('../pages/referentiel/PdrGroupView'), 'PdrGroupView');
 const TypeView = lazyWithRetry(() => import('../pages/referentiel/TypeView'), 'TypeView');
@@ -146,6 +147,15 @@ export default function AppRouter({
                       {currentTab === 'executive_report' && (
                         <ErrorBoundary sectionName="Rapport Mensuel Exécutif (Direction)">
                           <MonthlyExecutiveReportView {...props.executiveReport} />
+                        </ErrorBoundary>
+                      )}
+
+                      {currentTab === 'compliance_hub' && (
+                        <ErrorBoundary sectionName="Conformité Industrielle & Contrats SLA">
+                          <ComplianceGovernanceView
+                            onNavigateTab={_setCurrentTab}
+                            showToast={props?.zones?.showToast || props?.dashboard?.showToast}
+                          />
                         </ErrorBoundary>
                       )}
 
