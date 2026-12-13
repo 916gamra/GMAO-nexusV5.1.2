@@ -45,7 +45,8 @@ export default function DashboardView(props: DashboardViewProps) {
   const ctrl = useDashboardController(props);
 
   return (
-    <AnimatedPage className="space-y-6 select-none font-sans">
+    <>
+      <AnimatedPage className="space-y-5 font-sans">
       <DashboardHeaderBanner
         t={ctrl.t}
         isTechUser={ctrl.isTechUser}
@@ -257,9 +258,11 @@ export default function DashboardView(props: DashboardViewProps) {
           onNavigateToGuide={onNavigateToGuide}
         />
       )}
+      </AnimatedPage>
 
       <DashboardPurchaseOrderModal
         open={ctrl.showOrderModal && ctrl.canCreateMovement && ctrl.workspaceProjection.showPurchaseOrders}
+        t={ctrl.t}
         selectedArticleForOrder={ctrl.selectedArticleForOrder}
         orderForm={ctrl.orderForm}
         setOrderForm={ctrl.setOrderForm}
@@ -272,10 +275,11 @@ export default function DashboardView(props: DashboardViewProps) {
 
       <DashboardFormulasModal
         open={ctrl.showFormulasModal && ctrl.workspaceProjection.showExcelFormulasButton}
+        t={ctrl.t}
         formulaTab={ctrl.formulaTab}
         setFormulaTab={ctrl.setFormulaTab}
         onClose={() => ctrl.setShowFormulasModal(false)}
       />
-    </AnimatedPage>
+    </>
   );
 }

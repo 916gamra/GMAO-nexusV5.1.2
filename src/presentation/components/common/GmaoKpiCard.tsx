@@ -239,13 +239,26 @@ export function GmaoKpiCard({
   const activeState = Boolean(isActive ?? active ?? false);
   const effectiveFooterLabel = footerText !== undefined ? footerText : footerLabel;
 
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!isClickable) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onClick();
+    }
+  };
+
   return (
     <div
       id={id}
+      role={isClickable ? 'button' : undefined}
+      tabIndex={isClickable ? 0 : undefined}
       onClick={onClick}
-      className={`bg-white p-5 rounded-2xl border transition-all duration-300 relative overflow-hidden group flex flex-col justify-between ${
-        isClickable ? 'cursor-pointer hover:-translate-y-1' : ''
-      } ${activeState ? theme.activeBorder : theme.hoverBorder} ${className}`}
+      onKeyDown={isClickable ? handleKeyDown : undefined}
+      className={`bg-white dark:bg-slate-900/95 p-5 rounded-2xl border transition-all duration-300 relative overflow-hidden group flex flex-col justify-between ${
+        isClickable
+          ? 'cursor-pointer hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950'
+          : ''
+      } ${activeState ? theme.activeBorder : `${theme.hoverBorder} dark:border-slate-800`} ${className}`}
     >
       {/* Ambient Corner Glow */}
       <div
@@ -255,7 +268,7 @@ export function GmaoKpiCard({
       <div>
         {/* Tier 1: Title & Free Icon */}
         <div className="flex items-center justify-between gap-2 mb-3">
-          <span className="text-[10.5px] font-extrabold text-slate-500 uppercase tracking-wider truncate">
+          <span className="text-[10.5px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">
             {title}
           </span>
           <Icon
@@ -269,14 +282,14 @@ export function GmaoKpiCard({
         <div className="flex items-end justify-between gap-2">
           <div className="flex items-baseline gap-2 min-w-0">
             <span
-              className={`text-3xl font-black font-mono tracking-tight transition-colors ${
-                valueColored ? theme.valueText : theme.valueHover
+              className={`text-3xl font-black font-mono tabular-nums tracking-tight transition-colors ${
+                valueColored ? theme.valueText : `${theme.valueHover} dark:text-slate-100`
               }`}
             >
               {value}
             </span>
             {unit && (
-              <span className="text-xs font-bold text-slate-400 font-mono truncate">
+              <span className="text-xs font-bold text-slate-400 dark:text-slate-500 font-mono truncate">
                 {unit}
               </span>
             )}
@@ -321,19 +334,19 @@ export function GmaoKpiCard({
 
         {/* Tier 3: Contextual Light Excel Badges */}
         {(badges || badgeText) && (
-          <div className="mt-2 text-[11px] text-slate-500 flex items-center gap-1.5 flex-wrap">
+          <div className="mt-2 text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 flex-wrap">
             {badges ? (
               badges
             ) : (
               <>
                 {badgePrefix && (
                   <>
-                    <span className="font-semibold text-slate-700">{badgePrefix}</span>
+                    <span className="font-semibold text-slate-700 dark:text-slate-300">{badgePrefix}</span>
                     <span>•</span>
                   </>
                 )}
                 <span
-                  className={`font-bold px-1.5 py-0.5 rounded border font-mono ${theme.badgeBg} ${
+                  className={`font-bold px-1.5 py-0.5 rounded border font-mono tabular-nums ${theme.badgeBg} ${
                     pulseBadge ? 'animate-pulse' : ''
                   }`}
                 >
@@ -347,20 +360,20 @@ export function GmaoKpiCard({
 
       {/* Tier 4: Analytical Footer */}
       {(effectiveFooterLabel !== undefined || footerValue !== undefined || progressBarPercent !== undefined) && (
-        <div className="mt-3 pt-3 border-t border-slate-100">
+        <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800/80">
           {(effectiveFooterLabel !== undefined || footerValue !== undefined) && (
             <div className="flex items-center justify-between text-[11px] gap-2">
-              <span className="text-slate-400 font-medium truncate">{effectiveFooterLabel}</span>
-              <span className={`font-mono font-bold shrink-0 ${theme.footerText}`}>
+              <span className="text-slate-400 dark:text-slate-500 font-medium truncate">{effectiveFooterLabel}</span>
+              <span className={`font-mono tabular-nums font-bold shrink-0 ${theme.footerText}`}>
                 {footerValue}
               </span>
             </div>
           )}
           {progressBarPercent !== undefined && (
-            <div className={`w-full ${theme.progressBarBg} h-1.5 rounded-full mt-1.5 overflow-hidden`}>
+            <div className={`w-full ${theme.progressBarBg} dark:bg-slate-800 h-1.5 rounded-full mt-1.5 overflow-hidden`}>
               <div
-                className={`${theme.progressBarFill} h-full rounded-full transition-all duration-500`}
-                style={{ width: `${Math.min(100, Math.max(0, progressBarPercent))}%` }}
+                className={`${theme.progressBarFill} h-full w-full rounded-full origin-left transition-transform duration-500`}
+                style={{ transform: `scaleX(${Math.min(100, Math.max(0, progressBarPercent)) / 100})` }}
               />
             </div>
           )}

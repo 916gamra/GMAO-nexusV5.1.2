@@ -162,7 +162,7 @@ export default function DashboardKPIs({
             valueColored={true}
             pulseIcon={pmOverdueCount > 0}
             sparkline={sparklines.preventiveCountSeries}
-            sparklineLabel="Exécutions préventives (6 derniers mois)"
+            sparklineLabel={t('dashboard.sparklines.preventiveExecutions')}
             badges={
               <>
                 <span className="text-indigo-700 font-bold bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200/80 font-mono">
@@ -283,13 +283,13 @@ export default function DashboardKPIs({
         color="emerald"
         valueColored={false}
         sparkline={sparklines.sortiesCountSeries}
-        sparklineLabel="Sorties PDR mensuelles (6 derniers mois)"
+        sparklineLabel={t('dashboard.sparklines.monthlyIssues')}
         badges={
           <>
-            <span className="text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200/80 font-mono flex items-center gap-0.5">
+            <span className="text-emerald-700 dark:text-emerald-300 font-bold bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded border border-emerald-200/80 dark:border-emerald-800/70 font-mono tabular-nums flex items-center gap-0.5">
               <TrendingUp className="w-3 h-3" />+{stockKPIs.totalEntrees}
             </span>
-            <span className="text-rose-700 font-bold bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200/80 font-mono flex items-center gap-0.5">
+            <span className="text-rose-700 dark:text-rose-300 font-bold bg-rose-50 dark:bg-rose-950/60 px-1.5 py-0.5 rounded border border-rose-200/80 dark:border-rose-800/70 font-mono tabular-nums flex items-center gap-0.5">
               <TrendingDown className="w-3 h-3" />-{stockKPIs.totalSorties}
             </span>
           </>
@@ -311,10 +311,10 @@ export default function DashboardKPIs({
         pulseIcon={totalAlerts > 0}
         badges={
           <>
-            <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-bold text-[10px] font-mono border border-rose-200/80">
+            <span className="px-2 py-0.5 rounded bg-rose-100 dark:bg-rose-950/70 text-rose-800 dark:text-rose-200 font-bold text-[10px] font-mono tabular-nums border border-rose-200/80 dark:border-rose-800/70">
               {stockKPIs.ruptures} {t('dashboard.kpis.ruptures')}
             </span>
-            <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[10px] font-mono border border-amber-200/80">
+            <span className="px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 font-bold text-[10px] font-mono tabular-nums border border-amber-200/80 dark:border-amber-800/70">
               {stockKPIs.alertes} {t('dashboard.kpis.alerts')}
             </span>
           </>
@@ -339,14 +339,14 @@ export default function DashboardKPIs({
         color="purple"
         valueColored={false}
         sparkline={sparklines.preventiveShareSeries}
-        sparklineLabel="Part de maintenance préventive (6 derniers mois)"
+        sparklineLabel={t('dashboard.sparklines.preventiveShare')}
         badges={
           <>
-            <span className="text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200/80 font-mono">
+            <span className="text-emerald-700 dark:text-emerald-300 font-bold bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded border border-emerald-200/80 dark:border-emerald-800/70 font-mono tabular-nums">
               {machineHealth.enService} {t('dashboard.kpis.inService')}
             </span>
             <span>•</span>
-            <span className="text-amber-700 font-bold bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200/80 font-mono">
+            <span className="text-amber-700 dark:text-amber-300 font-bold bg-amber-50 dark:bg-amber-950/60 px-1.5 py-0.5 rounded border border-amber-200/80 dark:border-amber-800/70 font-mono tabular-nums">
               {machineHealth.enMaintenance} {t('dashboard.kpis.inMaint')}
             </span>
           </>

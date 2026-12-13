@@ -57,12 +57,18 @@
 
 ---
 
-## 3. Curated On-Demand Engineering Skills (`.agents/skills/`)
+## 3. Curated On-Demand Engineering & UI Polish Skills (`.agents/skills/`)
 
-> **Token Discipline:** Open a local skill file **only** when the active task matches its scope. Every file below is plain, audited Markdown.
+> **Token Discipline & Visual Precedence:** Open a local skill file **only** when the active task matches its scope. Every file below is plain, audited Markdown (no third-party scripts). When using any UI/Design skill for final polish or retouches, [`docs/DESIGN_SYSTEM_UI_UX.md`](./docs/DESIGN_SYSTEM_UI_UX.md) and **Section 1 Rule 10** (`NEXUS GMAO` brand, `Bleu Nexus #3c8ce0`, 3-mode display, Samsung One UI 8 mobile grammar) **always take precedence** over generic palettes or templates.
 
 | Skill | Trigger Scope | Path |
 | :--- | :--- | :--- |
+| **`frontend-design`** | Visual hierarchy, typography, restraint, anti-generic self-critique, and crisp UI microcopy | [`.agents/skills/frontend-design/SKILL.md`](./.agents/skills/frontend-design/SKILL.md) |
+| **`senior-frontend`** | Production UI polish checklist (`references/ui-checklist.md`: WCAG 2.2, focus, forms, `tabular-nums`, `min-w-0`, dark mode) | [`.agents/skills/senior-frontend/SKILL.md`](./.agents/skills/senior-frontend/SKILL.md) |
+| **`tailwind-patterns`** | Tailwind CSS v4 `@theme` tokens, container queries, and clean utility composition | [`.agents/skills/tailwind-patterns/SKILL.md`](./.agents/skills/tailwind-patterns/SKILL.md) |
+| **`react-ui-patterns`** | Loading/empty/error states, progressive disclosure, optimistic UI, zero spinner flash | [`.agents/skills/react-ui-patterns/SKILL.md`](./.agents/skills/react-ui-patterns/SKILL.md) |
+| **`mobile-design`** | Touch psychology (48dp/thumb-zone), mobile typography, OLED dark contrast, and navigation (`solo-field-ledger` One UI 8) | [`.agents/skills/mobile-design/SKILL.md`](./.agents/skills/mobile-design/SKILL.md) |
+| **`accessibility-auditor`** | WCAG 2.1 AA, keyboard listeners (`S1082`), semantic tables (`S5256`) | [`.agents/skills/accessibility-auditor/SKILL.md`](./.agents/skills/accessibility-auditor/SKILL.md) |
 | **`systematic-debugging`** | Any bug, failing test, CI/build error, or crash (root-cause-first) | [`.agents/skills/systematic-debugging/SKILL.md`](./.agents/skills/systematic-debugging/SKILL.md) |
 | **`verification-before-completion`** | Mandatory fresh command/test verification before claiming completion | [`.agents/skills/verification-before-completion/SKILL.md`](./.agents/skills/verification-before-completion/SKILL.md) |
 | **`code-reviewer`** | Diff/PR review for correctness, security, concurrency, and missing tests | [`.agents/skills/code-reviewer/SKILL.md`](./.agents/skills/code-reviewer/SKILL.md) |
@@ -71,6 +77,5 @@
 | **`react-component-performance`** | Profiling & isolating fast-changing state in heavy tables/dashboards | [`.agents/skills/react-component-performance/SKILL.md`](./.agents/skills/react-component-performance/SKILL.md) |
 | **`zod-validation-expert`** | Strict schema validation, ingestion transforms, and boundary guards | [`.agents/skills/zod-validation-expert/SKILL.md`](./.agents/skills/zod-validation-expert/SKILL.md) |
 | **`progressive-web-app`** | Offline-first PWA (`solo-field-ledger`), Workbox SW, and installability | [`.agents/skills/progressive-web-app/SKILL.md`](./.agents/skills/progressive-web-app/SKILL.md) |
-| **`accessibility-auditor`** | WCAG 2.1 AA, keyboard listeners (`S1082`), semantic tables (`S5256`) | [`.agents/skills/accessibility-auditor/SKILL.md`](./.agents/skills/accessibility-auditor/SKILL.md) |
 | **`security-review`** | Auth/RBAC, XSS/storage sanitization (`S8475`), secrets, and API routes | [`.agents/skills/security-review/SKILL.md`](./.agents/skills/security-review/SKILL.md) |
 | **`npm-supply-chain-check`** | Mandatory registry/OSV/advisory vetting before installing npm packages | [`.agents/skills/npm-supply-chain-check/SKILL.md`](./.agents/skills/npm-supply-chain-check/SKILL.md) |

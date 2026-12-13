@@ -76,8 +76,8 @@ export function DashboardHeaderBanner({
   const showExcelFormulas = workspaceProjection ? workspaceProjection.showExcelFormulasButton : true;
 
   return (
-    <div className="bg-white p-5 md:p-6 rounded-2xl border border-slate-200/90 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out flex flex-col md:flex-row items-start md:items-center justify-between gap-4 relative overflow-hidden group/header">
-      <div className="absolute -top-12 -right-12 w-48 h-48 bg-blue-500/5 rounded-full blur-2xl pointer-events-none group-hover/header:bg-blue-500/10 transition-colors duration-500" />
+    <div className="bg-white dark:bg-slate-900/95 p-5 md:p-6 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out flex flex-col md:flex-row items-start md:items-center justify-between gap-4 relative overflow-hidden group/header">
+      <div className="absolute -top-12 -right-12 w-48 h-48 bg-blue-500/5 dark:bg-blue-400/10 rounded-full blur-2xl pointer-events-none group-hover/header:bg-blue-500/10 transition-colors duration-500" />
 
       <div className="min-w-0 flex-1 flex items-start sm:items-center gap-3.5 relative">
         <PageHeaderIcon
@@ -86,9 +86,9 @@ export function DashboardHeaderBanner({
           fillClass="fill-blue-500/15"
         />
 
-        <div className="space-y-1">
+        <div className="space-y-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="text-xl md:text-2xl font-black text-slate-900 tracking-tight">
+            <h1 className="text-xl md:text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
               {isTechUser
                 ? t('dashboard.header.techTitle')
                 : isStoreManager
@@ -102,56 +102,57 @@ export function DashboardHeaderBanner({
             {isTechUser ? (
               <span
                 data-testid="tech-dashboard-badge"
-                className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100/90 text-emerald-900 border border-emerald-300 flex items-center gap-1.5 shadow-2xs font-mono"
+                className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100/90 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700/70 flex items-center gap-1.5 shadow-2xs font-mono"
               >
-                <User className="w-3.5 h-3.5 text-emerald-700" />
+                <User className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                 <span>{t('dashboard.header.techBadgePrefix')} · {techBadgeLabel}</span>
               </span>
             ) : isStoreManager ? (
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-100/90 text-teal-900 border border-teal-300 flex items-center gap-1 shadow-2xs font-mono">
-                <Warehouse className="w-3.5 h-3.5 text-teal-700" />
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-100/90 dark:bg-teal-950/70 text-teal-900 dark:text-teal-200 border border-teal-300 dark:border-teal-700/70 flex items-center gap-1 shadow-2xs font-mono">
+                <Warehouse className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
                 <span>{t('dashboard.header.storeBadge')}</span>
               </span>
             ) : isOperatorRole ? (
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100/90 text-amber-900 border border-amber-300 flex items-center gap-1 shadow-2xs font-mono">
-                <Factory className="w-3.5 h-3.5 text-amber-700" />
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100/90 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700/70 flex items-center gap-1 shadow-2xs font-mono">
+                <Factory className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
                 <span>{t('dashboard.header.operatorBadge')}</span>
               </span>
             ) : isViewerRole ? (
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-100 text-slate-700 border border-slate-300 flex items-center gap-1 shadow-2xs font-mono">
-                <BookOpen className="w-3.5 h-3.5 text-slate-600" />
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 flex items-center gap-1 shadow-2xs font-mono">
+                <BookOpen className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400" />
                 <span>{t('dashboard.header.viewerBadge')}</span>
               </span>
             ) : isSoloExpert ? (
               <span
                 data-testid="dashboard-solo-badge"
-                className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-cyan-100/90 text-cyan-950 border border-cyan-300 flex items-center gap-1 shadow-2xs font-mono"
+                className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-cyan-100/90 dark:bg-cyan-950/70 text-cyan-950 dark:text-cyan-200 border border-cyan-300 dark:border-cyan-700/70 flex items-center gap-1 shadow-2xs font-mono"
               >
-                <Zap className="w-3.5 h-3.5 text-cyan-700" />
+                <Zap className="w-3.5 h-3.5 text-cyan-700 dark:text-cyan-400" />
                 <span>{t('dashboard.header.soloBadge')}</span>
               </span>
             ) : (
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100/90 text-emerald-800 border border-emerald-200/80 flex items-center gap-1 shadow-2xs">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border border-emerald-200/80 dark:border-emerald-800/70 flex items-center gap-1 shadow-2xs">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 <span>{t('dashboard.header.twinBadge')}</span>
               </span>
             )}
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200/60 font-mono">
-              {t('dashboard.header.offlineBadge')}
+            <span className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold text-slate-500 dark:text-slate-400 font-mono pl-0.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
+              <span>{t('dashboard.header.offlineBadge')}</span>
             </span>
             {!isTechUser && canManageSettings && (
               <button
                 type="button"
                 onClick={onToggleOnboarding}
                 data-testid="c4-open-onboarding-btn"
-                className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-mono transition cursor-pointer inline-flex items-center gap-1.5"
+                className="px-2.5 py-1 rounded-lg text-[10.5px] font-bold bg-slate-50 dark:bg-slate-800/90 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200/90 dark:border-slate-700 font-mono transition cursor-pointer inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
               >
-                <CircuitBrainIcon className="w-3.5 h-3.5 text-emerald-700" strokeWidth={2} />
+                <CircuitBrainIcon className="w-3.5 h-3.5 text-accent-main" strokeWidth={2} />
                 <span>{t('dashboard.header.factoryWizardBtn')}</span>
               </button>
             )}
           </div>
-          <p className="text-xs text-slate-500 max-w-3xl leading-relaxed">
+          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-3xl leading-relaxed">
             {isTechUser
               ? t('dashboard.header.techSubtitle')
               : isStoreManager

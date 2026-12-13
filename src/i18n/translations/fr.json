@@ -1172,12 +1172,18 @@
       "readOnlyLabel": "Lecture seule",
       "recentMovementsTitle": "Derniers Mouvements",
       "recentMovementsSubtitle": "Flux récents de magasin",
-      "noRecentMovements": "Aucun mouvement récent enregistré."
+      "noRecentMovements": "Aucun mouvement récent enregistré.",
+      "orderRestockTitle": "Commander réapprovisionnement",
+      "quickIssueTitle": "Faire une sortie",
+      "moreCriticalItems": "+{{count}} autres articles sous seuil critique"
     },
     "logistics": {
       "ordersTitle": "Suivi des Commandes & Réapprovisionnements",
       "pendingBadge": "en attente",
       "validateReceiptBtn": "Valider Réception",
+      "clickToValidatePrefix": "Cliquez sur",
+      "deleteOrderTitle": "Supprimer la commande",
+      "newOutboundSlipTitle": "Nouveau Bon de Sortie",
       "ordersReadOnlyHint": "Mode lecture seule : la réception de commande nécessite les droits d'écriture.",
       "createPurchaseOrderBtn": "Créer une Commande d'Achat",
       "tabAll": "Toutes",
@@ -1256,7 +1262,48 @@
       "concordanceOk": "Concordance OK",
       "inspectBtn": "Contrôler",
       "referentialTooltip": "Des mouvements ou interventions font référence à des machines ou techniciens non enregistrés.",
-      "syncTooltip": "Fusionner intelligemment avec le serveur LAN sans écraser les données"
+      "syncTooltip": "Fusionner intelligemment avec le serveur LAN sans écraser les données",
+      "retrySyncBtn": "Réessayer"
+    },
+    "sparklines": {
+      "preventiveExecutions": "Exécutions préventives (6 derniers mois)",
+      "monthlyIssues": "Sorties PDR mensuelles (6 derniers mois)",
+      "preventiveShare": "Part de maintenance préventive (6 derniers mois)"
+    },
+    "modals": {
+      "closeAria": "Fermer la fenêtre",
+      "closeBtn": "Fermer",
+      "cancelBtn": "Annuler",
+      "order": {
+        "restockTitle": "Commander Réappro : {{ref}}",
+        "createTitle": "Créer une Commande d'Achat",
+        "subtitle": "Enregistre une commande en attente dans le flux de traçabilité",
+        "natureLabel": "Type & Nature de la Commande *",
+        "permanentTitle": "Pièce Stock Permanente",
+        "permanentDesc": "Consommable suivi avec seuils et alertes RUPTURE",
+        "oneOffTitle": "Achat Unique / Spécifique",
+        "oneOffDesc": "Non-stockable récurrent (#Achat_Unique, sans fausses alertes)",
+        "codeLabel": "Code / N° de Commande *",
+        "qtyLabel": "Quantité Demandée *",
+        "refLabel": "Référence de l'Article *",
+        "designationLabel": "Désignation / Spécifications",
+        "designationPlaceholder": "Description détaillée de la pièce",
+        "supplierLabel": "Fournisseur Prévu",
+        "supplierPlaceholder": "Ex: SKF Maroc, Distributeur",
+        "requesterLabel": "Demandeur / Responsable",
+        "requesterPlaceholder": "Sélectionner un responsable...",
+        "notesLabel": "Notes & Justification",
+        "notesPlaceholder": "Justification de la commande...",
+        "confirmBtn": "Confirmer la Commande"
+      },
+      "formulas": {
+        "title": "Formules Excel Miroir — GMAO/EAM Nexus Twin",
+        "subtitlePrefix": "Modèle mathématique et formules réelles de calcul issues de",
+        "tabStock": "1. Stock & Flux (Mouvements)",
+        "tabKpis": "2. Indicateurs & KPIs (Pilotage)",
+        "tabAutoId": "3. Auto-ID & Séquences",
+        "footerCompliance": "100% Conforme aux spécifications Excel GMAO Template V2"
+      }
     }
   }
 }

@@ -1172,12 +1172,18 @@
       "readOnlyLabel": "Read-only",
       "recentMovementsTitle": "Recent Movements",
       "recentMovementsSubtitle": "Recent store flows",
-      "noRecentMovements": "No recent movements recorded."
+      "noRecentMovements": "No recent movements recorded.",
+      "orderRestockTitle": "Order restock",
+      "quickIssueTitle": "Quick spare issue",
+      "moreCriticalItems": "+{{count}} more items under critical threshold"
     },
     "logistics": {
       "ordersTitle": "Purchase Orders & Restock Tracking",
       "pendingBadge": "pending",
       "validateReceiptBtn": "Validate Receipt",
+      "clickToValidatePrefix": "Click",
+      "deleteOrderTitle": "Delete purchase order",
+      "newOutboundSlipTitle": "New Outbound Slip",
       "ordersReadOnlyHint": "Read-only mode: validating order receipts requires write permissions.",
       "createPurchaseOrderBtn": "Create Purchase Order",
       "tabAll": "All",
@@ -1256,7 +1262,48 @@
       "concordanceOk": "Reconciliation OK",
       "inspectBtn": "Inspect",
       "referentialTooltip": "Some movements or interventions reference unregistered machines or technicians.",
-      "syncTooltip": "Smart merge with LAN host server without overwriting local data"
+      "syncTooltip": "Smart merge with LAN host server without overwriting local data",
+      "retrySyncBtn": "Retry"
+    },
+    "sparklines": {
+      "preventiveExecutions": "Preventive executions (last 6 months)",
+      "monthlyIssues": "Monthly spare part issues (last 6 months)",
+      "preventiveShare": "Preventive maintenance share (last 6 months)"
+    },
+    "modals": {
+      "closeAria": "Close dialog",
+      "closeBtn": "Close",
+      "cancelBtn": "Cancel",
+      "order": {
+        "restockTitle": "Order Restock: {{ref}}",
+        "createTitle": "Create a Purchase Order",
+        "subtitle": "Records a pending purchase order in the traceability ledger",
+        "natureLabel": "Order Type & Nature *",
+        "permanentTitle": "Permanent Stock Part",
+        "permanentDesc": "Tracked consumable with min threshold and RUPTURE alerts",
+        "oneOffTitle": "One-Off / Specific Purchase",
+        "oneOffDesc": "Non-recurring purchase (#Achat_Unique, no false stock alerts)",
+        "codeLabel": "Order Code / Number *",
+        "qtyLabel": "Requested Quantity *",
+        "refLabel": "Item Reference *",
+        "designationLabel": "Designation / Specifications",
+        "designationPlaceholder": "Detailed spare part description",
+        "supplierLabel": "Planned Supplier",
+        "supplierPlaceholder": "e.g. SKF, Industrial Distributor",
+        "requesterLabel": "Requester / Owner",
+        "requesterPlaceholder": "Select a responsible person...",
+        "notesLabel": "Notes & Justification",
+        "notesPlaceholder": "Purchase order justification...",
+        "confirmBtn": "Confirm Order"
+      },
+      "formulas": {
+        "title": "Excel Mirror Formulas — GMAO/EAM Nexus Twin",
+        "subtitlePrefix": "Mathematical model and live calculation formulas from",
+        "tabStock": "1. Stock & Flows (Movements)",
+        "tabKpis": "2. Indicators & KPIs",
+        "tabAutoId": "3. Auto-ID & Sequences",
+        "footerCompliance": "100% Compliant with Excel GMAO Template V2 specifications"
+      }
     }
   }
 }

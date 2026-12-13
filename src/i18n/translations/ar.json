@@ -1172,12 +1172,18 @@
       "readOnlyLabel": "قراءة فقط",
       "recentMovementsTitle": "آخر حركات المخزن",
       "recentMovementsSubtitle": "التدفقات المخزنية الأخيرة",
-      "noRecentMovements": "لم يتم تسجيل أي حركة مخزنية مؤخراً."
+      "noRecentMovements": "لم يتم تسجيل أي حركة مخزنية مؤخراً.",
+      "orderRestockTitle": "طلب إعادة التزويد",
+      "quickIssueTitle": "تسجيل صرف سريع",
+      "moreCriticalItems": "+{{count}} مواد إضافية تحت الحد الحرج"
     },
     "logistics": {
       "ordersTitle": "متابعة طلبيات الشراء والتزويد",
       "pendingBadge": "بانتظار الاستلام",
       "validateReceiptBtn": "تأكيد استلام الطلبية",
+      "clickToValidatePrefix": "انقر على",
+      "deleteOrderTitle": "حذف الطلبية",
+      "newOutboundSlipTitle": "إذن خروج جديد",
       "ordersReadOnlyHint": "وضع القراءة فقط: تأكيد استلام الطلبيات يتطلب صلاحيات الكتابة.",
       "createPurchaseOrderBtn": "إنشاء طلبية شراء جديدة",
       "tabAll": "الكل",
@@ -1256,7 +1262,48 @@
       "concordanceOk": "مطابقة سليمة",
       "inspectBtn": "مراجعة",
       "referentialTooltip": "توجد حركات أو تدخلات تشير إلى آلات أو فنيين غير مسجلين في المرجع.",
-      "syncTooltip": "دمج ذكي مع خادم الشبكة المحلية دون مسح البيانات"
+      "syncTooltip": "دمج ذكي مع خادم الشبكة المحلية دون مسح البيانات",
+      "retrySyncBtn": "إعادة المحاولة"
+    },
+    "sparklines": {
+      "preventiveExecutions": "التنفيذات الوقائية (آخر 6 أشهر)",
+      "monthlyIssues": "صرف قطع الغيار الشهري (آخر 6 أشهر)",
+      "preventiveShare": "نسبة الصيانة الوقائية (آخر 6 أشهر)"
+    },
+    "modals": {
+      "closeAria": "إغلاق النافذة",
+      "closeBtn": "إغلاق",
+      "cancelBtn": "إلغاء",
+      "order": {
+        "restockTitle": "طلب إعادة تزويد: {{ref}}",
+        "createTitle": "إنشاء طلبية شراء",
+        "subtitle": "يسجّل طلبية معلّقة داخل سجل التتبع المخزني",
+        "natureLabel": "نوع وطبيعة الطلبية *",
+        "permanentTitle": "قطعة مخزون دائمة",
+        "permanentDesc": "مستهلك متابع بحدود دنيا وتنبيهات نفاد المخزون",
+        "oneOffTitle": "شراء استثنائي / خاص",
+        "oneOffDesc": "شراء غير متكرر (#Achat_Unique دون تنبيهات وهمية)",
+        "codeLabel": "رمز / رقم الطلبية *",
+        "qtyLabel": "الكمية المطلوبة *",
+        "refLabel": "الرمز المرجعي للقطعة *",
+        "designationLabel": "التسمية / المواصفات",
+        "designationPlaceholder": "وصف تفصيلي لقطعة الغيار",
+        "supplierLabel": "المورّد المقترح",
+        "supplierPlaceholder": "مثال: SKF، موزع صناعي",
+        "requesterLabel": "مقدّم الطلب / المسؤول",
+        "requesterPlaceholder": "اختر المسؤول...",
+        "notesLabel": "ملاحظات ومبرر الطلب",
+        "notesPlaceholder": "مبرر طلبية الشراء...",
+        "confirmBtn": "تأكيد الطلبية"
+      },
+      "formulas": {
+        "title": "معادلات إكسل التوأم — GMAO/EAM Nexus Twin",
+        "subtitlePrefix": "النموذج الرياضي والمعادلات الفعلية المعتمدة في",
+        "tabStock": "1. المخزون والتدفقات",
+        "tabKpis": "2. المؤشرات والـ KPIs",
+        "tabAutoId": "3. الترقيم التلقائي والتسلسل",
+        "footerCompliance": "متوافق 100% مع مواصفات قالب Excel GMAO V2"
+      }
     }
   }
 }
