@@ -69,12 +69,12 @@ interface ColorThemeStyles {
 
 const COLOR_MAP: Record<GmaoKpiColor, ColorThemeStyles> = {
   accent: {
-    activeBorder: 'border-accent-600 ring-2 ring-accent/30 shadow-md',
-    hoverBorder: 'border-slate-200/90 hover:border-accent-subtle shadow-[0_4px_16px_-2px_rgba(0,0,0,0.05)] hover:shadow-xs',
-    glow: 'bg-accent-subtle/40 group-hover:bg-accent-subtle/80',
+    activeBorder: 'border-accent-main ring-2 ring-accent/30 shadow-md',
+    hoverBorder: 'border-slate-200/90 hover-accent-border shadow-[0_4px_16px_-2px_rgba(0,0,0,0.05)] hover:shadow-xs',
+    glow: 'bg-accent-orb',
     iconText: 'text-accent-main',
     valueText: 'text-accent-main',
-    valueHover: 'text-slate-900 group-hover:text-accent-main',
+    valueHover: 'text-slate-900 group-hover-accent-text',
     badgeBg: 'text-accent-main bg-accent-subtle border-accent-subtle',
     footerText: 'text-accent-main',
     progressBarBg: 'bg-accent-subtle',
@@ -189,16 +189,16 @@ const COLOR_MAP: Record<GmaoKpiColor, ColorThemeStyles> = {
     progressBarFill: 'bg-orange-600',
   },
   slate: {
-    activeBorder: 'border-slate-400 ring-2 ring-slate-400/30 shadow-md',
-    hoverBorder: 'border-slate-200/90 hover:border-slate-300/80 shadow-[0_4px_16px_-2px_rgba(0,0,0,0.05)] hover:shadow-[0_12px_28px_-4px_rgba(100,116,139,0.12)]',
-    glow: 'bg-slate-500/5 group-hover:bg-slate-500/10',
-    iconText: 'text-slate-600',
-    valueText: 'text-slate-800',
-    valueHover: 'text-slate-900 group-hover:text-slate-700',
+    activeBorder: 'border-accent-main ring-2 ring-accent/30 shadow-md',
+    hoverBorder: 'border-slate-200/90 hover-accent-border shadow-[0_4px_16px_-2px_rgba(0,0,0,0.05)] hover:shadow-[0_12px_28px_-4px_rgba(15,23,42,0.08)]',
+    glow: 'bg-slate-500/[0.03] group-hover:bg-slate-500/[0.06]',
+    iconText: 'text-slate-500 dark:text-zinc-400 group-hover-accent-text',
+    valueText: 'text-slate-900',
+    valueHover: 'text-slate-900 group-hover-accent-text',
     badgeBg: 'text-slate-700 bg-slate-100 border-slate-200/80',
-    footerText: 'text-slate-700',
+    footerText: 'text-slate-700 dark:text-zinc-300',
     progressBarBg: 'bg-slate-100',
-    progressBarFill: 'bg-slate-600',
+    progressBarFill: 'bg-accent-main',
   },
 };
 
@@ -254,11 +254,11 @@ export function GmaoKpiCard({
       tabIndex={isClickable ? 0 : undefined}
       onClick={onClick}
       onKeyDown={isClickable ? handleKeyDown : undefined}
-      className={`bg-white dark:bg-slate-900/95 p-5 rounded-2xl border transition-all duration-300 relative overflow-hidden group flex flex-col justify-between ${
+      className={`bg-white p-5 rounded-2xl border transition-all duration-300 relative overflow-hidden group flex flex-col justify-between ${
         isClickable
-          ? 'cursor-pointer hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950'
+          ? 'cursor-pointer hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#09090b]'
           : ''
-      } ${activeState ? theme.activeBorder : `${theme.hoverBorder} dark:border-slate-800`} ${className}`}
+      } ${activeState ? theme.activeBorder : theme.hoverBorder} ${className}`}
     >
       {/* Ambient Corner Glow */}
       <div
@@ -268,11 +268,11 @@ export function GmaoKpiCard({
       <div>
         {/* Tier 1: Title & Free Icon */}
         <div className="flex items-center justify-between gap-2 mb-3">
-          <span className="text-[10.5px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">
+          <span className="text-[10.5px] font-extrabold text-slate-500 uppercase tracking-wider truncate">
             {title}
           </span>
           <Icon
-            className={`w-6 h-6 shrink-0 group-hover:scale-110 transition-transform ${theme.iconText} ${
+            className={`w-6 h-6 shrink-0 group-hover:scale-110 transition-all duration-200 ${theme.iconText} ${
               pulseIcon ? 'animate-pulse' : ''
             }`}
           />
@@ -283,7 +283,7 @@ export function GmaoKpiCard({
           <div className="flex items-baseline gap-2 min-w-0">
             <span
               className={`text-3xl font-black font-mono tabular-nums tracking-tight transition-colors ${
-                valueColored ? theme.valueText : `${theme.valueHover} dark:text-slate-100`
+                valueColored ? theme.valueText : theme.valueHover
               }`}
             >
               {value}

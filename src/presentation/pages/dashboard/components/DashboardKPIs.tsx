@@ -19,28 +19,33 @@ import {
   type DashboardWorkspaceProjection,
   type ExecutiveMaintenanceSummary,
 } from '../../../../core/domain/DashboardEngine';
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { useGmaoStore } from '../../../../store/useGmaoStore';
 import { computeDashboardSparklines } from '../../../../domain/dashboard/dashboardSparklineService';
 
-export default function DashboardKPIs({
-  stockKPIs = {
-    totalArticles: 0,
-    totalStockActuel: 0,
-    totalEntrees: 0,
-    totalSorties: 0,
-    ruptures: 0,
-    alertes: 0,
-    ok: 0,
-  },
-  types = [],
-  machineHealth = {
-    total: 0,
-    enService: 0,
-    enMaintenance: 0,
-    arret: 0,
-    availabilityRate: null as number | null,
-  },
+const EMPTY_LIST: any[] = [];
+const EMPTY_TYPES: unknown[] = [];
+const DEFAULT_STOCK_KPIS = {
+  totalArticles: 0,
+  totalStockActuel: 0,
+  totalEntrees: 0,
+  totalSorties: 0,
+  ruptures: 0,
+  alertes: 0,
+  ok: 0,
+};
+const DEFAULT_MACHINE_HEALTH = {
+  total: 0,
+  enService: 0,
+  enMaintenance: 0,
+  arret: 0,
+  availabilityRate: null as number | null,
+};
+
+const DashboardKPIs = memo(function DashboardKPIs({
+  stockKPIs = DEFAULT_STOCK_KPIS,
+  types = EMPTY_TYPES,
+  machineHealth = DEFAULT_MACHINE_HEALTH,
   workspaceProjection,
   executiveMaintenanceSummary,
   pendingExternalRepairsCount = 0,
@@ -81,9 +86,9 @@ export default function DashboardKPIs({
   onNavigateToSortie?: () => void;
 }) {
   const { t } = useTranslation();
-  const mouvements = useGmaoStore((s) => s.mouvements) || [];
-  const correctiveInterventions = useGmaoStore((s) => s.correctiveInterventions) || [];
-  const preventiveExecutions = useGmaoStore((s) => s.preventiveExecutions) || [];
+  const mouvements = useGmaoStore((s) => s.mouvements) ?? EMPTY_LIST;
+  const correctiveInterventions = useGmaoStore((s) => s.correctiveInterventions) ?? EMPTY_LIST;
+  const preventiveExecutions = useGmaoStore((s) => s.preventiveExecutions) ?? EMPTY_LIST;
 
   const sparklines = useMemo(
     () =>
@@ -129,15 +134,15 @@ export default function DashboardKPIs({
             value={machineHealth.total}
             unit={t('dashboard.kpis.equipmentUnit')}
             icon={Factory}
-            color="purple"
+            color="accent"
             valueColored={false}
             badges={
               <>
-                <span className="text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200/80 font-mono">
+                <span className="text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200/80 font-mono tabular-nums">
                   {machineHealth.enService} {t('dashboard.kpis.inService')}
                 </span>
                 <span>•</span>
-                <span className="text-amber-700 font-bold bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200/80 font-mono">
+                <span className="text-amber-700 font-bold bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200/80 font-mono tabular-nums">
                   {machineHealth.enMaintenance} {t('dashboard.kpis.inMaint')}
                 </span>
               </>
@@ -158,18 +163,18 @@ export default function DashboardKPIs({
             value={formatRateDisplay(pmComplianceRate)}
             unit={t('dashboard.solo.kpiPmUnit')}
             icon={Calendar}
-            color={pmOverdueCount > 0 ? 'rose' : 'indigo'}
-            valueColored={true}
+            color={pmOverdueCount > 0 ? 'rose' : 'slate'}
+            valueColored={pmOverdueCount > 0}
             pulseIcon={pmOverdueCount > 0}
             sparkline={sparklines.preventiveCountSeries}
             sparklineLabel={t('dashboard.sparklines.preventiveExecutions')}
             badges={
               <>
-                <span className="text-indigo-700 font-bold bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200/80 font-mono">
+                <span className="text-slate-700 font-bold bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200/80 font-mono tabular-nums">
                   {pmDoneCount}/{pmTotalCount} {t('dashboard.execPulse.doneShort')}
                 </span>
                 <span
-                  className={`font-bold px-1.5 py-0.5 rounded border font-mono ${
+                  className={`font-bold px-1.5 py-0.5 rounded border font-mono tabular-nums ${
                     pmOverdueCount > 0
                       ? 'text-rose-800 bg-rose-100 border-rose-200/80'
                       : 'text-emerald-700 bg-emerald-50 border-emerald-200/80'
@@ -203,10 +208,10 @@ export default function DashboardKPIs({
             pulseIcon={liveBtCount > 0}
             badges={
               <>
-                <span className="text-amber-800 font-bold bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200/80 font-mono">
+                <span className="text-amber-800 font-bold bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200/80 font-mono tabular-nums">
                   {t('dashboard.execPulse.openDiShort')} : {openDiCount}
                 </span>
-                <span className="text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200/80 font-mono">
+                <span className="text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200/80 font-mono tabular-nums">
                   {liveBtCount} {t('dashboard.execPulse.liveBtShort')}
                 </span>
               </>
@@ -223,21 +228,21 @@ export default function DashboardKPIs({
             value={pendingExternalRepairsCount}
             unit={t('dashboard.solo.kpiExtUnit')}
             icon={Truck}
-            color={overdueRepairsCount > 0 ? 'rose' : 'teal'}
+            color={overdueRepairsCount > 0 ? 'rose' : 'slate'}
             valueColored={overdueRepairsCount > 0}
             pulseIcon={overdueRepairsCount > 0}
             badges={
               <>
                 <span
-                  className={`font-bold px-1.5 py-0.5 rounded border font-mono ${
+                  className={`font-bold px-1.5 py-0.5 rounded border font-mono tabular-nums ${
                     overdueRepairsCount > 0
                       ? 'text-rose-800 bg-rose-100 border-rose-200/80'
-                      : 'text-teal-700 bg-teal-50 border-teal-200/80'
+                      : 'text-slate-700 bg-slate-100 border-slate-200/80'
                   }`}
                 >
                   {overdueRepairsCount} {t('dashboard.tech.overdue')}
                 </span>
-                <span className="text-slate-700 font-bold bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200/80 font-mono">
+                <span className="text-slate-700 font-bold bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200/80 font-mono tabular-nums">
                   {totalSortieQty} {t('dashboard.kpis.piecesUnit')}
                 </span>
               </>
@@ -253,14 +258,14 @@ export default function DashboardKPIs({
 
   return (
     <GmaoKpiGrid id="dashboard-kpis-container" columns={4}>
-      {/* 1. Total Catalog Articles */}
+      {/* 1. Total Catalog Articles (Focal Theme Accent) */}
       <GmaoKpiCard
         id="kpi-card-total-articles"
         title={t('dashboard.kpis.catalogArticles')}
         value={stockKPIs.totalArticles}
         unit={t('dashboard.kpis.refsUnit')}
         icon={Package}
-        color="blue"
+        color="accent"
         valueColored={false}
         badgePrefix={`${types.length} ${t('dashboard.kpis.categoriesCount')}`}
         badgeText={`${stockKPIs.ok} ${t('dashboard.kpis.normalItems')}`}
@@ -273,23 +278,23 @@ export default function DashboardKPIs({
         onClick={onNavigateToStock}
       />
 
-      {/* 2. Physical Stock Balance */}
+      {/* 2. Physical Stock Balance (Neutral Structural + Semantic Flow Deltas) */}
       <GmaoKpiCard
         id="kpi-card-stock-balance"
         title={t('dashboard.kpis.physicalStockUnits')}
         value={stockKPIs.totalStockActuel}
         unit={t('dashboard.kpis.piecesUnit')}
         icon={Boxes}
-        color="emerald"
+        color="slate"
         valueColored={false}
         sparkline={sparklines.sortiesCountSeries}
         sparklineLabel={t('dashboard.sparklines.monthlyIssues')}
         badges={
           <>
-            <span className="text-emerald-700 dark:text-emerald-300 font-bold bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded border border-emerald-200/80 dark:border-emerald-800/70 font-mono tabular-nums flex items-center gap-0.5">
+            <span className="text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200/80 font-mono tabular-nums flex items-center gap-0.5">
               <TrendingUp className="w-3 h-3" />+{stockKPIs.totalEntrees}
             </span>
-            <span className="text-rose-700 dark:text-rose-300 font-bold bg-rose-50 dark:bg-rose-950/60 px-1.5 py-0.5 rounded border border-rose-200/80 dark:border-rose-800/70 font-mono tabular-nums flex items-center gap-0.5">
+            <span className="text-rose-700 font-bold bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200/80 font-mono tabular-nums flex items-center gap-0.5">
               <TrendingDown className="w-3 h-3" />-{stockKPIs.totalSorties}
             </span>
           </>
@@ -299,7 +304,7 @@ export default function DashboardKPIs({
         onClick={onNavigateToStock}
       />
 
-      {/* 3. Critical Alerts & Ruptures */}
+      {/* 3. Critical Alerts & Ruptures (Strictly Semantic Status) */}
       <GmaoKpiCard
         id="kpi-card-critical-alerts"
         title={t('dashboard.kpis.criticalThresholds')}
@@ -311,10 +316,10 @@ export default function DashboardKPIs({
         pulseIcon={totalAlerts > 0}
         badges={
           <>
-            <span className="px-2 py-0.5 rounded bg-rose-100 dark:bg-rose-950/70 text-rose-800 dark:text-rose-200 font-bold text-[10px] font-mono tabular-nums border border-rose-200/80 dark:border-rose-800/70">
+            <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-bold text-[10px] font-mono tabular-nums border border-rose-200/80">
               {stockKPIs.ruptures} {t('dashboard.kpis.ruptures')}
             </span>
-            <span className="px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 font-bold text-[10px] font-mono tabular-nums border border-amber-200/80 dark:border-amber-800/70">
+            <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[10px] font-mono tabular-nums border border-amber-200/80">
               {stockKPIs.alertes} {t('dashboard.kpis.alerts')}
             </span>
           </>
@@ -329,24 +334,24 @@ export default function DashboardKPIs({
         onClick={onNavigateToStock}
       />
 
-      {/* 4. Machines & Asset Fleet */}
+      {/* 4. Machines & Asset Fleet (Neutral Structural + Semantic Machine States) */}
       <GmaoKpiCard
         id="kpi-card-machines-fleet"
         title={t('dashboard.kpis.activeFleet')}
         value={machineHealth.total}
         unit={t('dashboard.kpis.equipmentUnit')}
         icon={Factory}
-        color="purple"
+        color="slate"
         valueColored={false}
         sparkline={sparklines.preventiveShareSeries}
         sparklineLabel={t('dashboard.sparklines.preventiveShare')}
         badges={
           <>
-            <span className="text-emerald-700 dark:text-emerald-300 font-bold bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded border border-emerald-200/80 dark:border-emerald-800/70 font-mono tabular-nums">
+            <span className="text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200/80 font-mono tabular-nums">
               {machineHealth.enService} {t('dashboard.kpis.inService')}
             </span>
             <span>•</span>
-            <span className="text-amber-700 dark:text-amber-300 font-bold bg-amber-50 dark:bg-amber-950/60 px-1.5 py-0.5 rounded border border-amber-200/80 dark:border-amber-800/70 font-mono tabular-nums">
+            <span className="text-amber-700 font-bold bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200/80 font-mono tabular-nums">
               {machineHealth.enMaintenance} {t('dashboard.kpis.inMaint')}
             </span>
           </>
@@ -361,5 +366,7 @@ export default function DashboardKPIs({
       />
     </GmaoKpiGrid>
   );
-}
+});
+
+export default DashboardKPIs;
 

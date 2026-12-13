@@ -12,21 +12,35 @@ import Action3DButton from './Action3DButton';
  * @param {string} [props.color] - Optional color (defaults and locks to emerald)
  * @param {string} [props.className=""] - Extra CSS classes
  */
+function NeutralFxFormulaIcon(props: any) {
+  return <FxFormulaIcon colorF="currentColor" colorX="currentColor" {...props} />;
+}
+
 export default function FormulasModalButton({
   onClick,
   title = "Formules Excel (Miroir GMAO)",
-  color: _color = "emerald",
+  color = "emerald",
   className = "",
+}: {
+  onClick: () => void;
+  title?: string;
+  color?: string;
+  className?: string;
 }) {
+  const isNeutral = color === "neutral";
   return (
     <Action3DButton
       variant="circle"
-      color="emerald"
-      icon={FxFormulaIcon}
+      color={isNeutral ? "neutral" : "emerald"}
+      icon={isNeutral ? NeutralFxFormulaIcon : FxFormulaIcon}
       onClick={onClick}
       title={title}
       ariaLabel="Afficher les formules Excel"
-      className={`hover:border-emerald-400 hover:bg-emerald-50/80 hover:shadow-[0_4px_14px_rgba(16,185,129,0.22)] active:border-emerald-500 ${className}`.trim()}
+      className={
+        isNeutral
+          ? className.trim()
+          : `hover:border-emerald-400 hover:bg-emerald-50/80 hover:shadow-[0_4px_14px_rgba(16,185,129,0.22)] active:border-emerald-500 ${className}`.trim()
+      }
     />
   );
 }

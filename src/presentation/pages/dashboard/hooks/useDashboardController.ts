@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useCallback, type FormEvent } from 'react';
+import { useState, useMemo, useEffect, useCallback, useRef, type FormEvent } from 'react';
 import { useSmartTableLoader } from '../../../hooks/useSmartTableLoader';
 import { dataIntegrityService } from '../../../../services/dataIntegrityService';
 import { useAuth } from '../../../../context/AuthContext';
@@ -14,6 +14,7 @@ import { isUnapprovedFieldClaim } from '../../../../application/services/Monthly
 import { useTranslation } from '../../../../i18n/I18nContext';
 import { ROLES, normalizeRole } from '../../../../core/security/Roles';
 import { useWorkspaceProfile } from '../../../../core/workspace/workspaceProfile';
+import { Logger } from '../../../../core/logger/LoggerService';
 import {
   reconcileExternalRepairs,
   computeExecutiveMaintenanceSummary,
@@ -22,7 +23,11 @@ import {
   computeFieldPriorities,
   computeRecentFieldActivities,
   resolveDashboardWorkspaceProjection,
+  type DashboardFieldActivityItem,
+  type DashboardFieldPriorities,
+  type ReconciledExternalRepairsResult,
 } from '../../../../core/domain/DashboardEngine';
+import { validateDashboardPurchaseOrder } from '../../../../core/domain/dashboardOrderValidation';
 import type {
   DashboardOrderFormState,
   OrderStockArticleOption,
@@ -88,6 +93,35 @@ const DEFAULT_STOCK_KPIS: DashboardStockKPIs = {
 };
 
 const EMPTY_LIST: AnyRecord[] = [];
+const EMPTY_EXTERNAL_REPAIRS: ReconciledExternalRepairsResult = {
+  allExternalRepairs: [],
+  pendingExternalRepairs: [],
+  overdueRepairs: [],
+};
+const EMPTY_FIELD_PRIORITIES: DashboardFieldPriorities = {
+  urgentPreventiveTasks: [],
+  activeCorrectiveWOs: [],
+  overduePreventiveCount: 0,
+  totalUrgentCount: 0,
+};
+const EMPTY_FIELD_ACTIVITIES: DashboardFieldActivityItem[] = [];
+const EMPTY_REFERENTIAL_AUDIT = {
+  findings: [],
+  summary: { totalFindings: 0, missingMachines: 0, missingZones: 0, missingTechnicians: 0 },
+};
+
+const DEFAULT_ORDER_FORM: DashboardOrderFormState = {
+  ref: '',
+  designation: '',
+  quantite: 5,
+  order_nature: 'STOCK_PERMANENT',
+  fournisseur: '',
+  technicien: '',
+  id_zone: '',
+  id_machine_registered: '',
+  commentaire: 'Demande de réapprovisionnement',
+  code_bon: '',
+};
 
 export function useDashboardController({
   stockItems = EMPTY_LIST,
@@ -192,37 +226,71 @@ export function useDashboardController({
     [sortiesExterneProp, storeSortiesExterne]
   );
 
-  const validationQueues = useMemo(
-    () =>
-      selectValidationCenterQueues({
-        correctiveInterventions,
-        preventiveExecutions,
-        sortieDemands: storeSortieDemands,
-      }),
-    [correctiveInterventions, preventiveExecutions, storeSortieDemands]
-  );
+  // O(1) stock lookup map shared across Top Consumed, Recent Feed, Orders Grid, and PO Modal
+  const stockByRefMap = useMemo(() => {
+    const map = new Map<string, AnyRecord>();
+    for (let i = 0; i < stockItems.length; i++) {
+      const item = stockItems[i];
+      const key = String(item?.ref || '').trim().toLowerCase();
+      if (key && !map.has(key)) {
+        map.set(key, item);
+      }
+    }
+    return map;
+  }, [stockItems]);
+
+  const validationQueues = useMemo(() => {
+    if (isTechUser) {
+      return selectValidationCenterQueues({
+        correctiveInterventions: EMPTY_LIST,
+        preventiveExecutions: EMPTY_LIST,
+        sortieDemands: EMPTY_LIST,
+      });
+    }
+    return selectValidationCenterQueues({
+      correctiveInterventions,
+      preventiveExecutions,
+      sortieDemands: storeSortieDemands,
+    });
+  }, [isTechUser, correctiveInterventions, preventiveExecutions, storeSortieDemands]);
 
   const workspaceProjection = useMemo(
     () => resolveDashboardWorkspaceProjection(workspaceProfile, validationQueues.totalPending),
     [workspaceProfile, validationQueues.totalPending]
   );
 
-  const validationRadar = useMemo(
-    () =>
-      buildAdminValidationRadar({
-        stockItems,
-        mouvements,
-        correctiveInterventions,
-        preventiveExecutions,
-        sortieDemands: storeSortieDemands,
-      }),
-    [stockItems, mouvements, correctiveInterventions, preventiveExecutions, storeSortieDemands]
-  );
+  const validationRadar = useMemo(() => {
+    if (isTechUser || !workspaceProjection.showFullValidationGovernance) {
+      return buildAdminValidationRadar({
+        stockItems: EMPTY_LIST,
+        mouvements: EMPTY_LIST,
+        correctiveInterventions: EMPTY_LIST,
+        preventiveExecutions: EMPTY_LIST,
+        sortieDemands: EMPTY_LIST,
+      });
+    }
+    return buildAdminValidationRadar({
+      stockItems,
+      mouvements,
+      correctiveInterventions,
+      preventiveExecutions,
+      sortieDemands: storeSortieDemands,
+    });
+  }, [
+    isTechUser,
+    workspaceProjection.showFullValidationGovernance,
+    stockItems,
+    mouvements,
+    correctiveInterventions,
+    preventiveExecutions,
+    storeSortieDemands,
+  ]);
 
-  // A2 — Lightweight Operational Sync Status & Conflict Alert
+  // A2 — Lightweight Operational Sync Status & Conflict Alert with single-flight lock & safe error boundaries
   const [syncTrust, setSyncTrust] = useState(() => serverSyncService.getOperationalSyncStatus());
   const [isSyncBusy, setIsSyncBusy] = useState(false);
   const [showConflictModal, setShowConflictModal] = useState(false);
+  const syncInFlightRef = useRef(false);
 
   const refreshSyncTrust = useCallback(() => {
     setSyncTrust(serverSyncService.getOperationalSyncStatus());
@@ -242,120 +310,154 @@ export function useDashboardController({
   }, [isTechUser, refreshSyncTrust]);
 
   const handleQuickLanMerge = useCallback(async () => {
-    if (!canSyncLan) return;
+    if (!canSyncLan || syncInFlightRef.current) return;
+    syncInFlightRef.current = true;
     setIsSyncBusy(true);
     try {
       const res = await serverSyncService.mergeWithServer();
       refreshSyncTrust();
-      if (res.success) {
+      if (res?.success) {
         setShowConflictModal(false);
         showToast?.('Synchronisation et fusion LAN réussies.', 'success');
-      } else if (res.error) {
+      } else if (res?.error) {
         showToast?.(res.error, 'error');
       }
+    } catch (err) {
+      Logger.error('[Dashboard] Quick LAN merge failed unexpectedly', {
+        message: err instanceof Error ? err.message : String(err),
+      });
+      refreshSyncTrust();
+      showToast?.('Échec de la synchronisation LAN. Vérifiez la connexion serveur.', 'error');
     } finally {
+      syncInFlightRef.current = false;
       setIsSyncBusy(false);
     }
   }, [canSyncLan, refreshSyncTrust, showToast]);
 
   const handleForcePushConflict = useCallback(async () => {
-    if (!canSyncLan) return;
+    if (!canSyncLan || syncInFlightRef.current) return;
+    syncInFlightRef.current = true;
     setIsSyncBusy(true);
     try {
       const res = await serverSyncService.pushToServer({ force: true });
       refreshSyncTrust();
-      if (res.success) {
+      if (res?.success) {
         setShowConflictModal(false);
         showToast?.('État local envoyé au serveur.', 'success');
+      } else if (res?.error) {
+        showToast?.(res.error, 'error');
       }
+    } catch (err) {
+      Logger.error('[Dashboard] Force push conflict failed unexpectedly', {
+        message: err instanceof Error ? err.message : String(err),
+      });
+      refreshSyncTrust();
+      showToast?.("Échec de l'envoi forcé vers le serveur LAN.", 'error');
     } finally {
+      syncInFlightRef.current = false;
       setIsSyncBusy(false);
     }
   }, [canSyncLan, refreshSyncTrust, showToast]);
 
   const handleForcePullConflict = useCallback(async () => {
-    if (!canSyncLan) return;
+    if (!canSyncLan || syncInFlightRef.current) return;
+    syncInFlightRef.current = true;
     setIsSyncBusy(true);
     try {
       const res = await serverSyncService.pullFromServer({ force: true });
       refreshSyncTrust();
-      if (res.success) {
+      if (res?.success) {
         setShowConflictModal(false);
         showToast?.('État serveur restauré localement.', 'success');
+      } else if (res?.error) {
+        showToast?.(res.error, 'error');
       }
+    } catch (err) {
+      Logger.error('[Dashboard] Force pull conflict failed unexpectedly', {
+        message: err instanceof Error ? err.message : String(err),
+      });
+      refreshSyncTrust();
+      showToast?.('Échec de la restauration depuis le serveur LAN.', 'error');
     } finally {
+      syncInFlightRef.current = false;
       setIsSyncBusy(false);
     }
   }, [canSyncLan, refreshSyncTrust, showToast]);
 
-  // Modals State
+  // Modals & UI Panel State
   const [showFormulasModal, setShowFormulasModal] = useState(false);
   const [formulaTab, setFormulaTab] = useState<'stock' | 'kpis' | 'autoid'>('stock');
   const [showOrderModal, setShowOrderModal] = useState(false);
   const [forceShowOnboarding, setForceShowOnboarding] = useState(false);
   const [isRadarExpanded, setIsRadarExpanded] = useState(false);
 
-  // DB-9: Close Dashboard modals on Escape key
-  useEffect(() => {
-    if (!showOrderModal && !showFormulasModal) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (showOrderModal) setShowOrderModal(false);
-        if (showFormulasModal) setShowFormulasModal(false);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showOrderModal, showFormulasModal]);
-
-  const [orderForm, setOrderForm] = useState<DashboardOrderFormState>({
-    ref: '',
-    designation: '',
-    quantite: 5,
-    order_nature: 'STOCK_PERMANENT',
-    fournisseur: '',
-    technicien: '',
-    id_zone: '',
-    id_machine_registered: '',
-    commentaire: 'Demande de réapprovisionnement',
-    code_bon: '',
-  });
+  // Initial draft passed to DashboardPurchaseOrderModal (form typing state stays isolated inside the modal)
+  const [initialOrderForm, setInitialOrderForm] = useState<DashboardOrderFormState>(DEFAULT_ORDER_FORM);
+  const [orderFormSessionKey, setOrderFormSessionKey] = useState(0);
 
   const [orderFilterTab, setOrderFilterTab] = useState('ALL');
   const [selectedArticleForOrder, setSelectedArticleForOrder] = useState<OrderStockArticleOption | null>(null);
 
-  const alertAndRuptureItems = useMemo(
-    () => stockItems.filter((s) => s.alerte === 'RUPTURE' || s.alerte === 'ALERTE'),
-    [stockItems]
-  );
+  // Stable UI callbacks (preserve React.memo across all Dashboard sections)
+  const handleToggleOnboarding = useCallback(() => {
+    setForceShowOnboarding((prev) => !prev);
+  }, []);
+  const handleCloseOnboarding = useCallback(() => {
+    setForceShowOnboarding(false);
+  }, []);
+  const handleOpenFormulas = useCallback(() => {
+    setShowFormulasModal(true);
+  }, []);
+  const handleCloseFormulas = useCallback(() => {
+    setShowFormulasModal(false);
+  }, []);
+  const handleCloseOrderModal = useCallback(() => {
+    setShowOrderModal(false);
+  }, []);
+  const handleToggleRadar = useCallback(() => {
+    setIsRadarExpanded((prev) => !prev);
+  }, []);
+  const handleOpenConflictModal = useCallback(() => {
+    setShowConflictModal(true);
+  }, []);
+  const handleCloseConflictModal = useCallback(() => {
+    setShowConflictModal(false);
+  }, []);
 
-  const allOrders = useMemo(
-    () =>
-      mouvements.filter(
-        (m) =>
-          m.type === 'COMMANDE' ||
-          m.action_id === 'COMMANDE' ||
-          (Array.isArray(m.tags) && m.tags.includes('#COMMANDE_EN_ATTENTE')) ||
-          (Array.isArray(m.tags) && m.tags.includes('#RECEPTION_VALIDE'))
-      ),
-    [mouvements]
-  );
+  const alertAndRuptureItems = useMemo(() => {
+    if (isTechUser || !workspaceProjection.showStockWidgets) return EMPTY_LIST;
+    return stockItems.filter((s) => s.alerte === 'RUPTURE' || s.alerte === 'ALERTE');
+  }, [isTechUser, workspaceProjection.showStockWidgets, stockItems]);
 
-  const pendingOrders = useMemo(
-    () =>
-      allOrders.filter(
-        (m) => !Array.isArray(m.tags) || !m.tags.includes('#RECEPTION_VALIDE')
-      ),
-    [allOrders]
-  );
+  // Single-pass partition of Purchase Orders (all / pending / completed)
+  const { allOrders, pendingOrders, completedOrders } = useMemo(() => {
+    if (isTechUser || !workspaceProjection.showPurchaseOrders) {
+      return { allOrders: EMPTY_LIST, pendingOrders: EMPTY_LIST, completedOrders: EMPTY_LIST };
+    }
+    const all: AnyRecord[] = [];
+    const pending: AnyRecord[] = [];
+    const completed: AnyRecord[] = [];
 
-  const completedOrders = useMemo(
-    () =>
-      allOrders.filter(
-        (m) => Array.isArray(m.tags) && m.tags.includes('#RECEPTION_VALIDE')
-      ),
-    [allOrders]
-  );
+    for (let i = 0; i < mouvements.length; i++) {
+      const m = mouvements[i];
+      if (!m) continue;
+      const tags = Array.isArray(m.tags) ? m.tags : null;
+      const hasReceivedTag = Boolean(tags && tags.includes('#RECEPTION_VALIDE'));
+      const isOrder =
+        m.type === 'COMMANDE' ||
+        m.action_id === 'COMMANDE' ||
+        Boolean(tags && tags.includes('#COMMANDE_EN_ATTENTE')) ||
+        hasReceivedTag;
+      if (!isOrder) continue;
+      all.push(m);
+      if (hasReceivedTag) {
+        completed.push(m);
+      } else {
+        pending.push(m);
+      }
+    }
+    return { allOrders: all, pendingOrders: pending, completedOrders: completed };
+  }, [isTechUser, workspaceProjection.showPurchaseOrders, mouvements]);
 
   const displayedOrders = useMemo(() => {
     if (orderFilterTab === 'PENDING') return pendingOrders;
@@ -365,40 +467,46 @@ export function useDashboardController({
 
   const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
 
-  const {
-    pendingExternalRepairs,
-    overdueRepairs,
-  } = useMemo(
-    () =>
-      reconcileExternalRepairs({
-        sortiesExterne: effectiveSortiesExterne,
-        mouvements,
-        todayStr,
-      }),
-    [effectiveSortiesExterne, mouvements, todayStr]
-  );
+  const { pendingExternalRepairs, overdueRepairs } = useMemo(() => {
+    if (isTechUser) return EMPTY_EXTERNAL_REPAIRS;
+    return reconcileExternalRepairs({
+      sortiesExterne: effectiveSortiesExterne,
+      mouvements,
+      todayStr,
+    });
+  }, [isTechUser, effectiveSortiesExterne, mouvements, todayStr]);
 
-  // Analytics for GMAO activity mix (reconciles real Corrective WOs + Preventive Executions + non-duplicate movements)
-  const actionStats = useMemo(
-    () =>
-      computeDashboardActivityMix({
-        correctiveInterventions,
-        preventiveExecutions,
-        mouvements,
-        includeStockFlows: workspaceProjection.showStockWidgets,
-      }),
-    [
+  // Analytics for GMAO activity mix
+  const actionStats = useMemo(() => {
+    if (isTechUser) {
+      return {
+        counts: { CORRECTIVE: 0, PREVENTIVE: 0, AMELIORATIVE: 0, USAGE: 0, REAPPRO: 0, AUTRE: 0 },
+        totalActions: 0,
+        hasActivity: false,
+        totalSortieQty: 0,
+        totalEntreeQty: 0,
+      };
+    }
+    return computeDashboardActivityMix({
       correctiveInterventions,
       preventiveExecutions,
       mouvements,
-      workspaceProjection.showStockWidgets,
-    ]
-  );
+      includeStockFlows: workspaceProjection.showStockWidgets,
+    });
+  }, [
+    isTechUser,
+    correctiveInterventions,
+    preventiveExecutions,
+    mouvements,
+    workspaceProjection.showStockWidgets,
+  ]);
 
   const topConsumedArticles = useMemo(() => {
+    if (isTechUser || !workspaceProjection.showStockWidgets) return [];
     const usageByRef: Record<string, number> = {};
-    (mouvements || []).forEach((m) => {
-      if (!m || isUnapprovedFieldClaim(m)) return;
+    for (let i = 0; i < mouvements.length; i++) {
+      const m = mouvements[i];
+      if (!m || isUnapprovedFieldClaim(m)) continue;
       const type = String(m.type || '').toLowerCase();
       const isExternalLoan =
         type === 'sortie externe' ||
@@ -411,13 +519,13 @@ export function useDashboardController({
           usageByRef[ref] = (usageByRef[ref] || 0) + Number(m.quantite || 0);
         }
       }
-    });
+    }
 
     return Object.entries(usageByRef)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 5)
       .map(([ref, qty]) => {
-        const item = stockItems.find((s) => String(s.ref).toLowerCase() === ref.toLowerCase());
+        const item = stockByRefMap.get(ref.toLowerCase());
         return {
           ref,
           designation: item?.designation || 'Article catalogué',
@@ -426,44 +534,45 @@ export function useDashboardController({
           alerte: item?.alerte || 'OK',
         };
       });
-  }, [mouvements, stockItems]);
+  }, [isTechUser, workspaceProjection.showStockWidgets, mouvements, stockByRefMap]);
 
-  const machineHealth = useMemo(
-    () =>
-      computeMachineHealthSummary({
-        machines,
-        mouvements,
-        correctiveInterventions,
-        preventiveExecutions,
-      }),
-    [machines, mouvements, correctiveInterventions, preventiveExecutions]
-  );
+  const machineHealth = useMemo(() => {
+    if (isTechUser) {
+      return { enService: 0, enMaintenance: 0, arret: 0, total: 0, availabilityRate: null, topMachines: [] };
+    }
+    return computeMachineHealthSummary({
+      machines,
+      mouvements,
+      correctiveInterventions,
+      preventiveExecutions,
+    });
+  }, [isTechUser, machines, mouvements, correctiveInterventions, preventiveExecutions]);
 
-  const referentialAudit = useMemo(
-    () =>
-      dataIntegrityService.scanReferentialIntegrity({
-        machines,
-        zones,
-        technicians,
-        operations,
-        rawStock: stockItems,
-        warehouseItems,
-        preventiveTasks,
-        correctiveInterventions,
-        mouvements,
-      }),
-    [
+  const referentialAudit = useMemo(() => {
+    if (isTechUser) return EMPTY_REFERENTIAL_AUDIT;
+    return dataIntegrityService.scanReferentialIntegrity({
       machines,
       zones,
       technicians,
       operations,
-      stockItems,
+      rawStock: stockItems,
       warehouseItems,
       preventiveTasks,
       correctiveInterventions,
       mouvements,
-    ]
-  );
+    });
+  }, [
+    isTechUser,
+    machines,
+    zones,
+    technicians,
+    operations,
+    stockItems,
+    warehouseItems,
+    preventiveTasks,
+    correctiveInterventions,
+    mouvements,
+  ]);
 
   const { isDataReady: isWatchlistReady } = useSmartTableLoader(alertAndRuptureItems);
 
@@ -498,8 +607,8 @@ export function useDashboardController({
     const year = new Date().getFullYear();
     const prefix = `CMD-${year}-`;
     let maxSeq = 0;
-    (allOrders || []).forEach((o) => {
-      const code = String(o?.code_bon || '').trim();
+    for (let i = 0; i < allOrders.length; i++) {
+      const code = String(allOrders[i]?.code_bon || '').trim();
       if (code.startsWith(prefix)) {
         const tail = parseInt(code.slice(prefix.length), 10);
         if (!Number.isNaN(tail) && tail > maxSeq) maxSeq = tail;
@@ -510,47 +619,60 @@ export function useDashboardController({
           if (!Number.isNaN(num) && num > maxSeq && num < 100000) maxSeq = num;
         }
       }
-    });
+    }
     return `${prefix}${String(maxSeq + 1).padStart(3, '0')}`;
   }, [allOrders]);
 
-  const executiveMaintenanceSummary = useMemo(
-    () =>
-      computeExecutiveMaintenanceSummary({
-        machines,
-        preventiveTasks,
-        correctiveInterventions,
-        correctiveKpis,
-        todayStr,
-      }),
-    [machines, preventiveTasks, correctiveInterventions, correctiveKpis, todayStr]
-  );
+  const executiveMaintenanceSummary = useMemo(() => {
+    if (isTechUser) {
+      return {
+        pmTotalCount: 0,
+        pmDoneCount: 0,
+        pmOverdueCount: 0,
+        pmComplianceRate: null,
+        openDiCount: 0,
+        pendingValidationBtCount: 0,
+        plannedBtCount: 0,
+        liveBtCount: 0,
+        activeCorrectiveTotal: 0,
+        closedBtCount: 0,
+        mttrMinutes: null,
+        mttrDisplay: '—',
+      };
+    }
+    return computeExecutiveMaintenanceSummary({
+      machines,
+      preventiveTasks,
+      correctiveInterventions,
+      correctiveKpis,
+      todayStr,
+    });
+  }, [isTechUser, machines, preventiveTasks, correctiveInterventions, correctiveKpis, todayStr]);
 
-  const fieldPriorities = useMemo(
-    () =>
-      computeFieldPriorities({
-        machines,
-        preventiveTasks,
-        correctiveInterventions,
-        todayStr,
-      }),
-    [machines, preventiveTasks, correctiveInterventions, todayStr]
-  );
+  // Solo Expert panels only render when showStockWidgets === false — skip O(N log N) sorting in TEAM_FULL
+  const fieldPriorities = useMemo(() => {
+    if (isTechUser || workspaceProjection.showStockWidgets) return EMPTY_FIELD_PRIORITIES;
+    return computeFieldPriorities({
+      machines,
+      preventiveTasks,
+      correctiveInterventions,
+      todayStr,
+    });
+  }, [isTechUser, workspaceProjection.showStockWidgets, machines, preventiveTasks, correctiveInterventions, todayStr]);
 
-  const recentFieldActivities = useMemo(
-    () =>
-      computeRecentFieldActivities({
-        preventiveExecutions,
-        correctiveInterventions,
-        mouvements,
-      }),
-    [preventiveExecutions, correctiveInterventions, mouvements]
-  );
+  const recentFieldActivities = useMemo(() => {
+    if (isTechUser || workspaceProjection.showStockWidgets) return EMPTY_FIELD_ACTIVITIES;
+    return computeRecentFieldActivities({
+      preventiveExecutions,
+      correctiveInterventions,
+      mouvements,
+    });
+  }, [isTechUser, workspaceProjection.showStockWidgets, preventiveExecutions, correctiveInterventions, mouvements]);
 
   const handleOpenOrderForArticle = useCallback(
     (article: AnyRecord) => {
       if (!canCreateMovement) return;
-      const needed = Math.max(1, (Number(article.seuil) || 3) * 2 - (Number(article.stockActuel) || 0));
+      const needed = Math.max(1, Math.round((Number(article.seuil) || 3) * 2 - (Number(article.stockActuel) || 0)));
       const nextCmdNum = generateNextCmdCode();
       const defaultRequester =
         currentUser?.personnelName ||
@@ -558,7 +680,7 @@ export function useDashboardController({
         activeTechnicians[0]?.nom ||
         activeOperationsChefs[0]?.nom ||
         '';
-      setOrderForm({
+      setInitialOrderForm({
         ref: String(article.ref || ''),
         designation: String(article.designation || ''),
         quantite: needed,
@@ -571,6 +693,7 @@ export function useDashboardController({
         code_bon: nextCmdNum,
       });
       setSelectedArticleForOrder(article as OrderStockArticleOption);
+      setOrderFormSessionKey((k) => k + 1);
       setShowOrderModal(true);
     },
     [canCreateMovement, generateNextCmdCode, currentUser, activeTechnicians, activeOperationsChefs]
@@ -585,7 +708,7 @@ export function useDashboardController({
       activeTechnicians[0]?.nom ||
       activeOperationsChefs[0]?.nom ||
       '';
-    setOrderForm({
+    setInitialOrderForm({
       ref: String(stockItems[0]?.ref || ''),
       designation: String(stockItems[0]?.designation || ''),
       quantite: 5,
@@ -598,31 +721,27 @@ export function useDashboardController({
       code_bon: nextCmdNum,
     });
     setSelectedArticleForOrder(null);
+    setOrderFormSessionKey((k) => k + 1);
     setShowOrderModal(true);
   }, [canCreateMovement, generateNextCmdCode, currentUser, activeTechnicians, activeOperationsChefs, stockItems]);
 
-  const handleSubmitOrder = useCallback(
-    (e: FormEvent) => {
-      e.preventDefault();
-      if (!canCreateMovement) return;
-      const cleanRef = String(orderForm.ref || '').trim();
-      const qty = Number(orderForm.quantite);
-      if (!cleanRef || !Number.isFinite(qty) || qty <= 0) {
-        showToast?.('Veuillez saisir une référence valide et une quantité strictement positive (> 0).', 'warning');
-        return;
+  // Strict Zod validation boundary for Purchase Order submission (returns inline validation status)
+  const handleSubmitOrderForm = useCallback(
+    (draft: DashboardOrderFormState): { ok: true; error?: undefined } | { ok: false; error: string } => {
+      if (!canCreateMovement) {
+        return { ok: false, error: "Vous n'avez pas l'autorisation de créer une commande." };
       }
 
-      const cleanCodeBon = String(orderForm.code_bon || '').trim() || `CMD-${Date.now()}`;
-      const normalizedBon = cleanCodeBon.toUpperCase();
-      const hasDuplicateBon = (mouvements || []).some(
-        (m) => String(m?.code_bon || '').trim().toUpperCase() === normalizedBon
-      );
-      if (hasDuplicateBon) {
-        showToast?.(`Le N° de commande "${cleanCodeBon}" existe déjà dans le journal des mouvements.`, 'warning');
-        return;
+      const existingCodes = mouvements.map((m) => String(m?.code_bon || ''));
+      const validation = validateDashboardPurchaseOrder(draft, existingCodes);
+      if (!validation.ok) {
+        const errMessage = validation.error || 'Données de commande invalides.';
+        showToast?.(errMessage, 'warning');
+        return { ok: false, error: errMessage };
       }
 
-      const isAchatUnique = orderForm.order_nature === 'ACHAT_UNIQUE';
+      const { data, resolvedCodeBon } = validation;
+      const isAchatUnique = data.order_nature === 'ACHAT_UNIQUE';
       const tags = ['#COMMANDE_EN_ATTENTE'];
       if (isAchatUnique) {
         tags.push('#Achat_Unique', '#Non_Stockable');
@@ -630,59 +749,94 @@ export function useDashboardController({
         tags.push('#REAPPRO', '#Stock_Permanent');
       }
 
+      const now = new Date();
       const newOrderMouvement = {
         id: crypto.randomUUID(),
-        code_bon: cleanCodeBon,
-        date: new Date().toISOString().split('T')[0],
-        heure: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
-        timestamp: new Date().toISOString(),
-        ref: cleanRef,
-        designation: String(orderForm.designation || '').trim(),
-        quantite: qty,
+        code_bon: resolvedCodeBon,
+        date: now.toISOString().split('T')[0],
+        heure: now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+        timestamp: now.toISOString(),
+        ref: data.ref,
+        designation: data.designation,
+        quantite: data.quantite,
         type: 'COMMANDE',
         action_id: 'COMMANDE',
-        technicien: orderForm.technicien,
-        fournisseur: String(orderForm.fournisseur || '').trim(),
-        id_zone: orderForm.id_zone,
-        id_machine_registered: orderForm.id_machine_registered,
-        commentaire: `${isAchatUnique ? '[ACHAT UNIQUE] ' : ''}${String(orderForm.commentaire || '').trim()}`,
+        technicien: data.technicien,
+        fournisseur: data.fournisseur,
+        id_zone: data.id_zone,
+        id_machine_registered: data.id_machine_registered,
+        commentaire: `${isAchatUnique ? '[ACHAT UNIQUE] ' : ''}${data.commentaire}`.trim(),
         tags,
         is_achat_unique: isAchatUnique,
       };
 
       onAddMouvement?.(newOrderMouvement);
       setShowOrderModal(false);
+      return { ok: true };
     },
-    [canCreateMovement, orderForm, onAddMouvement, mouvements, showToast]
+    [canCreateMovement, onAddMouvement, mouvements, showToast]
   );
+
+  // Backward-compatible form submission alias for external hook callers & legacy unit tests
+  const handleSubmitOrder = useCallback(
+    (e: FormEvent<HTMLFormElement>) => {
+      e?.preventDefault?.();
+      handleSubmitOrderForm(initialOrderForm);
+    },
+    [handleSubmitOrderForm, initialOrderForm]
+  );
+
+  // Idempotent, double-click-safe reception validation
+  const validatingOrderIdsRef = useRef<Set<string>>(new Set());
 
   const handleValidateReception = useCallback(
     (order: AnyRecord) => {
       if (!canEditMovement || !onUpdateMouvement) return;
+      const orderId = String(order?.id || '').trim();
+      if (!orderId) {
+        showToast?.('Identifiant de commande manquant — réception annulée.', 'error');
+        return;
+      }
       if (Array.isArray(order?.tags) && order.tags.includes('#RECEPTION_VALIDE')) {
         showToast?.('Cette commande a déjà été réceptionnée en stock.', 'info');
         return;
       }
-      const today = new Date().toISOString().split('T')[0];
-      const isAchatUnique =
-        order.is_achat_unique ||
-        (Array.isArray(order.tags) && order.tags.includes('#Achat_Unique'));
+      if (validatingOrderIdsRef.current.has(orderId)) return;
 
-      const tags = ['#RECEPTION_VALIDE', '#ENTREE_EXTERNE'];
-      if (isAchatUnique) {
-        tags.push('#Achat_Unique', '#Non_Stockable');
+      const qty = Number(order?.quantite);
+      if (!Number.isFinite(qty) || qty <= 0) {
+        showToast?.('Quantité de commande invalide — vérifiez la fiche avant réception.', 'warning');
+        return;
       }
 
-      onUpdateMouvement(String(order.id || ''), {
-        type: 'Entrée Externe',
-        action_id: isAchatUnique ? 'ACHAT_DIRECT' : 'REAPPRO',
-        date: today,
-        heure: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
-        timestamp: new Date().toISOString(),
-        tags,
-        commentaire: `${order.commentaire ? order.commentaire + ' | ' : ''}Réceptionné le ${today}`,
-        is_achat_unique: isAchatUnique,
-      });
+      validatingOrderIdsRef.current.add(orderId);
+      try {
+        const now = new Date();
+        const today = now.toISOString().split('T')[0];
+        const isAchatUnique =
+          order.is_achat_unique ||
+          (Array.isArray(order.tags) && order.tags.includes('#Achat_Unique'));
+
+        const tags = ['#RECEPTION_VALIDE', '#ENTREE_EXTERNE'];
+        if (isAchatUnique) {
+          tags.push('#Achat_Unique', '#Non_Stockable');
+        }
+
+        onUpdateMouvement(orderId, {
+          type: 'Entrée Externe',
+          action_id: isAchatUnique ? 'ACHAT_DIRECT' : 'REAPPRO',
+          date: today,
+          heure: now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+          timestamp: now.toISOString(),
+          tags,
+          commentaire: `${order.commentaire ? order.commentaire + ' | ' : ''}Réceptionné le ${today}`,
+          is_achat_unique: isAchatUnique,
+        });
+      } finally {
+        window.setTimeout(() => {
+          validatingOrderIdsRef.current.delete(orderId);
+        }, 1200);
+      }
     },
     [canEditMovement, onUpdateMouvement, showToast]
   );
@@ -692,6 +846,7 @@ export function useDashboardController({
     stockKPIs,
     types,
     stockItems,
+    stockByRefMap,
     mouvements,
     correctiveInterventions,
     isTechUser,
@@ -730,22 +885,27 @@ export function useDashboardController({
     syncTrust,
     isSyncBusy,
     showConflictModal,
-    setShowConflictModal,
+    handleOpenConflictModal,
+    handleCloseConflictModal,
     handleQuickLanMerge,
     handleForcePushConflict,
     handleForcePullConflict,
     showFormulasModal,
-    setShowFormulasModal,
+    handleOpenFormulas,
+    handleCloseFormulas,
     formulaTab,
     setFormulaTab,
     showOrderModal,
-    setShowOrderModal,
+    handleCloseOrderModal,
     forceShowOnboarding,
-    setForceShowOnboarding,
+    handleToggleOnboarding,
+    handleCloseOnboarding,
     isRadarExpanded,
-    setIsRadarExpanded,
-    orderForm,
-    setOrderForm,
+    handleToggleRadar,
+    initialOrderForm,
+    orderFormSessionKey,
+    orderForm: initialOrderForm,
+    setOrderForm: setInitialOrderForm,
     orderFilterTab,
     setOrderFilterTab,
     selectedArticleForOrder,
@@ -769,6 +929,7 @@ export function useDashboardController({
     recentFieldActivities,
     handleOpenOrderForArticle,
     handleOpenNewOrder,
+    handleSubmitOrderForm,
     handleSubmitOrder,
     handleValidateReception,
   };

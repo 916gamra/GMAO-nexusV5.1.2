@@ -1,7 +1,9 @@
 import {
+  memo,
   useEffect,
   useId,
   useRef,
+  useState,
   type Dispatch,
   type FormEvent,
   type RefObject,
@@ -115,22 +117,54 @@ export interface DashboardPurchaseOrderModalProps {
   open: boolean;
   t?: TranslateFn;
   selectedArticleForOrder: OrderStockArticleOption | null;
-  orderForm: DashboardOrderFormState;
-  setOrderForm: Dispatch<SetStateAction<DashboardOrderFormState>>;
-  stockItems: OrderStockArticleOption[];
+  /** Isolated mode (Phase 3): pass initial draft + sessionKey + onSubmitOrder to avoid parent re-renders on every keystroke */
+  initialOrderForm?: DashboardOrderFormState;
+  sessionKey?: number;
+  onSubmitOrder?: (
+    draft: DashboardOrderFormState
+  ) => { ok: true; error?: undefined } | { ok: false; error: string };
+  /** Optional O(1) stock lookup map (normalized lowercase ref -> article) */
+  stockByRefMap?: Map<string, OrderStockArticleOption>;
+  /** Legacy controlled mode (backward-compatible for unit tests & external callers) */
+  orderForm?: DashboardOrderFormState;
+  setOrderForm?: Dispatch<SetStateAction<DashboardOrderFormState>>;
+  stockItems?: OrderStockArticleOption[];
   activeTechnicians: OrderActorOption[];
   activeOperationsChefs: OrderActorOption[];
   onClose: () => void;
-  onSubmit: (e: FormEvent<HTMLFormElement>) => void;
+  onSubmit?: (e: FormEvent<HTMLFormElement>) => void;
 }
 
-export function DashboardPurchaseOrderModal({
+const EMPTY_ORDER_FORM: DashboardOrderFormState = {
+  ref: '',
+  designation: '',
+  quantite: 1,
+  order_nature: 'STOCK_PERMANENT',
+  fournisseur: '',
+  technicien: '',
+  id_zone: '',
+  id_machine_registered: '',
+  commentaire: '',
+  code_bon: '',
+};
+
+export const DashboardPurchaseOrderModal = memo(function DashboardPurchaseOrderModal(
+  props: DashboardPurchaseOrderModalProps
+) {
+  if (!props.open) return null;
+  return <PurchaseOrderModalContent key={props.sessionKey ?? 0} {...props} />;
+});
+
+function PurchaseOrderModalContent({
   open,
   t,
   selectedArticleForOrder,
-  orderForm,
-  setOrderForm,
-  stockItems,
+  initialOrderForm,
+  onSubmitOrder,
+  stockByRefMap,
+  orderForm: controlledOrderForm,
+  setOrderForm: controlledSetOrderForm,
+  stockItems = [],
   activeTechnicians,
   activeOperationsChefs,
   onClose,
@@ -148,12 +182,40 @@ export function DashboardPurchaseOrderModal({
   const notesId = `${idPrefix}-po-notes`;
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
 
-  useModalDialogA11y(open, onClose, closeBtnRef);
+  const isControlled = Boolean(controlledOrderForm && controlledSetOrderForm);
+  const [localOrderForm, setLocalOrderForm] = useState<DashboardOrderFormState>(
+    () => initialOrderForm ?? controlledOrderForm ?? EMPTY_ORDER_FORM
+  );
+  const [validationError, setValidationError] = useState<string | null>(null);
 
-  if (!open) return null;
+  const orderForm = isControlled && controlledOrderForm ? controlledOrderForm : localOrderForm;
+  const setOrderForm: Dispatch<SetStateAction<DashboardOrderFormState>> = (updater) => {
+    if (validationError) setValidationError(null);
+    if (isControlled && controlledSetOrderForm) {
+      controlledSetOrderForm(updater);
+    } else {
+      setLocalOrderForm(updater);
+    }
+  };
+
+  useModalDialogA11y(open, onClose, closeBtnRef);
 
   const tr = (key: string, fallback: string, params?: Record<string, string | number>) =>
     translateOrFallback(t, key, fallback, params);
+
+  const handleFormSubmit = (e: FormEvent<HTMLFormElement>) => {
+    if (onSubmitOrder) {
+      e.preventDefault();
+      const result = onSubmitOrder(orderForm);
+      if (!result.ok) {
+        setValidationError(result.error || 'Données de commande invalides.');
+      } else {
+        setValidationError(null);
+      }
+      return;
+    }
+    onSubmit?.(e);
+  };
 
   const inputBaseClass =
     'w-full px-3 py-2 bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/40 focus-visible:border-amber-500 transition';
@@ -209,7 +271,16 @@ export function DashboardPurchaseOrderModal({
           </button>
         </div>
 
-        <form onSubmit={onSubmit} className="p-6 space-y-4 text-xs overflow-y-auto overscroll-contain flex-1">
+        <form onSubmit={handleFormSubmit} className="p-6 space-y-4 text-xs overflow-y-auto overscroll-contain flex-1">
+          {validationError && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-xl border border-rose-200 dark:border-rose-800/70 bg-rose-50 dark:bg-rose-950/50 px-3 py-2.5 text-xs font-semibold text-rose-800 dark:text-rose-200"
+            >
+              <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
+              <span>{validationError}</span>
+            </div>
+          )}
           <div
             role="group"
             aria-labelledby={`${idPrefix}-po-nature`}
@@ -287,6 +358,7 @@ export function DashboardPurchaseOrderModal({
               <input
                 id={codeId}
                 type="text"
+                maxLength={40}
                 required
                 value={orderForm.code_bon}
                 onChange={(e) =>
@@ -305,6 +377,8 @@ export function DashboardPurchaseOrderModal({
                 id={qtyId}
                 type="number"
                 min="1"
+                max="1000000"
+                step="1"
                 required
                 value={orderForm.quantite}
                 onChange={(e) =>
@@ -325,13 +399,15 @@ export function DashboardPurchaseOrderModal({
             <input
               id={refId}
               type="text"
+              maxLength={60}
               required
               value={orderForm.ref}
               onChange={(e) => {
                 const r = e.target.value;
-                const matched = stockItems.find(
-                  (s) => String(s.ref).toLowerCase() === r.toLowerCase()
-                );
+                const normalized = r.trim().toLowerCase();
+                const matched =
+                  stockByRefMap?.get(normalized) ??
+                  stockItems.find((s) => String(s.ref).toLowerCase() === normalized);
                 setOrderForm((prev) => ({
                   ...prev,
                   ref: r,
@@ -453,7 +529,7 @@ export interface DashboardFormulasModalProps {
   onClose: () => void;
 }
 
-export function DashboardFormulasModal({
+export const DashboardFormulasModal = memo(function DashboardFormulasModal({
   open,
   t,
   formulaTab,
@@ -958,4 +1034,4 @@ export function DashboardFormulasModal({
   );
 
   return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
-}
+});

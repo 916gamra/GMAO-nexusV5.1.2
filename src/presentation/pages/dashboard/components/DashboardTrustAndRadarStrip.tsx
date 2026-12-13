@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -43,7 +44,7 @@ export interface DashboardTrustAndRadarStripProps {
   onNavigateToSortie?: () => void;
 }
 
-export function DashboardTrustAndRadarStrip({
+export const DashboardTrustAndRadarStrip = memo(function DashboardTrustAndRadarStrip({
   t,
   workspaceProjection,
   syncTrust,
@@ -156,9 +157,9 @@ export function DashboardTrustAndRadarStrip({
             <button
               type="button"
               onClick={onNavigateToValidationCenter}
-              className="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-black text-white font-bold text-xs shadow-2xs transition flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-1.5 rounded-xl btn-primary-accent font-bold text-xs shadow-2xs transition flex items-center gap-1.5 cursor-pointer"
             >
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+              <ShieldCheck className="w-3.5 h-3.5" />
               <span>
                 {t('dashboard.solo.openValidationBtn')} ({validationQueues.totalPending})
               </span>
@@ -173,7 +174,7 @@ export function DashboardTrustAndRadarStrip({
   return (
     <div
       data-testid="a2-operational-trust-card"
-      className="bg-white dark:bg-slate-900/95 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs p-3.5 sm:p-4 space-y-3 text-xs"
+      className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-3.5 sm:p-4 space-y-3 text-xs"
     >
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
         {/* Left: LAN Sync Status + Queue Counters + Referential Health */}
@@ -191,23 +192,23 @@ export function DashboardTrustAndRadarStrip({
           </div>
 
           <div className="flex items-center gap-2 flex-wrap min-w-0">
-            <span className="font-extrabold text-xs text-slate-900 dark:text-slate-100">
+            <span className="font-extrabold text-xs text-slate-900">
               {t('dashboard.trust.title')}
             </span>
 
             {syncTrust.hasUnresolvedConflict ? (
-              <span className="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 font-mono tabular-nums text-[10.5px] font-extrabold border border-amber-300 dark:border-amber-700/70 flex items-center gap-1">
-                <AlertTriangle className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+              <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-mono tabular-nums text-[10.5px] font-extrabold border border-amber-300 flex items-center gap-1">
+                <AlertTriangle className="w-3 h-3 text-amber-600" />
                 {t('dashboard.trust.conflictBadge')}
               </span>
             ) : syncTrust.lastSyncStatus === 'ERROR' ? (
-              <span className="px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/70 text-rose-900 dark:text-rose-200 font-mono tabular-nums text-[10.5px] font-extrabold border border-rose-300 dark:border-rose-700/70 flex items-center gap-1">
-                <XCircle className="w-3 h-3 text-rose-600 dark:text-rose-400" />
+              <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-900 font-mono tabular-nums text-[10.5px] font-extrabold border border-rose-300 flex items-center gap-1">
+                <XCircle className="w-3 h-3 text-rose-600" />
                 {t('dashboard.trust.errorBadge')}
               </span>
             ) : (
-              <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 font-mono tabular-nums text-[10.5px] font-bold border border-emerald-200 dark:border-emerald-800/70 flex items-center gap-1">
-                <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+              <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 font-mono tabular-nums text-[10.5px] font-bold border border-emerald-200 flex items-center gap-1">
+                <CheckCircle2 className="w-3 h-3 text-emerald-600" />
                 {syncTrust.lastSyncAt
                   ? `${t('dashboard.trust.syncedOk')} (${new Date(syncTrust.lastSyncAt).toLocaleTimeString('fr-FR', {
                       hour: '2-digit',
@@ -245,24 +246,24 @@ export function DashboardTrustAndRadarStrip({
             )}
           </div>
 
-          <div className="hidden lg:block h-4 w-px bg-slate-200 dark:bg-slate-700" />
+          <div className="hidden lg:block h-4 w-px bg-slate-200" />
 
-          {/* Live PENDING Queue Counters */}
+          {/* Live PENDING Queue Counters — Calm Neutral Structural Badges */}
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+            <span className="text-[11px] font-bold text-slate-500">
               {t('dashboard.trust.pendingQueueLabel')} ({validationQueues.totalPending}) :
             </span>
-            <span className="px-2 py-0.5 rounded-md bg-slate-50 dark:bg-slate-800/90 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-mono tabular-nums font-bold text-[10.5px]">
-              {t('dashboard.trust.correctiveBt')} <b className="text-amber-700 dark:text-amber-400">{validationQueues.pendingCorrective.length}</b>
+            <span className="px-2 py-0.5 rounded-md bg-slate-50 text-slate-700 border border-slate-200 font-mono tabular-nums font-bold text-[10.5px]">
+              {t('dashboard.trust.correctiveBt')} <b className="text-slate-900">{validationQueues.pendingCorrective.length}</b>
             </span>
-            <span className="px-2 py-0.5 rounded-md bg-slate-50 dark:bg-slate-800/90 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-mono tabular-nums font-bold text-[10.5px]">
-              {t('dashboard.trust.preventive')} <b className="text-indigo-700 dark:text-indigo-400">{validationQueues.pendingPreventive.length}</b>
+            <span className="px-2 py-0.5 rounded-md bg-slate-50 text-slate-700 border border-slate-200 font-mono tabular-nums font-bold text-[10.5px]">
+              {t('dashboard.trust.preventive')} <b className="text-slate-900">{validationQueues.pendingPreventive.length}</b>
             </span>
-            <span className="px-2 py-0.5 rounded-md bg-slate-50 dark:bg-slate-800/90 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-mono tabular-nums font-bold text-[10.5px]">
-              {t('dashboard.trust.spareIssues')} <b className="text-teal-700 dark:text-teal-400">{validationQueues.pendingSortieDemands.length}</b>
+            <span className="px-2 py-0.5 rounded-md bg-slate-50 text-slate-700 border border-slate-200 font-mono tabular-nums font-bold text-[10.5px]">
+              {t('dashboard.trust.spareIssues')} <b className="text-slate-900">{validationQueues.pendingSortieDemands.length}</b>
             </span>
             {validationQueues.totalClarification > 0 && (
-              <span className="px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/60 text-rose-900 dark:text-rose-200 border border-rose-200 dark:border-rose-800/70 font-mono tabular-nums font-bold text-[10.5px]">
+              <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-900 border border-rose-200 font-mono tabular-nums font-bold text-[10.5px]">
                 {t('dashboard.trust.toClarify')} {validationQueues.totalClarification}
               </span>
             )}
@@ -288,11 +289,11 @@ export function DashboardTrustAndRadarStrip({
               onClick={onToggleRadar}
               aria-expanded={isRadarExpanded}
               aria-controls="v4-admin-validation-radar-panel"
-              className="px-3 py-1.5 rounded-xl bg-purple-50 dark:bg-purple-950/60 hover:bg-purple-100 dark:hover:bg-purple-900/60 text-purple-900 dark:text-purple-200 border border-purple-200 dark:border-purple-800/70 font-bold text-xs transition flex items-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500/50"
+              className="px-3 py-1.5 rounded-xl bg-slate-100 hover-accent-surface text-slate-800 border border-slate-200 font-bold text-xs transition flex items-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
             >
               <span>{t('dashboard.trust.fieldRadar')} ({validationRadar.totalPendingCount})</span>
               <ChevronDown
-                className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                className={`w-3.5 h-3.5 text-slate-500 transition-transform duration-200 ${
                   isRadarExpanded ? 'rotate-180' : ''
                 }`}
               />
@@ -304,10 +305,10 @@ export function DashboardTrustAndRadarStrip({
               type="button"
               onClick={onQuickLanMerge}
               disabled={isSyncBusy}
-              className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 font-bold text-xs transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+              className="px-3 py-1.5 rounded-xl bg-slate-100 hover-accent-surface text-slate-800 border border-slate-200 font-bold text-xs transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
               title={t('dashboard.radar.syncTooltip')}
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${isSyncBusy ? 'animate-spin text-emerald-600' : 'text-slate-600 dark:text-slate-300'}`} />
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncBusy ? 'animate-spin text-accent-main' : 'text-slate-600'}`} />
               <span>{t('dashboard.trust.syncLanBtn')}</span>
             </button>
           )}
@@ -316,9 +317,9 @@ export function DashboardTrustAndRadarStrip({
             <button
               type="button"
               onClick={onNavigateToValidationCenter}
-              className="px-3.5 py-1.5 rounded-xl bg-slate-900 dark:bg-slate-100 hover:bg-black dark:hover:bg-white text-white dark:text-slate-950 font-bold text-xs shadow-2xs transition flex items-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+              className="px-3.5 py-1.5 rounded-xl btn-primary-accent font-bold text-xs shadow-2xs transition flex items-center gap-1.5 cursor-pointer"
             >
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 dark:text-emerald-600" />
+              <ShieldCheck className="w-3.5 h-3.5" />
               <span>{t('dashboard.trust.validationCenterBtn')} ({validationQueues.totalPending})</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
@@ -329,7 +330,7 @@ export function DashboardTrustAndRadarStrip({
       {syncTrust.lastSyncError && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-rose-50/90 dark:bg-rose-950/50 border border-rose-200/80 dark:border-rose-800/70 px-3 py-2 text-[11px] font-semibold text-rose-800 dark:text-rose-200"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-rose-50/90 border border-rose-200/80 px-3 py-2 text-[11px] font-semibold text-rose-800"
         >
           <span className="min-w-0 flex-1 break-words">
             {t('dashboard.trust.lastError')} {syncTrust.lastSyncError}
@@ -386,9 +387,9 @@ export function DashboardTrustAndRadarStrip({
                         ? onNavigateToCorrective?.('corrective_bt')
                         : undefined
                     }
-                    className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-bold text-[11px] transition flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1 rounded-lg bg-slate-50 hover-accent-surface text-slate-800 border border-slate-200 font-bold text-[11px] transition flex items-center gap-1 cursor-pointer"
                   >
-                    <Wrench className="w-3 h-3 text-amber-700" />
+                    <Wrench className="w-3 h-3 text-slate-500" />
                     <span>{t('dashboard.trust.correctiveBt')} ({validationRadar.pendingCorrectiveCount})</span>
                   </button>
                 )}
@@ -403,9 +404,9 @@ export function DashboardTrustAndRadarStrip({
                         ? onNavigateToPreventive?.()
                         : undefined
                     }
-                    className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 font-bold text-[11px] transition flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1 rounded-lg bg-slate-50 hover-accent-surface text-slate-800 border border-slate-200 font-bold text-[11px] transition flex items-center gap-1 cursor-pointer"
                   >
-                    <Calendar className="w-3 h-3 text-indigo-700" />
+                    <Calendar className="w-3 h-3 text-slate-500" />
                     <span>{t('dashboard.trust.preventive')} ({validationRadar.pendingPreventiveCount})</span>
                   </button>
                 )}
@@ -420,9 +421,9 @@ export function DashboardTrustAndRadarStrip({
                         ? onNavigateToSortie?.()
                         : undefined
                     }
-                    className="px-2.5 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-900 border border-teal-200 font-bold text-[11px] transition flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1 rounded-lg bg-slate-50 hover-accent-surface text-slate-800 border border-slate-200 font-bold text-[11px] transition flex items-center gap-1 cursor-pointer"
                   >
-                    <SortieEntreeIcon className="w-3 h-3 text-teal-700" />
+                    <SortieEntreeIcon className="w-3 h-3 text-slate-500" />
                     <span>{t('dashboard.trust.spareIssues')} ({validationRadar.pendingSortieCount})</span>
                   </button>
                 )}
@@ -452,15 +453,7 @@ export function DashboardTrustAndRadarStrip({
                   >
                     <div className="min-w-0 space-y-0.5">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span
-                          className={`px-1.5 py-0.2 rounded text-[9.5px] font-mono font-black ${
-                            item.claimType === 'CORRECTIVE'
-                              ? 'bg-amber-100 text-amber-900 border border-amber-200'
-                              : item.claimType === 'PREVENTIVE'
-                              ? 'bg-indigo-100 text-indigo-900 border border-indigo-200'
-                              : 'bg-teal-100 text-teal-900 border border-teal-200'
-                          }`}
-                        >
+                        <span className="px-1.5 py-0.2 rounded text-[9.5px] font-mono font-black bg-slate-200/80 text-slate-700 border border-slate-300/70">
                           {item.claimType === 'CORRECTIVE'
                             ? 'BT'
                             : item.claimType === 'PREVENTIVE'
@@ -513,4 +506,4 @@ export function DashboardTrustAndRadarStrip({
       )}
     </div>
   );
-}
+});

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 import {
   Activity,
   ArrowRight,
@@ -70,7 +70,7 @@ export interface DashboardExecutiveAndQuickNavProps {
   onNavigateToSettings?: (section?: string) => void;
 }
 
-export function DashboardExecutiveAndQuickNav({
+export const DashboardExecutiveAndQuickNav = memo(function DashboardExecutiveAndQuickNav({
   t,
   workspaceProjection,
   executiveMaintenanceSummary,
@@ -112,30 +112,32 @@ export function DashboardExecutiveAndQuickNav({
       ? Math.round((machineHealth.enService / machineHealth.total) * 100)
       : null;
   const pulseCardBase =
-    'w-full text-left bg-white dark:bg-slate-900/95 p-4 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs flex items-center justify-between gap-3 transition';
+    'w-full text-left bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs flex items-center justify-between gap-3 transition group';
+  const pulseIconBox =
+    'w-10 h-10 rounded-xl bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-600 shrink-0 group-hover-accent-icon transition-colors';
   const quickTileBase =
-    'p-3.5 rounded-xl bg-slate-50/90 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 text-left shadow-2xs hover:shadow-xs hover:-translate-y-0.5 transition-all duration-200 space-y-1.5 cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50';
+    'p-3.5 rounded-xl bg-slate-50/90 border border-slate-200/80 text-left shadow-2xs hover:shadow-xs hover:-translate-y-0.5 hover-accent-surface transition-all duration-200 space-y-1.5 cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50';
+  const quickIconBox =
+    'w-9 h-9 rounded-xl bg-white border border-slate-200/80 text-slate-600 flex items-center justify-center group-hover:scale-105 group-hover-accent-icon transition-all';
+  const quickTitleClass =
+    'font-bold text-xs text-slate-900 group-hover-accent-text transition-colors';
   const hubStepBase =
-    'p-2.5 rounded-xl bg-slate-50/80 dark:bg-slate-800/70 hover:bg-amber-50/50 dark:hover:bg-amber-950/30 border border-slate-200/90 dark:border-slate-700/80 hover:border-amber-300 dark:hover:border-amber-700/80 text-left transition-all group cursor-pointer shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50';
+    'p-2.5 rounded-xl bg-slate-50/80 hover-accent-surface border border-slate-200/90 text-left transition-all group cursor-pointer shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50';
 
   const renderPulseCard = ({
     interactive,
     onClick,
-    hoverBorderClass,
-    ringClass,
     children,
   }: {
     interactive: boolean;
     onClick?: () => void;
-    hoverBorderClass: string;
-    ringClass: string;
     children: ReactNode;
   }) =>
     interactive ? (
       <button
         type="button"
         onClick={onClick}
-        className={`${pulseCardBase} ${hoverBorderClass} cursor-pointer hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
+        className={`${pulseCardBase} hover-accent-border cursor-pointer hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50`}
       >
         {children}
       </button>
@@ -151,27 +153,29 @@ export function DashboardExecutiveAndQuickNav({
           {renderPulseCard({
             interactive: Boolean(canAccessPreventiveTab && onNavigateToPreventive),
             onClick: onNavigateToPreventive,
-            hoverBorderClass: 'hover:border-indigo-300 dark:hover:border-indigo-700',
-            ringClass: 'focus-visible:ring-indigo-500/50',
             children: (
               <>
                 <div className="space-y-1 min-w-0">
-                  <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
+                  <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-500 truncate">
                     {t('dashboard.execPulse.preventiveCompliance')}
                   </div>
                   <div className="flex items-baseline gap-2 flex-wrap">
-                    <span className="text-xl font-black font-mono tabular-nums text-indigo-700 dark:text-indigo-400">
+                    <span className="text-xl font-black font-mono tabular-nums text-slate-900 group-hover-accent-text transition-colors">
                       {formatRateDisplay(executiveMaintenanceSummary.pmComplianceRate)}
                     </span>
-                    <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                    <span className="text-[11px] font-mono tabular-nums text-slate-500">
                       ({executiveMaintenanceSummary.pmDoneCount}/{executiveMaintenanceSummary.pmTotalCount} {t('dashboard.execPulse.doneShort')})
                     </span>
                   </div>
-                  <div className="text-[10.5px] font-mono tabular-nums text-rose-700 dark:text-rose-400 font-bold">
+                  <div
+                    className={`text-[10.5px] font-mono tabular-nums font-bold ${
+                      executiveMaintenanceSummary.pmOverdueCount > 0 ? 'text-rose-600' : 'text-emerald-700'
+                    }`}
+                  >
                     {executiveMaintenanceSummary.pmOverdueCount} {t('dashboard.execPulse.overdueShort')}
                   </div>
                 </div>
-                <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/70 flex items-center justify-center text-indigo-700 dark:text-indigo-400 shrink-0">
+                <div className={pulseIconBox}>
                   <Calendar className="w-5 h-5" />
                 </div>
               </>
@@ -181,27 +185,35 @@ export function DashboardExecutiveAndQuickNav({
           {renderPulseCard({
             interactive: Boolean(canAccessCorrectiveTab && onNavigateToCorrective),
             onClick: () => onNavigateToCorrective?.('corrective'),
-            hoverBorderClass: 'hover:border-amber-300 dark:hover:border-amber-700',
-            ringClass: 'focus-visible:ring-amber-500/50',
             children: (
               <>
                 <div className="space-y-1 min-w-0">
-                  <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
+                  <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-500 truncate">
                     {t('dashboard.execPulse.activeCorrectiveLoad')}
                   </div>
                   <div className="flex items-baseline gap-2 flex-wrap">
-                    <span className="text-xl font-black font-mono tabular-nums text-amber-700 dark:text-amber-400">
+                    <span
+                      className={`text-xl font-black font-mono tabular-nums transition-colors ${
+                        executiveMaintenanceSummary.activeCorrectiveTotal > 0
+                          ? 'text-amber-700'
+                          : 'text-slate-900 group-hover-accent-text'
+                      }`}
+                    >
                       {executiveMaintenanceSummary.activeCorrectiveTotal}
                     </span>
-                    <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                    <span className="text-[11px] font-mono tabular-nums text-slate-500">
                       {t('dashboard.execPulse.openDiShort')} : {executiveMaintenanceSummary.openDiCount}
                     </span>
                   </div>
-                  <div className="text-[10.5px] font-mono tabular-nums text-emerald-700 dark:text-emerald-400 font-bold">
+                  <div
+                    className={`text-[10.5px] font-mono tabular-nums font-bold ${
+                      executiveMaintenanceSummary.liveBtCount > 0 ? 'text-emerald-700' : 'text-slate-500'
+                    }`}
+                  >
                     {executiveMaintenanceSummary.liveBtCount} {t('dashboard.execPulse.liveBtShort')}
                   </div>
                 </div>
-                <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200/80 dark:border-amber-800/70 flex items-center justify-center text-amber-700 dark:text-amber-400 shrink-0">
+                <div className={pulseIconBox}>
                   <Wrench className="w-5 h-5" />
                 </div>
               </>
@@ -211,27 +223,25 @@ export function DashboardExecutiveAndQuickNav({
           {renderPulseCard({
             interactive: Boolean(canAccessCorrectiveAnalyticsTab && onNavigateToCorrective),
             onClick: () => onNavigateToCorrective?.('corrective_analytics'),
-            hoverBorderClass: 'hover:border-purple-300 dark:hover:border-purple-700',
-            ringClass: 'focus-visible:ring-purple-500/50',
             children: (
               <>
                 <div className="space-y-1 min-w-0">
-                  <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
+                  <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-500 truncate">
                     {t('dashboard.execPulse.meanRepairTime')}
                   </div>
                   <div className="flex items-baseline gap-2 flex-wrap">
-                    <span className="text-xl font-black font-mono tabular-nums text-purple-700 dark:text-purple-400">
+                    <span className="text-xl font-black font-mono tabular-nums text-slate-900 group-hover-accent-text transition-colors">
                       {executiveMaintenanceSummary.mttrDisplay}
                     </span>
-                    <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                    <span className="text-[11px] font-mono tabular-nums text-slate-500">
                       ({executiveMaintenanceSummary.closedBtCount} {t('dashboard.execPulse.closedInterventions')})
                     </span>
                   </div>
-                  <div className="text-[10.5px] font-mono tabular-nums text-slate-500 dark:text-slate-400 font-semibold">
+                  <div className="text-[10.5px] font-mono tabular-nums text-slate-500 font-semibold">
                     {t('dashboard.execPulse.availabilityLabel')} : {formatRateDisplay(resolvedAvailabilityRate)}
                   </div>
                 </div>
-                <div className="w-10 h-10 rounded-xl bg-purple-50 dark:bg-purple-950/60 border border-purple-200/80 dark:border-purple-800/70 flex items-center justify-center text-purple-700 dark:text-purple-400 shrink-0">
+                <div className={pulseIconBox}>
                   <Activity className="w-5 h-5" />
                 </div>
               </>
@@ -241,27 +251,25 @@ export function DashboardExecutiveAndQuickNav({
           {renderPulseCard({
             interactive: Boolean(canAccessSortieTab && onNavigateToSortie),
             onClick: onNavigateToSortie,
-            hoverBorderClass: 'hover:border-teal-300 dark:hover:border-teal-700',
-            ringClass: 'focus-visible:ring-teal-500/50',
             children: (
               <>
                 <div className="space-y-1 min-w-0">
-                  <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
+                  <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-500 truncate">
                     {t('dashboard.execPulse.openLogisticsFlows')}
                   </div>
                   <div className="flex items-baseline gap-2 flex-wrap">
-                    <span className="text-xl font-black font-mono tabular-nums text-teal-700 dark:text-teal-400">
+                    <span className="text-xl font-black font-mono tabular-nums text-slate-900 group-hover-accent-text transition-colors">
                       {pendingOrdersCount + pendingExternalRepairsCount}
                     </span>
-                    <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                    <span className="text-[11px] font-mono tabular-nums text-slate-500">
                       {pendingOrdersCount} {t('dashboard.execPulse.pendingOrdersShort')}
                     </span>
                   </div>
-                  <div className="text-[10.5px] font-mono tabular-nums text-purple-700 dark:text-purple-400 font-bold">
+                  <div className="text-[10.5px] font-mono tabular-nums text-slate-500 font-semibold">
                     {pendingExternalRepairsCount} {t('dashboard.execPulse.externalRepairsShort')}
                   </div>
                 </div>
-                <div className="w-10 h-10 rounded-xl bg-teal-50 dark:bg-teal-950/60 border border-teal-200/80 dark:border-teal-800/70 flex items-center justify-center text-teal-700 dark:text-teal-400 shrink-0">
+                <div className={pulseIconBox}>
                   <Truck className="w-5 h-5" />
                 </div>
               </>
@@ -270,10 +278,10 @@ export function DashboardExecutiveAndQuickNav({
         </div>
       )}
 
-      {/* 3. Accès Rapide aux Modules GMAO */}
-      <div className="bg-white dark:bg-slate-900/95 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-4 sm:p-5 shadow-2xs space-y-3.5">
+      {/* 3. Accès Rapide aux Modules GMAO — Unified Neutral Tiles + Dynamic Accent Hover */}
+      <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-2xs space-y-3.5">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="font-extrabold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-2 tracking-tight">
+          <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2 tracking-tight">
             <Zap className="w-4 h-4 text-accent-main" />
             <span>{t('dashboard.quickNav.title')}</span>
           </h3>
@@ -284,16 +292,12 @@ export function DashboardExecutiveAndQuickNav({
 
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-3">
           {canAccessPreventiveTab && onNavigateToPreventive && (
-            <button
-              type="button"
-              onClick={onNavigateToPreventive}
-              className={`${quickTileBase} hover:bg-indigo-50/80 dark:hover:bg-indigo-950/40 hover:border-indigo-300 dark:hover:border-indigo-700`}
-            >
-              <div className="w-9 h-9 rounded-xl bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-400 flex items-center justify-center group-hover:scale-105 transition-transform">
+            <button type="button" onClick={onNavigateToPreventive} className={quickTileBase}>
+              <div className={quickIconBox}>
                 <Calendar className="w-5 h-5" />
               </div>
-              <div className="font-bold text-xs text-slate-900 dark:text-slate-100 group-hover:text-indigo-700 dark:group-hover:text-indigo-300 transition-colors">{t('dashboard.quickNav.preventiveTitle')}</div>
-              <div className="text-[10px] text-slate-500 dark:text-slate-400">{t('dashboard.quickNav.preventiveDesc')}</div>
+              <div className={quickTitleClass}>{t('dashboard.quickNav.preventiveTitle')}</div>
+              <div className="text-[10px] text-slate-500">{t('dashboard.quickNav.preventiveDesc')}</div>
             </button>
           )}
 
@@ -301,125 +305,93 @@ export function DashboardExecutiveAndQuickNav({
             <button
               type="button"
               onClick={() => onNavigateToCorrective('corrective')}
-              className={`${quickTileBase} hover:bg-amber-50/80 dark:hover:bg-amber-950/40 hover:border-amber-300 dark:hover:border-amber-700`}
+              className={quickTileBase}
             >
-              <div className="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-400 flex items-center justify-center group-hover:scale-105 transition-transform">
+              <div className={quickIconBox}>
                 <Wrench className="w-5 h-5" />
               </div>
-              <div className="font-bold text-xs text-slate-900 dark:text-slate-100 group-hover:text-amber-700 dark:group-hover:text-amber-300 transition-colors">{t('dashboard.quickNav.correctiveTitle')}</div>
-              <div className="text-[10px] text-slate-500 dark:text-slate-400">{t('dashboard.quickNav.correctiveDesc')}</div>
+              <div className={quickTitleClass}>{t('dashboard.quickNav.correctiveTitle')}</div>
+              <div className="text-[10px] text-slate-500">{t('dashboard.quickNav.correctiveDesc')}</div>
             </button>
           )}
 
           {canAccessNexusTab && onNavigateToNexus && (
-            <button
-              type="button"
-              onClick={onNavigateToNexus}
-              className={`${quickTileBase} hover:bg-cyan-50/80 dark:hover:bg-cyan-950/40 hover:border-cyan-300 dark:hover:border-cyan-700`}
-            >
-              <div className="w-9 h-9 rounded-xl bg-cyan-100 dark:bg-cyan-950/70 text-cyan-700 dark:text-cyan-400 flex items-center justify-center group-hover:scale-105 transition-transform">
+            <button type="button" onClick={onNavigateToNexus} className={quickTileBase}>
+              <div className={quickIconBox}>
                 <Network className="w-5 h-5" />
               </div>
-              <div className="font-bold text-xs text-slate-900 dark:text-slate-100 group-hover:text-cyan-700 dark:group-hover:text-cyan-300 transition-colors">{t('dashboard.quickNav.nexusTitle')}</div>
-              <div className="text-[10px] text-slate-500 dark:text-slate-400">{t('dashboard.quickNav.nexusDesc')}</div>
+              <div className={quickTitleClass}>{t('dashboard.quickNav.nexusTitle')}</div>
+              <div className="text-[10px] text-slate-500">{t('dashboard.quickNav.nexusDesc')}</div>
             </button>
           )}
 
           {canAccessStockTab && showStockWidgets && (
-            <button
-              type="button"
-              onClick={onNavigateToStock}
-              className={`${quickTileBase} hover:bg-blue-50/80 dark:hover:bg-blue-950/40 hover:border-blue-300 dark:hover:border-blue-700`}
-            >
-              <div className="w-9 h-9 rounded-xl bg-blue-100 dark:bg-blue-950/70 text-blue-700 dark:text-blue-400 flex items-center justify-center group-hover:scale-105 transition-transform">
+            <button type="button" onClick={onNavigateToStock} className={quickTileBase}>
+              <div className={quickIconBox}>
                 <Package className="w-5 h-5" />
               </div>
-              <div className="font-bold text-xs text-slate-900 dark:text-slate-100 group-hover:text-blue-700 dark:group-hover:text-blue-300 transition-colors">{t('dashboard.quickNav.stockTitle')}</div>
-              <div className="text-[10px] text-slate-500 dark:text-slate-400">{t('dashboard.quickNav.stockDesc')}</div>
+              <div className={quickTitleClass}>{t('dashboard.quickNav.stockTitle')}</div>
+              <div className="text-[10px] text-slate-500">{t('dashboard.quickNav.stockDesc')}</div>
             </button>
           )}
 
           {canAccessSortieTab && (
-            <button
-              type="button"
-              onClick={onNavigateToSortie}
-              className={`${quickTileBase} hover:bg-emerald-50/80 dark:hover:bg-emerald-950/40 hover:border-emerald-300 dark:hover:border-emerald-700`}
-            >
-              <div className="w-9 h-9 rounded-xl bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-400 flex items-center justify-center group-hover:scale-105 transition-transform">
+            <button type="button" onClick={onNavigateToSortie} className={quickTileBase}>
+              <div className={quickIconBox}>
                 <SortieEntreeIcon className="w-5 h-5" />
               </div>
-              <div className="font-bold text-xs text-slate-900 dark:text-slate-100 group-hover:text-emerald-700 dark:group-hover:text-emerald-300 transition-colors">{t('dashboard.quickNav.movementsTitle')}</div>
-              <div className="text-[10px] text-slate-500 dark:text-slate-400">{t('dashboard.quickNav.movementsDesc')}</div>
+              <div className={quickTitleClass}>{t('dashboard.quickNav.movementsTitle')}</div>
+              <div className="text-[10px] text-slate-500">{t('dashboard.quickNav.movementsDesc')}</div>
             </button>
           )}
 
           {canAccessMachinesTab && (
-            <button
-              type="button"
-              onClick={onNavigateToMachines}
-              className={`${quickTileBase} hover:bg-purple-50/80 dark:hover:bg-purple-950/40 hover:border-purple-300 dark:hover:border-purple-700`}
-            >
-              <div className="w-9 h-9 rounded-xl bg-purple-100 dark:bg-purple-950/70 text-purple-700 dark:text-purple-400 flex items-center justify-center group-hover:scale-105 transition-transform">
+            <button type="button" onClick={onNavigateToMachines} className={quickTileBase}>
+              <div className={quickIconBox}>
                 <Factory className="w-5 h-5" />
               </div>
-              <div className="font-bold text-xs text-slate-900 dark:text-slate-100 group-hover:text-purple-700 dark:group-hover:text-purple-300 transition-colors">{t('dashboard.quickNav.machinesTitle')}</div>
-              <div className="text-[10px] text-slate-500 dark:text-slate-400">{t('dashboard.quickNav.machinesDesc')}</div>
+              <div className={quickTitleClass}>{t('dashboard.quickNav.machinesTitle')}</div>
+              <div className="text-[10px] text-slate-500">{t('dashboard.quickNav.machinesDesc')}</div>
             </button>
           )}
 
           {canAccessEntrepotTab && (
-            <button
-              type="button"
-              onClick={onNavigateToWarehouse}
-              className={`${quickTileBase} hover:bg-teal-50/80 dark:hover:bg-teal-950/40 hover:border-teal-300 dark:hover:border-teal-700`}
-            >
-              <div className="w-9 h-9 rounded-xl bg-teal-100 dark:bg-teal-950/70 text-teal-700 dark:text-teal-400 flex items-center justify-center group-hover:scale-105 transition-transform">
+            <button type="button" onClick={onNavigateToWarehouse} className={quickTileBase}>
+              <div className={quickIconBox}>
                 <Warehouse className="w-5 h-5" />
               </div>
-              <div className="font-bold text-xs text-slate-900 dark:text-slate-100 group-hover:text-teal-700 dark:group-hover:text-teal-300 transition-colors">{t('dashboard.quickNav.warehouseTitle')}</div>
-              <div className="text-[10px] text-slate-500 dark:text-slate-400">{t('dashboard.quickNav.warehouseDesc')}</div>
+              <div className={quickTitleClass}>{t('dashboard.quickNav.warehouseTitle')}</div>
+              <div className="text-[10px] text-slate-500">{t('dashboard.quickNav.warehouseDesc')}</div>
             </button>
           )}
 
           {canAccessZonesTab && (
-            <button
-              type="button"
-              onClick={onNavigateToZones}
-              className={`${quickTileBase} hover:bg-amber-50/80 dark:hover:bg-amber-950/40 hover:border-amber-300 dark:hover:border-amber-700`}
-            >
-              <div className="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-400 flex items-center justify-center group-hover:scale-105 transition-transform">
+            <button type="button" onClick={onNavigateToZones} className={quickTileBase}>
+              <div className={quickIconBox}>
                 <Layers className="w-5 h-5" />
               </div>
-              <div className="font-bold text-xs text-slate-900 dark:text-slate-100 group-hover:text-amber-700 dark:group-hover:text-amber-300 transition-colors">{t('dashboard.quickNav.zonesTitle')}</div>
-              <div className="text-[10px] text-slate-500 dark:text-slate-400">{t('dashboard.quickNav.zonesDesc')}</div>
+              <div className={quickTitleClass}>{t('dashboard.quickNav.zonesTitle')}</div>
+              <div className="text-[10px] text-slate-500">{t('dashboard.quickNav.zonesDesc')}</div>
             </button>
           )}
 
           {canAccessUsersTab && showTeamManagementNav && (
-            <button
-              type="button"
-              onClick={onNavigateToUsers}
-              className={`${quickTileBase} hover:bg-indigo-50/80 dark:hover:bg-indigo-950/40 hover:border-indigo-300 dark:hover:border-indigo-700`}
-            >
-              <div className="w-9 h-9 rounded-xl bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-400 flex items-center justify-center group-hover:scale-105 transition-transform">
+            <button type="button" onClick={onNavigateToUsers} className={quickTileBase}>
+              <div className={quickIconBox}>
                 <UserCheck className="w-5 h-5" />
               </div>
-              <div className="font-bold text-xs text-slate-900 dark:text-slate-100 group-hover:text-indigo-700 dark:group-hover:text-indigo-300 transition-colors">{t('dashboard.quickNav.usersTitle')}</div>
-              <div className="text-[10px] text-slate-500 dark:text-slate-400">{t('dashboard.quickNav.usersDesc')}</div>
+              <div className={quickTitleClass}>{t('dashboard.quickNav.usersTitle')}</div>
+              <div className="text-[10px] text-slate-500">{t('dashboard.quickNav.usersDesc')}</div>
             </button>
           )}
 
           {canAccessSettingsTab && showStockWidgets && (
-            <button
-              type="button"
-              onClick={() => onNavigateToSettings?.()}
-              className={`${quickTileBase} hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600`}
-            >
-              <div className="w-9 h-9 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center group-hover:scale-105 transition-transform">
+            <button type="button" onClick={() => onNavigateToSettings?.()} className={quickTileBase}>
+              <div className={quickIconBox}>
                 <FileSpreadsheet className="w-5 h-5" />
               </div>
-              <div className="font-bold text-xs text-slate-900 dark:text-slate-100 group-hover:text-slate-950 dark:group-hover:text-white transition-colors">{t('dashboard.quickNav.excelTwinTitle')}</div>
-              <div className="text-[10px] text-slate-500 dark:text-slate-400">{t('dashboard.quickNav.excelTwinDesc')}</div>
+              <div className={quickTitleClass}>{t('dashboard.quickNav.excelTwinTitle')}</div>
+              <div className="text-[10px] text-slate-500">{t('dashboard.quickNav.excelTwinDesc')}</div>
             </button>
           )}
         </div>
@@ -427,25 +399,25 @@ export function DashboardExecutiveAndQuickNav({
 
       {/* 3.5 Hub Maintenance Corrective Industrielle Nexus */}
       {canAccessCorrectiveTab && (
-        <div className="bg-white dark:bg-slate-900/95 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs p-4 sm:p-5 space-y-3.5 relative overflow-hidden">
+        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4 sm:p-5 space-y-3.5 relative overflow-hidden">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="flex items-start sm:items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200/90 dark:border-amber-800/70 flex items-center justify-center text-amber-700 dark:text-amber-400 shrink-0 shadow-2xs">
+              <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0 shadow-2xs">
                 <Wrench className="w-5 h-5" />
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-slate-100 tracking-tight">
+                  <h2 className="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight">
                     {t('dashboard.correctiveHub.title')}
                   </h2>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 border border-amber-200/80 dark:border-amber-800/70 tracking-wider font-mono">
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-slate-100 text-slate-700 border border-slate-200/80 tracking-wider font-mono">
                     {t('dashboard.correctiveHub.dedicatedBadge')}
                   </span>
-                  <span className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400 font-mono">
+                  <span className="text-[10.5px] font-semibold text-slate-500 font-mono">
                     · {t('dashboard.correctiveHub.subSectionsBadge')}
                   </span>
                 </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 max-w-3xl leading-relaxed">
+                <p className="text-xs text-slate-500 mt-0.5 max-w-3xl leading-relaxed">
                   {t('dashboard.correctiveHub.description')}
                 </p>
               </div>
@@ -455,7 +427,7 @@ export function DashboardExecutiveAndQuickNav({
               <button
                 type="button"
                 onClick={() => onNavigateToCorrective?.('corrective')}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 shadow-2xs transition-all flex items-center gap-2 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/60"
+                className="px-4 py-2 rounded-xl text-xs font-bold btn-primary-accent shadow-2xs transition-all flex items-center gap-2 cursor-pointer"
               >
                 <Wrench className="w-3.5 h-3.5" />
                 <span>{t('dashboard.correctiveHub.openBtn')}</span>
@@ -464,17 +436,23 @@ export function DashboardExecutiveAndQuickNav({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-3 border-t border-slate-100">
             {canAccessCorrectiveDiTab && (
               <button
                 type="button"
                 onClick={() => onNavigateToCorrective?.('corrective_di')}
                 className={hubStepBase}
               >
-                <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase font-mono">{t('dashboard.correctiveHub.step1Title')}</div>
-                <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100 group-hover:text-amber-700 dark:group-hover:text-amber-300 flex items-center justify-between gap-1.5 mt-1">
+                <div className="text-[10px] font-bold text-slate-400 uppercase font-mono">{t('dashboard.correctiveHub.step1Title')}</div>
+                <div className="text-xs font-extrabold text-slate-800 group-hover-accent-text flex items-center justify-between gap-1.5 mt-1 transition-colors">
                   <span className="truncate">{t('dashboard.correctiveHub.step1Sub')}</span>
-                  <span className="text-[11px] font-mono tabular-nums font-bold px-1.5 py-0.2 rounded bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/70 shrink-0">
+                  <span
+                    className={`text-[11px] font-mono tabular-nums font-bold px-1.5 py-0.2 rounded border shrink-0 ${
+                      executiveMaintenanceSummary.openDiCount > 0
+                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                        : 'bg-white text-slate-600 border-slate-200'
+                    }`}
+                  >
                     {executiveMaintenanceSummary.openDiCount}
                   </span>
                 </div>
@@ -487,10 +465,10 @@ export function DashboardExecutiveAndQuickNav({
                 onClick={() => onNavigateToCorrective?.('corrective_bt')}
                 className={hubStepBase}
               >
-                <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase font-mono">{t('dashboard.correctiveHub.step2Title')}</div>
-                <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100 group-hover:text-amber-700 dark:group-hover:text-amber-300 flex items-center justify-between gap-1.5 mt-1">
+                <div className="text-[10px] font-bold text-slate-400 uppercase font-mono">{t('dashboard.correctiveHub.step2Title')}</div>
+                <div className="text-xs font-extrabold text-slate-800 group-hover-accent-text flex items-center justify-between gap-1.5 mt-1 transition-colors">
                   <span className="truncate">{t('dashboard.correctiveHub.step2Sub')}</span>
-                  <span className="text-[11px] font-mono tabular-nums font-bold px-1.5 py-0.2 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/70 shrink-0">
+                  <span className="text-[11px] font-mono tabular-nums font-bold px-1.5 py-0.2 rounded bg-white text-slate-700 border border-slate-200 shrink-0">
                     {executiveMaintenanceSummary.plannedBtCount}
                   </span>
                 </div>
@@ -503,10 +481,16 @@ export function DashboardExecutiveAndQuickNav({
                 onClick={() => onNavigateToCorrective?.('corrective_live')}
                 className={hubStepBase}
               >
-                <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase font-mono">{t('dashboard.correctiveHub.step3Title')}</div>
-                <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100 group-hover:text-amber-700 dark:group-hover:text-amber-300 flex items-center justify-between gap-1.5 mt-1">
+                <div className="text-[10px] font-bold text-slate-400 uppercase font-mono">{t('dashboard.correctiveHub.step3Title')}</div>
+                <div className="text-xs font-extrabold text-slate-800 group-hover-accent-text flex items-center justify-between gap-1.5 mt-1 transition-colors">
                   <span className="truncate">{t('dashboard.correctiveHub.step3Sub')}</span>
-                  <span className="text-[11px] font-mono tabular-nums font-bold px-1.5 py-0.2 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70 shrink-0">
+                  <span
+                    className={`text-[11px] font-mono tabular-nums font-bold px-1.5 py-0.2 rounded border shrink-0 ${
+                      executiveMaintenanceSummary.liveBtCount > 0
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : 'bg-white text-slate-600 border-slate-200'
+                    }`}
+                  >
                     {executiveMaintenanceSummary.liveBtCount} {t('dashboard.tech.inProgress')}
                   </span>
                 </div>
@@ -519,10 +503,10 @@ export function DashboardExecutiveAndQuickNav({
                 onClick={() => onNavigateToCorrective?.('corrective_cloture')}
                 className={hubStepBase}
               >
-                <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase font-mono">{t('dashboard.correctiveHub.step4Title')}</div>
-                <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100 group-hover:text-amber-700 dark:group-hover:text-amber-300 flex items-center justify-between gap-1.5 mt-1">
+                <div className="text-[10px] font-bold text-slate-400 uppercase font-mono">{t('dashboard.correctiveHub.step4Title')}</div>
+                <div className="text-xs font-extrabold text-slate-800 group-hover-accent-text flex items-center justify-between gap-1.5 mt-1 transition-colors">
                   <span className="truncate">{t('dashboard.correctiveHub.step4Sub')}</span>
-                  <span className="text-[11px] font-mono tabular-nums font-bold px-1.5 py-0.2 rounded bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 shrink-0">
+                  <span className="text-[11px] font-mono tabular-nums font-bold px-1.5 py-0.2 rounded bg-white text-slate-700 border border-slate-200 shrink-0">
                     {executiveMaintenanceSummary.closedBtCount}
                   </span>
                 </div>
@@ -535,10 +519,10 @@ export function DashboardExecutiveAndQuickNav({
                 onClick={() => onNavigateToCorrective?.('corrective_analytics')}
                 className={hubStepBase}
               >
-                <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase font-mono">{t('dashboard.correctiveHub.step5Title')}</div>
-                <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100 group-hover:text-amber-700 dark:group-hover:text-amber-300 flex items-center justify-between gap-1.5 mt-1">
+                <div className="text-[10px] font-bold text-slate-400 uppercase font-mono">{t('dashboard.correctiveHub.step5Title')}</div>
+                <div className="text-xs font-extrabold text-slate-800 group-hover-accent-text flex items-center justify-between gap-1.5 mt-1 transition-colors">
                   <span className="truncate">{t('dashboard.correctiveHub.step5Sub')}</span>
-                  <span className="text-[11px] font-mono font-bold px-1.5 py-0.2 rounded bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800/70 shrink-0">
+                  <span className="text-[11px] font-mono font-bold px-1.5 py-0.2 rounded bg-white text-slate-700 border border-slate-200 shrink-0">
                     MTTR
                   </span>
                 </div>
@@ -549,4 +533,4 @@ export function DashboardExecutiveAndQuickNav({
       )}
     </>
   );
-}
+});

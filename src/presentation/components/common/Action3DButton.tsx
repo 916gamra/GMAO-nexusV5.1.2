@@ -113,6 +113,16 @@ export default function Action3DButton({
       iconText: 'text-accent-main group-hover:text-accent-dark',
       glow: 'hover:shadow-[0_8px_20px_-3px_rgba(var(--color-accent-rgb),0.3),0_3px_8px_-2px_rgba(var(--color-accent-rgb),0.15)]',
       solidBg: 'bg-accent-main hover:bg-accent-hover text-white border-accent-subtle shadow-xs',
+      extraClass: 'action3d-neutral',
+    },
+    neutral: {
+      border: 'border-slate-200/90',
+      bgHover: '',
+      text: 'text-slate-600 dark:text-zinc-300',
+      iconText: 'text-slate-600 dark:text-zinc-300',
+      glow: '',
+      solidBg: 'bg-accent-main hover:bg-accent-hover text-white border-accent-subtle shadow-xs',
+      extraClass: 'action3d-neutral',
     },
   };
   colorThemes.warning = colorThemes.amber;
@@ -124,19 +134,20 @@ export default function Action3DButton({
   const base3DStyles = `
     group relative inline-flex items-center justify-center font-bold transition-all duration-300 ease-out
     shadow-[0_6px_16px_-3px_rgba(15,23,42,0.12),0_2px_6px_-1px_rgba(15,23,42,0.06),inset_0_1px_1px_rgba(255,255,255,0.92)]
-    hover:-translate-y-1 ${theme.glow}
+    hover:-translate-y-0.5 ${theme.glow}
     active:translate-y-0.5 active:scale-95 active:shadow-[inset_0_2px_4px_rgba(0,0,0,0.15)]
+    focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60
     disabled:opacity-50 disabled:pointer-events-none cursor-pointer select-none
   `;
 
   let variantStyles = '';
 
   if (variant === 'circle') {
-    variantStyles = `w-10 sm:w-11 h-10 sm:h-11 rounded-full bg-white border ${theme.border} ${theme.bgHover} ${theme.text} shrink-0`;
+    variantStyles = `action3d-surface w-10 sm:w-11 h-10 sm:h-11 rounded-full bg-white border ${theme.border} ${theme.bgHover} ${theme.text} ${theme.extraClass || ''} shrink-0`;
   } else if (variant === 'pill') {
-    variantStyles = `px-4 py-2 rounded-full bg-white border text-xs gap-2 ${theme.border} ${theme.bgHover} ${theme.text} shadow-[0_1px_2px_rgba(15,23,42,0.06)] hover:shadow-[0_3px_8px_-2px_rgba(15,23,42,0.10)] shrink-0`;
+    variantStyles = `action3d-surface px-4 py-2 rounded-full bg-white border text-xs gap-2 ${theme.border} ${theme.bgHover} ${theme.text} ${theme.extraClass || ''} shadow-[0_1px_2px_rgba(15,23,42,0.06)] hover:shadow-[0_3px_8px_-2px_rgba(15,23,42,0.10)] shrink-0`;
   } else if (variant === 'square') {
-    variantStyles = `px-4 py-2.5 rounded-xl border text-xs gap-2 ${theme.border} ${theme.bgHover} ${theme.text} shrink-0`;
+    variantStyles = `action3d-surface px-4 py-2.5 rounded-xl bg-white border text-xs gap-2 ${theme.border} ${theme.bgHover} ${theme.text} ${theme.extraClass || ''} shrink-0`;
   } else if (variant === 'solid') {
     variantStyles = `px-4 py-2 rounded-full text-xs gap-2 border shadow-[0_1px_2px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.12)] ${theme.solidBg} shrink-0`;
   }
@@ -155,12 +166,12 @@ export default function Action3DButton({
         <div className="relative inline-flex items-center justify-center shrink-0">
           <Icon className={`w-5 h-5 transition-transform duration-300 group-hover:scale-110 shrink-0 ${variant === 'solid' ? 'text-white' : theme.iconText}`} />
           {showAddBadge && (
-            <span className="absolute -top-1.5 -right-2 bg-accent-main text-white rounded-full w-4 h-4 flex items-center justify-center text-[10px] font-black shadow-[0_2px_6px_rgba(0,0,0,0.22)] ring-2 ring-white transform scale-95 group-hover:scale-110 transition-transform">
+            <span className="absolute -top-1.5 -right-2 bg-accent-main text-white rounded-full w-4 h-4 flex items-center justify-center text-[10px] font-black shadow-[0_2px_6px_rgba(0,0,0,0.22)] ring-2 ring-white dark:ring-[#131317] transform scale-95 group-hover:scale-110 transition-transform">
               +
             </span>
           )}
           {typeof badgeCount === 'number' && badgeCount > 0 && (
-            <span className="absolute -top-2 -right-2.5 bg-amber-600 text-white rounded-full min-w-[16px] h-4 px-1 flex items-center justify-center text-[9px] font-black shadow-[0_2px_6px_rgba(0,0,0,0.22)] ring-2 ring-white transform scale-95 group-hover:scale-110 transition-transform">
+            <span className="absolute -top-2 -right-2.5 bg-amber-600 text-white rounded-full min-w-[16px] h-4 px-1 flex items-center justify-center text-[9px] font-black shadow-[0_2px_6px_rgba(0,0,0,0.22)] ring-2 ring-white dark:ring-[#131317] transform scale-95 group-hover:scale-110 transition-transform">
               {badgeCount > 99 ? '99+' : badgeCount}
             </span>
           )}

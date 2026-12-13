@@ -17,6 +17,7 @@ import { DashboardHeaderBanner } from './components/DashboardHeaderBanner';
 import { DashboardTrustAndRadarStrip } from './components/DashboardTrustAndRadarStrip';
 import { DashboardExecutiveAndQuickNav } from './components/DashboardExecutiveAndQuickNav';
 import { DashboardWatchlistAndFeed } from './components/DashboardWatchlistAndFeed';
+import { DashboardSectionErrorBoundary } from './components/DashboardSectionErrorBoundary';
 import {
   useDashboardController,
   type DashboardViewProps,
@@ -63,8 +64,8 @@ export default function DashboardView(props: DashboardViewProps) {
         canAccessCorrectiveDiTab={ctrl.canAccessCorrectiveDiTab}
         canAccessSortieTab={ctrl.canAccessSortieTab}
         canAccessNexusTab={ctrl.canAccessNexusTab}
-        onToggleOnboarding={() => ctrl.setForceShowOnboarding((prev) => !prev)}
-        onOpenFormulas={() => ctrl.setShowFormulasModal(true)}
+        onToggleOnboarding={ctrl.handleToggleOnboarding}
+        onOpenFormulas={ctrl.handleOpenFormulas}
         onOpenNewOrder={ctrl.handleOpenNewOrder}
         onNavigateToPreventive={onNavigateToPreventive}
         onNavigateToCorrective={onNavigateToCorrective}
@@ -74,14 +75,16 @@ export default function DashboardView(props: DashboardViewProps) {
       />
 
       {ctrl.isTechUser ? (
-        <TechnicianDashboardPanel
-          techScope={ctrl.techScope}
-          correctiveInterventions={ctrl.correctiveInterventions}
-          onNavigateToPreventive={onNavigateToPreventive}
-          onNavigateToCorrective={onNavigateToCorrective}
-          onNavigateToSortie={onNavigateToSortie}
-          t={ctrl.t}
-        />
+        <DashboardSectionErrorBoundary sectionName="Espace Technicien">
+          <TechnicianDashboardPanel
+            techScope={ctrl.techScope}
+            correctiveInterventions={ctrl.correctiveInterventions}
+            onNavigateToPreventive={onNavigateToPreventive}
+            onNavigateToCorrective={onNavigateToCorrective}
+            onNavigateToSortie={onNavigateToSortie}
+            t={ctrl.t}
+          />
+        </DashboardSectionErrorBoundary>
       ) : (
         <div className="space-y-5">
           {ctrl.canManageSettings && (
@@ -95,34 +98,36 @@ export default function DashboardView(props: DashboardViewProps) {
               onNavigateToGuide={ctrl.canAccessGuideTab ? onNavigateToGuide : undefined}
               showToast={showToast}
               forceOpen={ctrl.forceShowOnboarding}
-              onCloseForceOpen={() => ctrl.setForceShowOnboarding(false)}
+              onCloseForceOpen={ctrl.handleCloseOnboarding}
             />
           )}
 
-          <DashboardTrustAndRadarStrip
-            t={ctrl.t}
-            workspaceProjection={ctrl.workspaceProjection}
-            syncTrust={ctrl.syncTrust}
-            isSyncBusy={ctrl.isSyncBusy}
-            canSyncLan={ctrl.canSyncLan}
-            canAccessSettingsTab={ctrl.canAccessSettingsTab}
-            canAccessValidationCenterTab={ctrl.canAccessValidationCenterTab}
-            canAccessCorrectiveBtTab={ctrl.canAccessCorrectiveBtTab}
-            canAccessPreventiveTab={ctrl.canAccessPreventiveTab}
-            canAccessSortieTab={ctrl.canAccessSortieTab}
-            referentialAudit={ctrl.referentialAudit}
-            validationQueues={ctrl.validationQueues}
-            validationRadar={ctrl.validationRadar}
-            isRadarExpanded={ctrl.isRadarExpanded}
-            onToggleRadar={() => ctrl.setIsRadarExpanded((prev) => !prev)}
-            onOpenConflictModal={() => ctrl.setShowConflictModal(true)}
-            onQuickLanMerge={ctrl.handleQuickLanMerge}
-            onNavigateToSettings={onNavigateToSettings}
-            onNavigateToValidationCenter={onNavigateToValidationCenter}
-            onNavigateToCorrective={onNavigateToCorrective}
-            onNavigateToPreventive={onNavigateToPreventive}
-            onNavigateToSortie={onNavigateToSortie}
-          />
+          <DashboardSectionErrorBoundary sectionName="Gouvernance & Synchronisation">
+            <DashboardTrustAndRadarStrip
+              t={ctrl.t}
+              workspaceProjection={ctrl.workspaceProjection}
+              syncTrust={ctrl.syncTrust}
+              isSyncBusy={ctrl.isSyncBusy}
+              canSyncLan={ctrl.canSyncLan}
+              canAccessSettingsTab={ctrl.canAccessSettingsTab}
+              canAccessValidationCenterTab={ctrl.canAccessValidationCenterTab}
+              canAccessCorrectiveBtTab={ctrl.canAccessCorrectiveBtTab}
+              canAccessPreventiveTab={ctrl.canAccessPreventiveTab}
+              canAccessSortieTab={ctrl.canAccessSortieTab}
+              referentialAudit={ctrl.referentialAudit}
+              validationQueues={ctrl.validationQueues}
+              validationRadar={ctrl.validationRadar}
+              isRadarExpanded={ctrl.isRadarExpanded}
+              onToggleRadar={ctrl.handleToggleRadar}
+              onOpenConflictModal={ctrl.handleOpenConflictModal}
+              onQuickLanMerge={ctrl.handleQuickLanMerge}
+              onNavigateToSettings={onNavigateToSettings}
+              onNavigateToValidationCenter={onNavigateToValidationCenter}
+              onNavigateToCorrective={onNavigateToCorrective}
+              onNavigateToPreventive={onNavigateToPreventive}
+              onNavigateToSortie={onNavigateToSortie}
+            />
+          </DashboardSectionErrorBoundary>
 
           <ServerSyncConflictModal
             isOpen={ctrl.canSyncLan && ctrl.showConflictModal && Boolean(ctrl.syncTrust.unresolvedConflict)}
@@ -130,115 +135,123 @@ export default function DashboardView(props: DashboardViewProps) {
             onSmartMerge={ctrl.handleQuickLanMerge}
             onForcePushLocal={ctrl.handleForcePushConflict}
             onForcePullServer={ctrl.handleForcePullConflict}
-            onCancel={() => ctrl.setShowConflictModal(false)}
+            onCancel={ctrl.handleCloseConflictModal}
             isProcessing={ctrl.isSyncBusy}
           />
 
-          <DashboardKPIs
-            stockKPIs={ctrl.stockKPIs}
-            types={ctrl.types}
-            machineHealth={ctrl.machineHealth}
-            workspaceProjection={ctrl.workspaceProjection}
-            executiveMaintenanceSummary={ctrl.executiveMaintenanceSummary}
-            pendingExternalRepairsCount={ctrl.pendingExternalRepairs.length}
-            overdueRepairsCount={ctrl.overdueRepairs.length}
-            totalSortieQty={ctrl.actionStats.totalSortieQty}
-            onNavigateToStock={ctrl.canAccessStockTab ? onNavigateToStock : undefined}
-            onNavigateToMachines={ctrl.canAccessMachinesTab ? onNavigateToMachines : undefined}
-            onNavigateToPreventive={ctrl.canAccessPreventiveTab ? onNavigateToPreventive : undefined}
-            onNavigateToCorrective={ctrl.canAccessCorrectiveTab ? onNavigateToCorrective : undefined}
-            onNavigateToSortie={ctrl.canAccessSortieTab ? onNavigateToSortie : undefined}
-          />
+          <DashboardSectionErrorBoundary sectionName="Indicateurs & Navigation">
+            <DashboardKPIs
+              stockKPIs={ctrl.stockKPIs}
+              types={ctrl.types}
+              machineHealth={ctrl.machineHealth}
+              workspaceProjection={ctrl.workspaceProjection}
+              executiveMaintenanceSummary={ctrl.executiveMaintenanceSummary}
+              pendingExternalRepairsCount={ctrl.pendingExternalRepairs.length}
+              overdueRepairsCount={ctrl.overdueRepairs.length}
+              totalSortieQty={ctrl.actionStats.totalSortieQty}
+              onNavigateToStock={ctrl.canAccessStockTab ? onNavigateToStock : undefined}
+              onNavigateToMachines={ctrl.canAccessMachinesTab ? onNavigateToMachines : undefined}
+              onNavigateToPreventive={ctrl.canAccessPreventiveTab ? onNavigateToPreventive : undefined}
+              onNavigateToCorrective={ctrl.canAccessCorrectiveTab ? onNavigateToCorrective : undefined}
+              onNavigateToSortie={ctrl.canAccessSortieTab ? onNavigateToSortie : undefined}
+            />
 
-          <DashboardExecutiveAndQuickNav
-            t={ctrl.t}
-            workspaceProjection={ctrl.workspaceProjection}
-            executiveMaintenanceSummary={ctrl.executiveMaintenanceSummary}
-            machineHealth={ctrl.machineHealth}
-            pendingOrdersCount={ctrl.pendingOrders.length}
-            pendingExternalRepairsCount={ctrl.pendingExternalRepairs.length}
-            canAccessPreventiveTab={ctrl.canAccessPreventiveTab}
-            canAccessCorrectiveTab={ctrl.canAccessCorrectiveTab}
-            canAccessCorrectiveDiTab={ctrl.canAccessCorrectiveDiTab}
-            canAccessCorrectiveBtTab={ctrl.canAccessCorrectiveBtTab}
-            canAccessCorrectiveLiveTab={ctrl.canAccessCorrectiveLiveTab}
-            canAccessCorrectiveClotureTab={ctrl.canAccessCorrectiveClotureTab}
-            canAccessCorrectiveAnalyticsTab={ctrl.canAccessCorrectiveAnalyticsTab}
-            canAccessSortieTab={ctrl.canAccessSortieTab}
-            canAccessStockTab={ctrl.canAccessStockTab}
-            canAccessMachinesTab={ctrl.canAccessMachinesTab}
-            canAccessEntrepotTab={ctrl.canAccessEntrepotTab}
-            canAccessZonesTab={ctrl.canAccessZonesTab}
-            canAccessUsersTab={ctrl.canAccessUsersTab}
-            canAccessSettingsTab={ctrl.canAccessSettingsTab}
-            canAccessNexusTab={ctrl.canAccessNexusTab}
-            onNavigateToPreventive={onNavigateToPreventive}
-            onNavigateToCorrective={onNavigateToCorrective}
-            onNavigateToNexus={onNavigateToNexus}
-            onNavigateToSortie={onNavigateToSortie}
-            onNavigateToStock={onNavigateToStock}
-            onNavigateToMachines={onNavigateToMachines}
-            onNavigateToWarehouse={onNavigateToWarehouse}
-            onNavigateToZones={onNavigateToZones}
-            onNavigateToUsers={onNavigateToUsers}
-            onNavigateToSettings={onNavigateToSettings}
-          />
+            <DashboardExecutiveAndQuickNav
+              t={ctrl.t}
+              workspaceProjection={ctrl.workspaceProjection}
+              executiveMaintenanceSummary={ctrl.executiveMaintenanceSummary}
+              machineHealth={ctrl.machineHealth}
+              pendingOrdersCount={ctrl.pendingOrders.length}
+              pendingExternalRepairsCount={ctrl.pendingExternalRepairs.length}
+              canAccessPreventiveTab={ctrl.canAccessPreventiveTab}
+              canAccessCorrectiveTab={ctrl.canAccessCorrectiveTab}
+              canAccessCorrectiveDiTab={ctrl.canAccessCorrectiveDiTab}
+              canAccessCorrectiveBtTab={ctrl.canAccessCorrectiveBtTab}
+              canAccessCorrectiveLiveTab={ctrl.canAccessCorrectiveLiveTab}
+              canAccessCorrectiveClotureTab={ctrl.canAccessCorrectiveClotureTab}
+              canAccessCorrectiveAnalyticsTab={ctrl.canAccessCorrectiveAnalyticsTab}
+              canAccessSortieTab={ctrl.canAccessSortieTab}
+              canAccessStockTab={ctrl.canAccessStockTab}
+              canAccessMachinesTab={ctrl.canAccessMachinesTab}
+              canAccessEntrepotTab={ctrl.canAccessEntrepotTab}
+              canAccessZonesTab={ctrl.canAccessZonesTab}
+              canAccessUsersTab={ctrl.canAccessUsersTab}
+              canAccessSettingsTab={ctrl.canAccessSettingsTab}
+              canAccessNexusTab={ctrl.canAccessNexusTab}
+              onNavigateToPreventive={onNavigateToPreventive}
+              onNavigateToCorrective={onNavigateToCorrective}
+              onNavigateToNexus={onNavigateToNexus}
+              onNavigateToSortie={onNavigateToSortie}
+              onNavigateToStock={onNavigateToStock}
+              onNavigateToMachines={onNavigateToMachines}
+              onNavigateToWarehouse={onNavigateToWarehouse}
+              onNavigateToZones={onNavigateToZones}
+              onNavigateToUsers={onNavigateToUsers}
+              onNavigateToSettings={onNavigateToSettings}
+            />
+          </DashboardSectionErrorBoundary>
 
-          <DashboardWatchlistAndFeed
-            t={ctrl.t}
-            workspaceProjection={ctrl.workspaceProjection}
-            fieldPriorities={ctrl.fieldPriorities}
-            recentFieldActivities={ctrl.recentFieldActivities}
-            alertAndRuptureItems={ctrl.alertAndRuptureItems}
-            isWatchlistReady={ctrl.isWatchlistReady}
-            mouvements={ctrl.mouvements}
-            stockItems={ctrl.stockItems}
-            isReadOnlyUser={ctrl.isReadOnlyUser}
-            canCreateMovement={ctrl.canCreateMovement}
-            canAccessStockTab={ctrl.canAccessStockTab}
-            canAccessSortieTab={ctrl.canAccessSortieTab}
-            canAccessPreventiveTab={ctrl.canAccessPreventiveTab}
-            canAccessCorrectiveTab={ctrl.canAccessCorrectiveTab}
-            onNavigateToStock={onNavigateToStock}
-            onNavigateToSortie={onNavigateToSortie}
-            onNavigateToPreventive={onNavigateToPreventive}
-            onNavigateToCorrective={onNavigateToCorrective}
-            onOpenOrderForArticle={ctrl.handleOpenOrderForArticle}
-            onQuickSortie={onQuickSortie}
-          />
+          <DashboardSectionErrorBoundary sectionName="Alertes Stock & Flux">
+            <DashboardWatchlistAndFeed
+              t={ctrl.t}
+              workspaceProjection={ctrl.workspaceProjection}
+              fieldPriorities={ctrl.fieldPriorities}
+              recentFieldActivities={ctrl.recentFieldActivities}
+              alertAndRuptureItems={ctrl.alertAndRuptureItems}
+              isWatchlistReady={ctrl.isWatchlistReady}
+              mouvements={ctrl.mouvements}
+              stockItems={ctrl.stockItems}
+              stockByRefMap={ctrl.stockByRefMap}
+              isReadOnlyUser={ctrl.isReadOnlyUser}
+              canCreateMovement={ctrl.canCreateMovement}
+              canAccessStockTab={ctrl.canAccessStockTab}
+              canAccessSortieTab={ctrl.canAccessSortieTab}
+              canAccessPreventiveTab={ctrl.canAccessPreventiveTab}
+              canAccessCorrectiveTab={ctrl.canAccessCorrectiveTab}
+              onNavigateToStock={onNavigateToStock}
+              onNavigateToSortie={onNavigateToSortie}
+              onNavigateToPreventive={onNavigateToPreventive}
+              onNavigateToCorrective={onNavigateToCorrective}
+              onOpenOrderForArticle={ctrl.handleOpenOrderForArticle}
+              onQuickSortie={onQuickSortie}
+            />
+          </DashboardSectionErrorBoundary>
 
-          <DashboardLogisticsAndAnalyticsSection
-            t={ctrl.t}
-            workspaceProjection={ctrl.workspaceProjection}
-            isOperatorRole={ctrl.isOperatorRole}
-            isReadOnlyUser={ctrl.isReadOnlyUser}
-            canCreateMovement={ctrl.canCreateMovement}
-            canEditMovement={ctrl.canEditMovement}
-            canDeleteMovement={ctrl.canDeleteMovement}
-            canAccessSortieTab={ctrl.canAccessSortieTab}
-            canAccessStockTab={ctrl.canAccessStockTab}
-            canAccessMachinesTab={ctrl.canAccessMachinesTab}
-            allOrders={ctrl.allOrders}
-            pendingOrders={ctrl.pendingOrders}
-            completedOrders={ctrl.completedOrders}
-            displayedOrders={ctrl.displayedOrders}
-            orderFilterTab={ctrl.orderFilterTab}
-            setOrderFilterTab={ctrl.setOrderFilterTab}
-            stockItems={ctrl.stockItems}
-            handleOpenNewOrder={ctrl.handleOpenNewOrder}
-            handleValidateReception={ctrl.handleValidateReception}
-            onDeleteMouvement={onDeleteMouvement}
-            pendingExternalRepairs={ctrl.pendingExternalRepairs}
-            overdueRepairs={ctrl.overdueRepairs}
-            todayStr={ctrl.todayStr}
-            onNavigateToSortie={onNavigateToSortie}
-            onNavigateToStock={onNavigateToStock}
-            onNavigateToMachines={onNavigateToMachines}
-            mouvements={ctrl.mouvements}
-            actionStats={ctrl.actionStats}
-            topConsumedArticles={ctrl.topConsumedArticles}
-            machineHealth={ctrl.machineHealth}
-          />
+          <DashboardSectionErrorBoundary sectionName="Logistique & Analytique">
+            <DashboardLogisticsAndAnalyticsSection
+              t={ctrl.t}
+              workspaceProjection={ctrl.workspaceProjection}
+              isOperatorRole={ctrl.isOperatorRole}
+              isReadOnlyUser={ctrl.isReadOnlyUser}
+              canCreateMovement={ctrl.canCreateMovement}
+              canEditMovement={ctrl.canEditMovement}
+              canDeleteMovement={ctrl.canDeleteMovement}
+              canAccessSortieTab={ctrl.canAccessSortieTab}
+              canAccessStockTab={ctrl.canAccessStockTab}
+              canAccessMachinesTab={ctrl.canAccessMachinesTab}
+              allOrders={ctrl.allOrders}
+              pendingOrders={ctrl.pendingOrders}
+              completedOrders={ctrl.completedOrders}
+              displayedOrders={ctrl.displayedOrders}
+              orderFilterTab={ctrl.orderFilterTab}
+              setOrderFilterTab={ctrl.setOrderFilterTab}
+              stockItems={ctrl.stockItems}
+              stockByRefMap={ctrl.stockByRefMap}
+              handleOpenNewOrder={ctrl.handleOpenNewOrder}
+              handleValidateReception={ctrl.handleValidateReception}
+              onDeleteMouvement={onDeleteMouvement}
+              pendingExternalRepairs={ctrl.pendingExternalRepairs}
+              overdueRepairs={ctrl.overdueRepairs}
+              todayStr={ctrl.todayStr}
+              onNavigateToSortie={onNavigateToSortie}
+              onNavigateToStock={onNavigateToStock}
+              onNavigateToMachines={onNavigateToMachines}
+              mouvements={ctrl.mouvements}
+              actionStats={ctrl.actionStats}
+              topConsumedArticles={ctrl.topConsumedArticles}
+              machineHealth={ctrl.machineHealth}
+            />
+          </DashboardSectionErrorBoundary>
         </div>
       )}
 
@@ -264,13 +277,14 @@ export default function DashboardView(props: DashboardViewProps) {
         open={ctrl.showOrderModal && ctrl.canCreateMovement && ctrl.workspaceProjection.showPurchaseOrders}
         t={ctrl.t}
         selectedArticleForOrder={ctrl.selectedArticleForOrder}
-        orderForm={ctrl.orderForm}
-        setOrderForm={ctrl.setOrderForm}
+        initialOrderForm={ctrl.initialOrderForm}
+        sessionKey={ctrl.orderFormSessionKey}
         stockItems={ctrl.stockItems as OrderStockArticleOption[]}
+        stockByRefMap={ctrl.stockByRefMap as Map<string, OrderStockArticleOption>}
         activeTechnicians={ctrl.activeTechnicians as OrderActorOption[]}
         activeOperationsChefs={ctrl.activeOperationsChefs as OrderActorOption[]}
-        onClose={() => ctrl.setShowOrderModal(false)}
-        onSubmit={ctrl.handleSubmitOrder}
+        onClose={ctrl.handleCloseOrderModal}
+        onSubmitOrder={ctrl.handleSubmitOrderForm}
       />
 
       <DashboardFormulasModal
@@ -278,7 +292,7 @@ export default function DashboardView(props: DashboardViewProps) {
         t={ctrl.t}
         formulaTab={ctrl.formulaTab}
         setFormulaTab={ctrl.setFormulaTab}
-        onClose={() => ctrl.setShowFormulasModal(false)}
+        onClose={ctrl.handleCloseFormulas}
       />
     </>
   );

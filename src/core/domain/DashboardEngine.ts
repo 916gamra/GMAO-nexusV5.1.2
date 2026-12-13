@@ -455,16 +455,21 @@ export function computeMachineHealthSummary({
     }
   });
 
+  const operationalMachineByCode = new Map<string, AnyRecord>();
+  operationalMachines.forEach((m) => {
+    [m.id_machine_registered, m.id_machine, m.code, m.id].forEach((candidate) => {
+      const key = String(candidate || '').trim().toUpperCase();
+      if (key && !operationalMachineByCode.has(key)) {
+        operationalMachineByCode.set(key, m);
+      }
+    });
+  });
+
   const topMachines = Object.entries(mchInterventions)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 4)
     .map(([id, count]) => {
-      const mch = operationalMachines.find(
-        (m) =>
-          String(m.id_machine_registered || m.id_machine || m.code || m.id || '')
-            .trim()
-            .toUpperCase() === id.toUpperCase()
-      );
+      const mch = operationalMachineByCode.get(id.toUpperCase());
       return {
         id,
         designation: mch?.designation || mch?.nom || id,

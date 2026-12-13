@@ -220,6 +220,100 @@
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
 
+/* 60-30-10 Interactive Accent Hover & Dual-Tone Utilities (Light + Obsidian Dark) */
+.fill-accent-subtle {
+  fill: color-mix(in srgb, var(--color-accent-500) 15%, transparent);
+}
+
+.bg-accent-orb {
+  background-color: color-mix(in srgb, var(--color-accent-500) 7%, transparent);
+}
+
+.dark .bg-accent-orb {
+  background-color: color-mix(in srgb, var(--color-accent-400) 11%, transparent);
+}
+
+.hover-accent-border:hover {
+  border-color: var(--color-accent-300) !important;
+}
+
+.dark .hover-accent-border:hover {
+  border-color: color-mix(in srgb, var(--color-accent-400) 45%, transparent) !important;
+}
+
+.hover-accent-surface:hover {
+  background-color: var(--color-accent-50) !important;
+  border-color: var(--color-accent-300) !important;
+}
+
+.dark .hover-accent-surface:hover {
+  background-color: color-mix(in srgb, var(--color-accent-500) 11%, transparent) !important;
+  border-color: color-mix(in srgb, var(--color-accent-400) 42%, transparent) !important;
+}
+
+.group:hover .group-hover-accent-icon {
+  background-color: var(--color-accent-100) !important;
+  border-color: var(--color-accent-200) !important;
+  color: var(--color-accent-700) !important;
+}
+
+.dark .group:hover .group-hover-accent-icon {
+  background-color: color-mix(in srgb, var(--color-accent-500) 18%, transparent) !important;
+  border-color: color-mix(in srgb, var(--color-accent-400) 38%, transparent) !important;
+  color: var(--color-accent-300) !important;
+}
+
+.group:hover .group-hover-accent-text {
+  color: var(--color-accent-700) !important;
+}
+
+.dark .group:hover .group-hover-accent-text {
+  color: var(--color-accent-300) !important;
+}
+
+.hover-accent-link:hover {
+  color: var(--color-accent-700) !important;
+}
+
+.dark .hover-accent-link:hover {
+  color: var(--color-accent-300) !important;
+}
+
+/* Neutral 3D Action Buttons: calm slate at rest, dynamic theme accent on hover/focus */
+.dark .action3d-surface {
+  background-color: rgba(255, 255, 255, 0.065) !important;
+  border-color: rgba(255, 255, 255, 0.13) !important;
+  box-shadow:
+    0 6px 16px -3px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+.action3d-neutral:hover {
+  border-color: var(--color-accent-400) !important;
+  background-color: var(--color-accent-50) !important;
+  color: var(--color-accent-700) !important;
+  box-shadow:
+    0 8px 20px -3px var(--color-accent-glow),
+    0 3px 8px -2px var(--color-accent-subtle-glow) !important;
+}
+
+.action3d-neutral:hover svg {
+  color: var(--color-accent-700) !important;
+}
+
+.dark .action3d-neutral:hover {
+  border-color: color-mix(in srgb, var(--color-accent-400) 55%, transparent) !important;
+  background-color: color-mix(in srgb, var(--color-accent-500) 16%, transparent) !important;
+  color: var(--color-accent-300) !important;
+  box-shadow:
+    0 8px 20px -4px rgba(0, 0, 0, 0.65),
+    0 0 0 1px color-mix(in srgb, var(--color-accent-400) 25%, transparent) !important;
+}
+
+.dark .action3d-neutral:hover svg {
+  color: var(--color-accent-300) !important;
+}
+
 /* Global Input / Select / Textarea Focus Ring Adaptation */
 [data-accent] input:focus,
 [data-accent] select:focus,
