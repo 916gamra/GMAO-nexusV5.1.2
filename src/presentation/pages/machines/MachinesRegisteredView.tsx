@@ -636,18 +636,22 @@ export default function MachinesRegisteredView({
         <div className="absolute -top-12 -right-12 w-48 h-48 bg-emerald-500/5 rounded-full blur-2xl pointer-events-none group-hover/header:bg-emerald-500/10 transition-colors duration-500" />
 
         <div className="min-w-0 flex-1 flex items-start sm:items-center gap-3.5 relative">
-          <PageHeaderIcon icon={Factory} colorClass="text-emerald-700" />
+          <PageHeaderIcon
+            icon={Factory}
+            colorClass="text-emerald-600 dark:text-emerald-400"
+            fillClass="fill-emerald-500/15"
+          />
           <div>
-            <h2 className="text-xl font-black text-slate-900 tracking-tight">
+            <h2 className="text-xl font-black text-slate-900 dark:text-zinc-100 tracking-tight">
               Parc Machines & Équipements Enregistrés
             </h2>
-            <p className="text-xs text-slate-500 mt-1 max-w-3xl leading-relaxed">
+            <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1 max-w-3xl leading-relaxed">
               Répertoire central des équipements de production et lignes industrielles. Lié
               dynamiquement avec{' '}
-              <b className="text-cyan-700 font-semibold">Familles (D)</b>,{' '}
-              <b className="text-amber-700 font-semibold">Templates (E)</b>,{' '}
-              <b className="text-purple-700 font-semibold">Zones (F)</b> et{' '}
-              <b className="text-blue-700 font-semibold">Techniciens (G)</b>.
+              <b className="text-cyan-700 dark:text-cyan-400 font-semibold">Familles (D)</b>,{' '}
+              <b className="text-amber-700 dark:text-amber-400 font-semibold">Templates (E)</b>,{' '}
+              <b className="text-purple-700 dark:text-purple-400 font-semibold">Zones (F)</b> et{' '}
+              <b className="text-blue-700 dark:text-blue-400 font-semibold">Techniciens (G)</b>.
             </p>
           </div>
         </div>
@@ -713,21 +717,21 @@ export default function MachinesRegisteredView({
       {/* Filter Bar with Cascading Selects, Status Presets, Search & Active Chips */}
       <div className="relative z-30 bg-white border border-slate-200 rounded-2xl p-4 md:p-5 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out space-y-4">
         {/* Header Toolbar inside Filter Card */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-200/80 flex items-center justify-center text-amber-700 shadow-2xs">
-              <SlidersHorizontal className="w-4 h-4 text-amber-700" />
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-zinc-800/80">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl nexus-icon-box flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
+              <SlidersHorizontal className="w-4 h-4" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-xs font-black uppercase tracking-wider text-slate-900">
+                <span className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-zinc-100">
                   Filtres & Recherche Avancée
                 </span>
-                <span className="bg-amber-50 text-amber-800 px-2.5 py-0.5 rounded-lg text-[11px] font-mono font-bold border border-amber-200/70 shadow-2xs">
+                <span className="bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 px-2.5 py-0.5 rounded-lg text-[11px] font-mono tabular-nums font-bold border border-amber-200/70 dark:border-amber-500/30 shadow-2xs">
                   {filteredMachines.length} / {machines.length}
                 </span>
               </div>
-              <p className="text-[10.5px] text-slate-400 font-medium">
+              <p className="text-[10.5px] text-slate-400 dark:text-zinc-500 font-medium">
                 Parc Machines · Liaisons Excel Twin Colonnes B → H
               </p>
             </div>
@@ -748,12 +752,12 @@ export default function MachinesRegisteredView({
                 }}
                 className={`h-8 px-3 rounded-xl border text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-2xs active:scale-95 ${
                   quickEditMode
-                    ? 'bg-amber-600 text-white border-amber-700'
-                    : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300/90'
+                    ? 'bg-amber-600 text-white border-amber-700 shadow-xs'
+                    : 'bg-white dark:bg-zinc-900/80 hover:bg-slate-50 dark:hover:bg-zinc-800 text-slate-700 dark:text-zinc-200 border-slate-200 dark:border-zinc-700 hover:border-amber-300 dark:hover:border-amber-500/50'
                 }`}
                 title="Activer l'édition rapide en ligne (Statut, Technicien, Régime, Coût arrêt) sans ouvrir les fiches une par une"
               >
-                <Edit2 className="w-3.5 h-3.5" />
+                <Edit2 className={`w-3.5 h-3.5 ${quickEditMode ? 'text-white' : 'text-amber-600 dark:text-amber-400'}`} />
                 <span>{quickEditMode ? 'Quitter Pilotage Terrain' : 'Pilotage Terrain'}</span>
               </button>
             )}
@@ -762,10 +766,10 @@ export default function MachinesRegisteredView({
               type="button"
               data-testid="machines-batch-qr-btn"
               onClick={() => setShowBatchQrModal(true)}
-              className="h-8 px-3 rounded-xl border border-cyan-300/90 bg-cyan-50 hover:bg-cyan-100 text-cyan-900 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-2xs active:scale-95"
+              className="h-8 px-3 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900/80 hover-accent-surface text-slate-700 dark:text-zinc-200 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-2xs active:scale-95"
               title="Imprimer une planche A4 d'étiquettes QR pour toutes les machines actives filtrées"
             >
-              <QrCode className="w-3.5 h-3.5 text-cyan-700" />
+              <QrCode className="w-3.5 h-3.5 text-accent-main" />
               <span className="hidden sm:inline">Planche QR (Lot)</span>
             </button>
 
@@ -773,10 +777,10 @@ export default function MachinesRegisteredView({
             <button
               type="button"
               onClick={handleExportFilteredMachines}
-              className="h-8 px-3 rounded-xl border border-emerald-300/90 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-2xs active:scale-95"
+              className="h-8 px-3 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900/80 hover:bg-emerald-50/70 dark:hover:bg-emerald-500/10 hover:border-emerald-300 dark:hover:border-emerald-500/40 text-slate-700 dark:text-zinc-200 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-2xs active:scale-95"
               title="Exporter la liste filtrée vers Excel (.xlsx) — Type B : Export externe (non réimportable ; pour Round-Trip utilisez Paramètres ➔ ASSETS_MACHINES)"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               <span className="hidden sm:inline">Export Excel (Type B)</span>
             </button>
 
@@ -785,7 +789,7 @@ export default function MachinesRegisteredView({
               <button
                 type="button"
                 onClick={clearAllFilters}
-                className="w-8 h-8 rounded-full border border-rose-200/80 bg-rose-50 hover:bg-rose-100 text-rose-700 transition flex items-center justify-center cursor-pointer shadow-2xs active:scale-95 animate-in fade-in"
+                className="w-8 h-8 rounded-full border border-rose-200/80 dark:border-rose-500/35 bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 transition flex items-center justify-center cursor-pointer shadow-2xs active:scale-95 animate-in fade-in"
                 title="Réinitialiser tous les filtres actifs"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -842,10 +846,10 @@ export default function MachinesRegisteredView({
               )}
               <span>{preset.label}</span>
               <span
-                className={`text-[10px] font-mono px-1.5 py-0.2 rounded-md ${
+                className={`text-[10px] font-mono tabular-nums px-1.5 py-0.2 rounded-md ${
                   statusFilter === preset.key
                     ? 'bg-white/25 text-white'
-                    : 'bg-slate-200/70 text-slate-700'
+                    : 'bg-slate-200/70 dark:bg-white/10 text-slate-700 dark:text-zinc-200'
                 }`}
               >
                 {preset.count}
@@ -947,14 +951,14 @@ export default function MachinesRegisteredView({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 items-end">
           {/* 1. Omni-Text Search */}
           <div className="w-full sm:col-span-2 lg:col-span-1">
-            <div className="flex items-center justify-between mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-800">
+            <div className="flex items-center justify-between mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-800 dark:text-zinc-200">
               <span>Recherche</span>
-              <span className="px-1.5 py-0.2 rounded text-[9.5px] font-mono font-bold bg-slate-100 text-slate-600 border border-slate-200/80">
+              <span className="px-1.5 py-0.2 rounded text-[9.5px] font-mono font-bold bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-zinc-400 border border-slate-200/80 dark:border-zinc-700">
                 Omni
               </span>
             </div>
             <div className="relative">
-              <div className="absolute left-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-md bg-amber-100 border border-amber-300/80 flex items-center justify-center text-amber-700 shadow-2xs pointer-events-none">
+              <div className="absolute left-2 top-1/2 -translate-y-1/2 w-5 h-5 rounded-md nexus-icon-box flex items-center justify-center text-amber-600 dark:text-amber-400 pointer-events-none">
                 <Search className="w-3 h-3" />
               </div>
               <input
@@ -962,7 +966,7 @@ export default function MachinesRegisteredView({
                 placeholder="Code, Nom, N° Série, Zone, Tech..."
                 value={localSearch}
                 onChange={(e) => setLocalSearch(e.target.value)}
-                className="w-full h-9 pl-9 pr-7 rounded-xl border border-slate-200 bg-slate-50/70 text-xs font-semibold focus:bg-white focus:outline-none focus:ring-1 focus:ring-amber-500 transition-colors"
+                className="w-full h-9 pl-9 pr-7 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50/70 dark:bg-zinc-900/60 text-xs font-semibold text-slate-800 dark:text-zinc-100 focus:bg-white dark:focus:bg-zinc-900 focus:outline-none focus:ring-1 focus:ring-amber-500 transition-colors"
               />
               {localSearch && (
                 <button
@@ -979,16 +983,16 @@ export default function MachinesRegisteredView({
 
           {/* 2. Family Filter (D) */}
           <div>
-            <div className="flex items-center justify-between mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-800">
+            <div className="flex items-center justify-between mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-800 dark:text-zinc-200">
               <span>Famille</span>
-              <span className="px-1.5 py-0.2 rounded text-[9.5px] font-mono font-bold bg-cyan-50 text-cyan-700 border border-cyan-200/80">
+              <span className="px-1.5 py-0.2 rounded text-[9.5px] font-mono font-bold bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-zinc-400 border border-slate-200/80 dark:border-zinc-700">
                 Col. D
               </span>
             </div>
             <CustomSelect
               value={mchFamilyFilter}
               prefixIcon={
-                <span className="w-5 h-5 rounded-md bg-amber-100 border border-amber-300/80 flex items-center justify-center text-amber-700 shadow-2xs">
+                <span className="w-5 h-5 rounded-md nexus-icon-box flex items-center justify-center text-amber-600 dark:text-amber-400">
                   <Factory className="w-3 h-3" />
                 </span>
               }
@@ -1008,16 +1012,16 @@ export default function MachinesRegisteredView({
 
           {/* 3. Cascading Template Filter (E) */}
           <div>
-            <div className="flex items-center justify-between mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-800">
+            <div className="flex items-center justify-between mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-800 dark:text-zinc-200">
               <span>Template Modèle</span>
-              <span className="px-1.5 py-0.2 rounded text-[9.5px] font-mono font-bold bg-amber-50 text-amber-700 border border-amber-200/80">
+              <span className="px-1.5 py-0.2 rounded text-[9.5px] font-mono font-bold bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-zinc-400 border border-slate-200/80 dark:border-zinc-700">
                 Col. E
               </span>
             </div>
             <CustomSelect
               value={mchTemplateFilter}
               prefixIcon={
-                <span className="w-5 h-5 rounded-md bg-amber-100 border border-amber-300/80 flex items-center justify-center text-amber-700 shadow-2xs">
+                <span className="w-5 h-5 rounded-md nexus-icon-box flex items-center justify-center text-amber-600 dark:text-amber-400">
                   <Cpu className="w-3 h-3" />
                 </span>
               }
@@ -1034,9 +1038,9 @@ export default function MachinesRegisteredView({
 
           {/* 4. Zone & Secteur Filter (F) */}
           <div>
-            <div className="flex items-center justify-between mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-800">
+            <div className="flex items-center justify-between mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-800 dark:text-zinc-200">
               <span>Secteur / Zone</span>
-              <span className="px-1.5 py-0.2 rounded text-[9.5px] font-mono font-bold bg-purple-50 text-purple-700 border border-purple-200/80">
+              <span className="px-1.5 py-0.2 rounded text-[9.5px] font-mono font-bold bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-zinc-400 border border-slate-200/80 dark:border-zinc-700">
                 Col. F
               </span>
             </div>
@@ -1049,7 +1053,7 @@ export default function MachinesRegisteredView({
                      mchZoneFilter)
               }
               prefixIcon={
-                <span className="w-5 h-5 rounded-md bg-amber-100 border border-amber-300/80 flex items-center justify-center text-amber-700 shadow-2xs">
+                <span className="w-5 h-5 rounded-md nexus-icon-box flex items-center justify-center text-amber-600 dark:text-amber-400">
                   <MapPin className="w-3 h-3" />
                 </span>
               }
@@ -1071,9 +1075,9 @@ export default function MachinesRegisteredView({
 
           {/* 5. Sort Menu Button & Popover */}
           <div className="relative" ref={sortMenuRef}>
-            <div className="flex items-center justify-between mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-800">
+            <div className="flex items-center justify-between mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-800 dark:text-zinc-200">
               <span>Tri & Ordre</span>
-              <span className="px-1.5 py-0.2 rounded text-[9.5px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/80">
+              <span className="px-1.5 py-0.2 rounded text-[9.5px] font-mono font-bold bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-zinc-400 border border-slate-200/80 dark:border-zinc-700">
                 Ordre
               </span>
             </div>
@@ -1082,16 +1086,16 @@ export default function MachinesRegisteredView({
               onClick={() => setShowSortMenu(!showSortMenu)}
               className={`w-full h-9 px-2.5 rounded-xl border text-xs font-semibold transition flex items-center justify-between cursor-pointer ${
                 showSortMenu || sortField !== 'id_machine_registered' || sortOrder !== 'asc'
-                  ? 'bg-amber-50/80 text-amber-950 border-amber-300 ring-1 ring-amber-200'
-                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  ? 'bg-amber-50/80 dark:bg-amber-500/15 text-amber-950 dark:text-amber-200 border-amber-300 dark:border-amber-500/40 ring-1 ring-amber-200 dark:ring-amber-500/20'
+                  : 'bg-slate-50 dark:bg-zinc-900/60 text-slate-700 dark:text-zinc-200 border-slate-200 dark:border-zinc-700 hover:bg-slate-100 dark:hover:bg-zinc-800'
               }`}
             >
               <div className="flex items-center gap-2 truncate">
-                <span className="w-5 h-5 rounded-md bg-amber-100 border border-amber-300/80 flex items-center justify-center text-amber-700 shrink-0 shadow-2xs">
+                <span className="w-5 h-5 rounded-md nexus-icon-box flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
                   <ArrowUpDown className="w-3 h-3" />
                 </span>
                 <span className="truncate">
-                  Tri : <b className="font-mono text-slate-900">{sortField.slice(0, 10).toUpperCase()}</b> (
+                  Tri : <b className="font-mono text-slate-900 dark:text-zinc-100">{sortField.slice(0, 10).toUpperCase()}</b> (
                   {sortOrder === 'asc' ? 'A→Z' : 'Z→A'})
                 </span>
               </div>
@@ -1301,17 +1305,17 @@ export default function MachinesRegisteredView({
       {quickEditMode && (
         <div
           data-testid="machines-quick-edit-bar"
-          className="bg-amber-50/95 border border-amber-300 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3 shadow-sm animate-in fade-in"
+          className="bg-amber-50/90 dark:bg-amber-500/12 border border-amber-300 dark:border-amber-500/40 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3 shadow-sm animate-in fade-in"
         >
-          <div className="flex items-center gap-2.5 text-xs text-amber-950">
-            <span className="w-8 h-8 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
+          <div className="flex items-center gap-2.5 text-xs text-amber-950 dark:text-amber-100">
+            <span className="w-9 h-9 rounded-xl nexus-icon-box text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
               <Edit2 className="w-4 h-4" />
             </span>
             <div>
               <div className="font-black">
                 Mode Pilotage Terrain Actif — Modifiez Statut, Technicien, Régime{showFinance ? " et Coût d'Arrêt" : ''} en ligne
               </div>
-              <div className="text-[11px] text-amber-800">
+              <div className="text-[11px] text-amber-800 dark:text-amber-300/90">
                 Chaque validation déclenche le workflow de cycle de vie (suspension PM si archivée) et le journal AUDIT_EVENTS.
               </div>
             </div>
@@ -1324,7 +1328,7 @@ export default function MachinesRegisteredView({
                 setQuickEditDrafts({});
                 setQuickEditMode(false);
               }}
-              className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-bold text-xs cursor-pointer"
+              className="px-3 py-1.5 rounded-xl bg-white dark:bg-zinc-900 hover:bg-slate-100 dark:hover:bg-zinc-800 border border-slate-300 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 font-bold text-xs cursor-pointer"
             >
               Annuler
             </button>
@@ -1333,24 +1337,26 @@ export default function MachinesRegisteredView({
               data-testid="machines-quick-edit-commit"
               disabled={pendingQuickUpdates.length === 0}
               onClick={handleCommitQuickEdits}
-              className="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-black text-xs flex items-center gap-1.5 shadow-xs cursor-pointer"
+              className="px-4 py-1.5 rounded-xl btn-primary-accent disabled:opacity-50 text-white font-black text-xs flex items-center gap-1.5 shadow-xs cursor-pointer"
             >
               <Check className="w-3.5 h-3.5" />
-              <span>Valider les modifications ({pendingQuickUpdates.length})</span>
+              <span className="tabular-nums">Valider les modifications ({pendingQuickUpdates.length})</span>
             </button>
           </div>
         </div>
       )}
 
       {/* Main Table with Iconic Excel Mirror Headers */}
-      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out">
+      <div className="bg-white rounded-2xl border border-slate-200 dark:border-zinc-800 overflow-hidden shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out">
         {/* Top Info Header Bar inside Card */}
-        <div className="px-5 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between text-xs text-slate-500 bg-slate-50/50 gap-2">
-          <div className="font-bold text-slate-800 text-[13px] flex items-center gap-2">
-            <Factory className="w-4 h-4 text-emerald-600" />
+        <div className="px-5 py-3 border-b border-slate-100 dark:border-zinc-800 flex flex-wrap items-center justify-between text-xs text-slate-500 dark:text-zinc-400 bg-slate-50/50 dark:bg-white/[0.02] gap-2">
+          <div className="font-bold text-slate-800 dark:text-zinc-100 text-[13px] flex items-center gap-2.5">
+            <span className="w-7 h-7 rounded-lg nexus-icon-box flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+              <Factory className="w-4 h-4" />
+            </span>
             <span>Tableau Machines_Registered • Ordre Excel Row 3 : B → H</span>
           </div>
-          <div className="font-mono text-[11px] text-slate-400 hidden lg:block">
+          <div className="font-mono text-[11px] text-slate-400 dark:text-zinc-500 hidden lg:block">
             N° | Code Machine (B) | Désignation (C) | Mise en Service / N° Série | Famille & Template (D+E) | Zone & Technicien (F+G) | Statut (H) | Flux
           </div>
         </div>

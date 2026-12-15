@@ -169,7 +169,7 @@ export const DashboardHeaderBanner = memo(function DashboardHeaderBanner({
         </div>
       </div>
 
-      {/* Action Buttons — Unified Neutral 3D Surface + Dynamic Accent Focus */}
+      {/* Action Buttons — Circular 3D Buttons with Official Module Page Colors */}
       <div className="flex items-center gap-2.5 shrink-0 relative self-end md:self-auto">
         {isOperatorRole && canAccessCorrectiveDiTab && onNavigateToCorrective && (
           <button
@@ -186,7 +186,6 @@ export const DashboardHeaderBanner = memo(function DashboardHeaderBanner({
           <>
             {showExcelFormulas && (
               <FormulasModalButton
-                color="neutral"
                 onClick={onOpenFormulas}
                 title={t('dashboard.header.formulasTitle')}
               />
@@ -194,7 +193,7 @@ export const DashboardHeaderBanner = memo(function DashboardHeaderBanner({
             {canCreateMovement && showPurchaseOrders && (
               <Action3DButton
                 variant="circle"
-                color="accent"
+                color="cyan"
                 icon={ShoppingCart}
                 showAddBadge={true}
                 onClick={onOpenNewOrder}
@@ -205,7 +204,7 @@ export const DashboardHeaderBanner = memo(function DashboardHeaderBanner({
             {isSoloExpert && canAccessPreventiveTab && onNavigateToPreventive && (
               <Action3DButton
                 variant="circle"
-                color="neutral"
+                color="indigo"
                 icon={Calendar}
                 onClick={onNavigateToPreventive}
                 title={t('dashboard.header.myPreventiveTasksTitle')}
@@ -215,7 +214,7 @@ export const DashboardHeaderBanner = memo(function DashboardHeaderBanner({
             {isSoloExpert && canAccessNexusTab && onNavigateToNexus && (
               <Action3DButton
                 variant="circle"
-                color="neutral"
+                color="teal"
                 icon={Network}
                 onClick={onNavigateToNexus}
                 title={t('dashboard.header.nexusBrainTitle')}
@@ -228,7 +227,7 @@ export const DashboardHeaderBanner = memo(function DashboardHeaderBanner({
         {isTechUser && canAccessPreventiveTab && onNavigateToPreventive && (
           <Action3DButton
             variant="circle"
-            color="neutral"
+            color="indigo"
             icon={Calendar}
             onClick={onNavigateToPreventive}
             title={t('dashboard.header.myPreventiveTasksTitle')}
@@ -239,7 +238,7 @@ export const DashboardHeaderBanner = memo(function DashboardHeaderBanner({
         {canAccessCorrectiveTab && onNavigateToCorrective && (
           <Action3DButton
             variant="circle"
-            color="neutral"
+            color="amber"
             icon={Wrench}
             onClick={() => onNavigateToCorrective('corrective')}
             title={t('dashboard.header.correctiveNexusTitle')}
@@ -250,7 +249,7 @@ export const DashboardHeaderBanner = memo(function DashboardHeaderBanner({
         {canAccessSortieTab && onNavigateToSortie && (
           <Action3DButton
             variant="circle"
-            color="neutral"
+            color="indigo"
             icon={SortieEntreeIcon}
             onClick={onNavigateToSortie}
             title={t('dashboard.header.quickMovementTitle')}
@@ -261,7 +260,7 @@ export const DashboardHeaderBanner = memo(function DashboardHeaderBanner({
         {!isTechUser && canExportData && onExportExcel && (
           <Action3DButton
             variant="circle"
-            color="neutral"
+            color="emerald"
             icon={FileSpreadsheet}
             onClick={onExportExcel}
             title={t('dashboard.header.exportExcelTitle')}

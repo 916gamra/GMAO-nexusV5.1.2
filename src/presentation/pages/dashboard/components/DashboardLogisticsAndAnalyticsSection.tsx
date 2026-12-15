@@ -184,8 +184,8 @@ export const DashboardLogisticsAndAnalyticsSection = memo(function DashboardLogi
               <div className="border-b border-slate-100 pb-3.5 space-y-3">
                 <div className="flex items-start sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-xl bg-slate-100 border border-slate-200/80 flex items-center justify-center shrink-0">
-                      <ShoppingCart className="w-4 h-4 text-slate-600" />
+                    <div className="w-9 h-9 rounded-xl nexus-icon-box flex items-center justify-center text-cyan-600 dark:text-cyan-400 shrink-0">
+                      <ShoppingCart className="w-5 h-5" />
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
@@ -220,7 +220,7 @@ export const DashboardLogisticsAndAnalyticsSection = memo(function DashboardLogi
                       icon={ShoppingCart}
                       showAddBadge={true}
                       variant="circle"
-                      color="neutral"
+                      color="cyan"
                       title={t('dashboard.logistics.createPurchaseOrderBtn')}
                       ariaLabel={t('dashboard.logistics.createPurchaseOrderBtn')}
                       onClick={handleOpenNewOrder}
@@ -431,8 +431,8 @@ export const DashboardLogisticsAndAnalyticsSection = memo(function DashboardLogi
                 </div>
               ) : (
                 <div className="bg-slate-50/70 border border-slate-200/80 rounded-xl p-6 text-center space-y-2 min-h-[190px] flex flex-col items-center justify-center">
-                  <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200/80 text-slate-600 mx-auto flex items-center justify-center">
-                    <ShoppingCart className="w-4 h-4" />
+                  <div className="w-9 h-9 rounded-xl nexus-icon-box text-cyan-600 dark:text-cyan-400 mx-auto flex items-center justify-center">
+                    <ShoppingCart className="w-5 h-5" />
                   </div>
                   <h4 className="text-xs font-bold text-slate-800">{t('dashboard.logistics.noOrdersTitle')}</h4>
                   <p className="text-[11px] text-slate-500 max-w-sm mx-auto">
@@ -459,8 +459,8 @@ export const DashboardLogisticsAndAnalyticsSection = memo(function DashboardLogi
             <div className="space-y-4">
               <div className="flex items-start sm:items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-xl bg-slate-100 border border-slate-200/80 flex items-center justify-center shrink-0">
-                    <Truck className="w-4 h-4 text-slate-600" />
+                  <div className="w-9 h-9 rounded-xl nexus-icon-box flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
+                    <Truck className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -488,7 +488,7 @@ export const DashboardLogisticsAndAnalyticsSection = memo(function DashboardLogi
                     icon={Truck}
                     showAddBadge={true}
                     variant="circle"
-                    color="neutral"
+                    color="amber"
                     title={t('dashboard.logistics.newOutboundSlipTitle')}
                     ariaLabel={t('dashboard.logistics.newOutboundSlipTitle')}
                     onClick={onNavigateToSortie}
@@ -603,8 +603,8 @@ export const DashboardLogisticsAndAnalyticsSection = memo(function DashboardLogi
         <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-2xs space-y-4">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3 gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-slate-100 border border-slate-200/80 flex items-center justify-center shrink-0">
-                <Activity className="w-4 h-4 text-slate-600" />
+              <div className="w-9 h-9 rounded-xl nexus-icon-box flex items-center justify-center text-accent-main shrink-0">
+                <Activity className="w-5 h-5" />
               </div>
               <div className="min-w-0">
                 <h3 className="font-extrabold text-sm text-slate-900 tracking-tight truncate">
@@ -653,8 +653,8 @@ export const DashboardLogisticsAndAnalyticsSection = memo(function DashboardLogi
           <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-2xs space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-xl bg-slate-100 border border-slate-200/80 flex items-center justify-center shrink-0">
-                  <TrendingDown className="w-4 h-4 text-slate-600" />
+                <div className="w-9 h-9 rounded-xl nexus-icon-box flex items-center justify-center text-cyan-600 dark:text-cyan-400 shrink-0">
+                  <TrendingDown className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
                   <h3 className="font-extrabold text-sm text-slate-900 tracking-tight truncate">
@@ -728,8 +728,8 @@ export const DashboardLogisticsAndAnalyticsSection = memo(function DashboardLogi
         <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-2xs space-y-4">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3 gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-slate-100 border border-slate-200/80 flex items-center justify-center shrink-0">
-                <Factory className="w-4 h-4 text-slate-600" />
+              <div className="w-9 h-9 rounded-xl nexus-icon-box flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+                <Factory className="w-5 h-5" />
               </div>
               <div className="min-w-0">
                 <h3 className="font-extrabold text-sm text-slate-900 tracking-tight truncate">
@@ -821,7 +821,7 @@ export const DashboardTechQuickAccessHub = memo(function DashboardTechQuickAcces
   const tileClass =
     'p-3.5 rounded-xl bg-slate-50/90 border border-slate-200/80 hover-accent-surface text-left shadow-2xs hover:shadow-xs hover:-translate-y-0.5 transition-all duration-200 space-y-1.5 cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50';
   const iconBoxClass =
-    'w-9 h-9 rounded-xl bg-slate-100 border border-slate-200/80 text-slate-600 group-hover-accent-icon flex items-center justify-center group-hover:scale-105 transition-all';
+    'w-9 h-9 rounded-xl nexus-icon-box flex items-center justify-center group-hover:scale-105 transition-transform duration-200';
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-2xs space-y-3">
@@ -837,7 +837,7 @@ export const DashboardTechQuickAccessHub = memo(function DashboardTechQuickAcces
             onClick={onNavigateToPreventive}
             className={tileClass}
           >
-            <div className={iconBoxClass}>
+            <div className={`${iconBoxClass} text-indigo-600 dark:text-indigo-400`}>
               <Calendar className="w-5 h-5" />
             </div>
             <div className="font-bold text-xs text-slate-900 group-hover-accent-text transition-colors">Maintenance Préventive</div>
@@ -851,7 +851,7 @@ export const DashboardTechQuickAccessHub = memo(function DashboardTechQuickAcces
             onClick={() => onNavigateToCorrective('corrective')}
             className={tileClass}
           >
-            <div className={iconBoxClass}>
+            <div className={`${iconBoxClass} text-amber-600 dark:text-amber-400`}>
               <Wrench className="w-5 h-5" />
             </div>
             <div className="font-bold text-xs text-slate-900 group-hover-accent-text transition-colors">Maintenance Corrective</div>
@@ -865,7 +865,7 @@ export const DashboardTechQuickAccessHub = memo(function DashboardTechQuickAcces
             onClick={onNavigateToStock}
             className={tileClass}
           >
-            <div className={iconBoxClass}>
+            <div className={`${iconBoxClass} text-cyan-600 dark:text-cyan-400`}>
               <Package className="w-5 h-5" />
             </div>
             <div className="font-bold text-xs text-slate-900 group-hover-accent-text transition-colors">Magasin Stock</div>
@@ -893,7 +893,7 @@ export const DashboardTechQuickAccessHub = memo(function DashboardTechQuickAcces
             onClick={onNavigateToMachines}
             className={tileClass}
           >
-            <div className={iconBoxClass}>
+            <div className={`${iconBoxClass} text-emerald-600 dark:text-emerald-400`}>
               <Factory className="w-5 h-5" />
             </div>
             <div className="font-bold text-xs text-slate-900 group-hover-accent-text transition-colors">Parc Machines</div>
@@ -907,7 +907,7 @@ export const DashboardTechQuickAccessHub = memo(function DashboardTechQuickAcces
             onClick={onNavigateToGuide}
             className={tileClass}
           >
-            <div className={iconBoxClass}>
+            <div className={`${iconBoxClass} text-amber-600 dark:text-amber-400`}>
               <BookOpen className="w-5 h-5" />
             </div>
             <div className="font-bold text-xs text-slate-900 group-hover-accent-text transition-colors">Guide Terrain</div>

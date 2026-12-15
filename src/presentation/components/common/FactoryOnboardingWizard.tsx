@@ -590,6 +590,13 @@ export default function FactoryOnboardingWizard({
     },
   };
 
+  const inputFieldClass =
+    'px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs text-slate-900 focus:outline-none focus:ring-2 transition';
+  const primaryBtnClass =
+    'flex-1 px-3.5 py-2 rounded-xl btn-primary-accent text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-xs cursor-pointer';
+  const secondaryBtnClass =
+    'px-3 py-2 rounded-xl bg-white border border-slate-200/90 hover-accent-surface text-slate-700 text-xs font-bold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 ring-accent';
+
   const renderStepAction = (step: GuidanceStepDefinition) => {
     if (step.id === 'step_zones') {
       return (
@@ -599,27 +606,24 @@ export default function FactoryOnboardingWizard({
             value={zoneCode}
             onChange={(e) => setZoneCode(e.target.value)}
             placeholder={copy.zoneCodePh}
-            className="px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-indigo-600"
+            className={`${inputFieldClass} font-mono font-bold`}
           />
           <input
             type="text"
             value={zoneName}
             onChange={(e) => setZoneName(e.target.value)}
             placeholder={copy.zoneNamePh}
-            className="px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs text-slate-900 focus:outline-none focus:border-indigo-600"
+            className={inputFieldClass}
           />
           <div className="flex items-center gap-2">
-            <button
-              type="submit"
-              className="flex-1 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
-            >
+            <button type="submit" className={primaryBtnClass}>
               <Plus className="w-3.5 h-3.5" />
               <span>{copy.addZoneBtn}</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveStepId(isSoloExpert ? 'step_machines' : 'step_sys_types')}
-              className="px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+              className={secondaryBtnClass}
             >
               {copy.nextBtn}
             </button>
@@ -636,27 +640,24 @@ export default function FactoryOnboardingWizard({
             value={sysCode}
             onChange={(e) => setSysCode(e.target.value)}
             placeholder={copy.sysCodePh}
-            className="px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-indigo-600"
+            className={`${inputFieldClass} font-mono font-bold`}
           />
           <input
             type="text"
             value={sysName}
             onChange={(e) => setSysName(e.target.value)}
             placeholder={copy.sysNamePh}
-            className="px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs text-slate-900 focus:outline-none focus:border-indigo-600"
+            className={inputFieldClass}
           />
           <div className="flex items-center gap-2">
-            <button
-              type="submit"
-              className="flex-1 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
-            >
+            <button type="submit" className={primaryBtnClass}>
               <Plus className="w-3.5 h-3.5" />
               <span>{copy.addSysBtn}</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveStepId('step_machines')}
-              className="px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+              className={secondaryBtnClass}
             >
               {copy.skipBtn}
             </button>
@@ -673,14 +674,14 @@ export default function FactoryOnboardingWizard({
             value={machineCode}
             onChange={(e) => setMachineCode(e.target.value)}
             placeholder={copy.machineCodePh}
-            className="px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-indigo-600"
+            className={`${inputFieldClass} font-mono font-bold`}
           />
           <input
             type="text"
             value={machineName}
             onChange={(e) => setMachineName(e.target.value)}
             placeholder={copy.machineNamePh}
-            className="px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs text-slate-900 focus:outline-none focus:border-indigo-600"
+            className={inputFieldClass}
           />
           <select
             value={machineAssetClass}
@@ -688,7 +689,7 @@ export default function FactoryOnboardingWizard({
               setMachineAssetClass(e.target.value as 'PRODUCTION' | 'SYSTEM_GENERAL')
             }
             aria-label="Classe d'équipement"
-            className="px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs font-bold text-slate-900 focus:outline-none focus:border-indigo-600"
+            className={`${inputFieldClass} font-bold`}
           >
             <option value="PRODUCTION">PRODUCTION</option>
             <option value="SYSTEM_GENERAL">SYSTEM_GENERAL</option>
@@ -697,7 +698,7 @@ export default function FactoryOnboardingWizard({
             value={machineZone || (zones && zones[0]?.id_zone) || ''}
             onChange={(e) => setMachineZone(e.target.value)}
             aria-label="Zone par défaut"
-            className="px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs text-slate-900 focus:outline-none focus:border-indigo-600"
+            className={inputFieldClass}
           >
             {(zones || []).length === 0 ? (
               <option value="Z-PROD">{copy.defaultZoneOpt}</option>
@@ -710,17 +711,14 @@ export default function FactoryOnboardingWizard({
             )}
           </select>
           <div className="flex items-center gap-2">
-            <button
-              type="submit"
-              className="flex-1 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
-            >
+            <button type="submit" className={primaryBtnClass}>
               <Plus className="w-3.5 h-3.5" />
               <span>{copy.addMachineBtn}</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveStepId(isSoloExpert ? 'step_launch' : 'step_team')}
-              className="px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+              className={secondaryBtnClass}
             >
               {copy.nextBtn}
             </button>
@@ -737,34 +735,31 @@ export default function FactoryOnboardingWizard({
             value={techId}
             onChange={(e) => setTechId(e.target.value)}
             placeholder={copy.techIdPh}
-            className="px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-indigo-600"
+            className={`${inputFieldClass} font-mono font-bold`}
           />
           <input
             type="text"
             value={techName}
             onChange={(e) => setTechName(e.target.value)}
             placeholder={copy.techNamePh}
-            className="px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs text-slate-900 focus:outline-none focus:border-indigo-600"
+            className={inputFieldClass}
           />
           <input
             type="text"
             value={techSpec}
             onChange={(e) => setTechSpec(e.target.value)}
             placeholder={copy.techSpecPh}
-            className="px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs text-slate-900 focus:outline-none focus:border-indigo-600"
+            className={inputFieldClass}
           />
           <div className="flex items-center gap-2">
-            <button
-              type="submit"
-              className="flex-1 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
-            >
+            <button type="submit" className={primaryBtnClass}>
               <Plus className="w-3.5 h-3.5" />
               <span>{copy.addTechBtn}</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveStepId('step_launch')}
-              className="px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+              className={secondaryBtnClass}
             >
               {isSoloExpert ? copy.skipBtn : copy.nextBtn}
             </button>
@@ -791,9 +786,9 @@ export default function FactoryOnboardingWizard({
             <button
               type="button"
               onClick={onNavigateToPreventive}
-              className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
+              className="px-3 py-2 rounded-xl bg-white border border-slate-200/90 hover-accent-surface text-slate-800 text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 ring-accent"
             >
-              <Calendar className="w-3.5 h-3.5" />
+              <Calendar className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
               <span>{copy.openPreventiveBtn}</span>
             </button>
           )}
@@ -801,9 +796,9 @@ export default function FactoryOnboardingWizard({
             <button
               type="button"
               onClick={() => onNavigateToCorrective('corrective')}
-              className="px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
+              className="px-3 py-2 rounded-xl bg-white border border-slate-200/90 hover-accent-surface text-slate-800 text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 ring-accent"
             >
-              <Wrench className="w-3.5 h-3.5" />
+              <Wrench className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
               <span>{copy.openCorrectiveBtn}</span>
             </button>
           )}
@@ -811,16 +806,16 @@ export default function FactoryOnboardingWizard({
             <button
               type="button"
               onClick={onNavigateToNexus}
-              className="px-3 py-2 rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
+              className="px-3 py-2 rounded-xl bg-white border border-slate-200/90 hover-accent-surface text-slate-800 text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 ring-accent"
             >
-              <Network className="w-3.5 h-3.5" />
+              <Network className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
               <span>{copy.openNexusBtn}</span>
             </button>
           )}
           <button
             type="button"
             onClick={handleDismiss}
-            className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
+            className="px-3.5 py-2 rounded-xl btn-primary-accent text-xs font-bold inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
           >
             <CheckCircle2 className="w-3.5 h-3.5" />
             <span>{copy.finishBtn}</span>

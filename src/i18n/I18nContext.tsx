@@ -37,10 +37,31 @@ import frGuide from './locales/fr/guide.json';
 import arGuide from './locales/ar/guide.json';
 import enGuide from './locales/en/guide.json';
 
+function deepMergeDictionary(base: Record<string, any> = {}, override: Record<string, any> = {}): Record<string, any> {
+  const result: Record<string, any> = { ...base };
+  for (const key of Object.keys(override)) {
+    const baseVal = result[key];
+    const overVal = override[key];
+    if (
+      baseVal &&
+      overVal &&
+      typeof baseVal === 'object' &&
+      typeof overVal === 'object' &&
+      !Array.isArray(baseVal) &&
+      !Array.isArray(overVal)
+    ) {
+      result[key] = deepMergeDictionary(baseVal, overVal);
+    } else {
+      result[key] = overVal;
+    }
+  }
+  return result;
+}
+
 const dictionaries = {
-  fr: { ...fr, zones: frZones, utilisateurs: frUtilisateurs, entrepot: frEntrepot, corrective: frCorrective, preventive: frPreventive, machines: frMachines, nexus: frNexus, guide: frGuide },
-  ar: { ...ar, zones: arZones, utilisateurs: arUtilisateurs, entrepot: arEntrepot, corrective: arCorrective, preventive: arPreventive, machines: arMachines, nexus: arNexus, guide: arGuide },
-  en: { ...en, zones: enZones, utilisateurs: enUtilisateurs, entrepot: enEntrepot, corrective: enCorrective, preventive: enPreventive, machines: enMachines, nexus: enNexus, guide: enGuide },
+  fr: deepMergeDictionary(fr, { zones: frZones, utilisateurs: frUtilisateurs, entrepot: frEntrepot, corrective: frCorrective, preventive: frPreventive, machines: frMachines, nexus: frNexus, guide: frGuide }),
+  ar: deepMergeDictionary(ar, { zones: arZones, utilisateurs: arUtilisateurs, entrepot: arEntrepot, corrective: arCorrective, preventive: arPreventive, machines: arMachines, nexus: arNexus, guide: arGuide }),
+  en: deepMergeDictionary(en, { zones: enZones, utilisateurs: enUtilisateurs, entrepot: enEntrepot, corrective: enCorrective, preventive: enPreventive, machines: enMachines, nexus: enNexus, guide: enGuide }),
 };
 
 export interface I18nContextType {

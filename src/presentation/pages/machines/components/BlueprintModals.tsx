@@ -1509,7 +1509,7 @@ export function BlueprintFormModal({
                   !(toEdit ? toEdit.id_templates : form.id_templates) ||
                   !(toEdit ? toEdit.libelle : form.libelle)?.trim()
                 }
-                className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out transition disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0"
+                className="px-5 py-2 rounded-xl btn-primary-accent text-white text-xs font-bold shadow-xs hover:-translate-y-0.5 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 cursor-pointer"
               >
                 {toEdit ? 'Enregistrer Modifications' : 'Créer Blueprint BOM'}
               </button>
@@ -1602,12 +1602,12 @@ export function BlueprintFormulasModal({
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden p-5 md:p-6 space-y-5">
         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl nexus-icon-box text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
               <Calculator className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-black text-slate-900 text-base">Formules Excel — Blueprints Machines (BOM)</h3>
-              <p className="text-xs text-slate-500">Formules miroir de l&apos;onglet Blueprint (Excel GMAO)</p>
+              <h3 className="font-black text-slate-900 dark:text-zinc-100 text-base">Formules Excel — Blueprints Machines (BOM)</h3>
+              <p className="text-xs text-slate-500 dark:text-zinc-400">Formules miroir de l&apos;onglet Blueprint (Excel GMAO)</p>
             </div>
           </div>
           <button

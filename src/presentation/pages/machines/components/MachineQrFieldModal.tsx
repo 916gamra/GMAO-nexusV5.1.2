@@ -579,11 +579,11 @@ export default function MachineQrFieldModal({
                 className={`py-2.5 px-2 rounded-xl font-black text-xs flex flex-col sm:flex-row items-center justify-center gap-1.5 transition cursor-pointer ${
                   activeFieldTab === 'EXPRESS_3CLICS'
                     ? 'bg-amber-500 text-slate-950 shadow-xs'
-                    : 'bg-white text-slate-700 hover:bg-amber-50 border border-slate-200/80'
+                    : 'bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 hover:bg-amber-50 dark:hover:bg-amber-500/15 border border-slate-200/80 dark:border-zinc-700'
                 }`}
               >
                 <Zap className="w-4 h-4 shrink-0" />
-                <span>⚡ Close 3 Clics ({openMachineBts.length})</span>
+                <span className="tabular-nums">Close 3 Clics ({openMachineBts.length})</span>
               </button>
 
               <button
@@ -592,11 +592,11 @@ export default function MachineQrFieldModal({
                 className={`py-2.5 px-2 rounded-xl font-black text-xs flex flex-col sm:flex-row items-center justify-center gap-1.5 transition cursor-pointer ${
                   activeFieldTab === 'PREVENTIF_DU'
                     ? 'bg-indigo-600 text-white shadow-xs'
-                    : 'bg-white text-slate-700 hover:bg-indigo-50 border border-slate-200/80'
+                    : 'bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 border border-slate-200/80 dark:border-zinc-700'
                 }`}
               >
                 <ShieldCheck className="w-4 h-4 shrink-0" />
-                <span>2. Préventif ({dueTasks.length})</span>
+                <span className="tabular-nums">2. Préventif ({dueTasks.length})</span>
               </button>
 
               <button
@@ -604,12 +604,12 @@ export default function MachineQrFieldModal({
                 onClick={() => setActiveFieldTab('HISTORIQUE_BOM')}
                 className={`py-2.5 px-2 rounded-xl font-black text-xs flex flex-col sm:flex-row items-center justify-center gap-1.5 transition cursor-pointer ${
                   activeFieldTab === 'HISTORIQUE_BOM'
-                    ? 'bg-teal-700 text-white shadow-xs'
-                    : 'bg-white text-slate-700 hover:bg-teal-50 border border-slate-200/80'
+                    ? 'btn-primary-accent text-white shadow-xs'
+                    : 'bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 hover-accent-surface border border-slate-200/80 dark:border-zinc-700'
                 }`}
               >
                 <Layers className="w-4 h-4 shrink-0" />
-                <span>3. Journal ({activityLedger.length})</span>
+                <span className="tabular-nums">3. Journal ({activityLedger.length})</span>
               </button>
             </div>
 
@@ -651,10 +651,10 @@ export default function MachineQrFieldModal({
                       <div className="text-[9.5px] text-slate-400 font-bold uppercase">
                         Coût Total 12M
                       </div>
-                      <div className="text-xs sm:text-sm font-black font-mono text-emerald-400">
+                      <div className="text-xs sm:text-sm font-black font-mono tabular-nums text-emerald-400">
                         {formatCurrency(healthPassport.totalMaintenanceCost12m, { decimals: 0 })}
                       </div>
-                      <div className="text-[9px] text-slate-500 font-mono">
+                      <div className="text-[9px] text-slate-500 font-mono tabular-nums">
                         Corr: {formatCurrency(healthPassport.correctivePdrCost12m, { decimals: 0 })} | Prév: {formatCurrency(healthPassport.preventiveTotalCost12m, { decimals: 0 })}
                         {healthPassport.externalBobinageCost12m > 0
                           ? ` | Bob: ${formatCurrency(healthPassport.externalBobinageCost12m, { decimals: 0 })}`
@@ -666,10 +666,10 @@ export default function MachineQrFieldModal({
                       <div className="text-[9.5px] text-slate-400 font-bold uppercase">
                         Interventions 12M
                       </div>
-                      <div className="text-xs sm:text-sm font-black font-mono text-emerald-400">
+                      <div className="text-xs sm:text-sm font-black font-mono tabular-nums text-emerald-400">
                         {healthPassport.correctiveCount12m + healthPassport.preventiveCount12m} BT/PM
                       </div>
-                      <div className="text-[9px] text-slate-500 font-mono">
+                      <div className="text-[9px] text-slate-500 font-mono tabular-nums">
                         Corr: {healthPassport.correctiveCount12m} | Prév: {healthPassport.preventiveCount12m}
                       </div>
                     </div>
@@ -678,10 +678,10 @@ export default function MachineQrFieldModal({
                     <div className="text-[9.5px] text-slate-400 font-bold uppercase">
                       Arrêts Cumulés 12M
                     </div>
-                    <div className="text-xs sm:text-sm font-black font-mono text-amber-400">
+                    <div className="text-xs sm:text-sm font-black font-mono tabular-nums text-amber-400">
                       {healthPassport.totalDowntimeHours12m} h
                     </div>
-                    <div className="text-[9px] text-slate-500 font-mono">
+                    <div className="text-[9px] text-slate-500 font-mono tabular-nums">
                       {healthPassport.correctiveCount12m} pannes / {healthPassport.preventiveCount12m} PM
                     </div>
                   </div>
@@ -690,7 +690,7 @@ export default function MachineQrFieldModal({
                       Organes Récurrents
                     </div>
                     <div
-                      className={`text-xs sm:text-sm font-black font-mono ${
+                      className={`text-xs sm:text-sm font-black font-mono tabular-nums ${
                         healthPassport.recurrentOrganAlerts.length > 0
                           ? 'text-rose-400'
                           : 'text-slate-300'
@@ -769,11 +769,11 @@ export default function MachineQrFieldModal({
                       <select
                         value={diPriorite}
                         onChange={(e) => setDiPriorite(e.target.value as 'URGENTE' | 'HAUTE' | 'NORMALE')}
-                        className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white text-xs font-bold"
+                        className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-bold text-slate-800 dark:text-zinc-100"
                       >
-                        <option value="URGENTE">🔴 URGENTE</option>
-                        <option value="HAUTE">🟠 HAUTE</option>
-                        <option value="NORMALE">🔵 NORMALE</option>
+                        <option value="URGENTE">URGENTE (Critique)</option>
+                        <option value="HAUTE">HAUTE</option>
+                        <option value="NORMALE">NORMALE</option>
                       </select>
                     </div>
 
@@ -896,7 +896,7 @@ export default function MachineQrFieldModal({
                                 <button
                                   type="button"
                                   onClick={() => handleQuickCompleteTask(t)}
-                                  className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                                  className="px-3 py-1.5 rounded-xl btn-primary-accent text-white font-bold text-xs flex items-center gap-1.5 shadow-2xs cursor-pointer"
                                 >
                                   <CheckCircle2 className="w-3.5 h-3.5" />
                                   <span>Valider Conforme</span>
@@ -1179,10 +1179,10 @@ export default function MachineQrFieldModal({
                               key={actLabel}
                               type="button"
                               onClick={() => setExpressQuickAction(actLabel)}
-                              className={`p-2.5 rounded-xl border font-bold text-left text-[11px] cursor-pointer ${
+                              className={`p-2.5 rounded-xl border font-bold text-left text-[11px] cursor-pointer transition ${
                                 expressQuickAction === actLabel
-                                  ? 'bg-indigo-600 text-white border-indigo-700'
-                                  : 'bg-white text-slate-700 border-slate-200 hover:bg-indigo-50'
+                                  ? 'btn-primary-accent text-white border-transparent shadow-xs'
+                                  : 'bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 border-slate-200 dark:border-zinc-700 hover-accent-surface'
                               }`}
                             >
                               {actLabel}
@@ -1196,7 +1196,7 @@ export default function MachineQrFieldModal({
                         type="button"
                         onClick={handleExpress3ClickClose}
                         data-testid="express-3clics-submit-btn"
-                        className="w-full py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center justify-center gap-2 shadow-md cursor-pointer"
+                        className="w-full py-3 px-4 rounded-2xl btn-primary-accent text-white font-black text-xs flex items-center justify-center gap-2 shadow-md cursor-pointer"
                       >
                         <Zap className="w-4 h-4" />
                         <span>

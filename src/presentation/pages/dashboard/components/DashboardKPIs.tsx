@@ -134,7 +134,7 @@ const DashboardKPIs = memo(function DashboardKPIs({
             value={machineHealth.total}
             unit={t('dashboard.kpis.equipmentUnit')}
             icon={Factory}
-            color="accent"
+            color="emerald"
             valueColored={false}
             badges={
               <>
@@ -163,7 +163,7 @@ const DashboardKPIs = memo(function DashboardKPIs({
             value={formatRateDisplay(pmComplianceRate)}
             unit={t('dashboard.solo.kpiPmUnit')}
             icon={Calendar}
-            color={pmOverdueCount > 0 ? 'rose' : 'slate'}
+            color={pmOverdueCount > 0 ? 'rose' : 'indigo'}
             valueColored={pmOverdueCount > 0}
             pulseIcon={pmOverdueCount > 0}
             sparkline={sparklines.preventiveCountSeries}
@@ -258,14 +258,14 @@ const DashboardKPIs = memo(function DashboardKPIs({
 
   return (
     <GmaoKpiGrid id="dashboard-kpis-container" columns={4}>
-      {/* 1. Total Catalog Articles (Focal Theme Accent) */}
+      {/* 1. Total Catalog Articles (Official Stock Cyan Icon) */}
       <GmaoKpiCard
         id="kpi-card-total-articles"
         title={t('dashboard.kpis.catalogArticles')}
         value={stockKPIs.totalArticles}
         unit={t('dashboard.kpis.refsUnit')}
         icon={Package}
-        color="accent"
+        color="cyan"
         valueColored={false}
         badgePrefix={`${types.length} ${t('dashboard.kpis.categoriesCount')}`}
         badgeText={`${stockKPIs.ok} ${t('dashboard.kpis.normalItems')}`}
@@ -334,14 +334,14 @@ const DashboardKPIs = memo(function DashboardKPIs({
         onClick={onNavigateToStock}
       />
 
-      {/* 4. Machines & Asset Fleet (Neutral Structural + Semantic Machine States) */}
+      {/* 4. Machines & Asset Fleet (Official Parc Machines Emerald Icon + Calm Value) */}
       <GmaoKpiCard
         id="kpi-card-machines-fleet"
         title={t('dashboard.kpis.activeFleet')}
         value={machineHealth.total}
         unit={t('dashboard.kpis.equipmentUnit')}
         icon={Factory}
-        color="slate"
+        color="emerald"
         valueColored={false}
         sparkline={sparklines.preventiveShareSeries}
         sparklineLabel={t('dashboard.sparklines.preventiveShare')}

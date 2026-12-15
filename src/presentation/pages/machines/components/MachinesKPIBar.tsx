@@ -91,7 +91,7 @@ export default function MachinesKPIBar({
         value={totalRealInterventions}
         unit="BT & PM"
         icon={Activity}
-        color="indigo"
+        color="accent"
         valueColored={true}
         badgeText={`${totalStockSorties} sorties PDR`}
         footerLabel={showFinance ? 'Impact 12 mois :' : 'Consommations PDR :'}

@@ -39,6 +39,7 @@
    - Visible UI branding is **NEXUS GMAO** (do **not** rename `metadata.json`, `package.json`, `STORAGE_KEYS`, `data/ciob_gmao.db`, or test-pinned internal/OpenAPI strings).
    - Official app emblem (`NexusBrandIcon.tsx` / `public/icon.svg`): pure circular (`rounded-full`) frosted light-glass badge with clean `CircuitBrainIcon` in Sea Blue (`#3c8ce0` / `var(--color-accent-500)`) and **zero orbital rings/atoms**.
    - Default accent is `Bleu Nexus` (`'blue'`, calibrated to `hsl(210, 70%, 55%)` = `#3c8ce0` / `#247ad3` matching `NeuralWatermark`) via `src/presentation/theme/themeRegistry.ts`, preserving `Vert Usine` (`'emerald'`), `Indigo`, and `Ardoise`, alongside the 3-mode display architecture (`light | sidebar_dark | dark`). Operational safety colors (Emerald/Amber/Rose) stay static.
+   - **Official Icon Badge Standard (`.nexus-icon-box`):** Section headers, quick-access tiles, and pulse cards use the elevated crisp white square frame (`.nexus-icon-box`: white surface + subtle border + soft shadow in Light Mode; elevated dark glass surface in Obsidian Dark Mode) — **never** flat pastel-tinted icon boxes. Inside the frame, each SVG icon carries its authentic designated page color (`Preventive`: indigo, `Corrective / Wrench`: amber, `Nexus`: teal, `Stock / Orders`: cyan, `Sorties & Entrées`: dual-color `SortieEntreeIcon`, `Parc Machines / Factory`: emerald, `Entrepôt`: indigo, `Zones / Users`: purple, `Excel`: emerald, `Guide`: amber).
 
 ---
 

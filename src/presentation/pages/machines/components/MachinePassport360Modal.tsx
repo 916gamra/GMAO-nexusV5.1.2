@@ -708,7 +708,7 @@ export default function MachinePassport360Modal({
                       onNavigateToQuickSortie(machine);
                       onClose();
                     }}
-                    className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-2 transition cursor-pointer shadow-sm"
+                    className="px-4 py-2.5 rounded-xl btn-primary-accent text-white font-bold text-xs flex items-center gap-2 transition cursor-pointer shadow-sm"
                   >
                     <Wrench className="w-4 h-4" />
                     <span>Sortie Rapide PDR pour cette Machine</span>
@@ -721,9 +721,9 @@ export default function MachinePassport360Modal({
                       onNavigateToPreventive(machineCode);
                       onClose();
                     }}
-                    className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs flex items-center gap-2 transition cursor-pointer"
+                    className="px-4 py-2.5 rounded-xl bg-white dark:bg-zinc-900 hover:bg-slate-50 dark:hover:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-slate-800 dark:text-zinc-100 font-bold text-xs flex items-center gap-2 transition cursor-pointer shadow-2xs"
                   >
-                    <Calendar className="w-4 h-4" />
+                    <Calendar className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                     <span>Voir Plan Préventif Dédié</span>
                   </button>
                 )}
@@ -734,19 +734,19 @@ export default function MachinePassport360Modal({
           {/* TAB 2: COMPTEURS & HOROMETRES */}
           {activeTab === 'COMPTEURS' && (
             <div className="space-y-5">
-              <div className="p-4 rounded-2xl bg-cyan-50/70 border border-cyan-200 flex items-center justify-between">
+              <div className="p-4 rounded-2xl bg-slate-50/90 dark:bg-white/[0.04] border border-slate-200 dark:border-zinc-800 flex items-center justify-between">
                 <div>
-                  <span className="text-[10px] uppercase font-black tracking-wider text-cyan-800 block">
+                  <span className="text-[10px] uppercase font-black tracking-wider text-slate-500 dark:text-zinc-400 block">
                     Horomètre de Bord Actuel
                   </span>
-                  <div className="text-2xl font-black font-mono text-cyan-950 mt-0.5">
+                  <div className="text-2xl font-black font-mono tabular-nums text-slate-900 dark:text-zinc-100 mt-0.5">
                     {Number(currentMeterVal).toLocaleString('fr-FR')} {meterUnit}
                   </div>
-                  <span className="text-[11px] text-cyan-700 mt-1 block">
+                  <span className="text-[11px] text-slate-500 dark:text-zinc-400 mt-1 block">
                     Dernière saisie : {lastMeterDate}
                   </span>
                 </div>
-                <div className="w-12 h-12 rounded-2xl bg-cyan-600 text-white flex items-center justify-center">
+                <div className="w-12 h-12 rounded-2xl nexus-icon-box text-cyan-600 dark:text-cyan-400 flex items-center justify-center shrink-0">
                   <Gauge className="w-6 h-6" />
                 </div>
               </div>
@@ -1018,7 +1018,7 @@ export default function MachinePassport360Modal({
                     <button
                       type="submit"
                       data-testid="bom-submit-btn"
-                      className="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+                      className="px-4 py-1.5 rounded-xl btn-primary-accent text-white text-xs font-bold shadow-xs cursor-pointer"
                     >
                       Enregistrer sur la machine
                     </button>

@@ -273,12 +273,12 @@ export default function FamilyView({
         <div className="absolute -top-12 -right-12 w-48 h-48 bg-emerald-500/5 rounded-full blur-2xl pointer-events-none group-hover/header:bg-emerald-500/10 transition-colors duration-500" />
 
         <div className="min-w-0 flex-1 flex items-start sm:items-center gap-3.5 relative">
-          <PageHeaderIcon icon={HubIcon} colorClass="text-emerald-700" />
+          <PageHeaderIcon icon={HubIcon} colorClass="text-emerald-600 dark:text-emerald-400" />
           <div>
-            <h2 className="text-xl font-black text-slate-900 tracking-tight">
+            <h2 className="text-xl font-black text-slate-900 dark:text-zinc-100 tracking-tight">
               {t('machines.family.title')}
             </h2>
-            <p className="text-xs text-slate-500 mt-1 max-w-3xl leading-relaxed">
+            <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1 max-w-3xl leading-relaxed">
               {t('machines.family.subtitle')}
             </p>
           </div>
@@ -293,7 +293,7 @@ export default function FamilyView({
           {canCreate && (
             <Action3DButton
               variant="circle"
-              color="teal"
+              color="emerald"
               icon={HubIcon}
               showAddBadge={true}
               onClick={() => setShowAddModal(true)}
@@ -304,23 +304,23 @@ export default function FamilyView({
       </div>
 
       {/* Filter Bar */}
-      <div className="relative z-30 bg-white border border-slate-200 rounded-2xl p-4 md:p-5 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out space-y-4">
+      <div className="relative z-30 bg-white border border-slate-200 dark:border-zinc-800 rounded-2xl p-4 md:p-5 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out space-y-4">
         {/* Header Toolbar: Icon + Title + Count Badge + Excel Export + Circular Reset */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-zinc-800/80">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-200/80 flex items-center justify-center text-amber-700 shadow-2xs shrink-0">
+            <div className="w-9 h-9 rounded-xl nexus-icon-box flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
               <SlidersHorizontal className="w-4 h-4" />
             </div>
             <div>
               <div className="flex items-center gap-2.5 flex-wrap">
-                <span className="text-xs font-black uppercase tracking-wider text-slate-800">
+                <span className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-zinc-100">
                   {t('common.filters.title')}
                 </span>
-                <span className="bg-amber-50 text-amber-800 px-2.5 py-0.5 rounded-lg text-[11px] font-bold border border-amber-200/70 shadow-2xs font-mono">
+                <span className="bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 px-2.5 py-0.5 rounded-lg text-[11px] font-bold border border-amber-200/70 dark:border-amber-500/30 shadow-2xs font-mono tabular-nums">
                   {filtered.length} / {safeFamilies.length}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400 font-medium">
+              <p className="text-[11px] text-slate-400 dark:text-zinc-500 font-medium">
                 {t('machines.family.filters_subtitle', 'Référentiel des Familles de Machines • Colonnes B → E')}
               </p>
             </div>
@@ -330,10 +330,10 @@ export default function FamilyView({
             {/* Export Excel Button */}
             <button
               onClick={handleExportExcel}
-              className="h-8 px-3 rounded-xl border border-emerald-200/80 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-2xs active:scale-95"
+              className="h-8 px-3 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900/80 hover:bg-emerald-50/70 dark:hover:bg-emerald-500/10 hover:border-emerald-300 dark:hover:border-emerald-500/40 text-slate-700 dark:text-zinc-200 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-2xs active:scale-95"
               title="Export externe Type B (consultation uniquement — pour Round-Trip utilisez Paramètres ➔ REF_PARC)"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>{t('common.filters.export_excel')} (Type B)</span>
             </button>
 
@@ -348,7 +348,7 @@ export default function FamilyView({
                   setSortOrder('asc');
                 }}
                 title={t('common.filters.reset_tooltip')}
-                className="w-8 h-8 rounded-full border border-rose-200/80 bg-rose-50 hover:bg-rose-100 text-rose-700 transition flex items-center justify-center cursor-pointer shadow-2xs active:scale-95 animate-in fade-in shrink-0"
+                className="w-8 h-8 rounded-full border border-rose-200/80 dark:border-rose-500/35 bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 transition flex items-center justify-center cursor-pointer shadow-2xs active:scale-95 animate-in fade-in shrink-0"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>
@@ -360,15 +360,15 @@ export default function FamilyView({
           {/* Search */}
           <div className="relative w-full">
             <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-800">
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-800 dark:text-zinc-200">
                 {t('common.filters.search')}
               </label>
-              <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 text-slate-700 border border-slate-200 shadow-2xs">
+              <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 dark:bg-white/5 text-slate-700 dark:text-zinc-400 border border-slate-200 dark:border-zinc-700 shadow-2xs">
                 Col. B + C
               </span>
             </div>
             <div className="relative flex items-center">
-              <span className="absolute left-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-md bg-amber-100 border border-amber-300/80 flex items-center justify-center text-amber-700 shadow-2xs pointer-events-none z-10">
+              <span className="absolute left-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-md nexus-icon-box flex items-center justify-center text-amber-600 dark:text-amber-400 pointer-events-none z-10">
                 <Search className="w-3 h-3" />
               </span>
               <input
@@ -376,7 +376,7 @@ export default function FamilyView({
                 placeholder={t('machines.family.search_placeholder')}
                 value={localSearch}
                 onChange={(e) => setLocalSearch(e.target.value)}
-                className="w-full h-10 pl-9 pr-8 rounded-xl border border-slate-200 bg-slate-50 text-xs font-medium text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition"
+                className="w-full h-10 pl-9 pr-8 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-900/60 text-xs font-medium text-slate-800 dark:text-zinc-100 placeholder-slate-400 focus:bg-white dark:focus:bg-zinc-900 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition"
               />
               {localSearch && (
                 <button
@@ -396,10 +396,10 @@ export default function FamilyView({
           {/* Sort Dropdown */}
           <div className="w-full relative" ref={sortMenuRef}>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-800">
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-800 dark:text-zinc-200">
                 {t('common.filters.sort')}
               </label>
-              <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 text-slate-700 border border-slate-200 shadow-2xs">
+              <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 dark:bg-white/5 text-slate-700 dark:text-zinc-400 border border-slate-200 dark:border-zinc-700 shadow-2xs">
                 {sortOrder === 'asc' ? 'A→Z' : 'Z→A'}
               </span>
             </div>
@@ -407,16 +407,16 @@ export default function FamilyView({
               onClick={() => setShowSortMenu(!showSortMenu)}
               className={`w-full h-10 px-3 rounded-xl border text-xs font-semibold transition flex items-center justify-between cursor-pointer ${
                 showSortMenu || sortField !== 'id_family' || sortOrder !== 'asc'
-                  ? 'bg-amber-50 text-amber-800 border-amber-300 ring-1 ring-amber-200 shadow-2xs'
-                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-500/40 ring-1 ring-amber-200 dark:ring-amber-500/20 shadow-2xs'
+                  : 'bg-slate-50 dark:bg-zinc-900/60 text-slate-700 dark:text-zinc-200 border-slate-200 dark:border-zinc-700 hover:bg-slate-100 dark:hover:bg-zinc-800'
               }`}
             >
               <div className="flex items-center gap-2">
-                <span className="w-5 h-5 rounded-md bg-amber-100 border border-amber-300/80 flex items-center justify-center text-amber-700 shadow-2xs shrink-0">
+                <span className="w-5 h-5 rounded-md nexus-icon-box flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
                   <ArrowUpDown className="w-3 h-3" />
                 </span>
                 <span>
-                  {t('common.filters.sort_prefix')} <b className="font-mono text-slate-900">{sortField.toUpperCase()}</b> (
+                  {t('common.filters.sort_prefix')} <b className="font-mono text-slate-900 dark:text-zinc-100">{sortField.toUpperCase()}</b> (
                   {sortOrder === 'asc' ? 'A→Z' : 'Z→A'})
                 </span>
               </div>
@@ -512,7 +512,11 @@ export default function FamilyView({
       {/* Unified Industrial Data Grid */}
       <GmaoIndustrialDataGrid
         title={t('machines.family.grid_title', 'Tableau Familles de Machines • Colonnes B → E')}
-        icon={<Boxes className="w-4 h-4 text-cyan-600" />}
+        icon={
+          <span className="w-7 h-7 rounded-lg nexus-icon-box flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+            <Boxes className="w-4 h-4" />
+          </span>
+        }
         excelMapping={t('machines.family.excel_mapping', 'id_family (B) | libelle (C) | nb_templates (D) | nb_machines (E)')}
         bannerColor="slate"
         columns={familyColumns}
@@ -758,7 +762,7 @@ export default function FamilyView({
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 h-10 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold transition shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out cursor-pointer"
+                  className="flex-1 h-10 rounded-xl btn-primary-accent text-white text-xs font-bold transition shadow-xs hover:-translate-y-0.5 cursor-pointer"
                 >
                   {t('common.save')}
                 </button>
@@ -809,7 +813,7 @@ export default function FamilyView({
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 h-10 rounded-xl bg-blue-600 text-white text-xs font-semibold"
+                  className="flex-1 h-10 rounded-xl btn-primary-accent text-white text-xs font-bold transition shadow-xs cursor-pointer"
                 >
                   {t('common.save')}
                 </button>
@@ -887,7 +891,7 @@ export default function FamilyView({
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden p-5 md:p-6 space-y-5">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-teal-50 border border-teal-200 text-teal-700 flex items-center justify-center">
+                <div className="w-9 h-9 rounded-xl nexus-icon-box text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
                   <Calculator className="w-5 h-5" />
                 </div>
                 <div>

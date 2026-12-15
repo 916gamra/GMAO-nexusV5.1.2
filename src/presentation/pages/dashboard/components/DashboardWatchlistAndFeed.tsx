@@ -89,8 +89,8 @@ export const DashboardWatchlistAndFeed = memo(function DashboardWatchlistAndFeed
           <div className="space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 gap-2 flex-wrap">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-slate-100 border border-slate-200/80 flex items-center justify-center shrink-0">
-                  <Calendar className="w-4 h-4 text-slate-600" />
+                <div className="w-9 h-9 rounded-xl nexus-icon-box flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
+                  <Calendar className="w-5 h-5" />
                 </div>
                 <div>
                   <h3 className="font-extrabold text-sm text-slate-900 tracking-tight">
@@ -120,7 +120,7 @@ export const DashboardWatchlistAndFeed = memo(function DashboardWatchlistAndFeed
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
                   <span className="flex items-center gap-1.5">
-                    <Calendar className="w-3.5 h-3.5 text-slate-500" />
+                    <Calendar className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                     <span>{t('dashboard.solo.pmUrgentCol')}</span>
                   </span>
                   <span className="font-mono px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-800">
@@ -184,7 +184,7 @@ export const DashboardWatchlistAndFeed = memo(function DashboardWatchlistAndFeed
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
                   <span className="flex items-center gap-1.5">
-                    <Wrench className="w-3.5 h-3.5 text-slate-500" />
+                    <Wrench className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                     <span>{t('dashboard.solo.cmActiveCol')}</span>
                   </span>
                   <span className="font-mono px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-800">
@@ -262,8 +262,8 @@ export const DashboardWatchlistAndFeed = memo(function DashboardWatchlistAndFeed
           <div className="space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-slate-100 border border-slate-200/80 flex items-center justify-center shrink-0">
-                  <Activity className="w-4 h-4 text-slate-700" />
+                <div className="w-9 h-9 rounded-xl nexus-icon-box flex items-center justify-center text-teal-600 dark:text-teal-400 shrink-0">
+                  <Activity className="w-5 h-5" />
                 </div>
                 <div>
                   <h3 className="font-extrabold text-sm text-slate-900 tracking-tight">
@@ -349,16 +349,12 @@ export const DashboardWatchlistAndFeed = memo(function DashboardWatchlistAndFeed
         <div className="space-y-4">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3 gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div
-                className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 ${
-                  alertAndRuptureItems.length > 0
-                    ? 'bg-rose-50 border-rose-200/80'
-                    : 'bg-slate-100 border-slate-200/80'
-                }`}
-              >
+              <div className="w-9 h-9 rounded-xl nexus-icon-box flex items-center justify-center shrink-0">
                 <AlertTriangle
-                  className={`w-4 h-4 ${
-                    alertAndRuptureItems.length > 0 ? 'text-rose-600' : 'text-slate-600'
+                  className={`w-5 h-5 ${
+                    alertAndRuptureItems.length > 0
+                      ? 'text-rose-600 dark:text-rose-400'
+                      : 'text-cyan-600 dark:text-cyan-400'
                   }`}
                 />
               </div>
@@ -441,7 +437,7 @@ export const DashboardWatchlistAndFeed = memo(function DashboardWatchlistAndFeed
                                 icon={ShoppingCart}
                                 showAddBadge={true}
                                 variant="circle"
-                                color="neutral"
+                                color="cyan"
                                 title={t('dashboard.watchlist.orderRestockTitle')}
                                 ariaLabel={`${t('dashboard.watchlist.orderRestockTitle')} ${item.ref}`}
                                 onClick={() => onOpenOrderForArticle(item)}
@@ -494,8 +490,8 @@ export const DashboardWatchlistAndFeed = memo(function DashboardWatchlistAndFeed
         <div className="space-y-4">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3 gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-slate-100 border border-slate-200/80 flex items-center justify-center shrink-0">
-                <SortieEntreeIcon className="w-4 h-4 text-slate-700" strokeWidth={2.25} />
+              <div className="w-9 h-9 rounded-xl nexus-icon-box flex items-center justify-center shrink-0">
+                <SortieEntreeIcon className="w-5 h-5" strokeWidth={2.25} />
               </div>
               <div className="min-w-0">
                 <h3 className="font-extrabold text-sm text-slate-900 tracking-tight truncate">{t('dashboard.watchlist.recentMovementsTitle')}</h3>

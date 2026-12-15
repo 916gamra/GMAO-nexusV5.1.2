@@ -966,22 +966,22 @@ export function MachinesRegisteredModals({
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
             <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150">
-              <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-indigo-50/90 to-purple-50/50 shrink-0">
+              <div className="px-6 py-4 border-b border-slate-100 dark:border-zinc-800 flex items-center justify-between bg-slate-50/70 dark:bg-white/[0.03] shrink-0">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-xs">
+                  <div className="w-10 h-10 rounded-xl nexus-icon-box text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
                     <ShieldCheck className="w-5 h-5" />
                   </div>
                   <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-base font-black text-slate-900 tracking-tight">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="text-base font-black text-slate-900 dark:text-zinc-100 tracking-tight">
                         Carnet Préventif & Suivi Technique
                       </h3>
-                      <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${healthColor}`}>
+                      <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold tabular-nums border ${healthColor}`}>
                         Santé : {profile.health_status} ({profile.compliance_rate}%)
                       </span>
                     </div>
-                    <p className="text-xs text-slate-500 font-mono">
-                      {preventiveMachine.id_machine_registered} • <span className="font-sans font-medium text-slate-700">{preventiveMachine.designation}</span>
+                    <p className="text-xs text-slate-500 dark:text-zinc-400 font-mono">
+                      {preventiveMachine.id_machine_registered} • <span className="font-sans font-medium text-slate-700 dark:text-zinc-300">{preventiveMachine.designation}</span>
                     </p>
                   </div>
                 </div>
@@ -998,47 +998,47 @@ export function MachinesRegisteredModals({
 
               <div className="p-6 overflow-y-auto space-y-5 flex-1 text-xs">
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+                  <div className="bg-slate-50 dark:bg-white/[0.04] p-3.5 rounded-2xl border border-slate-200 dark:border-zinc-800">
                     <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Taux Conformité</span>
-                    <span className="text-xl font-black text-indigo-700 font-mono mt-0.5 block">{profile.compliance_rate}%</span>
-                    <span className="text-[10px] text-slate-500">{profile.fait_tasks} / {profile.total_tasks} tâches faites</span>
+                    <span className="text-xl font-black text-indigo-700 dark:text-indigo-400 font-mono tabular-nums mt-0.5 block">{profile.compliance_rate}%</span>
+                    <span className="text-[10px] text-slate-500 dark:text-zinc-400 tabular-nums">{profile.fait_tasks} / {profile.total_tasks} tâches faites</span>
                   </div>
 
-                  <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+                  <div className="bg-slate-50 dark:bg-white/[0.04] p-3.5 rounded-2xl border border-slate-200 dark:border-zinc-800">
                     <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Prochaine Échéance</span>
-                    <span className="text-base font-bold text-slate-800 font-mono mt-0.5 block truncate">
+                    <span className="text-base font-bold text-slate-800 dark:text-zinc-100 font-mono tabular-nums mt-0.5 block truncate">
                       {profile.prochaine_intervention?.semaine || 'N/A'}
                     </span>
-                    <span className="text-[10px] text-slate-500 truncate block">
+                    <span className="text-[10px] text-slate-500 dark:text-zinc-400 truncate block">
                       {profile.prochaine_intervention?.date || 'Plan à jour'}
                     </span>
                   </div>
 
-                  <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+                  <div className="bg-slate-50 dark:bg-white/[0.04] p-3.5 rounded-2xl border border-slate-200 dark:border-zinc-800">
                     <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Tâches en Retard</span>
-                    <span className={`text-xl font-black font-mono mt-0.5 block ${profile.retard_tasks > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                    <span className={`text-xl font-black font-mono tabular-nums mt-0.5 block ${profile.retard_tasks > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
                       {profile.retard_tasks}
                     </span>
-                    <span className="text-[10px] text-slate-500">
+                    <span className="text-[10px] text-slate-500 dark:text-zinc-400">
                       {profile.retard_tasks > 0 ? 'Action requise' : 'Aucun retard'}
                     </span>
                   </div>
 
                   {showFinance ? (
-                    <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+                    <div className="bg-slate-50 dark:bg-white/[0.04] p-3.5 rounded-2xl border border-slate-200 dark:border-zinc-800">
                       <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Coût Préventif Cumulé</span>
-                      <span className="text-base font-black text-emerald-700 font-mono mt-0.5 block">
+                      <span className="text-base font-black text-emerald-700 dark:text-emerald-400 font-mono tabular-nums mt-0.5 block">
                         {formatCurrency(Number(profile.cout_total_preventif || 0), { decimals: 2 })}
                       </span>
-                      <span className="text-[10px] text-slate-500">Main d&apos;œuvre & PDR</span>
+                      <span className="text-[10px] text-slate-500 dark:text-zinc-400">Main d&apos;œuvre & PDR</span>
                     </div>
                   ) : (
-                    <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+                    <div className="bg-slate-50 dark:bg-white/[0.04] p-3.5 rounded-2xl border border-slate-200 dark:border-zinc-800">
                       <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Journal d&apos;Activité</span>
-                      <span className="text-xl font-black text-emerald-700 font-mono mt-0.5 block">
+                      <span className="text-xl font-black text-emerald-700 dark:text-emerald-400 font-mono tabular-nums mt-0.5 block">
                         {machineLedger.length}
                       </span>
-                      <span className="text-[10px] text-slate-500">Événements validés</span>
+                      <span className="text-[10px] text-slate-500 dark:text-zinc-400">Événements validés</span>
                     </div>
                   )}
                 </div>
@@ -1180,7 +1180,7 @@ export function MachinesRegisteredModals({
                       onNavigateToPreventive(machId);
                     }
                   }}
-                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition flex items-center gap-2 shadow-xs cursor-pointer"
+                  className="px-4 py-2 rounded-xl btn-primary-accent text-white text-xs font-bold transition flex items-center gap-2 shadow-xs cursor-pointer"
                 >
                   <Sparkles className="w-4 h-4" />
                   <span>Ouvrir la Matrice de Maintenance (S1 - S52)</span>

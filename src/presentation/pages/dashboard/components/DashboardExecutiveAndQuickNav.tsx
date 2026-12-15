@@ -114,11 +114,11 @@ export const DashboardExecutiveAndQuickNav = memo(function DashboardExecutiveAnd
   const pulseCardBase =
     'w-full text-left bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs flex items-center justify-between gap-3 transition group';
   const pulseIconBox =
-    'w-10 h-10 rounded-xl bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-600 shrink-0 group-hover-accent-icon transition-colors';
+    'w-10 h-10 rounded-xl nexus-icon-box flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform duration-200';
   const quickTileBase =
     'p-3.5 rounded-xl bg-slate-50/90 border border-slate-200/80 text-left shadow-2xs hover:shadow-xs hover:-translate-y-0.5 hover-accent-surface transition-all duration-200 space-y-1.5 cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50';
   const quickIconBox =
-    'w-9 h-9 rounded-xl bg-white border border-slate-200/80 text-slate-600 flex items-center justify-center group-hover:scale-105 group-hover-accent-icon transition-all';
+    'w-9 h-9 rounded-xl nexus-icon-box flex items-center justify-center group-hover:scale-105 transition-transform duration-200';
   const quickTitleClass =
     'font-bold text-xs text-slate-900 group-hover-accent-text transition-colors';
   const hubStepBase =
@@ -175,7 +175,7 @@ export const DashboardExecutiveAndQuickNav = memo(function DashboardExecutiveAnd
                     {executiveMaintenanceSummary.pmOverdueCount} {t('dashboard.execPulse.overdueShort')}
                   </div>
                 </div>
-                <div className={pulseIconBox}>
+                <div className={`${pulseIconBox} text-indigo-600 dark:text-indigo-400`}>
                   <Calendar className="w-5 h-5" />
                 </div>
               </>
@@ -213,7 +213,7 @@ export const DashboardExecutiveAndQuickNav = memo(function DashboardExecutiveAnd
                     {executiveMaintenanceSummary.liveBtCount} {t('dashboard.execPulse.liveBtShort')}
                   </div>
                 </div>
-                <div className={pulseIconBox}>
+                <div className={`${pulseIconBox} text-amber-600 dark:text-amber-400`}>
                   <Wrench className="w-5 h-5" />
                 </div>
               </>
@@ -241,7 +241,7 @@ export const DashboardExecutiveAndQuickNav = memo(function DashboardExecutiveAnd
                     {t('dashboard.execPulse.availabilityLabel')} : {formatRateDisplay(resolvedAvailabilityRate)}
                   </div>
                 </div>
-                <div className={pulseIconBox}>
+                <div className={`${pulseIconBox} text-teal-600 dark:text-teal-400`}>
                   <Activity className="w-5 h-5" />
                 </div>
               </>
@@ -269,7 +269,7 @@ export const DashboardExecutiveAndQuickNav = memo(function DashboardExecutiveAnd
                     {pendingExternalRepairsCount} {t('dashboard.execPulse.externalRepairsShort')}
                   </div>
                 </div>
-                <div className={pulseIconBox}>
+                <div className={`${pulseIconBox} text-cyan-600 dark:text-cyan-400`}>
                   <Truck className="w-5 h-5" />
                 </div>
               </>
@@ -278,7 +278,7 @@ export const DashboardExecutiveAndQuickNav = memo(function DashboardExecutiveAnd
         </div>
       )}
 
-      {/* 3. Accès Rapide aux Modules GMAO — Unified Neutral Tiles + Dynamic Accent Hover */}
+      {/* 3. Accès Rapide aux Modules GMAO — Calm Neutral Tiles + Authentic Page Icon Colors */}
       <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-2xs space-y-3.5">
         <div className="flex items-center justify-between gap-2">
           <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2 tracking-tight">
@@ -293,7 +293,7 @@ export const DashboardExecutiveAndQuickNav = memo(function DashboardExecutiveAnd
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-3">
           {canAccessPreventiveTab && onNavigateToPreventive && (
             <button type="button" onClick={onNavigateToPreventive} className={quickTileBase}>
-              <div className={quickIconBox}>
+              <div className={`${quickIconBox} text-indigo-600 dark:text-indigo-400`}>
                 <Calendar className="w-5 h-5" />
               </div>
               <div className={quickTitleClass}>{t('dashboard.quickNav.preventiveTitle')}</div>
@@ -307,7 +307,7 @@ export const DashboardExecutiveAndQuickNav = memo(function DashboardExecutiveAnd
               onClick={() => onNavigateToCorrective('corrective')}
               className={quickTileBase}
             >
-              <div className={quickIconBox}>
+              <div className={`${quickIconBox} text-amber-600 dark:text-amber-400`}>
                 <Wrench className="w-5 h-5" />
               </div>
               <div className={quickTitleClass}>{t('dashboard.quickNav.correctiveTitle')}</div>
@@ -317,7 +317,7 @@ export const DashboardExecutiveAndQuickNav = memo(function DashboardExecutiveAnd
 
           {canAccessNexusTab && onNavigateToNexus && (
             <button type="button" onClick={onNavigateToNexus} className={quickTileBase}>
-              <div className={quickIconBox}>
+              <div className={`${quickIconBox} text-teal-600 dark:text-teal-400`}>
                 <Network className="w-5 h-5" />
               </div>
               <div className={quickTitleClass}>{t('dashboard.quickNav.nexusTitle')}</div>
@@ -327,7 +327,7 @@ export const DashboardExecutiveAndQuickNav = memo(function DashboardExecutiveAnd
 
           {canAccessStockTab && showStockWidgets && (
             <button type="button" onClick={onNavigateToStock} className={quickTileBase}>
-              <div className={quickIconBox}>
+              <div className={`${quickIconBox} text-cyan-600 dark:text-cyan-400`}>
                 <Package className="w-5 h-5" />
               </div>
               <div className={quickTitleClass}>{t('dashboard.quickNav.stockTitle')}</div>
@@ -347,7 +347,7 @@ export const DashboardExecutiveAndQuickNav = memo(function DashboardExecutiveAnd
 
           {canAccessMachinesTab && (
             <button type="button" onClick={onNavigateToMachines} className={quickTileBase}>
-              <div className={quickIconBox}>
+              <div className={`${quickIconBox} text-emerald-600 dark:text-emerald-400`}>
                 <Factory className="w-5 h-5" />
               </div>
               <div className={quickTitleClass}>{t('dashboard.quickNav.machinesTitle')}</div>
@@ -357,7 +357,7 @@ export const DashboardExecutiveAndQuickNav = memo(function DashboardExecutiveAnd
 
           {canAccessEntrepotTab && (
             <button type="button" onClick={onNavigateToWarehouse} className={quickTileBase}>
-              <div className={quickIconBox}>
+              <div className={`${quickIconBox} text-indigo-600 dark:text-indigo-400`}>
                 <Warehouse className="w-5 h-5" />
               </div>
               <div className={quickTitleClass}>{t('dashboard.quickNav.warehouseTitle')}</div>
@@ -367,7 +367,7 @@ export const DashboardExecutiveAndQuickNav = memo(function DashboardExecutiveAnd
 
           {canAccessZonesTab && (
             <button type="button" onClick={onNavigateToZones} className={quickTileBase}>
-              <div className={quickIconBox}>
+              <div className={`${quickIconBox} text-purple-600 dark:text-purple-400`}>
                 <Layers className="w-5 h-5" />
               </div>
               <div className={quickTitleClass}>{t('dashboard.quickNav.zonesTitle')}</div>
@@ -377,7 +377,7 @@ export const DashboardExecutiveAndQuickNav = memo(function DashboardExecutiveAnd
 
           {canAccessUsersTab && showTeamManagementNav && (
             <button type="button" onClick={onNavigateToUsers} className={quickTileBase}>
-              <div className={quickIconBox}>
+              <div className={`${quickIconBox} text-purple-600 dark:text-purple-400`}>
                 <UserCheck className="w-5 h-5" />
               </div>
               <div className={quickTitleClass}>{t('dashboard.quickNav.usersTitle')}</div>
@@ -387,7 +387,7 @@ export const DashboardExecutiveAndQuickNav = memo(function DashboardExecutiveAnd
 
           {canAccessSettingsTab && showStockWidgets && (
             <button type="button" onClick={() => onNavigateToSettings?.()} className={quickTileBase}>
-              <div className={quickIconBox}>
+              <div className={`${quickIconBox} text-emerald-600 dark:text-emerald-400`}>
                 <FileSpreadsheet className="w-5 h-5" />
               </div>
               <div className={quickTitleClass}>{t('dashboard.quickNav.excelTwinTitle')}</div>
@@ -402,7 +402,7 @@ export const DashboardExecutiveAndQuickNav = memo(function DashboardExecutiveAnd
         <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4 sm:p-5 space-y-3.5 relative overflow-hidden">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="flex items-start sm:items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0 shadow-2xs">
+              <div className="w-10 h-10 rounded-xl nexus-icon-box flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
                 <Wrench className="w-5 h-5" />
               </div>
               <div className="min-w-0">
