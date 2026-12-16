@@ -4,11 +4,30 @@ import { GmaoKpiCard, GmaoKpiGrid } from '../../../components/common/GmaoKpiCard
 import { useCurrency } from '../../../../utils/currencyService';
 import { useWorkspaceProfile } from '../../../../core/workspace/workspaceProfile';
 
+export interface MachinesKPIBarData {
+  total?: number;
+  archivees?: number;
+  enService?: number;
+  enMaintenance?: number;
+  enArret?: number;
+  activeFamiliesCount?: number;
+  totalRealInterventions?: number;
+  totalInterventions?: number;
+  totalStockSorties?: number;
+  totalEconomicImpact12m?: number;
+}
+
+export interface MachinesKPIBarProps {
+  kpis?: MachinesKPIBarData;
+  statusFilter: string;
+  setStatusFilter: (value: string) => void;
+}
+
 export default function MachinesKPIBar({
   kpis = {},
   statusFilter,
   setStatusFilter,
-}: any) {
+}: MachinesKPIBarProps) {
   const { t } = useI18n();
   const { formatCurrency } = useCurrency();
   const workspaceProfile = useWorkspaceProfile();

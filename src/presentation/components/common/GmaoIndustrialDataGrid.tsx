@@ -490,13 +490,23 @@ export default function GmaoIndustrialDataGrid({
               <thead className="gmao-thead-header sticky top-0 bg-slate-100 text-[11px] font-bold text-slate-700 uppercase tracking-wider border-b border-slate-300 z-10 shadow-2xs select-none">
                 <tr>
                   {showRowNumber && (
-                    <th className="py-3 px-3 text-center w-12 text-slate-500 font-mono text-[10px] bg-slate-200/60 border-r border-slate-300 shrink-0 select-none">
+                    <th
+                      scope="col"
+                      className="py-3 px-3 text-center w-12 text-slate-500 font-mono text-[10px] bg-slate-200/60 border-r border-slate-300 shrink-0 select-none"
+                    >
                       N°
                     </th>
                   )}
 
                   {columns.map((col) => {
                     const isSortable = Boolean(col.sortable && onSort);
+                    const ariaSort: 'ascending' | 'descending' | 'none' | undefined = isSortable
+                      ? sortField === col.key
+                        ? sortOrder === 'asc'
+                          ? 'ascending'
+                          : 'descending'
+                        : 'none'
+                      : undefined;
                     const alignmentClass =
                       col.align === 'center'
                         ? 'text-center'
@@ -516,9 +526,24 @@ export default function GmaoIndustrialDataGrid({
                     return (
                       <th
                         key={col.key}
+                        scope="col"
+                        aria-sort={ariaSort}
+                        tabIndex={isSortable ? 0 : undefined}
                         onClick={() => isSortable && onSort(col.key)}
+                        onKeyDown={
+                          isSortable
+                            ? (e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  onSort(col.key);
+                                }
+                              }
+                            : undefined
+                        }
                         className={`py-3 px-3.5 select-none transition border-r border-slate-300 last:border-r-0 ${alignmentClass} ${
-                          isSortable ? 'cursor-pointer hover:bg-slate-200/80 group' : ''
+                          isSortable
+                            ? 'cursor-pointer hover:bg-slate-200/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent group'
+                            : ''
                         } ${col.headerClassName || ''}`}
                         title={isSortable ? `${t('common.filters.sort_by', 'Trier par')} ${typeof col.label === 'string' ? col.label : col.key}` : undefined}
                       >

@@ -8,6 +8,7 @@
 
 import ExcelJS from 'exceljs';
 import LZString from 'lz-string';
+import { sanitizeExcelCellValue } from './excelFormulaSanitizer';
 
 /**
  * 🛡️ Security Shield: Protection contre l'injection de formules (CSV / Excel Formula Injection)
@@ -23,25 +24,7 @@ export class GmaoFormulaSanitizer {
    * @returns {any} La valeur sécurisée.
    */
   static sanitize(value) {
-    if (typeof value !== 'string') {
-      return value;
-    }
-
-    const trimmed = value.trim();
-    if (trimmed.length === 0) {
-      return value;
-    }
-
-    // Caractères sensibles initiant une formule ou une commande d'exécution sous Excel
-    const formulaChars = ['=', '+', '-', '@', '\t', '\r'];
-    const firstChar = trimmed.charAt(0);
-
-    if (formulaChars.includes(firstChar)) {
-      // 🛡️ Standard industriel : Forcer l'interprétation en texte littéral via le préfixe "'"
-      return `'${value}`;
-    }
-
-    return value;
+    return sanitizeExcelCellValue(value);
   }
 
   /**

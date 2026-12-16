@@ -1,5 +1,4 @@
 import {  useState, useRef, useMemo, useEffect  } from 'react';
-import * as XLSX from 'xlsx';
 import AnimatedPage from '../../components/common/AnimatedPage';
 import CustomSelect from '../../components/common/CustomSelect';
 import { HubIcon } from '../../components/common/icons/HubIcon';
@@ -40,6 +39,19 @@ import { storageService } from '../../../utils/storageService';
 import { STORAGE_KEYS } from '../../../infrastructure/persistence/storageKeys';
 import { useCurrency } from '../../../utils/currencyService';
 import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
+import { exportSanitizedExcelWorkbook } from '../../../utils/lazyExcelExport';
+import type {
+  IBlueprint,
+  ICorrectiveIntervention,
+  IFamily,
+  IGeneralSystemType,
+  IMachine,
+  IMouvement,
+  IPreventiveExecution,
+  ITechnician,
+  ITemplate,
+  IZone,
+} from '../../../types/domain';
 
 // Helper to retrieve real machine serial number without fabricating fake data
 export const getMachineSerialNumber = (m) => {
@@ -106,6 +118,38 @@ const matchesZoneFilter = (machineZoneRef, filterVal, zonesList = []) => {
   return false;
 };
 
+export interface MachinesRegisteredViewProps {
+  machines?: IMachine[];
+  families?: IFamily[];
+  effectiveFamilies?: IFamily[];
+  templates?: ITemplate[];
+  effectiveTemplates?: ITemplate[];
+  blueprints?: IBlueprint[];
+  zones?: IZone[];
+  technicians?: ITechnician[];
+  mouvements?: IMouvement[];
+  mchFamilyFilter?: string;
+  setMchFamilyFilter?: (value: string) => void;
+  mchTemplateFilter?: string;
+  setMchTemplateFilter?: (value: string) => void;
+  mchZoneFilter?: string;
+  setMchZoneFilter?: (value: string) => void;
+  mchSearch?: string;
+  setMchSearch?: (value: string) => void;
+  onAddMachine?: (machine: Partial<IMachine>) => void;
+  onUpdateMachine?: (id: string, data: Partial<IMachine>) => void;
+  onDeleteMachine?: (id: string) => void;
+  onOpenAddMachine?: () => void;
+  onNavigateToFamily?: (familyId?: string) => void;
+  onNavigateToTemplate?: (templateId?: string) => void;
+  onNavigateToZone?: (zoneId?: string) => void;
+  onNavigateToBlueprints?: (blueprintId?: string) => void;
+  onNavigateToQuickSortie?: (machineCode?: string) => void;
+  onNavigateToPreventive?: (machineCode?: string) => void;
+  onNavigateToEquipment?: (machineId?: string) => void;
+  showToast?: (message: string, type?: 'success' | 'error' | 'warning' | 'info') => void;
+}
+
 export default function MachinesRegisteredView({
   machines: propMachines = [],
   families: passedFamilies = [],
@@ -136,7 +180,7 @@ export default function MachinesRegisteredView({
   onNavigateToPreventive = () => {},
   onNavigateToEquipment = (_machineId?: string) => {},
   showToast,
-}: any) {
+}: MachinesRegisteredViewProps) {
   const canCreate = usePermission('machine.create');
   const canEdit = usePermission('machine.edit');
   const canDelete = usePermission('machine.delete');
@@ -184,21 +228,24 @@ export default function MachinesRegisteredView({
     return [];
   }, [passedTemplates, effectiveTemplates]);
 
-  const onUpdateMachine = (id: any, data: any) => {
+  const onUpdateMachine = (id: string, data: Partial<IMachine>) => {
     if (propUpdateMachine) propUpdateMachine(id, data);
     else if (dbUpdateMachine) dbUpdateMachine(id, data).catch(() => {});
   };
 
-  const onDeleteMachine = (id: any) => {
+  const onDeleteMachine = (id: string) => {
     if (propDeleteMachine) propDeleteMachine(id);
     else if (dbDeleteMachine) dbDeleteMachine(id).catch(() => {});
   };
 
-  const [toEdit, setToEdit] = useState<any>(null);
-  const [toDelete, setToDelete] = useState<any>(null);
-  const [preventiveMachine, setPreventiveMachine] = useState<any>(null);
-  const [qrMachine, setQrMachine] = useState<{ machine: any; mode: 'ETIQUETTE' | 'FICHE_TERRAIN' } | null>(null);
-  const [passport360Machine, setPassport360Machine] = useState<any | null>(null);
+  const [toEdit, setToEdit] = useState<IMachine | null>(null);
+  const [toDelete, setToDelete] = useState<IMachine | null>(null);
+  const [preventiveMachine, setPreventiveMachine] = useState<IMachine | null>(null);
+  const [qrMachine, setQrMachine] = useState<{
+    machine: IMachine;
+    mode: 'ETIQUETTE' | 'FICHE_TERRAIN';
+  } | null>(null);
+  const [passport360Machine, setPassport360Machine] = useState<IMachine | null>(null);
   const [statusFilter, setStatusFilter] = useState('ALL'); // ALL | 'En Service' | 'En Maintenance' | 'Arrêt'
   const [cockpitFilter, setCockpitFilter] = useState<MachinesCockpitFilter>('NONE');
   const [quickEditMode, setQuickEditMode] = useState(false);
@@ -266,10 +313,75 @@ export default function MachinesRegisteredView({
     return map;
   }, [mouvements]);
 
+  // Precomputed O(1) lookup Maps to eliminate O(N × M) linear scans across filters, exports & table rows
+  const familyByIdMap = useMemo(() => {
+    const map = new Map<string, IFamily>();
+    for (const f of families) {
+      if (f?.id_family) map.set(f.id_family, f);
+    }
+    return map;
+  }, [families]);
+
+  const templateByIdMap = useMemo(() => {
+    const map = new Map<string, ITemplate>();
+    for (const t of templates) {
+      if (t?.id_templates) map.set(t.id_templates, t);
+    }
+    return map;
+  }, [templates]);
+
+  const blueprintByIdMap = useMemo(() => {
+    const map = new Map<string, IBlueprint>();
+    for (const b of blueprints) {
+      if (b?.id_blueprint) map.set(b.id_blueprint, b);
+    }
+    return map;
+  }, [blueprints]);
+
+  const technicianByKeyMap = useMemo(() => {
+    const map = new Map<string, ITechnician>();
+    for (const t of technicians) {
+      if (t?.id_technician) map.set(t.id_technician, t);
+      if (t?.nom) map.set(t.nom, t);
+    }
+    return map;
+  }, [technicians]);
+
+  const sysTypeByIdMap = useMemo(() => {
+    const map = new Map<string, IGeneralSystemType>();
+    for (const st of generalSystemTypes) {
+      if (st?.id) map.set(st.id, st);
+    }
+    return map;
+  }, [generalSystemTypes]);
+
+  const zoneByKeyMap = useMemo(() => {
+    const map = new Map<string, IZone>();
+    for (const z of zones) {
+      const idKey = String(z?.id_zone || '').trim().toLowerCase();
+      const codeKey = String(z?.code_zone || z?.code || '').trim().toLowerCase();
+      const libKey = String(z?.libelle || '').trim().toLowerCase();
+      if (idKey) map.set(idKey, z);
+      if (codeKey) map.set(codeKey, z);
+      if (libKey) map.set(libKey, z);
+    }
+    return map;
+  }, [zones]);
+
+  const assetClassCounts = useMemo(() => {
+    let production = 0;
+    let systemGeneral = 0;
+    for (const m of machines) {
+      if (getMachineAssetClass(m) === 'SYSTEM_GENERAL') systemGeneral += 1;
+      else production += 1;
+    }
+    return { production, systemGeneral };
+  }, [machines]);
+
   // Calculate Real Interventions (Corrective BT + Preventive Executions) Count Map per Machine
   const interventionsCountMap = useMemo(() => {
     const map: Record<string, number> = {};
-    (correctiveInterventions || []).forEach((ci: any) => {
+    (correctiveInterventions || []).forEach((ci: ICorrectiveIntervention) => {
       const rawCode = String(
         ci?.id_machine || ci?.id_machine_registered || ci?.machine_id || ci?.machine || ''
       ).trim();
@@ -278,7 +390,7 @@ export default function MachinesRegisteredView({
         map[normCode] = (map[normCode] || 0) + 1;
       }
     });
-    (preventiveExecutions || []).forEach((pe: any) => {
+    (preventiveExecutions || []).forEach((pe: IPreventiveExecution) => {
       const rawCode = String(
         pe?.machineId || pe?.id_machine || pe?.id_machine_registered || ''
       ).trim();
@@ -419,13 +531,14 @@ export default function MachinesRegisteredView({
       }
       if (mchSearch) {
         const q = String(mchSearch).trim().toLowerCase();
-        const techObj = technicians.find((t) => t.id_technician === m.technician || t.nom === m.technician);
+        const techObj = m.technician ? technicianByKeyMap.get(m.technician) : undefined;
         const techName = techObj ? `${techObj.nom} ${techObj.id_technician || ''}`.toLowerCase() : '';
-        const znObj = getZoneByRef(m.id_zone_default, zones);
+        const znKey = String(m.id_zone_default || '').trim().toLowerCase();
+        const znObj = znKey ? zoneByKeyMap.get(znKey) : undefined;
         const znName = znObj ? `${znObj.libelle} ${znObj.code_zone || ''} ${znObj.id_zone || ''}`.toLowerCase() : '';
-        const bpObj = blueprints.find((b) => b.id_blueprint === m.id_blueprint);
+        const bpObj = m.id_blueprint ? blueprintByIdMap.get(m.id_blueprint) : undefined;
         const bpName = bpObj ? `${bpObj.id_blueprint} ${bpObj.libelle || ''} ${bpObj.ref_plan || ''} ${bpObj.revision || ''}`.toLowerCase() : '';
-        const sysObj = generalSystemTypes.find((t) => t.id === m.id_general_system_type);
+        const sysObj = m.id_general_system_type ? sysTypeByIdMap.get(m.id_general_system_type) : undefined;
         const sysName = sysObj ? `${sysObj.id} ${sysObj.code || ''} ${sysObj.name || ''}`.toLowerCase() : '';
 
         const sn = getMachineSerialNumber(m).toLowerCase();
@@ -450,7 +563,7 @@ export default function MachinesRegisteredView({
       }
       return true;
     });
-  }, [machines, cockpitMetrics.perMachineSignals, cockpitFilter, assetClassFilter, sysTypeFilter, mchFamilyFilter, mchTemplateFilter, mchZoneFilter, statusFilter, mchSearch, technicians, zones, blueprints, generalSystemTypes]);
+  }, [machines, cockpitMetrics.perMachineSignals, cockpitFilter, assetClassFilter, sysTypeFilter, mchFamilyFilter, mchTemplateFilter, mchZoneFilter, statusFilter, mchSearch, zones, technicianByKeyMap, zoneByKeyMap, blueprintByIdMap, sysTypeByIdMap]);
 
   const [pageSize, setPageSize] = useState(25);
   const [currentPage, setCurrentPage] = useState(1);
@@ -569,63 +682,64 @@ export default function MachinesRegisteredView({
     setSortOrder('asc');
   };
 
-  // Export Filtered Machines to Excel (.xlsx)
-  const handleExportFilteredMachines = () => {
-    const exportRows = sortedData
-      .map((m, idx) => {
-        const techObj = technicians.find((t) => t.id_technician === m.technician || t.nom === m.technician);
-        const znObj = getZoneByRef(m.id_zone_default, zones);
-        const bpObj = blueprints.find((b) => b.id_blueprint === m.id_blueprint);
-        const famObj = families.find((f) => f.id_family === m.id_family);
-        const tmplObj = templates.find((t) => t.id_templates === m.id_templates);
-        const sysObj = generalSystemTypes.find((t) => t.id === m.id_general_system_type);
-        const codeUpper = String(m.id_machine_registered || '').trim().toUpperCase();
-        const interventionsCount = interventionsCountMap[codeUpper] || 0;
-        const sortiesCount = sortiesCountMap[codeUpper] || 0;
-        const mClass = getMachineAssetClass(m);
+  // Export Filtered Machines to Excel (.xlsx) via dynamic import + CWE-1236 sanitization
+  const handleExportFilteredMachines = async () => {
+    const exportRows = sortedData.map((m, idx) => {
+      const techObj = m.technician ? technicianByKeyMap.get(m.technician) : undefined;
+      const znKey = String(m.id_zone_default || '').trim().toLowerCase();
+      const znObj = znKey ? zoneByKeyMap.get(znKey) : undefined;
+      const bpObj = m.id_blueprint ? blueprintByIdMap.get(m.id_blueprint) : undefined;
+      const famObj = m.id_family ? familyByIdMap.get(m.id_family) : undefined;
+      const tmplObj = m.id_templates ? templateByIdMap.get(m.id_templates) : undefined;
+      const sysObj = m.id_general_system_type ? sysTypeByIdMap.get(m.id_general_system_type) : undefined;
+      const codeUpper = String(m.id_machine_registered || '').trim().toUpperCase();
+      const interventionsCount = interventionsCountMap[codeUpper] || 0;
+      const sortiesCount = sortiesCountMap[codeUpper] || 0;
+      const mClass = getMachineAssetClass(m);
 
-        return {
-          'N°': idx + 1,
-          'Code Machine (B)': m.id_machine_registered || '',
-          'Désignation (C)': m.designation || '',
-          "Classe d'Actif": mClass === 'SYSTEM_GENERAL' ? 'Système Général' : 'Machine de Production',
-          'Type Système Général': sysObj ? `${sysObj.code ? sysObj.code + ' - ' : ''}${sysObj.name}` : m.id_general_system_type || '',
-          'N° Série': getMachineSerialNumber(m),
-          'Date Mise en Service': getMachineCommissioningDate(m),
-          'Famille ID (D)': m.id_family || '',
-          'Famille Libellé (D)': famObj?.libelle || m.id_family || '',
-          'Template ID (E)': m.id_templates || '',
-          'Template Libellé (E)': tmplObj?.libelle || m.id_templates || '',
-          ...(showBlueprintsInPrimaryNav
-            ? {
-                'Blueprint ID': m.id_blueprint || '',
-                'Blueprint Titre': bpObj?.libelle || bpObj?.ref_plan || '',
-              }
-            : {}),
-          'Zone ID (F)': m.id_zone_default || '',
-          'Zone Nom (F)': znObj?.libelle || m.id_zone_default || '',
-          'Technicien ID (G)': m.technician || '',
-          'Technicien Nom (G)': techObj?.nom || m.technician || '',
-          'Statut Opérationnel (H)': m.status || 'En Service',
-          'Régime Travail': m.regime_travail || '2x8',
-          ...(showFinance
-            ? {
-                [`Coût Arrêt Horaire (${currencyCode}/h)`]: Number(m.cout_arret_horaire || 0),
-                [`Valeur Acquisition (${currencyCode})`]: Number(
-                  m.valeur_acquisition ?? m.valeur_a_neuf ?? 0
-                ),
-              }
-            : {}),
-          'Interventions (BT+PM)': interventionsCount,
-          'Sorties Stock PDR': sortiesCount,
-        };
-      });
+      return {
+        'N°': idx + 1,
+        'Code Machine (B)': m.id_machine_registered || '',
+        'Désignation (C)': m.designation || '',
+        "Classe d'Actif": mClass === 'SYSTEM_GENERAL' ? 'Système Général' : 'Machine de Production',
+        'Type Système Général': sysObj ? `${sysObj.code ? sysObj.code + ' - ' : ''}${sysObj.name}` : m.id_general_system_type || '',
+        'N° Série': getMachineSerialNumber(m),
+        'Date Mise en Service': getMachineCommissioningDate(m),
+        'Famille ID (D)': m.id_family || '',
+        'Famille Libellé (D)': famObj?.libelle || m.id_family || '',
+        'Template ID (E)': m.id_templates || '',
+        'Template Libellé (E)': tmplObj?.libelle || m.id_templates || '',
+        ...(showBlueprintsInPrimaryNav
+          ? {
+              'Blueprint ID': m.id_blueprint || '',
+              'Blueprint Titre': bpObj?.libelle || bpObj?.ref_plan || '',
+            }
+          : {}),
+        'Zone ID (F)': m.id_zone_default || '',
+        'Zone Nom (F)': znObj?.libelle || m.id_zone_default || '',
+        'Technicien ID (G)': m.technician || '',
+        'Technicien Nom (G)': techObj?.nom || m.technician || '',
+        'Statut Opérationnel (H)': m.status || 'En Service',
+        'Régime Travail': m.regime_travail || '2x8',
+        ...(showFinance
+          ? {
+              [`Coût Arrêt Horaire (${currencyCode}/h)`]: Number(m.cout_arret_horaire || 0),
+              [`Valeur Acquisition (${currencyCode})`]: Number(
+                m.valeur_acquisition ?? m.valeur_a_neuf ?? 0
+              ),
+            }
+          : {}),
+        'Interventions (BT+PM)': interventionsCount,
+        'Sorties Stock PDR': sortiesCount,
+      };
+    });
 
-    const ws = XLSX.utils.json_to_sheet(exportRows);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Machines_Enregistrées');
     const nowStr = new Date().toISOString().slice(0, 10);
-    XLSX.writeFile(wb, `GMAO_Parc_Machines_${nowStr}.xlsx`);
+    await exportSanitizedExcelWorkbook({
+      rows: exportRows,
+      sheetName: 'Machines_Enregistrées',
+      fileName: `GMAO_Parc_Machines_${nowStr}.xlsx`,
+    });
   };
 
   return (
@@ -874,13 +988,13 @@ export default function MachinesRegisteredView({
               {
                 key: 'PRODUCTION' as const,
                 label: 'Production',
-                count: machines.filter((m) => getMachineAssetClass(m) === 'PRODUCTION').length,
+                count: assetClassCounts.production,
                 activeClass: 'bg-emerald-600 text-white border-emerald-600',
               },
               {
                 key: 'SYSTEM_GENERAL' as const,
                 label: 'Système Général (Utilités & Sécurité)',
-                count: machines.filter((m) => getMachineAssetClass(m) === 'SYSTEM_GENERAL').length,
+                count: assetClassCounts.systemGeneral,
                 activeClass: 'bg-amber-600 text-white border-amber-600',
               },
             ].map((cls) => (
@@ -1226,7 +1340,7 @@ export default function MachinesRegisteredView({
               {sysTypeFilter !== 'ALL' && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-100 text-amber-900 font-bold text-[11px] border border-amber-300">
                   <span>
-                    Type Système: {generalSystemTypes.find((t) => t.id === sysTypeFilter)?.name || sysTypeFilter}
+                    Type Système: {sysTypeByIdMap.get(sysTypeFilter)?.name || sysTypeFilter}
                   </span>
                   <button
                     type="button"
@@ -1240,7 +1354,7 @@ export default function MachinesRegisteredView({
               )}
               {mchFamilyFilter !== 'ALL' && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-cyan-50 text-cyan-800 font-bold text-[11px] border border-cyan-200">
-                  <span>Famille: {families.find((f) => f.id_family === mchFamilyFilter)?.libelle || mchFamilyFilter}</span>
+                  <span>Famille: {familyByIdMap.get(mchFamilyFilter)?.libelle || mchFamilyFilter}</span>
                   <button
                     type="button"
                     onClick={() => {
@@ -1256,7 +1370,7 @@ export default function MachinesRegisteredView({
               )}
               {mchTemplateFilter !== 'ALL' && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-50 text-amber-800 font-bold text-[11px] border border-amber-200">
-                  <span>Template: {templates.find((t) => t.id_templates === mchTemplateFilter)?.libelle || mchTemplateFilter}</span>
+                  <span>Template: {templateByIdMap.get(mchTemplateFilter)?.libelle || mchTemplateFilter}</span>
                   <button
                     type="button"
                     onClick={() => setMchTemplateFilter('ALL')}
@@ -1269,7 +1383,7 @@ export default function MachinesRegisteredView({
               )}
               {mchZoneFilter !== 'ALL' && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-purple-50 text-purple-800 font-bold text-[11px] border border-purple-200">
-                  <span>Zone: {getZoneByRef(mchZoneFilter, zones)?.libelle || mchZoneFilter}</span>
+                  <span>Zone: {zoneByKeyMap.get(String(mchZoneFilter).trim().toLowerCase())?.libelle || mchZoneFilter}</span>
                   <button
                     type="button"
                     onClick={() => setMchZoneFilter('ALL')}
@@ -1366,14 +1480,26 @@ export default function MachinesRegisteredView({
             <thead className="gmao-thead-header sticky top-0 bg-slate-100 text-[11px] font-bold text-slate-700 uppercase tracking-wider border-b border-slate-300 z-10 shadow-2xs select-none">
               <tr>
                 {/* Row N° */}
-                <th className="py-3 px-3 text-center w-12 text-slate-500 font-mono text-[10px] bg-slate-200/60 border-r border-slate-300 shrink-0 select-none">
+                <th
+                  scope="col"
+                  className="py-3 px-3 text-center w-12 text-slate-500 font-mono text-[10px] bg-slate-200/60 border-r border-slate-300 shrink-0 select-none"
+                >
                   N°
                 </th>
 
                 {/* CODE MACHINE (B) */}
                 <th
+                  scope="col"
+                  aria-sort={sortField === 'id_machine_registered' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}
+                  tabIndex={0}
                   onClick={() => handleSort('id_machine_registered')}
-                  className="py-3 px-3.5 cursor-pointer select-none hover:bg-slate-200/80 transition group border-r border-slate-300"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleSort('id_machine_registered');
+                    }
+                  }}
+                  className="py-3 px-3.5 cursor-pointer select-none hover:bg-slate-200/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent transition group border-r border-slate-300"
                   title="Cliquer pour trier par Code Machine"
                 >
                   <div className="flex items-center gap-1.5">
@@ -1386,8 +1512,17 @@ export default function MachinesRegisteredView({
 
                 {/* DÉSIGNATION (C) */}
                 <th
+                  scope="col"
+                  aria-sort={sortField === 'designation' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}
+                  tabIndex={0}
                   onClick={() => handleSort('designation')}
-                  className="py-3 px-3.5 cursor-pointer select-none hover:bg-slate-200/80 transition group min-w-[200px] border-r border-slate-300"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleSort('designation');
+                    }
+                  }}
+                  className="py-3 px-3.5 cursor-pointer select-none hover:bg-slate-200/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent transition group min-w-[200px] border-r border-slate-300"
                   title="Cliquer pour trier par Désignation"
                 >
                   <div className="flex items-center gap-1.5">
@@ -1400,8 +1535,17 @@ export default function MachinesRegisteredView({
 
                 {/* MISE EN SERVICE / N° SÉRIE */}
                 <th
+                  scope="col"
+                  aria-sort={sortField === 'serial_number' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}
+                  tabIndex={0}
                   onClick={() => handleSort('serial_number')}
-                  className="py-3 px-3.5 cursor-pointer select-none hover:bg-slate-200/80 transition group min-w-[170px] border-r border-slate-300"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleSort('serial_number');
+                    }
+                  }}
+                  className="py-3 px-3.5 cursor-pointer select-none hover:bg-slate-200/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent transition group min-w-[170px] border-r border-slate-300"
                   title="Cliquer pour trier par N° de Série / Mise en Service"
                 >
                   <div className="flex items-center gap-1.5">
@@ -1417,8 +1561,17 @@ export default function MachinesRegisteredView({
 
                 {/* FAMILLE & TEMPLATE (D + E) */}
                 <th
+                  scope="col"
+                  aria-sort={sortField === 'id_family' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}
+                  tabIndex={0}
                   onClick={() => handleSort('id_family')}
-                  className="py-3 px-3.5 cursor-pointer select-none hover:bg-slate-200/80 transition group min-w-[200px] border-r border-slate-300"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleSort('id_family');
+                    }
+                  }}
+                  className="py-3 px-3.5 cursor-pointer select-none hover:bg-slate-200/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent transition group min-w-[200px] border-r border-slate-300"
                   title="Cliquer pour trier par Famille & Modèle"
                 >
                   <div className="flex items-center gap-1.5">
@@ -1435,8 +1588,17 @@ export default function MachinesRegisteredView({
                 {/* BLUEPRINT (Plan / Schéma) */}
                 {showBlueprintsInPrimaryNav && (
                   <th
+                    scope="col"
+                    aria-sort={sortField === 'id_blueprint' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}
+                    tabIndex={0}
                     onClick={() => handleSort('id_blueprint')}
-                    className="py-3 px-3.5 cursor-pointer select-none hover:bg-slate-200/80 transition group min-w-[170px] border-r border-slate-300"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleSort('id_blueprint');
+                      }
+                    }}
+                    className="py-3 px-3.5 cursor-pointer select-none hover:bg-slate-200/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent transition group min-w-[170px] border-r border-slate-300"
                     title="Cliquer pour trier par Blueprint / Schéma"
                   >
                     <div className="flex items-center gap-1.5">
@@ -1450,8 +1612,17 @@ export default function MachinesRegisteredView({
 
                 {/* ZONE & TECHNICIEN (F + G) */}
                 <th
+                  scope="col"
+                  aria-sort={sortField === 'id_zone_default' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}
+                  tabIndex={0}
                   onClick={() => handleSort('id_zone_default')}
-                  className="py-3 px-3.5 cursor-pointer select-none hover:bg-slate-200/80 transition group min-w-[180px] border-r border-slate-300"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleSort('id_zone_default');
+                    }
+                  }}
+                  className="py-3 px-3.5 cursor-pointer select-none hover:bg-slate-200/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent transition group min-w-[180px] border-r border-slate-300"
                   title="Cliquer pour trier par Zone & Technicien"
                 >
                   <div className="flex items-center gap-1.5">
@@ -1467,8 +1638,17 @@ export default function MachinesRegisteredView({
 
                 {/* STATUS (H) */}
                 <th
+                  scope="col"
+                  aria-sort={sortField === 'status' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}
+                  tabIndex={0}
                   onClick={() => handleSort('status')}
-                  className="py-3 px-3 text-center cursor-pointer select-none hover:bg-slate-200/80 transition group border-r border-slate-300"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleSort('status');
+                    }
+                  }}
+                  className="py-3 px-3 text-center cursor-pointer select-none hover:bg-slate-200/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent transition group border-r border-slate-300"
                   title="Cliquer pour trier par Statut"
                 >
                   <div className="flex items-center justify-center gap-1">
@@ -1481,8 +1661,17 @@ export default function MachinesRegisteredView({
 
                 {/* INTERVENTIONS */}
                 <th
+                  scope="col"
+                  aria-sort={sortField === 'sorties' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}
+                  tabIndex={0}
                   onClick={() => handleSort('sorties')}
-                  className="py-3 px-3 text-right cursor-pointer select-none hover:bg-slate-200/80 transition group border-r border-slate-300"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleSort('sorties');
+                    }
+                  }}
+                  className="py-3 px-3 text-right cursor-pointer select-none hover:bg-slate-200/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent transition group border-r border-slate-300"
                   title="Cliquer pour trier par Nombre d'Interventions (BT & PM)"
                 >
                   <div className="flex items-center justify-end gap-1">
@@ -1494,7 +1683,12 @@ export default function MachinesRegisteredView({
                 </th>
 
                 {/* ACTIONS (•••) */}
-                <th className="py-3 px-3 text-center font-bold text-slate-400 tracking-widest select-none w-24" title="Actions & Options">
+                <th
+                  scope="col"
+                  aria-label="Actions"
+                  className="py-3 px-3 text-center font-bold text-slate-400 tracking-widest select-none w-24"
+                  title="Actions & Options"
+                >
                   •••
                 </th>
               </tr>
@@ -1513,14 +1707,15 @@ export default function MachinesRegisteredView({
                 </tr>
               ) : (
                 displayedData.map((m, idx) => {
-                  const fam = families.find((f) => f.id_family === m.id_family);
-                  const tpl = templates.find((t) => t.id_templates === m.id_templates);
-                  const bp = blueprints.find((b) => b.id_blueprint === m.id_blueprint);
-                  const zn = getZoneByRef(m.id_zone_default, zones);
-                  const tech = technicians.find(
-                    (t) => t.id_technician === m.technician || t.nom === m.technician
-                  );
-                  const sysType = generalSystemTypes.find((t) => t.id === m.id_general_system_type);
+                  const fam = m.id_family ? familyByIdMap.get(m.id_family) : undefined;
+                  const tpl = m.id_templates ? templateByIdMap.get(m.id_templates) : undefined;
+                  const bp = m.id_blueprint ? blueprintByIdMap.get(m.id_blueprint) : undefined;
+                  const znKey = String(m.id_zone_default || '').trim().toLowerCase();
+                  const zn = znKey ? zoneByKeyMap.get(znKey) : undefined;
+                  const tech = m.technician ? technicianByKeyMap.get(m.technician) : undefined;
+                  const sysType = m.id_general_system_type
+                    ? sysTypeByIdMap.get(m.id_general_system_type)
+                    : undefined;
                   const isSysGeneral = getMachineAssetClass(m) === 'SYSTEM_GENERAL';
                   const rowCodeNorm = String(m.id_machine_registered || '').trim().toUpperCase();
                   const interventionsCount = interventionsCountMap[rowCodeNorm] || 0;

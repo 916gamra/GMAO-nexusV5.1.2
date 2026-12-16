@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Printer, QrCode, X, MapPin, ShieldAlert } from 'lucide-react';
 import { networkConfigService } from '../../../../services/networkConfigService';
 import { getMachineAssetClass, isArchivedMachine } from '../../../../utils/activeMachines';
+import { useModalDialogA11y } from '../../../hooks/useModalDialogA11y';
 import type { IMachine, IZone } from '../../../../types/domain';
 
 interface BatchQrPrintModalProps {
@@ -15,6 +16,9 @@ export default function BatchQrPrintModal({
   zones = [],
   onClose,
 }: BatchQrPrintModalProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalDialogA11y({ open: true, onClose, dialogRef });
+
   const [hostBaseUrl, setHostBaseUrl] = useState<string>(() => {
     if (typeof window !== 'undefined' && window.location?.origin) {
       return window.location.origin;
@@ -41,17 +45,25 @@ export default function BatchQrPrintModal({
     return (machines || []).filter((m) => !isArchivedMachine(m));
   }, [machines]);
 
+  const zoneByKeyMap = useMemo(() => {
+    const map = new Map<string, IZone>();
+    for (const z of zones || []) {
+      const idKey = String(z?.id_zone || '').trim().toUpperCase();
+      const codeKey = String(z?.code_zone || '').trim().toUpperCase();
+      if (idKey) map.set(idKey, z);
+      if (codeKey) map.set(codeKey, z);
+    }
+    return map;
+  }, [zones]);
+
   const stickerCards = useMemo(() => {
     const cleanHost = hostBaseUrl.replace(/\/+$/, '');
     return activePrintableMachines.map((m) => {
       const code = String(m.id_machine_registered || m.id || m.code || '').trim();
       const url = `${cleanHost}/?machine_qr=${encodeURIComponent(code)}`;
       const matrix = networkConfigService.generateQrMatrix(url);
-      const zoneObj = (zones || []).find(
-        (z) =>
-          String(z.id_zone || '').toUpperCase() === String(m.id_zone_default || '').toUpperCase() ||
-          String(z.code_zone || '').toUpperCase() === String(m.id_zone_default || '').toUpperCase()
-      );
+      const zoneRefUpper = String(m.id_zone_default || '').trim().toUpperCase();
+      const zoneObj = zoneRefUpper ? zoneByKeyMap.get(zoneRefUpper) : undefined;
       return {
         machine: m,
         code,
@@ -61,19 +73,26 @@ export default function BatchQrPrintModal({
         isSysGeneral: getMachineAssetClass(m) === 'SYSTEM_GENERAL',
       };
     });
-  }, [activePrintableMachines, hostBaseUrl, zones]);
+  }, [activePrintableMachines, hostBaseUrl, zoneByKeyMap]);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/65 backdrop-blur-xs animate-in fade-in duration-150 print:static print:bg-white print:p-0">
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-5xl w-full max-h-[92vh] flex flex-col overflow-hidden print:max-w-none print:max-h-none print:border-0 print:shadow-none print:rounded-none">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="batch-qr-print-title"
+        tabIndex={-1}
+        className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-5xl w-full max-h-[92vh] flex flex-col overflow-hidden focus:outline-none print:max-w-none print:max-h-none print:border-0 print:shadow-none print:rounded-none"
+      >
         {/* Modal Header (Hidden on Print) */}
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-900 text-white shrink-0 print:hidden">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-2xl bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 flex items-center justify-center shrink-0">
-              <QrCode className="w-5 h-5" />
+              <QrCode className="w-5 h-5" aria-hidden="true" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-sm sm:text-base font-black tracking-tight truncate">
+              <h3 id="batch-qr-print-title" className="text-sm sm:text-base font-black tracking-tight truncate">
                 Planche d&apos;Impression QR Collectif ({stickerCards.length} équipements actifs)
               </h3>
               <p className="text-[11px] text-slate-300 truncate">
@@ -89,16 +108,17 @@ export default function BatchQrPrintModal({
               disabled={stickerCards.length === 0}
               className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-black text-xs flex items-center gap-1.5 transition cursor-pointer shadow-xs"
             >
-              <Printer className="w-4 h-4" />
+              <Printer className="w-4 h-4" aria-hidden="true" />
               <span>Imprimer la Planche ({stickerCards.length})</span>
             </button>
             <button
               type="button"
               onClick={onClose}
+              aria-label="Fermer"
               className="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition cursor-pointer"
               title="Fermer"
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
         </div>

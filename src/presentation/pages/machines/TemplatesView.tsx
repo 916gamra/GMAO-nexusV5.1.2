@@ -1,5 +1,4 @@
 import {  useState, useRef, useMemo, useEffect  } from 'react';
-import * as XLSX from 'xlsx';
 import AnimatedPage from '../../components/common/AnimatedPage';
 import Action3DButton from '../../components/common/Action3DButton';
 import FormulasModalButton from '../../components/common/FormulasModalButton';
@@ -32,6 +31,8 @@ import {
 import { BlueprintPlusIcon } from '../../components/common/icons/BlueprintPlusIcon';
 import { useI18n } from '../../../i18n/I18nContext';
 import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
+import { exportSanitizedExcelWorkbook } from '../../../utils/lazyExcelExport';
+import { useModalDialogA11y } from '../../hooks/useModalDialogA11y';
 
 export default function TemplatesView({
   templates,
@@ -60,10 +61,43 @@ export default function TemplatesView({
   const workspaceProfile = useWorkspaceProfile();
   const { showBlueprintsInPrimaryNav } = workspaceProfile.moduleVisibility;
 
-  const safeTemplates = Array.isArray(templates) ? templates : [];
-  const safeFamilies = Array.isArray(families) ? families : [];
-  const safeBlueprints = Array.isArray(blueprints) ? blueprints : [];
-  const safeMachines = Array.isArray(machines) ? machines : [];
+  const safeTemplates = useMemo(() => (Array.isArray(templates) ? templates : []), [templates]);
+  const safeFamilies = useMemo(() => (Array.isArray(families) ? families : []), [families]);
+  const safeBlueprints = useMemo(() => (Array.isArray(blueprints) ? blueprints : []), [blueprints]);
+  const safeMachines = useMemo(() => (Array.isArray(machines) ? machines : []), [machines]);
+
+  // Precomputed O(1) lookup maps to eliminate O(T × (F + M + B)) scans in table rows, filter badges & exports
+  const familyByIdMap = useMemo(() => {
+    const map = new Map<string, (typeof safeFamilies)[number]>();
+    for (const f of safeFamilies) {
+      if (f?.id_family) map.set(f.id_family, f);
+    }
+    return map;
+  }, [safeFamilies]);
+
+  const templateCountByFamilyMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const tpl of safeTemplates) {
+      if (tpl?.id_family) map.set(tpl.id_family, (map.get(tpl.id_family) || 0) + 1);
+    }
+    return map;
+  }, [safeTemplates]);
+
+  const machineCountByTemplateMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const m of safeMachines) {
+      if (m?.id_templates) map.set(m.id_templates, (map.get(m.id_templates) || 0) + 1);
+    }
+    return map;
+  }, [safeMachines]);
+
+  const blueprintCountByTemplateMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const bp of safeBlueprints) {
+      if (bp?.id_templates) map.set(bp.id_templates, (map.get(bp.id_templates) || 0) + 1);
+    }
+    return map;
+  }, [safeBlueprints]);
 
   const [localSearch, setLocalSearch] = useState(() => String(externalSearch || ''));
   const [search, setSearch] = useState(() => String(externalSearch || ''));
@@ -119,16 +153,18 @@ export default function TemplatesView({
     }
   }, [quickCreateTemplateFamily, templates]);
 
-  const filtered = safeTemplates.filter((t) => {
-    if (templateFamilyFilter !== 'ALL' && t.id_family !== templateFamilyFilter) return false;
-    if (!search) return true;
-    const q = search.toLowerCase();
-    return (
-      String(t?.id_templates || '').toLowerCase().includes(q) ||
-      String(t?.libelle || '').toLowerCase().includes(q) ||
-      String(t?.id_family || '').toLowerCase().includes(q)
-    );
-  });
+  const filtered = useMemo(() => {
+    const q = search ? search.toLowerCase() : '';
+    return safeTemplates.filter((tItem) => {
+      if (templateFamilyFilter !== 'ALL' && tItem.id_family !== templateFamilyFilter) return false;
+      if (!q) return true;
+      return (
+        String(tItem?.id_templates || '').toLowerCase().includes(q) ||
+        String(tItem?.libelle || '').toLowerCase().includes(q) ||
+        String(tItem?.id_family || '').toLowerCase().includes(q)
+      );
+    });
+  }, [safeTemplates, templateFamilyFilter, search]);
 
   const [pageSize, setPageSize] = useState(25);
   const [currentPage, setCurrentPage] = useState(1);
@@ -287,9 +323,9 @@ export default function TemplatesView({
     }
   };
 
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     const exportRows = filtered.map((tItem, idx) => {
-      const fam = safeFamilies.find((f) => f.id_family === tItem.id_family);
+      const fam = familyByIdMap.get(tItem.id_family);
       return {
         'N°': idx + 1,
         [t('machines.template.col_id', 'ID Template')]: tItem.id_templates || '',
@@ -297,23 +333,48 @@ export default function TemplatesView({
         [t('machines.template.col_family', 'Famille Parente')]: fam?.libelle
           ? `${fam.libelle} (${tItem.id_family})`
           : tItem.id_family || '',
-        [t('machines.template.col_machines', 'Nb Machines')]: safeMachines.filter(
-          (m) => m.id_templates === tItem.id_templates
-        ).length,
+        [t('machines.template.col_machines', 'Nb Machines')]:
+          machineCountByTemplateMap.get(tItem.id_templates) || 0,
         ...(showBlueprintsInPrimaryNav
           ? {
-              [t('machines.template.col_blueprints', 'Nb Blueprints')]: safeBlueprints.filter(
-                (bp) => bp.id_templates === tItem.id_templates
-              ).length,
+              [t('machines.template.col_blueprints', 'Nb Blueprints')]:
+                blueprintCountByTemplateMap.get(tItem.id_templates) || 0,
             }
           : {}),
       };
     });
-    const ws = XLSX.utils.json_to_sheet(exportRows);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Templates_Machines');
-    XLSX.writeFile(wb, `templates_machines_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    await exportSanitizedExcelWorkbook({
+      rows: exportRows,
+      sheetName: 'Templates_Machines',
+      fileName: `templates_machines_${new Date().toISOString().slice(0, 10)}.xlsx`,
+    });
   };
+
+  const addDialogRef = useRef<HTMLDivElement>(null);
+  const editDialogRef = useRef<HTMLDivElement>(null);
+  const deleteDialogRef = useRef<HTMLDivElement>(null);
+  const formulasDialogRef = useRef<HTMLDivElement>(null);
+
+  useModalDialogA11y({
+    open: showAddModal,
+    onClose: handleCloseAddModal,
+    dialogRef: addDialogRef,
+  });
+  useModalDialogA11y({
+    open: Boolean(toEdit),
+    onClose: () => setToEdit(null),
+    dialogRef: editDialogRef,
+  });
+  useModalDialogA11y({
+    open: Boolean(toDelete),
+    onClose: () => setToDelete(null),
+    dialogRef: deleteDialogRef,
+  });
+  useModalDialogA11y({
+    open: showFormulasModal,
+    onClose: () => setShowFormulasModal(false),
+    dialogRef: formulasDialogRef,
+  });
 
   return (
     <AnimatedPage className="space-y-4">
@@ -476,7 +537,7 @@ export default function TemplatesView({
                   badgeColor: 'bg-slate-100 text-slate-700 font-bold',
                 },
                 ...safeFamilies.map((f) => {
-                  const count = safeTemplates.filter((t) => t.id_family === f.id_family).length;
+                  const count = templateCountByFamilyMap.get(f.id_family) || 0;
                   return {
                     value: f.id_family,
                     label: `${f.libelle} (${f.id_family})`,
@@ -670,11 +731,9 @@ export default function TemplatesView({
         showRowNumber={true}
         renderRow={(tItem, idx) => {
           const rowNum = startIndex + idx + 1;
-          const fam = safeFamilies.find((f) => f.id_family === tItem.id_family);
-          const mCount = safeMachines.filter((m) => m.id_templates === tItem.id_templates).length;
-          const bpCount = safeBlueprints.filter(
-            (bp) => bp.id_templates === tItem.id_templates
-          ).length;
+          const fam = familyByIdMap.get(tItem.id_family);
+          const mCount = machineCountByTemplateMap.get(tItem.id_templates) || 0;
+          const bpCount = blueprintCountByTemplateMap.get(tItem.id_templates) || 0;
 
           return (
             <tr
@@ -865,8 +924,15 @@ export default function TemplatesView({
 
       {showAddModal && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 border border-slate-200">
-            <h3 className="font-bold text-base text-slate-900 mb-1">
+          <div
+            ref={addDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="template-add-modal-title"
+            tabIndex={-1}
+            className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 border border-slate-200 focus:outline-none"
+          >
+            <h3 id="template-add-modal-title" className="font-bold text-base text-slate-900 mb-1">
               {t('machines.template.add_title')}
             </h3>
             <p className="text-xs text-slate-500 mb-4">
@@ -962,8 +1028,15 @@ export default function TemplatesView({
 
       {toEdit && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 border border-slate-200">
-            <h3 className="font-bold text-base text-slate-900 mb-1">{t('machines.template.edit_title')}</h3>
+          <div
+            ref={editDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="template-edit-modal-title"
+            tabIndex={-1}
+            className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 border border-slate-200 focus:outline-none"
+          >
+            <h3 id="template-edit-modal-title" className="font-bold text-base text-slate-900 mb-1">{t('machines.template.edit_title')}</h3>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -1025,20 +1098,23 @@ export default function TemplatesView({
         </div>
       )}
       {toDelete && (() => {
-        const linkedMachinesCount = safeMachines.filter(
-          (m) => m.id_templates === toDelete.id_templates
-        ).length;
-        const linkedBlueprintsCount = safeBlueprints.filter(
-          (bp) => bp.id_templates === toDelete.id_templates
-        ).length;
+        const linkedMachinesCount = machineCountByTemplateMap.get(toDelete.id_templates) || 0;
+        const linkedBlueprintsCount = blueprintCountByTemplateMap.get(toDelete.id_templates) || 0;
         const hasLinkedRecords = linkedMachinesCount > 0 || linkedBlueprintsCount > 0;
 
         return (
           <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-5 space-y-4">
+            <div
+              ref={deleteDialogRef}
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="template-delete-modal-title"
+              tabIndex={-1}
+              className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-5 space-y-4 focus:outline-none"
+            >
               <div className="flex flex-col items-center text-center">
-                <AlertTriangle className="w-8 h-8 text-rose-600 mb-2" />
-                <h3 className="font-bold text-lg text-slate-900">{t('machines.template.delete_title')}</h3>
+                <AlertTriangle className="w-8 h-8 text-rose-600 mb-2" aria-hidden="true" />
+                <h3 id="template-delete-modal-title" className="font-bold text-lg text-slate-900">{t('machines.template.delete_title')}</h3>
               </div>
               {hasLinkedRecords ? (
                 <div
@@ -1094,20 +1170,29 @@ export default function TemplatesView({
       {/* Excel Formulas Modal */}
       {showFormulasModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden p-5 md:p-6 space-y-5">
+          <div
+            ref={formulasDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="template-formulas-modal-title"
+            tabIndex={-1}
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden p-5 md:p-6 space-y-5 focus:outline-none"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl nexus-icon-box text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                  <Calculator className="w-5 h-5" />
+                  <Calculator className="w-5 h-5" aria-hidden="true" />
                 </div>
                 <div>
-                  <h3 className="font-black text-slate-900 text-base">{t('machines.template.formulas_title')}</h3>
+                  <h3 id="template-formulas-modal-title" className="font-black text-slate-900 text-base">{t('machines.template.formulas_title')}</h3>
                   <p className="text-xs text-slate-500">{t('machines.template.formulas_subtitle')}</p>
                 </div>
               </div>
               <button
+                type="button"
+                aria-label={t('common.close', 'Fermer')}
                 onClick={() => setShowFormulasModal(false)}
-                className="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-400 hover:text-slate-600 transition"
+                className="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-400 hover:text-slate-600 transition cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>

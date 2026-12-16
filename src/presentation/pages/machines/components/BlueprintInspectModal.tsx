@@ -20,6 +20,7 @@ import {
   BlueprintTheoreticalElement,
 } from '../../../../core/domain';
 import { filterActiveMachines } from '../../../../utils/activeMachines';
+import { useModalDialogA11y } from '../../../hooks/useModalDialogA11y';
 
 export interface BlueprintSpecs {
   puissance?: string;
@@ -148,16 +149,34 @@ export function BlueprintInspectModal({
   setNewCommonFailureItem,
   canEdit = true,
 }: BlueprintInspectModalProps) {
+  const dialogRef = React.useRef<HTMLDivElement>(null);
+  const handleClose = React.useCallback(
+    () => setSelectedInspectBlueprint(null),
+    [setSelectedInspectBlueprint]
+  );
+  useModalDialogA11y({
+    open: Boolean(selectedInspectBlueprint),
+    onClose: handleClose,
+    dialogRef,
+  });
+
   if (!selectedInspectBlueprint) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="blueprint-inspect-modal-title"
+        tabIndex={-1}
+        className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150 focus:outline-none"
+      >
         {/* Drawer Header */}
         <div className="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50/80">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 flex items-center justify-center font-bold">
-              <FingerprintPattern className="w-5 h-5" />
+            <div className="w-10 h-10 rounded-xl nexus-icon-box text-indigo-700 dark:text-indigo-400 flex items-center justify-center font-bold">
+              <FingerprintPattern className="w-5 h-5" aria-hidden="true" />
             </div>
             <div>
               <div className="flex items-center gap-2">
@@ -172,14 +191,19 @@ export function BlueprintInspectModal({
                   {selectedInspectBlueprint.statut}
                 </span>
               </div>
-              <h3 className="font-bold text-slate-900 text-base">{selectedInspectBlueprint.libelle}</h3>
+              <h3 id="blueprint-inspect-modal-title" className="font-bold text-slate-900 text-base">
+                {selectedInspectBlueprint.libelle}
+              </h3>
             </div>
           </div>
           <button
-            onClick={() => setSelectedInspectBlueprint(null)}
-            className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition"
+            type="button"
+            onClick={handleClose}
+            aria-label="Fermer"
+            title="Fermer"
+            className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 

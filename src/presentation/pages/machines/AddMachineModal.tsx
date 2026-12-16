@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Factory,
   Plus,
@@ -27,6 +27,7 @@ import {
 } from '../../../utils/assetHierarchy';
 import { useCurrency } from '../../../utils/currencyService';
 import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
+import { useModalDialogA11y } from '../../hooks/useModalDialogA11y';
 
 function generateMachineCode(selectedTemplateId, existingMachines = []) {
   // Clean prefix from selected template ID (e.g. DET -> DET, TPL-RCF100 -> RCF100), fallback MCH
@@ -88,6 +89,46 @@ export function generateSystemGeneralCode(systemTypeObj, existingMachines = []) 
   return `${prefix}-${String(nextNum).padStart(2, '0')}`;
 }
 
+interface BlueprintSelectOption {
+  value: string;
+  label: string;
+  sublabel?: string;
+  badge?: string;
+  badgeColor?: string;
+}
+
+export interface AddMachineModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  families?: Array<{ id_family: string; libelle?: string }>;
+  templates?: Array<{ id_templates: string; id_family?: string; libelle?: string }>;
+  blueprints?: Array<{
+    id_blueprint: string;
+    id_family?: string;
+    id_templates?: string;
+    libelle?: string;
+    ref_plan?: string;
+    revision?: string;
+    type_schema?: string;
+  }>;
+  zones?: Array<{ id_zone?: string; code_zone?: string; code?: string; libelle?: string }>;
+  technicians?: Array<{
+    id_technician?: string;
+    nom?: string;
+    is_active?: boolean;
+    actif?: boolean;
+    statut?: string;
+  }>;
+  machines?: Array<Record<string, unknown>>;
+  onAddMachine: (machine: Record<string, unknown>) => void;
+  onOpenAddFamilyModal?: () => void;
+  onOpenAddTemplateModal?: () => void;
+  onOpenAddBlueprintModal?: () => void;
+  onOpenAddZoneModal?: () => void;
+  onOpenAddTechModal?: () => void;
+  onNavigateToEquipment?: (machineId?: string) => void;
+}
+
 export default function AddMachineModal({
   isOpen,
   onClose,
@@ -104,7 +145,7 @@ export default function AddMachineModal({
   onOpenAddZoneModal,
   onOpenAddTechModal,
   onNavigateToEquipment,
-}: any) {
+}: AddMachineModalProps) {
   const { isEnabled: isWizardMode, setEnabled: setWizardMode } =
     useWizardFeature('machines_onboarding');
   const { currencySymbol } = useCurrency();
@@ -196,8 +237,8 @@ export default function AddMachineModal({
   }, [blueprints, form.id_templates, form.id_family]);
 
   // Format blueprint options with clean non-selected default
-  const blueprintOptions = useMemo(() => {
-    const list: any[] = [
+  const blueprintOptions = useMemo<BlueprintSelectOption[]>(() => {
+    const list: BlueprintSelectOption[] = [
       {
         value: '',
         label: '— Non sélectionné (Optionnel) —',
@@ -317,11 +358,19 @@ export default function AddMachineModal({
 
   const [isSubmittingMachine, setIsSubmittingMachine] = useState(false);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+
   const handleSafeClose = () => {
     if (!isSubmittingMachine) {
       onClose();
     }
   };
+
+  useModalDialogA11y({
+    open: isOpen,
+    onClose: handleSafeClose,
+    dialogRef,
+  });
 
   const submitMachineRegistration = () => {
     if (isSubmittingMachine) return false;
@@ -921,19 +970,24 @@ export default function AddMachineModal({
       className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-150"
     >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="add-machine-modal-title"
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
         className={`bg-white rounded-3xl shadow-2xl w-full ${
           isWizardMode ? 'max-w-2xl' : 'max-w-lg'
-        } border border-slate-200 overflow-hidden flex flex-col max-h-[92vh] transition-all duration-200`}
+        } border border-slate-200 overflow-hidden flex flex-col max-h-[92vh] transition-all duration-200 focus:outline-none`}
       >
         {/* Modal Header */}
         <div className="p-5 border-b border-slate-100 flex items-center justify-between gap-3 bg-white shrink-0 flex-wrap">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-2xl flex items-center justify-center shadow-2xs font-bold border shrink-0 bg-emerald-50 border-emerald-200/80 text-emerald-700">
-              <Factory className="w-5 h-5" />
+              <Factory className="w-5 h-5" aria-hidden="true" />
             </div>
             <div className="min-w-0">
-              <h3 className="font-bold text-base text-slate-900 truncate">
+              <h3 id="add-machine-modal-title" className="font-bold text-base text-slate-900 truncate">
                 Nouvelle Machine Registered
               </h3>
               <p className="text-xs text-slate-500 truncate">

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import {
   QrCode,
   Printer,
@@ -31,6 +31,7 @@ import {
 } from '../../../../application/services/MachineHealthPassportService';
 import { useCurrency } from '../../../../utils/currencyService';
 import { useWorkspaceProfile } from '../../../../core/workspace/workspaceProfile';
+import { useModalDialogA11y } from '../../../hooks/useModalDialogA11y';
 import type { IBlueprint, IMachine, IWarehouseItem } from '../../../../types/domain';
 import type {
   CorrectiveInterventionItem,
@@ -244,6 +245,13 @@ export default function MachineQrFieldModal({
     ]
   );
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalDialogA11y({
+    open: Boolean(machine),
+    onClose,
+    dialogRef,
+  });
+
   if (!machine) return null;
 
   const handleCopyUrl = () => {
@@ -361,16 +369,23 @@ export default function MachineQrFieldModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/65 backdrop-blur-xs animate-in fade-in duration-150 print:static print:bg-white print:p-0">
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150 print:max-w-none print:max-h-none print:border-0 print:shadow-none print:rounded-none">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="machine-qr-field-title"
+        tabIndex={-1}
+        className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150 print:max-w-none print:max-h-none print:border-0 print:shadow-none print:rounded-none focus:outline-none"
+      >
         {/* Top Modal Header */}
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-900 text-white shrink-0 print:hidden">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-2xl bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 flex items-center justify-center shrink-0">
-              <QrCode className="w-5 h-5" />
+              <QrCode className="w-5 h-5" aria-hidden="true" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h3 className="text-sm sm:text-base font-black tracking-tight truncate">
+                <h3 id="machine-qr-field-title" className="text-sm sm:text-base font-black tracking-tight truncate">
                   Passeport QR Offline & Fiche Terrain
                 </h3>
                 <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-cyan-500/20 text-cyan-200 border border-cyan-400/30">
@@ -412,6 +427,7 @@ export default function MachineQrFieldModal({
 
             <button
               type="button"
+              aria-label="Fermer"
               onClick={onClose}
               className="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition cursor-pointer"
               title="Fermer"

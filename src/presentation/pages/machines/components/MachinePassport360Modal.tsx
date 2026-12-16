@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import {
   X,
   Gauge,
@@ -23,6 +23,7 @@ import { computeAntiGamingKpiReport } from '../../../../domain/reliability/antiG
 import AntiGamingKpiCockpit from '../../../components/reliability/AntiGamingKpiCockpit';
 import { useCurrency } from '../../../../utils/currencyService';
 import { useWorkspaceProfile } from '../../../../core/workspace/workspaceProfile';
+import { useModalDialogA11y } from '../../../hooks/useModalDialogA11y';
 import { APP_VERSION } from '../../../../config/appVersion';
 import { IMeterReading } from '../../../../types/meter';
 import type {
@@ -249,6 +250,13 @@ export default function MachinePassport360Modal({
     [machine, machines]
   );
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalDialogA11y({
+    open: Boolean(machine),
+    onClose,
+    dialogRef,
+  });
+
   if (!machine) return null;
 
   const assetClass = getMachineAssetClass(machine);
@@ -292,13 +300,20 @@ export default function MachinePassport360Modal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-150">
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-4xl w-full max-h-[94vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="machine-passport-360-title"
+        tabIndex={-1}
+        className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-4xl w-full max-h-[94vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150 focus:outline-none"
+      >
         
         {/* Header Bar */}
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-900 text-white shrink-0">
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="w-11 h-11 rounded-2xl bg-indigo-500/20 border border-indigo-400/40 text-indigo-300 flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-6 h-6" />
+              <ShieldCheck className="w-6 h-6" aria-hidden="true" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
@@ -318,7 +333,7 @@ export default function MachinePassport360Modal({
                   {machine.status || machine.statut || 'EN_SERVICE'}
                 </span>
               </div>
-              <h2 className="text-sm sm:text-base font-bold text-slate-200 truncate mt-0.5">
+              <h2 id="machine-passport-360-title" className="text-sm sm:text-base font-bold text-slate-200 truncate mt-0.5">
                 {machine.designation || 'Machine sans désignation'}
               </h2>
             </div>
@@ -338,6 +353,7 @@ export default function MachinePassport360Modal({
             )}
             <button
               type="button"
+              aria-label="Fermer"
               onClick={onClose}
               className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition cursor-pointer"
               title="Fermer"
@@ -938,7 +954,7 @@ export default function MachinePassport360Modal({
                         className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-mono font-semibold text-slate-900"
                       />
                       <datalist id="passport-bom-ref-suggestions">
-                        {(rawStock || []).slice(0, 60).map((item: any) => {
+                        {(rawStock || []).slice(0, 60).map((item: { ref?: string; code?: string; designation?: string }) => {
                           const ref = String(item?.ref || item?.code || '').trim();
                           if (!ref) return null;
                           return (
@@ -949,7 +965,7 @@ export default function MachinePassport360Modal({
                             />
                           );
                         })}
-                        {(warehouseItems || []).slice(0, 60).map((item: any) => {
+                        {(warehouseItems || []).slice(0, 60).map((item: { code?: string; id_entrepot?: string; reference?: string; designation?: string; nom?: string }) => {
                           const ref = String(
                             item?.code || item?.id_entrepot || item?.reference || ''
                           ).trim();

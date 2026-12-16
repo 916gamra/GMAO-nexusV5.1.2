@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import CustomSelect from '../../../components/common/CustomSelect';
 import { HubIcon } from '../../../components/common/icons/HubIcon';
 import { CategoryIcon } from '../../../components/common/icons/CategoryIcon';
@@ -37,6 +37,7 @@ import { dataIntegrityService } from '../../../../services/dataIntegrityService'
 import { useCurrency } from '../../../../utils/currencyService';
 import { useWorkspaceProfile } from '../../../../core/workspace/workspaceProfile';
 import { useGmaoStore } from '../../../../store/useGmaoStore';
+import { useModalDialogA11y } from '../../../hooks/useModalDialogA11y';
 import type { MeterUnit } from '../../../../types/meter';
 
 import type {
@@ -157,24 +158,58 @@ export function MachinesRegisteredModals({
     isMeterChanged && originalMeterValue > 0 && (editedMeterValue as number) < originalMeterValue;
   const isEditSystemGeneral = toEdit ? getMachineAssetClass(toEdit) === 'SYSTEM_GENERAL' : false;
 
+  const editDialogRef = useRef<HTMLDivElement>(null);
+  const deleteDialogRef = useRef<HTMLDivElement>(null);
+  const formulasDialogRef = useRef<HTMLDivElement>(null);
+  const preventiveDialogRef = useRef<HTMLDivElement>(null);
+
+  useModalDialogA11y({
+    open: Boolean(toEdit),
+    onClose: () => setToEdit(null),
+    dialogRef: editDialogRef,
+  });
+  useModalDialogA11y({
+    open: Boolean(toDelete),
+    onClose: () => setToDelete(null),
+    dialogRef: deleteDialogRef,
+  });
+  useModalDialogA11y({
+    open: showFormulasModal,
+    onClose: () => setShowFormulasModal(false),
+    dialogRef: formulasDialogRef,
+  });
+  useModalDialogA11y({
+    open: Boolean(preventiveMachine),
+    onClose: () => setPreventiveMachine(null),
+    dialogRef: preventiveDialogRef,
+  });
+
   return (
     <>
       {/* MODAL: MODIFIER MACHINE */}
       {toEdit && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-xl p-6 border border-slate-200 animate-in fade-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto">
+          <div
+            ref={editDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="machine-edit-modal-title"
+            tabIndex={-1}
+            className="bg-white rounded-3xl shadow-2xl w-full max-w-xl p-6 border border-slate-200 animate-in fade-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto focus:outline-none"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center border border-emerald-200">
-                  <Factory className="w-4 h-4" />
+                <div className="w-9 h-9 rounded-xl nexus-icon-box text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <Factory className="w-4 h-4" aria-hidden="true" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-base text-slate-900">Modifier Machine Registered</h3>
+                  <h3 id="machine-edit-modal-title" className="font-bold text-base text-slate-900">Modifier Machine Registered</h3>
                   <p className="text-[11px] text-slate-500 font-mono">{toEdit.id_machine_registered}</p>
                 </div>
               </div>
               <button
                 type="button"
+                aria-label="Fermer"
                 onClick={() => setToEdit(null)}
                 className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 cursor-pointer"
               >
@@ -233,8 +268,12 @@ export function MachinesRegisteredModals({
                         : 'Mise à jour compteur depuis la fiche machine',
                       allowMeterReset,
                     });
-                  } catch (err: any) {
-                    setEditError(err?.message || 'Erreur lors de la journalisation du relevé compteur.');
+                  } catch (err: unknown) {
+                    const message =
+                      err instanceof Error
+                        ? err.message
+                        : 'Erreur lors de la journalisation du relevé compteur.';
+                    setEditError(message);
                     return;
                   }
                 }
@@ -742,16 +781,23 @@ export function MachinesRegisteredModals({
 
         return (
           <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md p-6 space-y-4 border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
+            <div
+              ref={deleteDialogRef}
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="machine-delete-modal-title"
+              tabIndex={-1}
+              className="bg-white rounded-3xl shadow-2xl w-full max-w-md p-6 space-y-4 border border-slate-200 animate-in fade-in zoom-in-95 duration-150 focus:outline-none"
+            >
               <div className="flex flex-col items-center text-center">
                 <div
                   className={`w-12 h-12 rounded-2xl flex items-center justify-center mb-3 ${
                     willSoftArchive ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-600'
                   }`}
                 >
-                  {willSoftArchive ? <RotateCcw className="w-6 h-6" /> : <Trash2 className="w-6 h-6" />}
+                  {willSoftArchive ? <RotateCcw className="w-6 h-6" aria-hidden="true" /> : <Trash2 className="w-6 h-6" aria-hidden="true" />}
                 </div>
-                <h3 className="font-bold text-base text-slate-900">
+                <h3 id="machine-delete-modal-title" className="font-bold text-base text-slate-900">
                   {willSoftArchive ? 'Archiver la Machine (Historique Protégé)' : 'Supprimer Définitivement la Machine ?'}
                 </h3>
                 <p className="text-xs text-slate-500 mt-1">
@@ -826,14 +872,21 @@ export function MachinesRegisteredModals({
       {/* Excel Formulas Preview Modal */}
       {showFormulasModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full p-5 space-y-4 animate-in zoom-in-95 duration-150">
+          <div
+            ref={formulasDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="machine-formulas-modal-title"
+            tabIndex={-1}
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full p-5 space-y-4 animate-in zoom-in-95 duration-150 focus:outline-none"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-cyan-50 border border-cyan-200 flex items-center justify-center text-cyan-700 shrink-0">
-                  <Calculator className="w-5 h-5" />
+                <div className="w-9 h-9 rounded-xl nexus-icon-box text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <Calculator className="w-5 h-5" aria-hidden="true" />
                 </div>
                 <div>
-                  <h3 className="text-base font-black text-slate-900 tracking-tight flex items-center gap-2">
+                  <h3 id="machine-formulas-modal-title" className="text-base font-black text-slate-900 tracking-tight flex items-center gap-2">
                     <span>Formules Excel Miroir — Machines Enregistrées</span>
                     <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
                       Liaisons D → G
@@ -845,6 +898,8 @@ export function MachinesRegisteredModals({
                 </div>
               </div>
               <button
+                type="button"
+                aria-label="Fermer"
                 onClick={() => setShowFormulasModal(false)}
                 className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition cursor-pointer shrink-0"
                 title="Fermer"
@@ -965,15 +1020,22 @@ export function MachinesRegisteredModals({
 
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
-            <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150">
+            <div
+              ref={preventiveDialogRef}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="machine-preventive-modal-title"
+              tabIndex={-1}
+              className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150 focus:outline-none"
+            >
               <div className="px-6 py-4 border-b border-slate-100 dark:border-zinc-800 flex items-center justify-between bg-slate-50/70 dark:bg-white/[0.03] shrink-0">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl nexus-icon-box text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-                    <ShieldCheck className="w-5 h-5" />
+                    <ShieldCheck className="w-5 h-5" aria-hidden="true" />
                   </div>
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="text-base font-black text-slate-900 dark:text-zinc-100 tracking-tight">
+                      <h3 id="machine-preventive-modal-title" className="text-base font-black text-slate-900 dark:text-zinc-100 tracking-tight">
                         Carnet Préventif & Suivi Technique
                       </h3>
                       <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold tabular-nums border ${healthColor}`}>
@@ -988,6 +1050,7 @@ export function MachinesRegisteredModals({
 
                 <button
                   type="button"
+                  aria-label="Fermer"
                   onClick={() => setPreventiveMachine(null)}
                   className="w-8 h-8 rounded-xl bg-white/80 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition cursor-pointer shrink-0"
                   title="Fermer"
@@ -1062,12 +1125,12 @@ export function MachinesRegisteredModals({
                       <table className="w-full text-left text-xs border-collapse">
                         <thead className="bg-slate-100 text-[11px] font-bold text-slate-600 uppercase border-b border-slate-200">
                           <tr>
-                            <th className="py-2.5 px-3">Organe / Composant</th>
-                            <th className="py-2.5 px-2.5 text-center">Action</th>
-                            <th className="py-2.5 px-2.5">Fréquence</th>
-                            <th className="py-2.5 px-2.5">Responsable</th>
-                            <th className="py-2.5 px-2.5">Prochaine Échéance</th>
-                            <th className="py-2.5 px-2.5 text-center">Statut</th>
+                            <th scope="col" className="py-2.5 px-3">Organe / Composant</th>
+                            <th scope="col" className="py-2.5 px-2.5 text-center">Action</th>
+                            <th scope="col" className="py-2.5 px-2.5">Fréquence</th>
+                            <th scope="col" className="py-2.5 px-2.5">Responsable</th>
+                            <th scope="col" className="py-2.5 px-2.5">Prochaine Échéance</th>
+                            <th scope="col" className="py-2.5 px-2.5 text-center">Statut</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 bg-white">

@@ -1,5 +1,4 @@
 import React, { useState, useRef, useMemo, useEffect } from 'react';
-import * as XLSX from 'xlsx';
 import AnimatedPage from '../../components/common/AnimatedPage';
 import Action3DButton from '../../components/common/Action3DButton';
 import FormulasModalButton from '../../components/common/FormulasModalButton';
@@ -38,6 +37,7 @@ import { SpokeIcon } from '../../components/common/icons/SpokeIcon';
 import GmaoIndustrialDataGrid from '../../components/common/GmaoIndustrialDataGrid';
 import { useI18n } from '../../../i18n/I18nContext';
 import { filterActiveMachines } from '../../../utils/activeMachines';
+import { exportSanitizedExcelWorkbook } from '../../../utils/lazyExcelExport';
 import { useGmaoStore } from '../../../store/useGmaoStore';
 import {
   BlueprintInspectModal,
@@ -382,15 +382,34 @@ export default function BlueprintMachineView({
     return counts;
   }, [blueprints, machines]);
 
-  // Map of ACTIVE linked machine counts per blueprint
+  // Map of ACTIVE linked machine counts per blueprint (O(M) single pass)
   const blueprintActiveMachineCountMap = useMemo(() => {
     const counts: Record<string, number> = {};
     const activeMachines = filterActiveMachines(machines);
-    blueprints.forEach((b) => {
-      counts[b.id_blueprint] = activeMachines.filter((m) => m.id_blueprint === b.id_blueprint).length;
-    });
+    for (const m of activeMachines) {
+      if (m.id_blueprint) {
+        counts[m.id_blueprint] = (counts[m.id_blueprint] || 0) + 1;
+      }
+    }
     return counts;
-  }, [blueprints, machines]);
+  }, [machines]);
+
+  // O(B) precomputed counts for family & template filter badges
+  const blueprintCountByFamilyMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const b of blueprints) {
+      if (b?.id_family) map.set(b.id_family, (map.get(b.id_family) || 0) + 1);
+    }
+    return map;
+  }, [blueprints]);
+
+  const blueprintCountByTemplateMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const b of blueprints) {
+      if (b?.id_templates) map.set(b.id_templates, (map.get(b.id_templates) || 0) + 1);
+    }
+    return map;
+  }, [blueprints]);
 
   // Fast O(M + T) map of derived preventive tasks count per blueprint
   const blueprintDerivedTasksCountMap = useMemo(() => {
@@ -639,7 +658,7 @@ export default function BlueprintMachineView({
     showToast?.(okMsg, 'success');
   };
 
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     const exportRows = filteredBlueprints.map((b, idx) => ({
       'N°': idx + 1,
       'ID Blueprint': b.id_blueprint || '',
@@ -657,10 +676,11 @@ export default function BlueprintMachineView({
       'Machines Liées': blueprintMachineCountMap[b.id_blueprint] || 0,
       'Statut': b.statut || 'Approuvé',
     }));
-    const ws = XLSX.utils.json_to_sheet(exportRows);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Blueprints_BOM');
-    XLSX.writeFile(wb, `blueprints_bom_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    await exportSanitizedExcelWorkbook({
+      rows: exportRows,
+      sheetName: 'Blueprints_BOM',
+      fileName: `blueprints_bom_${new Date().toISOString().slice(0, 10)}.xlsx`,
+    });
   };
 
   const blueprintColumns = useMemo(
@@ -910,7 +930,7 @@ export default function BlueprintMachineView({
                   badgeColor: 'bg-slate-100 text-slate-700 font-bold',
                 },
                 ...families.map((f) => {
-                  const count = blueprints.filter((b) => b.id_family === f.id_family).length;
+                  const count = blueprintCountByFamilyMap.get(f.id_family) || 0;
                   return {
                     value: f.id_family,
                     label: `${f.libelle || f.label_family} (${f.id_family})`,
@@ -948,7 +968,7 @@ export default function BlueprintMachineView({
                   badgeColor: 'bg-slate-100 text-slate-700 font-bold',
                 },
                 ...availableFilterTemplates.map((t) => {
-                  const count = blueprints.filter((b) => b.id_templates === t.id_templates).length;
+                  const count = blueprintCountByTemplateMap.get(t.id_templates) || 0;
                   return {
                     value: t.id_templates,
                     label: `${t.libelle || t.label_templates} (${t.id_templates})`,

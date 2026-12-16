@@ -22,6 +22,7 @@ import {
   BlueprintPdrItem,
 } from '../../../../core/domain';
 import { filterActiveMachines } from '../../../../utils/activeMachines';
+import { useModalDialogA11y } from '../../../hooks/useModalDialogA11y';
 import {
   BlueprintRecord,
   BlueprintComponentItem,
@@ -201,18 +202,32 @@ export function BlueprintFormModal({
     }
   }, [activeMachines, selectedExtractMachine]);
 
+  const dialogRef = React.useRef<HTMLDivElement>(null);
+  useModalDialogA11y({
+    open: Boolean(showAddModal || toEdit),
+    onClose: handleCloseModal,
+    dialogRef,
+  });
+
   if (!showAddModal && !toEdit) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="blueprint-form-modal-title"
+        tabIndex={-1}
+        className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150 focus:outline-none"
+      >
         <div className="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50/80">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 flex items-center justify-center font-bold">
-              <FingerprintPattern className="w-5 h-5" />
+            <div className="w-10 h-10 rounded-xl nexus-icon-box text-indigo-700 dark:text-indigo-400 flex items-center justify-center font-bold">
+              <FingerprintPattern className="w-5 h-5" aria-hidden="true" />
             </div>
             <div>
-              <h3 className="font-bold text-slate-900 text-base">
+              <h3 id="blueprint-form-modal-title" className="font-bold text-slate-900 text-base">
                 {toEdit ? `Modifier Blueprint : ${toEdit.id_blueprint}` : 'Nouveau Blueprint (BOM 6-Tabs)'}
               </h3>
               <p className="text-xs text-slate-500">
@@ -221,10 +236,13 @@ export function BlueprintFormModal({
             </div>
           </div>
           <button
+            type="button"
             onClick={handleCloseModal}
-            className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition"
+            aria-label="Fermer"
+            title="Fermer"
+            className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
@@ -1534,18 +1552,29 @@ export function BlueprintDeleteModal({
   blueprintMachineCountMap,
   onDeleteBlueprint,
 }: BlueprintDeleteModalProps) {
+  const dialogRef = React.useRef<HTMLDivElement>(null);
+  const handleClose = React.useCallback(() => setToDelete(null), [setToDelete]);
+  useModalDialogA11y({ open: Boolean(toDelete), onClose: handleClose, dialogRef });
+
   if (!toDelete) return null;
   const linkedCount = blueprintMachineCountMap[toDelete.id_blueprint] || 0;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-xl p-5 max-w-sm w-full space-y-4">
+      <div
+        ref={dialogRef}
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="blueprint-delete-modal-title"
+        tabIndex={-1}
+        className="bg-white rounded-2xl border border-slate-200 shadow-xl p-5 max-w-sm w-full space-y-4 focus:outline-none"
+      >
         <div className="flex items-center gap-3 text-rose-600">
           <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center">
-            <AlertTriangle className="w-5 h-5" />
+            <AlertTriangle className="w-5 h-5" aria-hidden="true" />
           </div>
           <div>
-            <h3 className="font-bold text-slate-900 text-sm">
+            <h3 id="blueprint-delete-modal-title" className="font-bold text-slate-900 text-sm">
               {linkedCount > 0 ? 'Suppression bloquée (Intégrité Référentielle)' : 'Supprimer ce Blueprint ?'}
             </h3>
             <div className="font-mono text-xs text-rose-600 font-bold">{toDelete.id_blueprint}</div>
@@ -1595,26 +1624,42 @@ export function BlueprintFormulasModal({
   showFormulasModal,
   setShowFormulasModal,
 }: BlueprintFormulasModalProps) {
+  const dialogRef = React.useRef<HTMLDivElement>(null);
+  const handleClose = React.useCallback(() => setShowFormulasModal(false), [setShowFormulasModal]);
+  useModalDialogA11y({ open: showFormulasModal, onClose: handleClose, dialogRef });
+
   if (!showFormulasModal) return null;
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden p-5 md:p-6 space-y-5">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="blueprint-formulas-modal-title"
+        tabIndex={-1}
+        className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden p-5 md:p-6 space-y-5 focus:outline-none"
+      >
         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl nexus-icon-box text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-              <Calculator className="w-5 h-5" />
+              <Calculator className="w-5 h-5" aria-hidden="true" />
             </div>
             <div>
-              <h3 className="font-black text-slate-900 dark:text-zinc-100 text-base">Formules Excel — Blueprints Machines (BOM)</h3>
+              <h3 id="blueprint-formulas-modal-title" className="font-black text-slate-900 dark:text-zinc-100 text-base">
+                Formules Excel — Blueprints Machines (BOM)
+              </h3>
               <p className="text-xs text-slate-500 dark:text-zinc-400">Formules miroir de l&apos;onglet Blueprint (Excel GMAO)</p>
             </div>
           </div>
           <button
-            onClick={() => setShowFormulasModal(false)}
-            className="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-400 hover:text-slate-600 transition"
+            type="button"
+            onClick={handleClose}
+            aria-label="Fermer"
+            title="Fermer"
+            className="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-400 hover:text-slate-600 transition cursor-pointer"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
