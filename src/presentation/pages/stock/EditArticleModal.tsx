@@ -1,10 +1,24 @@
+import type React from 'react';
 import { useState, useEffect, useMemo } from 'react';
 import { Package, CheckCircle2, X, MapPin, Boxes } from 'lucide-react';
 import CustomSelect from '../../components/common/CustomSelect';
+import AccessibleModalBackdrop from '../../components/common/AccessibleModalBackdrop';
 import { getGroupId } from '../../../domain/stock/pdrHierarchyService';
 import { useCurrency } from '../../../utils/currencyService';
 import { useGmaoStore } from '../../../store/useGmaoStore';
 import { StockMdmAssistantBar } from './components/StockMdmAssistantBar';
+import type { IStockItem, IType, PdrGroup } from '../../../types/domain';
+
+export interface EditArticleModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  article?: IStockItem | null;
+  types?: IType[];
+  pdrGroups?: PdrGroup[];
+  stockItems?: IStockItem[];
+  onUpdateArticle: (targetId: string | number, updated: IStockItem) => void;
+  onOpenAddTypeModal?: () => void;
+}
 
 export default function EditArticleModal({
   isOpen,
@@ -14,7 +28,7 @@ export default function EditArticleModal({
   pdrGroups = [],
   stockItems: propStockItems,
   onUpdateArticle,
-}: any) {
+}: EditArticleModalProps) {
   const { symbol: currencySymbol } = useCurrency();
   const storeStockItems = useGmaoStore((s) => s.rawStock || []);
   const effectiveStockItems = Array.isArray(propStockItems) ? propStockItems : storeStockItems;
@@ -67,12 +81,12 @@ export default function EditArticleModal({
 
   const { selectedTypeLabel, selectedGroupLabel } = useMemo(() => {
     const matchedType = (types || []).find(
-      (t: any) => (t.id_type || t.libelle) === form.id_type
+      (t) => (t.id_type || t.libelle) === form.id_type
     );
     const typeLabel = String(matchedType?.libelle || form.id_type || '').trim();
     const gId = form.id_group || getGroupId(matchedType);
     const matchedGroup = (pdrGroups || []).find(
-      (g: any) => String(g.id || '') === String(gId || '')
+      (g) => String(g.id || '') === String(gId || '')
     );
     const groupLabel = String(matchedGroup?.libelle || '').trim();
     return { selectedTypeLabel: typeLabel, selectedGroupLabel: groupLabel };
@@ -80,7 +94,7 @@ export default function EditArticleModal({
 
   if (!isOpen || !article) return null;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!form.designation) return;
 
@@ -113,11 +127,11 @@ export default function EditArticleModal({
   };
 
   return (
-    <div
+    <AccessibleModalBackdrop
+      open={Boolean(isOpen && article)}
+      onClose={onClose}
+      ariaLabel="Modifier la Fiche Article (PDR)"
       className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-150"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
     >
       <div className="bg-white rounded-3xl shadow-2xl w-full max-w-lg border border-slate-200 overflow-hidden flex flex-col">
         {/* Header */}
@@ -134,6 +148,7 @@ export default function EditArticleModal({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Fermer la modification d'article"
             className="w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -196,7 +211,7 @@ export default function EditArticleModal({
                 onChange={(val) => setForm({ ...form, id_group: val === 'NONE' ? '' : val })}
                 options={[
                   { value: 'NONE', label: 'Non classé / Sans groupe' },
-                  ...pdrGroups.map((g: any) => ({
+                  ...pdrGroups.map((g) => ({
                     value: g.id,
                     label: `${g.code} — ${g.libelle}`,
                   })),
@@ -212,9 +227,9 @@ export default function EditArticleModal({
               <CustomSelect
                 value={form.id_type}
                 onChange={(val) => setForm({ ...form, id_type: val })}
-                options={types.map((t: any) => ({
-                  value: t.id_type,
-                  label: `${t.libelle} (${t.id_type})`,
+                options={types.map((t) => ({
+                  value: t.id_type || t.libelle || '',
+                  label: `${t.libelle || t.id_type || ''} (${t.id_type || t.libelle || ''})`,
                 }))}
               />
             </div>
@@ -437,6 +452,6 @@ export default function EditArticleModal({
           </div>
         </form>
       </div>
-    </div>
+    </AccessibleModalBackdrop>
   );
 }

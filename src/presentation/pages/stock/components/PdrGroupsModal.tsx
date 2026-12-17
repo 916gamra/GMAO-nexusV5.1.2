@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Package, X, Check, Edit2, Power, Plus, ShieldCheck, AlertCircle, ExternalLink } from 'lucide-react';
-import { PdrGroup, MaterialPolicyTag } from '../../../../types/domain';
+import AccessibleModalBackdrop from '../../../components/common/AccessibleModalBackdrop';
+import { PdrGroup, MaterialPolicyTag, IType, IStockItem } from '../../../../types/domain';
 import {
   computePdrGroupStats,
   validateAndUpsertPdrGroup,
@@ -11,8 +12,8 @@ interface PdrGroupsModalProps {
   onClose: () => void;
   pdrGroups: PdrGroup[];
   onSaveGroups: (groups: PdrGroup[]) => void;
-  types?: any[];
-  stockItems?: any[];
+  types?: IType[];
+  stockItems?: IStockItem[];
   onNavigateToPdrGroups?: () => void;
 }
 
@@ -91,11 +92,11 @@ export default function PdrGroupsModal({
   };
 
   return (
-    <div
+    <AccessibleModalBackdrop
+      open={isOpen}
+      onClose={onClose}
+      ariaLabel="Structure Hiérarchique PDR : Groupes (Niveau 1)"
       className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-150"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
     >
       <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-3xl w-full p-6 animate-in zoom-in-95 duration-150 max-h-[90vh] flex flex-col">
         {/* Header */}
@@ -135,6 +136,7 @@ export default function PdrGroupsModal({
             <button
               type="button"
               onClick={onClose}
+              aria-label="Fermer la gestion des Groupes PDR"
               className="w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -375,6 +377,6 @@ export default function PdrGroupsModal({
           </button>
         </div>
       </div>
-    </div>
+    </AccessibleModalBackdrop>
   );
 }

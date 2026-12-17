@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
+import AccessibleModalBackdrop from '../../../components/common/AccessibleModalBackdrop';
 import {
   X,
   ShoppingCart,
@@ -16,9 +17,27 @@ import { IReplenishmentOrder } from '../../../../types/replenishment';
 import { APP_VERSION } from '../../../../config/appVersion';
 import { useCurrency } from '../../../../utils/currencyService';
 
+interface ReorderAlertItem {
+  ref: string;
+  designation?: string;
+  nom?: string;
+  stockActuel?: number;
+  stock_actuel?: number;
+  seuilMin?: number;
+  seuil?: number;
+  prixUnitaire?: number;
+  prix_unitaire?: number;
+  prix?: number;
+  unite?: string;
+}
+
+interface ReorderAlertsSummary {
+  items?: ReadonlyArray<ReorderAlertItem>;
+}
+
 interface StockReplenishmentModalProps {
   onClose: () => void;
-  reorderAlerts: any;
+  reorderAlerts?: ReorderAlertsSummary | null;
   initialTab?: 'BASKET' | 'ORDERS';
   showToast?: (msg: string, type?: 'success' | 'error' | 'warning' | 'info') => void;
 }
@@ -139,8 +158,8 @@ export default function StockReplenishmentModal({
     }
 
     const itemsToOrder = alertItems
-      .filter((item: any) => basketSelections[item.ref]?.selected && basketSelections[item.ref]?.qty > 0)
-      .map((item: any) => {
+      .filter((item) => basketSelections[item.ref]?.selected && basketSelections[item.ref]?.qty > 0)
+      .map((item) => {
         const qty = basketSelections[item.ref].qty;
         const price = Number(item.prixUnitaire ?? item.prix_unitaire ?? item.prix ?? 0);
         return {
@@ -228,7 +247,11 @@ export default function StockReplenishmentModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-150">
+    <AccessibleModalBackdrop
+      onClose={onClose}
+      ariaLabel="Centre de Réapprovisionnement et Commandes PDR"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-150"
+    >
       <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-4xl w-full max-h-[94vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150">
         
         {/* Top Header */}
@@ -255,6 +278,7 @@ export default function StockReplenishmentModal({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Fermer le centre de réapprovisionnement"
             className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition cursor-pointer"
             title="Fermer"
           >
@@ -383,7 +407,7 @@ export default function StockReplenishmentModal({
                     <div className="col-span-3 text-right">Prix Est. / Total</div>
                   </div>
 
-                  {alertItems.map((item: any) => {
+                  {alertItems.map((item) => {
                     const basket = basketSelections[item.ref] || { selected: false, qty: 1 };
                     const price = Number(item.prixUnitaire ?? item.prix_unitaire ?? item.prix ?? 0);
                     const lineTotal = basket.qty * price;
@@ -625,7 +649,12 @@ export default function StockReplenishmentModal({
 
       {/* SUB-MODAL: RECEPTION & INTEGRATION AU STOCK */}
       {receptionOrder && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-3 bg-slate-950/80 backdrop-blur-xs animate-in fade-in duration-150">
+        <AccessibleModalBackdrop
+          open={Boolean(receptionOrder)}
+          onClose={() => setReceptionOrder(null)}
+          ariaLabel={`Réceptionner Commande ${receptionOrder.numero_commande}`}
+          className="fixed inset-0 z-60 flex items-center justify-center p-3 bg-slate-950/80 backdrop-blur-xs animate-in fade-in duration-150"
+        >
           <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-lg w-full p-6 space-y-4 animate-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
@@ -644,6 +673,7 @@ export default function StockReplenishmentModal({
               <button
                 type="button"
                 onClick={() => setReceptionOrder(null)}
+                aria-label="Fermer la fenêtre de réception"
                 className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -742,8 +772,8 @@ export default function StockReplenishmentModal({
               </button>
             </div>
           </div>
-        </div>
+        </AccessibleModalBackdrop>
       )}
-    </div>
+    </AccessibleModalBackdrop>
   );
 }

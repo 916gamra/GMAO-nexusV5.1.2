@@ -6,9 +6,17 @@ import PageHeaderIcon from '../../components/common/PageHeaderIcon';
 import GmaoIndustrialDataGrid from '../../components/common/GmaoIndustrialDataGrid';
 import CustomSelect from '../../components/common/CustomSelect';
 import SequentialCodePicker from '../../components/common/SequentialCodePicker';
+import AccessibleModalBackdrop from '../../components/common/AccessibleModalBackdrop';
 import { usePermission } from '../../components/common/PermissionGate';
 import { useI18n } from '../../../i18n/I18nContext';
 import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
+import { exportSanitizedCsv } from '../../../utils/safeCsvExport';
+import {
+  buildStockLookupIndex,
+  buildTypeRelationCountMap,
+  findStockInIndex,
+  getTypeRelationCount,
+} from '../../../domain/stock/pdrLookupIndex';
 import {
   BadgeCheck,
   Layers,
@@ -255,19 +263,24 @@ export default function DesignationView({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const getItemDerivedData = (item) => {
-    const itemRefKey = String(item.ref || item.id_designation || item.id_diag || '').trim().toLowerCase();
-    const itemDesigKey = String(item.designation || item.libelle || item.nom || '').trim().toLowerCase();
+  const stockIndex = useMemo(
+    () => buildStockLookupIndex(stockItems),
+    [stockItems]
+  );
 
-    const stockMatch = stockItems.find((s) => {
-      const sRef = String(s.ref || '').trim().toLowerCase();
-      const sDesig = String(s.designation || '').trim().toLowerCase();
-      if (itemRefKey && sRef === itemRefKey) return true;
-      if (itemDesigKey && sDesig === itemDesigKey) return true;
-      return false;
-    });
+  const desigCountByType = useMemo(
+    () => buildTypeRelationCountMap(designations),
+    [designations]
+  );
 
-    const currentStock = stockMatch ? stockMatch.stockActuel : (item.stockActuel != null ? item.stockActuel : item.stockInitial || 0);
+  const getItemDerivedData = useCallback(
+    (item) => {
+      const itemRefKey = String(item.ref || item.id_designation || item.id_diag || '').trim();
+      const itemDesigKey = String(item.designation || item.libelle || item.nom || '').trim();
+
+      const stockMatch = findStockInIndex(stockIndex, itemRefKey, itemDesigKey);
+
+      const currentStock = stockMatch ? stockMatch.stockActuel : (item.stockActuel != null ? item.stockActuel : item.stockInitial || 0);
     const threshold = stockMatch ? stockMatch.seuil : item.seuil || 3;
     const alertStatus = stockMatch
       ? stockMatch.alerte
@@ -284,8 +297,10 @@ export default function DesignationView({
     const criticite = item.criticite || (stockMatch ? stockMatch.criticite : 'B') || 'B';
     const refConstructeur = item.ref_constructeur || (stockMatch ? stockMatch.ref_constructeur : '') || '';
 
-    return { stockMatch, currentStock, threshold, alertStatus, location, typeName, refDisplay, desigDisplay, uniteMesure, criticite, refConstructeur };
-  };
+      return { stockMatch, currentStock, threshold, alertStatus, location, typeName, refDisplay, desigDisplay, uniteMesure, criticite, refConstructeur };
+    },
+    [stockIndex]
+  );
 
   const handleTableSort = (field) => {
     if (sortField === field) {
@@ -298,12 +313,12 @@ export default function DesignationView({
 
   const renderTableSortIcon = (field) => {
     if (sortField !== field) {
-      return <ArrowUpDown className="w-3 h-3 text-slate-300 group-hover:text-indigo-600 transition-colors shrink-0" />;
+      return <ArrowUpDown className="w-3 h-3 text-slate-300 group-hover:text-cyan-600 transition-colors shrink-0" />;
     }
     return sortOrder === 'asc' ? (
-      <ArrowUp className="w-3 h-3 text-indigo-600 font-bold shrink-0" />
+      <ArrowUp className="w-3 h-3 text-cyan-600 font-bold shrink-0" />
     ) : (
-      <ArrowDown className="w-3 h-3 text-indigo-600 font-bold shrink-0" />
+      <ArrowDown className="w-3 h-3 text-cyan-600 font-bold shrink-0" />
     );
   };
 
@@ -343,7 +358,7 @@ export default function DesignationView({
       if (valA > valB) return sortOrder === 'asc' ? 1 : -1;
       return 0;
     });
-  }, [filtered, sortField, sortOrder, stockItems]);
+  }, [filtered, sortField, sortOrder, getItemDerivedData]);
 
   const totalItems = sortedData.length;
   const effectivePageSize = pageSize === 0 ? totalItems : pageSize;
@@ -379,16 +394,11 @@ export default function DesignationView({
         data.location || '',
       ];
     });
-    const csvContent =
-      'data:text/csv;charset=utf-8,\uFEFF' +
-      [headers.join(';'), ...rows.map((e) => e.join(';'))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `designations_pdr_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    exportSanitizedCsv({
+      filename: `designations_pdr_${new Date().toISOString().slice(0, 10)}.csv`,
+      headers,
+      rows,
+    });
   };
 
   const handleCloseAddModal = () => {
@@ -526,24 +536,7 @@ export default function DesignationView({
               sortable: true,
               align: 'center',
               render: (item) => {
-                const itemRefKey = String(item.ref || item.id_designation || item.id_diag || '').trim().toLowerCase();
-                const itemDesigKey = String(item.designation || item.libelle || item.nom || '').trim().toLowerCase();
-                const stockMatch = stockItems.find((s) => {
-                  const sRef = String(s.ref || '').trim().toLowerCase();
-                  const sDesig = String(s.designation || '').trim().toLowerCase();
-                  if (itemRefKey && sRef === itemRefKey) return true;
-                  if (itemDesigKey && sDesig === itemDesigKey) return true;
-                  return false;
-                });
-                const currentStock = stockMatch ? stockMatch.stockActuel : (item.stockActuel != null ? item.stockActuel : item.stockInitial || 0);
-                const threshold = stockMatch ? stockMatch.seuil : item.seuil || 3;
-                const alertStatus = stockMatch
-                  ? stockMatch.alerte
-                  : currentStock <= 0
-                    ? 'RUPTURE'
-                    : currentStock <= threshold
-                      ? 'ALERTE'
-                      : 'OK';
+                const { alertStatus } = getItemDerivedData(item);
 
                 return (
                   <>
@@ -578,16 +571,7 @@ export default function DesignationView({
         icon: MapPin,
         sortable: true,
         render: (item) => {
-          const itemRefKey = String(item.ref || item.id_designation || item.id_diag || '').trim().toLowerCase();
-          const itemDesigKey = String(item.designation || item.libelle || item.nom || '').trim().toLowerCase();
-          const stockMatch = stockItems.find((s) => {
-            const sRef = String(s.ref || '').trim().toLowerCase();
-            const sDesig = String(s.designation || '').trim().toLowerCase();
-            if (itemRefKey && sRef === itemRefKey) return true;
-            if (itemDesigKey && sDesig === itemDesigKey) return true;
-            return false;
-          });
-          const location = stockMatch ? stockMatch.emplacement : item.emplacement || 'A1-R1';
+          const { location } = getItemDerivedData(item);
           return <span className="font-mono text-slate-500 text-[11px]">{location}</span>;
         },
       },
@@ -600,16 +584,7 @@ export default function DesignationView({
           const refDisplay = item.ref || item.id_designation || item.id_diag || '';
           const desigDisplay = item.designation || item.libelle || item.nom || '';
           const uniqueRowKey = item.id || item.ref || item.id_designation || item.id_diag;
-          const itemRefKey = String(item.ref || item.id_designation || item.id_diag || '').trim().toLowerCase();
-          const itemDesigKey = String(item.designation || item.libelle || item.nom || '').trim().toLowerCase();
-          const stockMatch = stockItems.find((s) => {
-            const sRef = String(s.ref || '').trim().toLowerCase();
-            const sDesig = String(s.designation || '').trim().toLowerCase();
-            if (itemRefKey && sRef === itemRefKey) return true;
-            if (itemDesigKey && sDesig === itemDesigKey) return true;
-            return false;
-          });
-          const currentStock = stockMatch ? stockMatch.stockActuel : (item.stockActuel != null ? item.stockActuel : item.stockInitial || 0);
+          const { currentStock } = getItemDerivedData(item);
 
           return (
             <div className="relative inline-flex items-center justify-center action-menu-container">
@@ -770,7 +745,7 @@ export default function DesignationView({
           {canCreateStock && (
             <Action3DButton
               variant="circle"
-              color="indigo"
+              color="cyan"
               icon={BadgeCheck}
               showAddBadge={true}
               onClick={() => {
@@ -792,7 +767,7 @@ export default function DesignationView({
         {/* Header Toolbar: Icon + Title + Count Badge + Excel Export + Circular Reset */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-200/80 flex items-center justify-center text-amber-700 shadow-2xs shrink-0">
+            <div className="w-8 h-8 rounded-xl bg-white border border-slate-200/90 flex items-center justify-center text-amber-600 shadow-xs shrink-0">
               <SlidersHorizontal className="w-4 h-4" />
             </div>
             <div>
@@ -813,8 +788,9 @@ export default function DesignationView({
           <div className="flex items-center gap-2 shrink-0">
             {/* Export Excel Button */}
             <button
+              type="button"
               onClick={handleExportExcel}
-              className="h-8 px-3 rounded-xl border border-emerald-200/80 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-2xs active:scale-95"
+              className="h-8 px-3 rounded-xl border border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-2xs active:scale-95"
               title={`${t('common.filters.export_excel', 'Exporter le tableau vers Excel / CSV')} — Type B : Export externe (non réimportable)`}
             >
               <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
@@ -851,7 +827,7 @@ export default function DesignationView({
               </span>
             </div>
             <div className="relative flex items-center">
-              <span className="absolute left-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-md bg-amber-100 border border-amber-300/80 flex items-center justify-center text-amber-700 shadow-2xs pointer-events-none z-10">
+              <span className="absolute left-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-md bg-white border border-slate-200/90 flex items-center justify-center text-amber-600 shadow-2xs pointer-events-none z-10">
                 <Search className="w-3 h-3" />
               </span>
               <input
@@ -884,7 +860,7 @@ export default function DesignationView({
             </div>
             <CustomSelect
               prefixIcon={
-                <span className="w-5 h-5 rounded-md bg-amber-100 border border-amber-300/80 flex items-center justify-center text-amber-700 shadow-2xs shrink-0">
+                <span className="w-5 h-5 rounded-md bg-white border border-slate-200/90 flex items-center justify-center text-cyan-600 shadow-2xs shrink-0">
                   <Tag className="w-3 h-3" />
                 </span>
               }
@@ -900,11 +876,7 @@ export default function DesignationView({
                 ...types.map((t) => {
                   const val = typeof t === 'string' ? t : t.id_type || t.libelle;
                   const label = typeof t === 'string' ? t : t.libelle || t.id_type;
-                  const targetValLower = String(val).trim().toLowerCase();
-                  const count = designations.filter((d) => {
-                    const dt = String(d.id_type || d.type || '').trim().toLowerCase();
-                    return dt === targetValLower;
-                  }).length;
+                  const count = getTypeRelationCount(desigCountByType, val);
                   return {
                     value: val,
                     label: label,
@@ -935,7 +907,7 @@ export default function DesignationView({
               }`}
             >
               <div className="flex items-center gap-2">
-                <span className="w-5 h-5 rounded-md bg-amber-100 border border-amber-300/80 flex items-center justify-center text-amber-700 shadow-2xs shrink-0">
+                <span className="w-5 h-5 rounded-md bg-white border border-slate-200/90 flex items-center justify-center text-amber-600 shadow-2xs shrink-0">
                   <ArrowUpDown className="w-3 h-3" />
                 </span>
                 <span>
@@ -1103,7 +1075,7 @@ export default function DesignationView({
       {/* Unified Industrial Data Grid */}
       <GmaoIndustrialDataGrid
         title={t('designation_articles.grid_title', "Tableau Désignations d'Articles • Colonnes A → F")}
-        icon={<BadgeCheck className="w-4 h-4 text-indigo-600" />}
+        icon={<BadgeCheck className="w-4 h-4 text-cyan-600" />}
         excelMapping={t('designation_articles.excel_mapping', 'ref (A) | designation (B) | type (C) | stockActuel (D) | alerte (E) | emplacement (F)')}
         bannerColor="slate"
         columns={designationColumns}
@@ -1129,13 +1101,18 @@ export default function DesignationView({
       />
 
       {showAddModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+        <AccessibleModalBackdrop
+          onClose={handleCloseAddModal}
+          ariaLabel={t('designation_articles.add_title', "Nouvelle Désignation d'Article")}
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4"
+        >
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 border border-slate-200 relative">
             <button
               type="button"
               onClick={handleCloseAddModal}
               className="absolute top-4 right-4 p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
               title={t('common.close', 'Fermer')}
+              aria-label={t('common.close', 'Fermer')}
             >
               <X className="w-4 h-4" />
             </button>
@@ -1311,11 +1288,15 @@ export default function DesignationView({
               </div>
             </form>
           </div>
-        </div>
+        </AccessibleModalBackdrop>
       )}
 
       {toEdit && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+        <AccessibleModalBackdrop
+          onClose={() => setToEdit(null)}
+          ariaLabel={t('designation_articles.edit_title', 'Modifier Désignation')}
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4"
+        >
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 border border-slate-200">
             <h3 className="font-bold text-base text-slate-900 mb-1">{t('designation_articles.edit_title', 'Modifier Désignation')}</h3>
             <form
@@ -1419,10 +1400,15 @@ export default function DesignationView({
               </div>
             </form>
           </div>
-        </div>
+        </AccessibleModalBackdrop>
       )}
       {toDelete && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <AccessibleModalBackdrop
+          role="alertdialog"
+          onClose={() => setToDelete(null)}
+          ariaLabel={t('designation_articles.delete_title', 'Supprimer la désignation ?')}
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
+        >
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-5 space-y-4">
             <div className="flex flex-col items-center text-center">
               <AlertTriangle className="w-8 h-8 text-rose-600 mb-2" />
@@ -1433,29 +1419,35 @@ export default function DesignationView({
             </p>
             <div className="flex gap-2">
               <button
+                type="button"
                 onClick={() => setToDelete(null)}
-                className="flex-1 h-10 rounded-xl bg-slate-100 text-slate-700 text-xs font-medium"
+                className="flex-1 h-10 rounded-xl bg-slate-100 text-slate-700 text-xs font-medium cursor-pointer"
               >
                 {t('common.cancel', 'Annuler')}
               </button>
               <button
+                type="button"
                 onClick={() => {
                   if (!canDeleteStock) return;
                   onDeleteDesignation(toDelete.ref);
                   setToDelete(null);
                 }}
-                className="flex-1 h-10 rounded-xl bg-rose-600 text-white text-xs font-semibold"
+                className="flex-1 h-10 rounded-xl bg-rose-600 text-white text-xs font-semibold cursor-pointer"
               >
                 {t('common.delete', 'Supprimer')}
               </button>
             </div>
           </div>
-        </div>
+        </AccessibleModalBackdrop>
       )}
 
       {/* Excel Formulas Modal */}
       {showFormulasModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
+        <AccessibleModalBackdrop
+          onClose={() => setShowFormulasModal(false)}
+          ariaLabel={t('designation_articles.formulas_title', "Formules Excel — Désignations d'Articles")}
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200"
+        >
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden p-5 md:p-6 space-y-5">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
@@ -1468,8 +1460,10 @@ export default function DesignationView({
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => setShowFormulasModal(false)}
-                className="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-400 hover:text-slate-600 transition"
+                aria-label={t('common.close', 'Fermer')}
+                className="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-400 hover:text-slate-600 transition cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1513,6 +1507,7 @@ export default function DesignationView({
             <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
               <span className="text-xs text-slate-400 font-medium">{t('article_types.template_version', 'Modèle GMAO_Light_Template_V2')}</span>
               <button
+                type="button"
                 onClick={() => setShowFormulasModal(false)}
                 className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-bold transition shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out cursor-pointer"
               >
@@ -1520,7 +1515,7 @@ export default function DesignationView({
               </button>
             </div>
           </div>
-        </div>
+        </AccessibleModalBackdrop>
       )}
     </AnimatedPage>
   );

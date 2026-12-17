@@ -1,6 +1,26 @@
 import { Package, CheckCircle2, AlertTriangle, XCircle } from 'lucide-react';
 import { useI18n } from '../../../../i18n/I18nContext';
 import { GmaoKpiCard, GmaoKpiGrid } from '../../../components/common/GmaoKpiCard';
+import type { IStockItem, IType } from '../../../../types/domain';
+
+export interface StockKPIsSummary {
+  ok?: number;
+  alertes?: number;
+  ruptures?: number;
+  total?: number;
+  totalSorties?: number;
+  totalEntrees?: number;
+}
+
+export interface StockKPIBarProps {
+  stockItems?: IStockItem[];
+  stockKPIs?: StockKPIsSummary;
+  types?: IType[];
+  activeKpiFilter: string;
+  setActiveKpiFilter: (filter: string) => void;
+  stockAlertOnly: boolean;
+  setStockAlertOnly: (value: boolean) => void;
+}
 
 export default function StockKPIBar({
   stockItems = [],
@@ -10,7 +30,7 @@ export default function StockKPIBar({
   setActiveKpiFilter,
   stockAlertOnly,
   setStockAlertOnly,
-}: any) {
+}: StockKPIBarProps) {
   const { t } = useI18n();
 
   const totalCount = stockItems.length;

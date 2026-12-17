@@ -1,4 +1,4 @@
-import type { Dispatch, RefObject, SetStateAction } from 'react';
+import { useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
@@ -17,7 +17,6 @@ import IndustrialFilterCard, {
   FilterSearchInput,
 } from '../../../components/common/IndustrialFilterCard';
 import { listPdrTypesByGroup } from '../../../../domain/stock/pdrHierarchyService';
-import { downloadPdrCatalogWorkbook } from '../../../../services/pdrHierarchyExcelService';
 import type { IStockItem, IType, PdrGroup, StockType } from '../../../../types/domain';
 
 interface StockFilterPanelProps {
@@ -109,6 +108,23 @@ export function StockFilterPanel({
   onOpenPdrExcelModal,
   onOpenGroupsModal,
 }: StockFilterPanelProps) {
+  const [isExportingCatalog, setIsExportingCatalog] = useState(false);
+
+  const handleQuickExportPdrCatalog = async () => {
+    if (isExportingCatalog) return;
+    setIsExportingCatalog(true);
+    try {
+      const { downloadPdrCatalogWorkbook } = await import('../../../../services/pdrHierarchyExcelService');
+      downloadPdrCatalogWorkbook({
+        pdrGroups: effectivePdrGroups,
+        types: types as StockType[],
+        rawStock: stockItems,
+      });
+    } finally {
+      setIsExportingCatalog(false);
+    }
+  };
+
   return (
     <IndustrialFilterCard
       title={t('common.filters.title')}
@@ -126,39 +142,34 @@ export function StockFilterPanel({
       onClearAll={clearAllFilters}
     >
       {/* PDR Hierarchy Summary & Management */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-amber-100/90">
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
-            Hiérarchie PDR (N1 ➔ N2 ➔ SKU) :
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-100">
+        <div className="flex items-center gap-2 flex-wrap text-[11px] font-semibold text-slate-500">
+          <span className="font-bold text-slate-700 uppercase tracking-wider">
+            Hiérarchie PDR :
           </span>
-          <span className="px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-indigo-700 font-mono text-[10.5px] font-bold">
-            Groupe ({effectivePdrGroups.length})
+          <span className="font-mono font-bold text-cyan-700">
+            Groupes ({effectivePdrGroups.length})
           </span>
-          <span className="text-slate-400 text-xs font-bold">➔</span>
-          <span className="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800 font-mono text-[10.5px] font-bold">
-            Type ({availableTypes.length})
+          <span className="text-slate-300">→</span>
+          <span className="font-mono font-bold text-slate-700">
+            Types ({availableTypes.length})
           </span>
-          <span className="text-slate-400 text-xs font-bold">➔</span>
-          <span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-700 font-mono text-[10.5px] font-bold">
-            SKU / Ref ({stockItems.length})
+          <span className="text-slate-300">→</span>
+          <span className="font-mono font-bold text-slate-700">
+            Articles ({stockItems.length})
           </span>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <button
             type="button"
-            onClick={() =>
-              downloadPdrCatalogWorkbook({
-                pdrGroups: effectivePdrGroups,
-                types: types as StockType[],
-                rawStock: stockItems,
-              })
-            }
+            disabled={isExportingCatalog}
+            onClick={() => void handleQuickExportPdrCatalog()}
             data-testid="btn-quick-export-pdr-catalog"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-xs cursor-pointer active:scale-95"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/90 text-slate-700 text-xs font-bold transition shadow-2xs cursor-pointer active:scale-95 disabled:opacity-60"
             title="Exporter le catalogue PDR à 3 feuilles (PDR_GROUPS, PDR_TYPES, PDR_ITEMS)"
           >
-            <Download className="w-3.5 h-3.5" />
-            <span>Exporter catalogue PDR (Groupes / Types / Articles)</span>
+            <Download className="w-3.5 h-3.5 text-emerald-600" />
+            <span>{isExportingCatalog ? 'Export Excel...' : 'Exporter Catalogue PDR'}</span>
           </button>
           {canEditStock && (
             <>
@@ -166,18 +177,18 @@ export function StockFilterPanel({
                 type="button"
                 onClick={onOpenPdrExcelModal}
                 data-testid="btn-open-pdr-excel-modal"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition shadow-xs cursor-pointer active:scale-95"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/90 text-slate-700 text-xs font-bold transition shadow-2xs cursor-pointer active:scale-95"
                 title="Importer ou exporter un classeur Excel PDR hiérarchique (.xlsx)"
               >
-                <Upload className="w-3.5 h-3.5" />
-                <span>Importer Catalogue PDR (.xlsx)</span>
+                <Upload className="w-3.5 h-3.5 text-cyan-600" />
+                <span>Importer Catalogue (.xlsx)</span>
               </button>
               <button
                 type="button"
                 onClick={onOpenGroupsModal}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-bold transition shadow-xs cursor-pointer active:scale-95"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/90 text-slate-700 text-xs font-bold transition shadow-2xs cursor-pointer active:scale-95"
               >
-                <Package className="w-3.5 h-3.5 text-indigo-300" />
+                <Package className="w-3.5 h-3.5 text-cyan-600" />
                 <span>Gérer Groupes PDR</span>
               </button>
             </>
@@ -201,11 +212,11 @@ export function StockFilterPanel({
           className="w-full sm:col-span-2 lg:col-span-1"
         />
 
-        <FilterField label={t('stock.pdr_group', 'Groupe PDR')} colBadge="Niveau 1" colBadgeColor="indigo">
+        <FilterField label={t('stock.pdr_group', 'Groupe PDR')} colBadge="Niveau 1" colBadgeColor="slate">
           <CustomSelect
             value={stockGroupFilter}
             prefixIcon={
-              <span className="w-5 h-5 rounded-md bg-indigo-100 border border-indigo-300/80 flex items-center justify-center text-indigo-700 shadow-2xs">
+              <span className="w-5 h-5 rounded-md bg-white border border-slate-200/90 flex items-center justify-center text-cyan-600 shadow-2xs">
                 <Package className="w-3 h-3" />
               </span>
             }
@@ -230,11 +241,11 @@ export function StockFilterPanel({
           />
         </FilterField>
 
-        <FilterField label={t('stock.piece_type', 'Type de Pièce')} colBadge="Niveau 2" colBadgeColor="amber">
+        <FilterField label={t('stock.piece_type', 'Type de Pièce')} colBadge="Niveau 2" colBadgeColor="slate">
           <CustomSelect
             value={stockTypeFilter}
             prefixIcon={
-              <span className="w-5 h-5 rounded-md bg-amber-100 border border-amber-300/80 flex items-center justify-center text-amber-700 shadow-2xs">
+              <span className="w-5 h-5 rounded-md bg-white border border-slate-200/90 flex items-center justify-center text-cyan-600 shadow-2xs">
                 <Boxes className="w-3 h-3" />
               </span>
             }
@@ -253,11 +264,11 @@ export function StockFilterPanel({
           />
         </FilterField>
 
-        <FilterField label={t('stock.state_alert', 'État / Alerte')} colBadge="Col. J" colBadgeColor="amber">
+        <FilterField label={t('stock.state_alert', 'État / Alerte')} colBadge="Col. J" colBadgeColor="slate">
           <CustomSelect
             value={activeKpiFilter !== 'ALL' ? activeKpiFilter : stockAlertOnly ? 'ALL_ALERTS' : 'ALL'}
             prefixIcon={
-              <span className="w-5 h-5 rounded-md bg-amber-100 border border-amber-300/80 flex items-center justify-center text-amber-700 shadow-2xs">
+              <span className="w-5 h-5 rounded-md bg-white border border-slate-200/90 flex items-center justify-center text-amber-600 shadow-2xs">
                 <AlertTriangle className="w-3 h-3" />
               </span>
             }
@@ -283,11 +294,11 @@ export function StockFilterPanel({
           />
         </FilterField>
 
-        <FilterField label={t('stock.emplacement', 'Emplacement')} colBadge="Col. K" colBadgeColor="amber">
+        <FilterField label={t('stock.emplacement', 'Emplacement')} colBadge="Col. K" colBadgeColor="slate">
           <CustomSelect
             value={stockEmplacementFilter}
             prefixIcon={
-              <span className="w-5 h-5 rounded-md bg-amber-100 border border-amber-300/80 flex items-center justify-center text-amber-700 shadow-2xs">
+              <span className="w-5 h-5 rounded-md bg-white border border-slate-200/90 flex items-center justify-center text-purple-600 shadow-2xs">
                 <MapPin className="w-3 h-3" />
               </span>
             }
@@ -299,11 +310,11 @@ export function StockFilterPanel({
           />
         </FilterField>
 
-        <FilterField label="Criticité (ABC)" colBadge="ABC" colBadgeColor="rose">
+        <FilterField label="Criticité (ABC)" colBadge="ABC" colBadgeColor="slate">
           <CustomSelect
             value={stockCriticiteFilter}
             prefixIcon={
-              <span className="w-5 h-5 rounded-md bg-rose-100 border border-rose-300/80 flex items-center justify-center text-rose-700 shadow-2xs font-mono text-[10px] font-black">
+              <span className="w-5 h-5 rounded-md bg-white border border-slate-200/90 flex items-center justify-center text-rose-600 shadow-2xs font-mono text-[9.5px] font-black">
                 {stockCriticiteFilter === 'ALL' ? 'ABC' : stockCriticiteFilter}
               </span>
             }
@@ -317,11 +328,11 @@ export function StockFilterPanel({
           />
         </FilterField>
 
-        <FilterField label="Domaine Technique" colBadge="Métier" colBadgeColor="indigo">
+        <FilterField label="Domaine Technique" colBadge="Métier" colBadgeColor="slate">
           <CustomSelect
             value={stockDomaineFilter}
             prefixIcon={
-              <span className="w-5 h-5 rounded-md bg-indigo-100 border border-indigo-300/80 flex items-center justify-center text-indigo-700 shadow-2xs font-mono text-[9px] font-black">
+              <span className="w-5 h-5 rounded-md bg-white border border-slate-200/90 flex items-center justify-center text-cyan-700 shadow-2xs font-mono text-[8.5px] font-black">
                 DOM
               </span>
             }
@@ -343,7 +354,7 @@ export function StockFilterPanel({
         <div className="relative" ref={sortMenuRef}>
           <div className="flex items-center justify-between mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-800">
             <span>{t('common.filters.sort_and_order', 'Tri & Ordre')}</span>
-            <span className="px-1.5 py-0.2 rounded text-[9.5px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/80">
+            <span className="px-1.5 py-0.2 rounded text-[9.5px] font-mono font-bold bg-slate-100 text-slate-600 border border-slate-200/80">
               Col. B→K
             </span>
           </div>
@@ -357,7 +368,7 @@ export function StockFilterPanel({
             }`}
           >
             <div className="flex items-center gap-2 truncate">
-              <span className="w-5 h-5 rounded-md bg-amber-100 border border-amber-300/80 flex items-center justify-center text-amber-700 shrink-0 shadow-2xs">
+              <span className="w-5 h-5 rounded-md bg-white border border-slate-200/90 flex items-center justify-center text-amber-600 shrink-0 shadow-2xs">
                 <ArrowUpDown className="w-3 h-3" />
               </span>
               <span className="truncate">

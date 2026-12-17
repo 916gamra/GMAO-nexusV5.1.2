@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { sanitizeHtml, sanitizeString, sanitizeFilename } from '../../../utils/sanitize';
 import { APP_VERSION } from '../../../config/appVersion';
+import AccessibleModalBackdrop from '../common/AccessibleModalBackdrop';
 
 /**
  * MovementVoucherModal
@@ -96,7 +97,11 @@ export default function MovementVoucherModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/70 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-200">
+    <AccessibleModalBackdrop
+      onClose={onClose}
+      ariaLabel={`Édition & Impression du Bon Officiel — ${movement.code_bon || 'BON'}`}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/70 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-200"
+    >
       <div className="relative w-full max-w-3xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-auto">
         {/* Header Bar with Action Controls (Hidden when printing) */}
         <div className="no-print px-6 py-4 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800">
@@ -136,6 +141,7 @@ export default function MovementVoucherModal({
               onClick={onClose}
               className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer ml-1"
               title="Fermer"
+              aria-label="Fermer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -386,6 +392,6 @@ export default function MovementVoucherModal({
           </div>
         </div>
       </div>
-    </div>
+    </AccessibleModalBackdrop>
   );
 }

@@ -1,6 +1,7 @@
-import { useState, useMemo, type ReactNode } from 'react';
+import { useState, useMemo, useRef, useEffect, type KeyboardEvent, type ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { ChevronDown, Plus, Receipt, X } from 'lucide-react';
+import AccessibleModalBackdrop from '../../../components/common/AccessibleModalBackdrop';
 
 export interface MovementSelectOption {
   value: string;
@@ -20,10 +21,12 @@ export interface CustomSelectProps {
   addNewLabel?: string;
   className?: string;
   icon?: ReactNode;
+  ariaLabel?: string;
 }
 
 /**
- * Custom Select Component with BDR Light styling and optional onAddNew trigger.
+ * Accessible Custom Select Component with BDR Light styling, keyboard navigation
+ * (Escape / ArrowDown / ArrowUp / Enter), click-outside handling, and optional onAddNew trigger.
  */
 export function CustomSelect({
   value,
@@ -35,9 +38,13 @@ export function CustomSelect({
   addNewLabel = 'Ajouter...',
   className = '',
   icon = null,
+  ariaLabel,
 }: CustomSelectProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
+  const [highlightedIndex, setHighlightedIndex] = useState(-1);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   const filteredOptions = useMemo(() => {
     if (!search) return options;
@@ -54,18 +61,83 @@ export function CustomSelect({
     });
   }, [options, search]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handlePointerOutside = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setIsOpen(false);
+        setSearch('');
+      }
+    };
+    const handleEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        setIsOpen(false);
+        setSearch('');
+        triggerRef.current?.focus();
+      }
+    };
+    document.addEventListener('mousedown', handlePointerOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [isOpen]);
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (disabled) return;
+    if (!isOpen) {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        setIsOpen(true);
+        setHighlightedIndex(0);
+      }
+      return;
+    }
+
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      setHighlightedIndex((prev) =>
+        filteredOptions.length === 0 ? -1 : (prev + 1) % filteredOptions.length
+      );
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      setHighlightedIndex((prev) =>
+        filteredOptions.length === 0
+          ? -1
+          : prev <= 0
+            ? filteredOptions.length - 1
+            : prev - 1
+      );
+    } else if (event.key === 'Enter' && highlightedIndex >= 0 && filteredOptions[highlightedIndex]) {
+      event.preventDefault();
+      onChange(filteredOptions[highlightedIndex].value);
+      setIsOpen(false);
+      setSearch('');
+      triggerRef.current?.focus();
+    }
+  };
+
   const selectedOpt = options.find((o) => o.value === value);
 
   return (
-    <div className={`relative ${className}`}>
+    <div ref={containerRef} className={`relative ${className}`} onKeyDown={handleKeyDown}>
       <button
+        ref={triggerRef}
         type="button"
         disabled={disabled}
-        onClick={() => setIsOpen(!isOpen)}
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
+        aria-label={ariaLabel || placeholder}
+        onClick={() => {
+          setIsOpen((prev) => !prev);
+          setHighlightedIndex(-1);
+        }}
         className={`w-full h-8 px-2.5 rounded-xl border text-xs font-semibold flex items-center justify-between text-left transition cursor-pointer ${
           disabled
             ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
-            : 'bg-white text-slate-800 border-slate-200 hover:border-indigo-400 focus:ring-2 focus:ring-indigo-500/15'
+            : 'bg-white text-slate-800 border-slate-200 hover:border-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/25'
         }`}
       >
         <span className="truncate flex items-center gap-1.5">
@@ -85,6 +157,7 @@ export function CustomSelect({
           )}
         </span>
         <ChevronDown
+          aria-hidden="true"
           className={`w-3.5 h-3.5 text-slate-400 shrink-0 ml-1 transition-transform ${
             isOpen ? 'rotate-180' : ''
           }`}
@@ -92,77 +165,88 @@ export function CustomSelect({
       </button>
 
       {isOpen && (
-        <>
-          <div className="fixed inset-0 z-40" onClick={() => setIsOpen(false)} />
-          <div className="absolute left-0 top-full mt-1 w-full min-w-[220px] max-w-sm bg-white rounded-xl border border-slate-200 shadow-xl z-50 p-1.5 space-y-1 max-h-60 overflow-y-auto">
-            {options.length > 5 && (
-              <div className="p-1 border-b border-slate-100 sticky top-0 bg-white">
-                <input
-                  type="text"
-                  placeholder="Filtrer..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="w-full h-7 px-2 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none"
-                  autoFocus
-                />
-              </div>
-            )}
-            <div className="space-y-0.5">
-              {filteredOptions.length === 0 ? (
-                <div className="p-2 text-center text-xs text-slate-400">Aucun résultat</div>
-              ) : (
-                filteredOptions.map((opt, idx) => (
-                  <button
-                    key={`${opt.value}-${idx}`}
-                    type="button"
-                    onClick={() => {
-                      onChange(opt.value);
-                      setIsOpen(false);
-                      setSearch('');
-                    }}
-                    className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between transition cursor-pointer ${
-                      opt.value === value
-                        ? 'bg-indigo-50 text-indigo-950 font-bold'
-                        : 'text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <div className="truncate flex items-center gap-2">
-                      {opt.icon && <span className="shrink-0">{opt.icon}</span>}
-                      <div className="truncate">
-                        <div className="truncate">{opt.label}</div>
-                        {opt.sublabel && (
-                          <div className="text-[10px] text-slate-400 font-normal truncate">{opt.sublabel}</div>
-                        )}
-                      </div>
-                    </div>
-                    {opt.badge && (
-                      <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 shrink-0 ml-1">
-                        {opt.badge}
-                      </span>
-                    )}
-                  </button>
-                ))
-              )}
+        <div
+          role="listbox"
+          aria-label={ariaLabel || placeholder}
+          className="absolute left-0 top-full mt-1 w-full min-w-[220px] max-w-sm bg-white rounded-xl border border-slate-200 shadow-xl z-50 p-1.5 space-y-1 max-h-60 overflow-y-auto"
+        >
+          {options.length > 5 && (
+            <div className="p-1 border-b border-slate-100 sticky top-0 bg-white">
+              <input
+                type="text"
+                aria-label="Filtrer les options"
+                placeholder="Filtrer..."
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setHighlightedIndex(0);
+                }}
+                className="w-full h-7 px-2 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-cyan-500"
+                autoFocus
+              />
             </div>
-            {onAddNew && (
-              <div className="pt-1 border-t border-slate-100">
+          )}
+          <div className="space-y-0.5">
+            {filteredOptions.length === 0 ? (
+              <div className="p-2 text-center text-xs text-slate-400">Aucun résultat</div>
+            ) : (
+              filteredOptions.map((opt, idx) => (
                 <button
+                  key={`${opt.value}-${idx}`}
                   type="button"
+                  role="option"
+                  aria-selected={opt.value === value}
+                  onMouseEnter={() => setHighlightedIndex(idx)}
                   onClick={() => {
-                    const pendingSearch = search.trim();
+                    onChange(opt.value);
                     setIsOpen(false);
                     setSearch('');
-                    onAddNew(pendingSearch || undefined);
+                    triggerRef.current?.focus();
                   }}
-                  className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-bold text-indigo-600 hover:bg-indigo-50 flex items-center gap-1.5 cursor-pointer"
+                  className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between transition cursor-pointer ${
+                    opt.value === value
+                      ? 'bg-cyan-50 text-cyan-950 font-bold'
+                      : idx === highlightedIndex
+                        ? 'bg-slate-100 text-slate-900'
+                        : 'text-slate-700 hover:bg-slate-50'
+                  }`}
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>{addNewLabel}</span>
+                  <div className="truncate flex items-center gap-2">
+                    {opt.icon && <span className="shrink-0">{opt.icon}</span>}
+                    <div className="truncate">
+                      <div className="truncate">{opt.label}</div>
+                      {opt.sublabel && (
+                        <div className="text-[10px] text-slate-400 font-normal truncate">{opt.sublabel}</div>
+                      )}
+                    </div>
+                  </div>
+                  {opt.badge && (
+                    <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 shrink-0 ml-1">
+                      {opt.badge}
+                    </span>
+                  )}
                 </button>
-              </div>
+              ))
             )}
           </div>
-        </>
+          {onAddNew && (
+            <div className="pt-1 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => {
+                  const pendingSearch = search.trim();
+                  setIsOpen(false);
+                  setSearch('');
+                  onAddNew(pendingSearch || undefined);
+                }}
+                className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-bold text-cyan-700 hover:bg-cyan-50 flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{addNewLabel}</span>
+              </button>
+            </div>
+          )}
+        </div>
       )}
     </div>
   );
@@ -176,7 +260,7 @@ export interface FormContainerWrapperProps {
 }
 
 /**
- * Floating Form Container with frosted glass backdrop and elevated card,
+ * Floating Form Container with WCAG 2.1 AA dialog semantics, frosted glass backdrop and elevated card,
  * or sticky left-hand column in Split View mode.
  */
 export function FormContainerWrapper({
@@ -187,13 +271,11 @@ export function FormContainerWrapper({
 }: FormContainerWrapperProps) {
   if (isFloating) {
     return (
-      <div
+      <AccessibleModalBackdrop
+        open={isFloating}
+        onClose={onClose}
+        ariaLabel="Émission de Bon de Mouvement"
         className="fixed inset-0 bg-slate-900/60 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 z-50 overflow-y-auto animate-in fade-in duration-200"
-        onClick={(e) => {
-          if (e.target === e.currentTarget) {
-            onClose();
-          }
-        }}
       >
         <motion.div
           initial={{ opacity: 0, scale: 0.94, y: 16 }}
@@ -206,8 +288,8 @@ export function FormContainerWrapper({
         >
           <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50/80 shrink-0">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 flex items-center justify-center shadow-xs">
-                <Receipt className="w-5 h-5" />
+              <div className="w-9 h-9 rounded-xl bg-white border border-slate-200/90 text-cyan-600 flex items-center justify-center shadow-xs">
+                <Receipt className="w-5 h-5" aria-hidden="true" />
               </div>
               <div>
                 <h3 className="font-extrabold text-sm sm:text-base text-slate-900 tracking-tight">
@@ -221,10 +303,11 @@ export function FormContainerWrapper({
             <button
               type="button"
               onClick={onClose}
+              aria-label="Fermer le formulaire flottant"
               className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition cursor-pointer"
               title="Fermer le formulaire flottant (Échap)"
             >
-              <X className="w-5 h-5" />
+              <X className="w-5 h-5" aria-hidden="true" />
             </button>
           </div>
 
@@ -232,7 +315,7 @@ export function FormContainerWrapper({
             <div className="space-y-4">{children}</div>
           </div>
         </motion.div>
-      </div>
+      </AccessibleModalBackdrop>
     );
   }
 

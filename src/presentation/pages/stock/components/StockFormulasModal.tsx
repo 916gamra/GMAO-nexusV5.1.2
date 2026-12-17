@@ -1,5 +1,6 @@
 import React from 'react';
 import { Calculator, X, TrendingUp, TrendingDown, Package, AlertTriangle } from 'lucide-react';
+import AccessibleModalBackdrop from '../../../components/common/AccessibleModalBackdrop';
 
 export interface StockFormulasModalProps {
   isOpen: boolean;
@@ -10,7 +11,12 @@ export default function StockFormulasModal({ isOpen, onClose }: StockFormulasMod
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
+    <AccessibleModalBackdrop
+      open={isOpen}
+      onClose={onClose}
+      ariaLabel="Formules Excel Miroir — Stock_Actuel"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150"
+    >
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full p-5 space-y-4 animate-in zoom-in-95 duration-150">
         {/* Modal Header */}
         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
@@ -31,7 +37,9 @@ export default function StockFormulasModal({ isOpen, onClose }: StockFormulasMod
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Fermer les formules Stock Actuel"
             className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition cursor-pointer shrink-0"
             title="Fermer"
           >
@@ -124,6 +132,7 @@ export default function StockFormulasModal({ isOpen, onClose }: StockFormulasMod
             Conforme à 100% avec le fichier Excel modèle <span className="font-mono text-slate-600">GMAO_Light_Template_V2</span>
           </span>
           <button
+            type="button"
             onClick={onClose}
             className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-bold transition shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out cursor-pointer"
           >
@@ -131,6 +140,6 @@ export default function StockFormulasModal({ isOpen, onClose }: StockFormulasMod
           </button>
         </div>
       </div>
-    </div>
+    </AccessibleModalBackdrop>
   );
 }

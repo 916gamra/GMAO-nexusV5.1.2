@@ -1,4 +1,5 @@
-import {  useState, useMemo, useEffect, useCallback  } from 'react';
+import type React from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import SequentialCodePicker from '../../components/common/SequentialCodePicker';
 import FormulasModalButton from '../../components/common/FormulasModalButton';
@@ -16,6 +17,12 @@ import { safeId } from '../../../utils/safeId';
 import { storageService } from '../../../utils/storageService';
 import { STORAGE_KEYS } from '../../../infrastructure/persistence/storageKeys';
 import { applyReplacementMovementToLedger } from '../../../core/domain';
+type LedgerElement = Parameters<typeof applyReplacementMovementToLedger>[0][number];
+import {
+  buildUppercaseRefMap,
+  selectPendingOrders,
+  selectActiveExternalRepairs,
+} from '../../../domain/stock/pdrLookupIndex';
 import { useAuth } from '../../../context/AuthContext';
 import { usePermission } from '../../components/common/PermissionGate';
 import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
@@ -25,13 +32,169 @@ import { isTechnicianRole, matchesTechnicianRecord, getTechnicianBadgeLabel, get
 import { reconcileFieldClaim, computeReservedStockMap } from '../../../core/security/validationReconciliation';
 import { WizardShell, useWizardFeature, type WizardProfile } from '../../components/common/wizard';
 import { FormContainerWrapper } from './components/MovementSelect';
-import { SortieSuccessAlertModal, SortieValidationAlertModal, SortieDemandReviewModal, UnifiedArticleSearchModal, MovementFormulasPreviewModal } from './components/SortieModals';
-import { PendingOrdersSubTab, ValidationTerrainQueueSubTab, TechSortieDemandsPanel } from './components/SortieSubTabs';
+import {
+  SortieSuccessAlertModal,
+  SortieValidationAlertModal,
+  SortieDemandReviewModal,
+  UnifiedArticleSearchModal,
+  MovementFormulasPreviewModal,
+  type SortieDemandRecord,
+  type SortieDemandItemSummary,
+} from './components/SortieModals';
+import {
+  PendingOrdersSubTab,
+  ValidationTerrainQueueSubTab,
+  TechSortieDemandsPanel,
+  type PendingOrderRecord,
+} from './components/SortieSubTabs';
 import { SortieInterneContextSection } from './components/SortieInterneContextSection';
 import { EntreeInterneContextSection } from './components/EntreeInterneContextSection';
 import { MovementArticlesSection } from './components/MovementArticlesSection';
-import { ExternalMovementContextSections } from './components/ExternalMovementContextSections';
-import { MovementFlowSelectorSection, buildUnifiedMovementSearchCatalog, filterMovementCatalogResults, findSupervisorForZoneHelper } from './components/MovementFlowSelectorSection';
+import {
+  ExternalMovementContextSections,
+  type ExternalMovementFormState,
+  type ExternalRepairTicket,
+} from './components/ExternalMovementContextSections';
+import {
+  MovementFlowSelectorSection,
+  buildUnifiedMovementSearchCatalog,
+  filterMovementCatalogResults,
+  findSupervisorForZoneHelper,
+  type MovementFlowFormState,
+  type MovementFlowItemDraft,
+} from './components/MovementFlowSelectorSection';
+import type {
+  InternalMovementFormState,
+  MovementOperationPersonOption,
+} from './components/movementContextTypes';
+import type {
+  IMouvement,
+  IStockItem,
+  IWarehouseItem,
+  IZone,
+  IMachine,
+  ITechnician,
+  IOperation,
+  ISortieDemand,
+} from '../../../types/domain';
+import type { SortieExterneItem, SortieMountedPayload } from '../../../types/store';
+
+interface QuickSortiePreset {
+  source?: string;
+  id_machine_registered?: string;
+  id_zone?: string;
+  technicien?: string;
+  ref?: string;
+  designation?: string;
+  type?: string;
+  quantite?: number;
+  unit?: string;
+  emplacement?: string;
+  ledgerElementId?: string;
+}
+
+type SortieFormState = MovementFlowFormState &
+  InternalMovementFormState &
+  ExternalMovementFormState & {
+    code_bon: string;
+    is_inconnu: boolean;
+    demande_mode?: string;
+    entrepot_unit?: string;
+    pendingCmdId?: string | number | null;
+  };
+
+interface CorrectiveBtLike {
+  id?: string | number;
+  num_bt?: string;
+  code_machine?: string;
+  id_machine_registered?: string;
+  machine_nom?: string;
+  zone?: string;
+  id_zone?: string;
+  panne_symptome?: string;
+  symptome?: string;
+  description_panne?: string;
+  statut?: string;
+  action_fermee?: boolean;
+  intervenant?: string;
+  date_ouverture?: string;
+  date_declaration?: string;
+  pieces_utilisees?: Array<{
+    ref: string;
+    designation: string;
+    quantite: number;
+    prix_unitaire?: number;
+    code_bon?: string;
+  }>;
+  emitted_movement_ids?: string[];
+  cout_mo?: number;
+  cout_atelier?: number;
+  cout_sous_traitance?: number;
+  num_bon_saisi_par_tech?: string;
+  [key: string]: unknown;
+}
+
+interface PreventiveTaskLike {
+  id?: string | number;
+  id_tache?: string | number;
+  code_tache?: string;
+  code?: string;
+  designation?: string;
+  titre?: string;
+  description?: string;
+  operation?: string;
+  id_machine_registered?: string;
+  id_machine?: string;
+  code_machine?: string;
+  machine?: string;
+  id_zone?: string;
+  zone?: string;
+  frequence?: string;
+  periodicite?: string;
+  is_active?: boolean;
+  actif?: boolean;
+  statut?: string;
+  [key: string]: unknown;
+}
+
+export interface SortieRapideViewProps {
+  mouvements?: IMouvement[];
+  stockItems?: IStockItem[];
+  warehouseItems?: IWarehouseItem[];
+  machineElementsLedger?: LedgerElement[];
+  updateMachineElement?: ((id: string, updated: LedgerElement) => void) | null;
+  quickSortiePreset?: QuickSortiePreset | null;
+  setQuickSortiePreset?: (preset: QuickSortiePreset | null) => void;
+  _families?: Array<Record<string, unknown>>;
+  _templates?: Array<Record<string, unknown>>;
+  _types?: Array<Record<string, unknown>>;
+  _diagnostics?: Array<Record<string, unknown>>;
+  zones?: IZone[];
+  machines?: IMachine[];
+  technicians?: ITechnician[];
+  operations?: IOperation[];
+  sortiesExterne?: SortieExterneItem[];
+  onAddSortieExterne?: ((record: Partial<SortieExterneItem>) => SortieExterneItem | void) | null;
+  onUpdateSortieExterne?: ((id: string | number, updated: Partial<SortieExterneItem>) => void) | null;
+  onDeleteSortieExterne?: ((id: string | number) => void) | null;
+  onMarkSortieReturned?: ((id: string | number, payload?: Record<string, unknown>) => void) | null;
+  onMarkSortieMounted?: ((id: string | number, payload?: SortieMountedPayload | Record<string, unknown>) => void) | null;
+  onClearSortiesForRealFactory?: (() => void) | null;
+  onResetSortiesToBaseline?: (() => void) | null;
+  onAddMouvement?: (mvt: Partial<IMouvement>) => void;
+  onUpdateMouvement?: (id: string | number, updated: Partial<IMouvement>) => void;
+  onDeleteMouvement?: (id: string | number) => void;
+  onAddWarehouseItem?: (item: IWarehouseItem) => void;
+  onUpdateWarehouseItem?: (id: string | number | undefined, updated: IWarehouseItem) => void;
+  onOpenAddArticle?: () => void;
+  onOpenAddMachine?: () => void;
+  onOpenAddZone?: () => void;
+  onOpenAddTech?: () => void;
+  onOpenAddChef?: () => void;
+  onOpenAddOperator?: () => void;
+  _onNavigateToWarehouse?: () => void;
+  showToast?: ((message: string, type?: 'success' | 'info' | 'warning' | 'error') => void) | null;
+}
 
 export default function SortieRapideView({
   mouvements = [],
@@ -70,7 +233,7 @@ export default function SortieRapideView({
   onOpenAddOperator,
   _onNavigateToWarehouse,
   showToast = null,
-}: any) {
+}: SortieRapideViewProps) {
   const { user } = useAuth();
   const workspaceProfile = useWorkspaceProfile();
   const hideStockBalances = !workspaceProfile.moduleVisibility.showStockInventory;
@@ -107,9 +270,9 @@ export default function SortieRapideView({
 
   const openCorrectiveBts = useMemo(
     () =>
-      (storeCorrectiveInterventions || [])
-        .filter((bt: any) => bt && bt.statut !== 'CLOTURE' && bt.action_fermee !== true)
-        .map((bt: any) => ({
+      ((storeCorrectiveInterventions || []) as unknown as CorrectiveBtLike[])
+        .filter((bt) => bt && bt.statut !== 'CLOTURE' && bt.action_fermee !== true)
+        .map((bt) => ({
           id: String(bt.id || bt.num_bt || ''),
           num_bt: String(bt.num_bt || bt.id || ''),
           code_machine: String(bt.code_machine || bt.id_machine_registered || ''),
@@ -126,15 +289,15 @@ export default function SortieRapideView({
 
   const activePreventiveTasks = useMemo(
     () =>
-      (storePreventiveTasks || [])
+      ((storePreventiveTasks || []) as PreventiveTaskLike[])
         .filter(
-          (t: any) =>
+          (t) =>
             t &&
             t.is_active !== false &&
             t.actif !== false &&
             String(t.statut || '').toUpperCase() !== 'ARCHIVE'
         )
-        .map((t: any) => ({
+        .map((t) => ({
           id: String(t.id || t.id_tache || t.code_tache || ''),
           code_tache: String(t.code_tache || t.code || t.id_tache || t.id || ''),
           designation: String(t.designation || t.titre || t.description || t.operation || ''),
@@ -152,10 +315,10 @@ export default function SortieRapideView({
   const [editingDemandId, setEditingDemandId] = useState<string | null>(null);
 
   // Admin / Magasinier Review & Reconciliation Modal State
-  const [reviewDemand, setReviewDemand] = useState<any | null>(null);
+  const [reviewDemand, setReviewDemand] = useState<SortieDemandRecord | null>(null);
   const [reviewCodeBonMagasin, setReviewCodeBonMagasin] = useState('');
   const [reviewMergeMovementId, setReviewMergeMovementId] = useState<string>('');
-  const [reviewDemandItems, setReviewDemandItems] = useState<any[]>([]);
+  const [reviewDemandItems, setReviewDemandItems] = useState<SortieDemandItemSummary[]>([]);
   const [reviewDemandNote, setReviewDemandNote] = useState('');
 
   // Phase C3: Shared-workstation (1-4 PCs) quick beneficiary & direct store validation
@@ -239,13 +402,13 @@ export default function SortieRapideView({
     storeSortieDemands,
   ]);
 
-  const handleOpenReviewDemandModal = (dem: any) => {
+  const handleOpenReviewDemandModal = (dem: SortieDemandRecord) => {
     if (!canEditMovement) return;
     setReviewDemand(dem);
     setReviewCodeBonMagasin(dem.code_bon_tech || dem.code_bon_magasin || '');
     setReviewMergeMovementId('');
     setReviewDemandItems(
-      Array.isArray(dem.items) ? dem.items.map((it: any) => ({ ...it })) : []
+      Array.isArray(dem.items) ? dem.items.map((it) => ({ ...it })) : []
     );
     setReviewDemandNote(dem.validation_note || '');
   };
@@ -266,7 +429,10 @@ export default function SortieRapideView({
         decision,
         code_bon_magasin: reviewCodeBonMagasin || reviewDemand.code_bon_tech,
         mergeWithMovementId: reviewMergeMovementId || null,
-        approvedItems: reviewDemandItems,
+        approvedItems: reviewDemandItems.map((it) => ({
+          ...it,
+          designation: it.designation || it.ref,
+        })),
         validation_note: reviewDemandNote,
         validated_by_id: user?.id || user?.code || 'admin',
         validated_by_name: user?.name || 'Magasinier / Admin',
@@ -276,7 +442,7 @@ export default function SortieRapideView({
     setReviewDemand(null);
   };
 
-  const handleQuickApproveDemand = (dem: any) => {
+  const handleQuickApproveDemand = (dem: SortieDemandRecord | ISortieDemand) => {
     if (!canEditMovement || !dem) return;
     const approved = handleReviewSortieDemandValidation(
       dem.id,
@@ -302,10 +468,10 @@ export default function SortieRapideView({
     }
   };
 
-  const handleReloadClarificationDemand = (dem: any) => {
+  const handleReloadClarificationDemand = (dem: SortieDemandRecord | ISortieDemand) => {
     if (!dem) return;
     setEditingDemandId(dem.id);
-    setForm((prev: any) => ({
+    setForm((prev) => ({
       ...prev,
       code_bon: dem.code_bon_tech || prev.code_bon,
       num_commande: dem.num_commande || '',
@@ -317,7 +483,16 @@ export default function SortieRapideView({
       commentaire: dem.commentaire || '',
     }));
     if (Array.isArray(dem.items) && dem.items.length > 0) {
-      setMouvementItems(dem.items.map((it: any) => ({ ...it })));
+      setMouvementItems(
+        dem.items.map((it) => ({
+          source: it.source || 'STOCK_PDR',
+          ref: it.ref,
+          designation: it.designation || '',
+          quantite: Number(it.quantite) || 1,
+          unit: it.unit || 'pcs',
+          emplacement: it.emplacement || '',
+        }))
+      );
     }
     if (viewMode === 'JOURNAL') {
       setIsFloatingFormOpen(true);
@@ -408,7 +583,7 @@ export default function SortieRapideView({
   const activeMachinesList = useMemo(() => filterActiveMachines(machines), [machines]);
 
   // Form State
-  const [form, setForm] = useState<any>({
+  const [form, setForm] = useState<SortieFormState>({
     date: new Date().toISOString().split('T')[0],
     heure: getCurrentTimeStr(),
     // 5 Operational Flow Types:
@@ -444,10 +619,33 @@ export default function SortieRapideView({
     pendingCmdId: null,
   });
 
+  // Typed form setters for section sub-components (preserves strict type boundaries without `any`)
+  const setFlowForm = useCallback<React.Dispatch<React.SetStateAction<MovementFlowFormState>>>(
+    (updater) => {
+      setForm((prev) => {
+        const next = typeof updater === 'function' ? updater(prev) : updater;
+        return { ...prev, ...next };
+      });
+    },
+    []
+  );
+  const setInternalForm = useCallback((updater: React.SetStateAction<InternalMovementFormState>) => {
+    setForm((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      return { ...prev, ...next };
+    });
+  }, []);
+  const setExternalForm = useCallback((updater: React.SetStateAction<ExternalMovementFormState>) => {
+    setForm((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      return { ...prev, ...next };
+    });
+  }, []);
+
   // In SOLO_EXPERT (hideStockBalances), keep flow strictly on internal shopfloor movements and never INVENTAIRE
   useEffect(() => {
     if (!hideStockBalances) return;
-    setForm((prev: any) => {
+    setForm((prev) => {
       const needsTypeReset =
         prev.type === 'Bon de Sortie' ||
         prev.type === 'Sortie Externe' ||
@@ -467,7 +665,7 @@ export default function SortieRapideView({
   }, [hideStockBalances]);
 
   // Multi-articles list for the current Bon (up to 5 items)
-  const [mouvementItems, setMouvementItems] = useState<any[]>([
+  const [mouvementItems, setMouvementItems] = useState<MovementFlowItemDraft[]>([
     {
       source: 'STOCK_PDR', // 'STOCK_PDR' | 'WAREHOUSE_PARTIE' | 'WAREHOUSE_COMPOSANT'
       ref: '',
@@ -480,7 +678,7 @@ export default function SortieRapideView({
 
   const [showValidationAlert, setShowValidationAlert] = useState(false);
   const [showSuccessAlert, setShowSuccessAlert] = useState(false);
-  const [validationErrors, setValidationErrors] = useState<any[]>([]);
+  const [validationErrors, setValidationErrors] = useState<string[]>([]);
 
   // Keep code_bon up to date when movements collection updates
   useEffect(() => {
@@ -652,7 +850,7 @@ export default function SortieRapideView({
     const list = availableTechs || [];
     if (!q) return list.slice(0, 6);
     return list
-      .filter((t: any) => {
+      .filter((t) => {
         const nom = String(t?.nom || t?.name || '').toLowerCase();
         const prenom = String(t?.prenom || '').toLowerCase();
         const matricule = String(t?.matricule || t?.code || t?.id_technician || '').toLowerCase();
@@ -681,9 +879,9 @@ export default function SortieRapideView({
   }, [operations]);
 
   // Helper to extract allowed zones for a given responsable
-  const getResponsableAllowedZones = useCallback((resp) => {
+  const getResponsableAllowedZones = useCallback((resp?: (MovementOperationPersonOption & { zones?: string[] }) | null) => {
     if (!resp) return zones;
-    let zoneIds = [];
+    let zoneIds: string[] = [];
     if (Array.isArray(resp.zones) && resp.zones.length > 0) {
       zoneIds = resp.zones;
     } else if (resp.id_zone) {
@@ -692,7 +890,7 @@ export default function SortieRapideView({
     if (zoneIds.length === 0 || zoneIds.includes('ALL')) {
       return zones;
     }
-    const matched = zones.filter((z) => zoneIds.includes(z.id_zone));
+    const matched = zones.filter((z) => Boolean(z.id_zone && zoneIds.includes(z.id_zone)));
     return matched.length > 0 ? matched : zones;
   }, [zones]);
 
@@ -805,67 +1003,57 @@ export default function SortieRapideView({
     [stockItems, warehouseItems]
   );
 
+  // O(1) lookup maps for catalog, stock, warehouse, and machines (eliminates repeated linear scans)
+  const catalogByRefMap = useMemo(
+    () => buildUppercaseRefMap(unifiedSearchCatalog),
+    [unifiedSearchCatalog]
+  );
+
+  const stockByRefMap = useMemo(
+    () => buildUppercaseRefMap(stockItems),
+    [stockItems]
+  );
+
+  const warehouseByCodeMap = useMemo(() => {
+    const map = new Map<string, IWarehouseItem>();
+    for (const w of warehouseItems) {
+      if (!w) continue;
+      const key = String(w.id_warehouse_item || w.code || w.ref || '').trim().toUpperCase();
+      if (key && !map.has(key)) {
+        map.set(key, w);
+      }
+    }
+    return map;
+  }, [warehouseItems]);
+
+  const machineByCodeMap = useMemo(() => {
+    const map = new Map<string, IMachine>();
+    for (const m of machines) {
+      if (!m?.id_machine_registered) continue;
+      if (!map.has(m.id_machine_registered)) {
+        map.set(m.id_machine_registered, m);
+      }
+    }
+    return map;
+  }, [machines]);
+
   // Filtered Search Results
   const filteredCatalogResults = useMemo(
     () => filterMovementCatalogResults(unifiedSearchCatalog, searchActiveTab, searchQuery),
     [unifiedSearchCatalog, searchActiveTab, searchQuery]
   );
 
-  // Active Pending Orders (Commandes en attente de livraison — exclude closed or already received orders)
-  const pendingOrders = useMemo(() => {
-    const closedStatuses = new Set(['LIVRE', 'LIVRÉ', 'RECU', 'REÇU', 'CLOTURE', 'CLÔTURÉ', 'ANNULE', 'ANNULÉ']);
-    return mouvements.filter((m) => {
-      if (m.type !== 'COMMANDE' && m.action_id !== 'COMMANDE_STOCK') return false;
-      const statusNorm = String(m.statut || '').trim().toUpperCase();
-      if (closedStatuses.has(statusNorm)) return false;
-      const orderRefNorm = String(m.ref || '').trim().toUpperCase();
-      const orderCodeNorm = String(m.num_commande || m.code_bon || '').trim().toUpperCase();
-      const alreadyReceived = mouvements.some((other) => {
-        if (other.id === m.id) return false;
-        const isReception =
-          other.type === 'Entrée Externe' ||
-          other.type === 'Bon de Réception' ||
-          other.action_id === 'REAPPRO';
-        if (!isReception) return false;
-        if (other.fulfilled_order_id && other.fulfilled_order_id === m.id) return true;
-        const otherCodeNorm = String(other.num_commande || '').trim().toUpperCase();
-        const otherRefNorm = String(other.ref || '').trim().toUpperCase();
-        return Boolean(orderCodeNorm && otherCodeNorm === orderCodeNorm && otherRefNorm === orderRefNorm);
-      });
-      return !alreadyReceived;
-    });
-  }, [mouvements]);
+  // Active Pending Orders (O(M) single-pass selector excluding closed or already received orders)
+  const pendingOrders = useMemo(
+    () => selectPendingOrders(mouvements),
+    [mouvements]
+  );
 
-  // Active Items Out for External Repair (Bons de sortie en cours — exclude returned/closed repairs)
-  const activeExternalRepairs = useMemo(() => {
-    const closedStatuses = new Set(['RETOURNE OK', 'RETOURNÉ OK', 'RETOURNE', 'RETOURNÉ', 'CLOTURE', 'CLÔTURÉ', 'LIVRE', 'LIVRÉ', 'ANNULE', 'ANNULÉ']);
-    return mouvements.filter((m) => {
-      const isExternalOut =
-        m.type === 'Bon de Sortie' ||
-        m.type === 'Sortie Externe' ||
-        m.action_id === 'REPARATION_EXTERNE' ||
-        m.action_id === 'ETALONNAGE_CONTROLE' ||
-        m.action_id === 'GARANTIE_ECHANGE' ||
-        m.action_id === 'SOUS_TRAITANCE';
-      if (!isExternalOut) return false;
-      const statusNorm = String(m.statut || '').trim().toUpperCase();
-      if (closedStatuses.has(statusNorm)) return false;
-      const repairRefNorm = String(m.ref || '').trim().toUpperCase();
-      const repairBonNorm = String(m.code_bon || '').trim().toUpperCase();
-      const alreadyReturned = mouvements.some((other) => {
-        if (other.id === m.id) return false;
-        const isReturnIn =
-          String(other.type || '').includes('Entrée') &&
-          (other.action_id === 'RETOUR' || other.action_id === 'RETOUR_REPARATION' || Boolean(other.returned_repair_id));
-        if (!isReturnIn) return false;
-        if (other.returned_repair_id && other.returned_repair_id === m.id) return true;
-        const otherCodeNorm = String(other.num_commande || '').trim().toUpperCase();
-        const otherRefNorm = String(other.ref || '').trim().toUpperCase();
-        return Boolean(repairBonNorm && otherCodeNorm === repairBonNorm && otherRefNorm === repairRefNorm);
-      });
-      return !alreadyReturned;
-    });
-  }, [mouvements]);
+  // Active Items Out for External Repair (O(M) single-pass selector excluding returned/closed repairs)
+  const activeExternalRepairs = useMemo(
+    () => selectActiveExternalRepairs(mouvements),
+    [mouvements]
+  );
 
   // Function to Highlight Search Matches
   const highlightMatch = (text, query) => {
@@ -914,12 +1102,12 @@ export default function SortieRapideView({
   };
 
   // Update Item in Current Movement
-  const handleUpdateItem = (index, field, value) => {
+  const handleUpdateItem = (index: number, field: string, value: string | number) => {
     const updated = [...mouvementItems];
-    updated[index][field] = value;
+    updated[index] = { ...updated[index], [field]: value };
 
     if (field === 'ref') {
-      const match = unifiedSearchCatalog.find((c) => c.ref === value);
+      const match = catalogByRefMap.get(String(value || '').trim().toUpperCase());
       if (match) {
         updated[index].designation = match.designation;
         updated[index].emplacement = match.emplacement;
@@ -1076,16 +1264,13 @@ export default function SortieRapideView({
       }
 
       for (const { ref, totalQte } of requestedByRef.values()) {
-        const match =
-          unifiedSearchCatalog.find(
-            (c) => String(c.ref || '').trim().toUpperCase() === ref.toUpperCase()
-          ) ||
-          stockItems.find(
-            (s) => String(s.ref || '').trim().toUpperCase() === ref.toUpperCase()
-          );
-        const currentStock = match
-          ? (match.stockActuel ?? match.raw?.stockActuel ?? match.raw?.stockInitial ?? 0)
-          : 0;
+        const refKey = ref.toUpperCase();
+        const catalogMatch = catalogByRefMap.get(refKey);
+        const stockMatch = catalogMatch ? undefined : stockByRefMap.get(refKey);
+        const rawCatalogStock = catalogMatch?.raw as IStockItem | undefined;
+        const currentStock = catalogMatch
+          ? (catalogMatch.stockActuel ?? rawCatalogStock?.stockActuel ?? rawCatalogStock?.stockInitial ?? 0)
+          : (stockMatch?.stockActuel ?? stockMatch?.stockInitial ?? 0);
         const externalReserved = getExternalReservedQtyForRef(ref);
         const netAvailable = currentStock - externalReserved;
         if (totalQte > currentStock) {
@@ -1133,7 +1318,7 @@ export default function SortieRapideView({
   };
 
   // Form Submit Handler (Supports both Classic <form> submit and Wizard onFinish)
-  const handleSubmit = (e?: any): boolean => {
+  const handleSubmit = (e?: React.FormEvent<HTMLFormElement> | { preventDefault?: () => void }): boolean => {
     if (e && typeof e.preventDefault === 'function') {
       e.preventDefault();
     }
@@ -1181,7 +1366,7 @@ export default function SortieRapideView({
       });
 
       setEditingDemandId(null);
-      const nextCode = getNextBonCode([{ code_bon: form.code_bon }, ...mouvements]);
+      const nextCode = getNextBonCode([{ code_bon: form.code_bon } as IMouvement, ...mouvements]);
       resetForm();
       setForm((prev) => ({
         ...prev,
@@ -1203,10 +1388,11 @@ export default function SortieRapideView({
       form.action_id === 'CORRECTIVE' &&
       Boolean(form.linked_bt_id);
     const isCreateNewBt = isDirectCorrectiveLink && form.linked_bt_id === '__CREATE_NEW_BT__';
+    const correctiveList = (storeCorrectiveInterventions || []) as unknown as CorrectiveBtLike[];
     const existingLinkedBt =
       isDirectCorrectiveLink && !isCreateNewBt
-        ? (storeCorrectiveInterventions || []).find(
-            (bt: any) => String(bt?.id || '') === String(form.linked_bt_id)
+        ? correctiveList.find(
+            (bt) => String(bt?.id || '') === String(form.linked_bt_id)
           ) || null
         : null;
 
@@ -1217,8 +1403,8 @@ export default function SortieRapideView({
       const year = new Date().getFullYear();
       const prefix = `BT-${year}-`;
       let maxSeq = 0;
-      for (const bt of storeCorrectiveInterventions || []) {
-        const code = String((bt as any)?.num_bt || '').trim().toUpperCase();
+      for (const bt of correctiveList) {
+        const code = String(bt?.num_bt || '').trim().toUpperCase();
         if (!code.startsWith(prefix)) continue;
         const m = code.match(/^BT-\d{4}-(\d+)$/);
         if (m) {
@@ -1241,7 +1427,7 @@ export default function SortieRapideView({
 
     // Track cumulative stock per ref across multi-line bons so repeated refs record accurate sequential balances
     const runningStockByRef = new Map<string, number>();
-    const emittedRecords: any[] = [];
+    const emittedRecords: IMouvement[] = [];
     const fallbackSoloTechName = user?.name || 'Expert Maintenance';
 
     // Submit movement records for each item in the bon (Admin / Magasinier / Responsable / Solo Expert)
@@ -1256,14 +1442,14 @@ export default function SortieRapideView({
             'INCONNU';
 
       const refKey = String(item.ref || '').trim().toUpperCase();
-      const match =
-        unifiedSearchCatalog.find((c) => String(c.ref || '').trim().toUpperCase() === refKey) ||
-        stockItems.find((s) => String(s.ref || '').trim().toUpperCase() === refKey);
-      const baseStock = match
-        ? (match.stockActuel ?? match.raw?.stockActuel ?? match.raw?.stockInitial ?? 0)
-        : 0;
+      const catalogMatch = catalogByRefMap.get(refKey);
+      const stockMatch = catalogMatch ? undefined : stockByRefMap.get(refKey);
+      const rawCatalogStock = catalogMatch?.raw as IStockItem | undefined;
+      const baseStock = catalogMatch
+        ? (catalogMatch.stockActuel ?? rawCatalogStock?.stockActuel ?? rawCatalogStock?.stockInitial ?? 0)
+        : (stockMatch?.stockActuel ?? stockMatch?.stockInitial ?? 0);
       const stockAvant = runningStockByRef.has(refKey) ? (runningStockByRef.get(refKey) as number) : baseStock;
-      const seuilMin = match?.raw?.seuil ?? match?.seuil ?? 5;
+      const seuilMin = rawCatalogStock?.seuil ?? stockMatch?.seuil ?? 5;
       const qteNum = Number(item.quantite) || 1;
       const isSortie = form.type.includes('Sortie') || form.type === 'Bon de Sortie';
       const stockApres = isSortie ? stockAvant - qteNum : stockAvant + qteNum;
@@ -1307,7 +1493,7 @@ export default function SortieRapideView({
       }
 
       const selectedTechObj = (technicians || []).find(
-        (t: any) =>
+        (t) =>
           (mvtIdTech && String(t?.id_technician || t?.id || '').trim() === String(mvtIdTech).trim()) ||
           (mvtTech && String(t?.nom || '').trim().toUpperCase() === String(mvtTech).trim().toUpperCase())
       );
@@ -1392,11 +1578,7 @@ export default function SortieRapideView({
       }
 
       // Synchronize rotating Entrepôt components (warehouseItems) across Sortie Interne, Sortie Externe, and Entrée (Never mutate quantite/stockInitial directly — AGENTS.md Rule #3)
-      const existingWh = warehouseItems.find(
-        (w: any) =>
-          String(w?.id_warehouse_item || w?.code || w?.ref || '').trim().toUpperCase() ===
-          String(item.ref || '').trim().toUpperCase()
-      );
+      const existingWh = warehouseByCodeMap.get(String(item.ref || '').trim().toUpperCase());
       if (existingWh && onUpdateWarehouseItem) {
         const existingHistory = Array.isArray(existingWh.historique_bobinage)
           ? [...existingWh.historique_bobinage]
@@ -1445,7 +1627,7 @@ export default function SortieRapideView({
           // Entrée Interne or Entrée Externe (RETOUR from subcontractor)
           const updatedHistory =
             resolvedActionId === 'RETOUR' && existingHistory.length > 0
-              ? existingHistory.map((h: any, idx: number) =>
+              ? existingHistory.map((h, idx) =>
                   idx === 0
                     ? {
                         ...h,
@@ -1453,7 +1635,7 @@ export default function SortieRapideView({
                         date_reception: form.date,
                         etat: 'Retourné OK',
                         statut_bobinage: 'Retourné OK',
-                        observation: form.commentaire || h.observation || '',
+                        observation: form.commentaire || String(h.observation || ''),
                       }
                     : h
                 )
@@ -1480,9 +1662,7 @@ export default function SortieRapideView({
       const emittedMvtIds = emittedRecords.map((r) => String(r.id)).filter(Boolean);
       const withdrawnPieces = mouvementItems.map((it) => {
         const refKey = String(it.ref || '').trim().toUpperCase();
-        const stockMatch = (stockItems || []).find(
-          (s: any) => String(s?.ref || '').trim().toUpperCase() === refKey
-        );
+        const stockMatch = stockByRefMap.get(refKey);
         const unitPrice =
           Number(stockMatch?.prixUnitaire) ||
           Number(stockMatch?.prix_unitaire) ||
@@ -1499,9 +1679,9 @@ export default function SortieRapideView({
       });
 
       if (isCreateNewBt) {
-        const machineObj = (machines || []).find(
-          (m: any) => m.id_machine_registered === form.id_machine_registered
-        );
+        const machineObj = form.id_machine_registered
+          ? machineByCodeMap.get(form.id_machine_registered)
+          : undefined;
         const totalQty = withdrawnPieces.reduce((sum, p) => sum + p.quantite, 0);
         const totalPdrCost = withdrawnPieces.reduce(
           (sum, p) => sum + p.quantite * (Number(p.prix_unitaire) || 0),
@@ -1512,7 +1692,7 @@ export default function SortieRapideView({
           .join(', ');
         const techName = form.technicien || (isSoloDirect ? fallbackSoloTechName : actor.actorName);
 
-        const newBt: any = {
+        const newBt: CorrectiveBtLike = {
           id: resolvedLinkedBtId,
           num_bt: resolvedLinkedBtNum,
           code_machine: form.id_machine_registered,
@@ -1548,7 +1728,7 @@ export default function SortieRapideView({
           updated_at: nowIso,
         };
 
-        setCorrectiveInterventions((prev: any[]) => [newBt, ...(prev || [])]);
+        setCorrectiveInterventions((prev) => [newBt as never, ...(prev || [])]);
 
         if (typeof appendAuditEvent === 'function') {
           appendAuditEvent({
@@ -1576,7 +1756,10 @@ export default function SortieRapideView({
           );
         }
       } else if (existingLinkedBt) {
-        const mergedPiecesMap = new Map<string, any>();
+        const mergedPiecesMap = new Map<
+          string,
+          { ref: string; designation: string; quantite: number; prix_unitaire?: number; code_bon?: string }
+        >();
         const prevPieces = Array.isArray(existingLinkedBt.pieces_utilisees)
           ? existingLinkedBt.pieces_utilisees
           : [];
@@ -1613,8 +1796,8 @@ export default function SortieRapideView({
           new Set([...(existingLinkedBt.emitted_movement_ids || []), ...emittedMvtIds])
         );
 
-        setCorrectiveInterventions((prev: any[]) =>
-          (prev || []).map((bt: any) =>
+        setCorrectiveInterventions((prev) =>
+          ((prev || []) as unknown as CorrectiveBtLike[]).map((bt) =>
             String(bt?.id || '') === resolvedLinkedBtId
               ? {
                   ...bt,
@@ -1634,7 +1817,7 @@ export default function SortieRapideView({
                   updated_at: nowIso,
                 }
               : bt
-          )
+          ) as never
         );
 
         if (typeof appendAuditEvent === 'function') {
@@ -1697,25 +1880,25 @@ export default function SortieRapideView({
   };
 
   // Convert Pending Commande / Demande to Entrée Externe in 1 click
-  const handleFulfillOrder = (order) => {
+  const handleFulfillOrder = (order: PendingOrderRecord) => {
     if (!canCreateMovement) return;
-    setLinkedFulfillment({ id: order.id, code_bon: order.code_bon, kind: 'ORDER' });
+    setLinkedFulfillment({ id: String(order.id || ''), code_bon: order.code_bon, kind: 'ORDER' });
     setForm((prev) => ({
       ...prev,
       type: 'Entrée Externe',
       action_id: 'REAPPRO',
-      num_commande: order.num_commande || order.code_bon,
+      num_commande: order.num_commande || order.code_bon || '',
       fournisseur: order.fournisseur || 'Fournisseur Central',
-      commentaire: `Réception de la commande ${order.num_commande || order.code_bon}`,
+      commentaire: `Réception de la commande ${order.num_commande || order.code_bon || ''}`,
     }));
     setMouvementItems([
       {
         source: order.source_category || 'STOCK_PDR',
-        ref: order.ref,
+        ref: order.ref || '',
         designation: order.designation || '',
         quantite: order.quantite || 1,
         unit: order.unit || 'pcs',
-        emplacement: form.emplacement_reception,
+        emplacement: form.emplacement_reception || '',
       },
     ]);
     setActiveSubTab('JOURNAL');
@@ -1726,24 +1909,25 @@ export default function SortieRapideView({
   };
 
   // Convert External Repair Return to Entrée Externe in 1 click
-  const handleReceiveRepairReturn = (repairMvt) => {
+  const handleReceiveRepairReturn = (repairMvt: ExternalRepairTicket) => {
     if (!canCreateMovement) return;
-    setLinkedFulfillment({ id: repairMvt.id, code_bon: repairMvt.code_bon, kind: 'REPAIR' });
+    const fullMvt = repairMvt as ExternalRepairTicket & Partial<IMouvement>;
+    setLinkedFulfillment({ id: String(fullMvt.id || ''), code_bon: fullMvt.code_bon, kind: 'REPAIR' });
     setForm((prev) => ({
       ...prev,
       type: 'Entrée Externe',
       action_id: 'RETOUR',
-      num_commande: repairMvt.code_bon,
-      fournisseur: repairMvt.fournisseur || 'Prestataire Externe',
-      commentaire: `Retour après réparation/bobinage de ${repairMvt.ref} (${repairMvt.code_bon})`,
+      num_commande: fullMvt.code_bon,
+      fournisseur: fullMvt.fournisseur || 'Prestataire Externe',
+      commentaire: `Retour après réparation/bobinage de ${fullMvt.ref} (${fullMvt.code_bon})`,
     }));
     setMouvementItems([
       {
-        source: repairMvt.source_category || 'WAREHOUSE_PARTIE',
-        ref: repairMvt.ref,
-        designation: repairMvt.designation || '',
-        quantite: repairMvt.quantite || 1,
-        unit: repairMvt.unit || 'pcs',
+        source: String(fullMvt.source_category || 'WAREHOUSE_PARTIE'),
+        ref: fullMvt.ref,
+        designation: fullMvt.designation || '',
+        quantite: fullMvt.quantite || 1,
+        unit: String(fullMvt.unit || 'pcs'),
         emplacement: 'Entrepôt - Atelier Révisé',
       },
     ]);
@@ -1767,11 +1951,11 @@ export default function SortieRapideView({
       {/* Top Banner (BDR Light GMAO Header Card with 3D Tactile Elevation) */}
       <div className="bg-white p-5 md:p-6 rounded-2xl border border-slate-200/90 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out flex flex-col xl:flex-row xl:items-center xl:justify-between gap-5 relative overflow-hidden group/header">
         {/* Subtle Ambient Gradient Background Highlight */}
-        <div className="absolute -top-12 -right-12 w-48 h-48 bg-indigo-500/5 rounded-full blur-2xl pointer-events-none group-hover/header:bg-indigo-500/10 transition-colors duration-500" />
+        <div className="absolute -top-12 -right-12 w-48 h-48 bg-cyan-500/5 rounded-full blur-2xl pointer-events-none group-hover/header:bg-cyan-500/10 transition-colors duration-500" />
 
         <div className="min-w-0 flex-1 flex items-start sm:items-center gap-3.5 relative">
-          {/* Pure Header Icon */}
-          <SortieEntreeIcon className="w-7 h-7 text-indigo-600 shrink-0 group-hover/header:scale-110 transition-transform duration-300" />
+          {/* Pure Header Icon (Dual-Color Special Icon) */}
+          <SortieEntreeIcon className="w-7 h-7 shrink-0 group-hover/header:scale-110 transition-transform duration-300" />
           <div>
             <div className="flex items-center gap-2.5 flex-wrap">
               <h2 className="text-xl font-black text-slate-900 tracking-tight">
@@ -1829,7 +2013,7 @@ export default function SortieRapideView({
                   >
                     <Action3DButton
                       variant="circle"
-                      color={viewMode === 'SPLIT' ? 'indigo' : 'blue'}
+                      color={viewMode === 'SPLIT' ? 'cyan' : 'slate'}
                       icon={viewMode === 'SPLIT' ? Maximize2 : Columns2}
                       onClick={handleToggleSplitSolo}
                       title={
@@ -1878,11 +2062,11 @@ export default function SortieRapideView({
                 onClick={() => setActiveSubTab('JOURNAL')}
                 className={`py-1.5 px-3.5 rounded-xl text-xs font-bold transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
                   activeSubTab === 'JOURNAL'
-                    ? 'bg-white text-indigo-950 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-slate-200/60'
+                    ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-slate-200/70'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 border border-transparent'
                 }`}
               >
-                <FileSpreadsheet className={`w-3.5 h-3.5 shrink-0 ${activeSubTab === 'JOURNAL' ? 'text-indigo-600' : 'text-slate-500'}`} />
+                <FileSpreadsheet className={`w-3.5 h-3.5 shrink-0 ${activeSubTab === 'JOURNAL' ? 'text-cyan-600' : 'text-slate-500'}`} />
                 <span>Mouvements</span>
               </button>
 
@@ -1892,13 +2076,15 @@ export default function SortieRapideView({
                   onClick={() => setActiveSubTab('VALIDATION_TERRAIN')}
                   className={`py-1.5 px-3.5 rounded-xl text-xs font-bold transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
                     activeSubTab === 'VALIDATION_TERRAIN'
-                      ? 'bg-purple-700 text-white shadow-sm border border-purple-900'
-                      : 'text-purple-800 hover:bg-purple-100/70 border border-transparent'
+                      ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-slate-200/70'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 border border-transparent'
                   }`}
                 >
                   <ShieldCheck
                     className={`w-3.5 h-3.5 shrink-0 ${
-                      activeSubTab === 'VALIDATION_TERRAIN' ? 'text-purple-100' : 'text-purple-600'
+                      activeSubTab === 'VALIDATION_TERRAIN' || pendingSortieDemands.length > 0
+                        ? 'text-purple-600'
+                        : 'text-slate-500'
                     }`}
                   />
                   <span>À Valider Terrain ({pendingSortieDemands.length})</span>
@@ -1911,7 +2097,7 @@ export default function SortieRapideView({
                   onClick={() => setActiveSubTab('COMMANDES')}
                   className={`py-1.5 px-3.5 rounded-xl text-xs font-bold transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
                     activeSubTab === 'COMMANDES'
-                      ? 'bg-white text-amber-950 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-slate-200/60'
+                      ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-slate-200/70'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 border border-transparent'
                   }`}
                 >
@@ -1925,11 +2111,11 @@ export default function SortieRapideView({
                 onClick={() => setActiveSubTab('REPARATION_EXTERNE')}
                 className={`py-1.5 px-3.5 rounded-xl text-xs font-bold transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
                   activeSubTab === 'REPARATION_EXTERNE'
-                    ? 'bg-purple-900 text-white shadow-sm border border-purple-950'
+                    ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-slate-200/70'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 border border-transparent'
                 }`}
               >
-                <Truck className={`w-3.5 h-3.5 shrink-0 ${activeSubTab === 'REPARATION_EXTERNE' ? 'text-purple-200' : 'text-purple-600'}`} />
+                <Truck className={`w-3.5 h-3.5 shrink-0 ${activeSubTab === 'REPARATION_EXTERNE' ? 'text-indigo-600' : 'text-slate-500'}`} />
                 <span>Sortie Externe Bobinage</span>
               </button>
             </div>
@@ -2139,26 +2325,26 @@ export default function SortieRapideView({
                   {!isTechUser && !isSoloDirect && canCreateMovement && (isSortieInterne || isEntreeInterne || isBonSortie) && (
                     <div
                       data-testid="shared-pc-beneficiary-bar"
-                      className="rounded-xl border border-indigo-200/80 bg-indigo-50/50 p-3 space-y-2.5"
+                      className="rounded-xl border border-slate-200/90 bg-slate-50/80 p-3 space-y-2.5"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
-                          <UserCheck className="w-4 h-4 text-indigo-700 shrink-0" />
-                          <span className="text-[11px] font-black uppercase tracking-wider text-indigo-950">
+                          <UserCheck className="w-4 h-4 text-cyan-600 shrink-0" />
+                          <span className="text-[11px] font-black uppercase tracking-wider text-slate-800">
                             Poste Partagé Magasin · Bénéficiaire (Nom / Matricule)
                           </span>
                         </div>
                         <button
                           type="button"
                           onClick={() => setDirectStoreValidation((prev) => !prev)}
-                          className={`px-2.5 py-1 rounded-lg border text-[10.5px] font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                          className={`px-2.5 py-1 rounded-lg border text-[10.5px] font-bold flex items-center gap-1.5 transition cursor-pointer shadow-2xs ${
                             directStoreValidation
-                              ? 'bg-emerald-600 text-white border-emerald-700 shadow-2xs'
-                              : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                              ? 'bg-white text-emerald-800 border-emerald-300'
+                              : 'bg-white text-slate-600 border-slate-200/90 hover:bg-slate-50'
                           }`}
                           title="Le magasinier ou responsable valide directement la sortie sur le PC partagé sans attendre une demande séparée"
                         >
-                          <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                          <ShieldCheck className={`w-3.5 h-3.5 shrink-0 ${directStoreValidation ? 'text-emerald-600' : 'text-slate-400'}`} />
                           <span>
                             {directStoreValidation
                               ? 'Validation directe active (Déduction immédiate)'
@@ -2175,16 +2361,16 @@ export default function SortieRapideView({
                             value={beneficiarySearch}
                             onChange={(e) => setBeneficiarySearch(e.target.value)}
                             placeholder="Rechercher technicien par nom ou matricule..."
-                            className="w-full h-8 pl-8 pr-3 rounded-lg border border-indigo-200 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400"
+                            className="w-full h-8 pl-8 pr-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500"
                           />
                         </div>
-                        <div className="text-[11px] font-semibold text-indigo-950 bg-white border border-indigo-200 rounded-lg px-2.5 h-8 flex items-center gap-1.5 shrink-0">
+                        <div className="text-[11px] font-semibold text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 h-8 flex items-center gap-1.5 shrink-0">
                           <span className="text-slate-400">Reçu par :</span>
-                          <span className="font-bold text-indigo-900">
+                          <span className="font-bold text-slate-900">
                             {form.technicien || form.operation || 'Non sélectionné'}
                           </span>
                           {(form.id_technician || form.id_operation) && (
-                            <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800">
+                            <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
                               {form.id_technician || form.id_operation}
                             </span>
                           )}
@@ -2193,7 +2379,7 @@ export default function SortieRapideView({
 
                       {beneficiaryCandidates.length > 0 && (
                         <div className="flex flex-wrap items-center gap-1.5">
-                          {beneficiaryCandidates.map((t: any) => {
+                          {beneficiaryCandidates.map((t) => {
                             const techId = String(t?.id_technician || t?.id || '').trim();
                             const techMat = String(t?.matricule || t?.code || techId).trim();
                             const techName = String(t?.nom || t?.name || '').trim();
@@ -2205,7 +2391,7 @@ export default function SortieRapideView({
                                 key={techId || techName}
                                 type="button"
                                 onClick={() =>
-                                  setForm((prev: any) => ({
+                                  setForm((prev) => ({
                                     ...prev,
                                     technicien: techName,
                                     id_technician: techId,
@@ -2216,15 +2402,15 @@ export default function SortieRapideView({
                                 }
                                 className={`px-2 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1.5 transition cursor-pointer ${
                                   isSelected
-                                    ? 'bg-indigo-600 text-white border-indigo-700 shadow-2xs'
-                                    : 'bg-white text-slate-700 border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/70'
+                                    ? 'bg-cyan-700 text-white border-cyan-800 shadow-2xs'
+                                    : 'bg-white text-slate-700 border-slate-200 hover:border-cyan-300 hover:bg-cyan-50/50'
                                 }`}
                               >
                                 {techMat && (
                                   <span
                                     className={`font-mono text-[9.5px] px-1 py-0.2 rounded ${
                                       isSelected
-                                        ? 'bg-indigo-500 text-white'
+                                        ? 'bg-cyan-600 text-white'
                                         : 'bg-slate-100 text-slate-600'
                                     }`}
                                   >
@@ -2239,7 +2425,7 @@ export default function SortieRapideView({
                       )}
 
                       {directStoreValidation && (
-                        <div className="text-[10.5px] text-emerald-900 bg-emerald-50/90 border border-emerald-200 rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2">
+                        <div className="text-[10.5px] text-slate-700 bg-white border border-slate-200/90 rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2">
                           <span>
                             Signé par <b>{user?.name || 'Magasinier / Admin'}</b> au profit de{' '}
                             <b>{form.technicien || form.operation || 'bénéficiaire'}</b>
@@ -2256,7 +2442,7 @@ export default function SortieRapideView({
             const step1FluxSection = (
               <MovementFlowSelectorSection
                 form={form}
-                setForm={setForm}
+                setForm={setFlowForm}
                 mouvementItems={mouvementItems}
                 setMouvementItems={setMouvementItems}
                 isSortieInterne={isSortieInterne}
@@ -2298,7 +2484,7 @@ export default function SortieRapideView({
             {isSortieInterne && (
               <SortieInterneContextSection
                 form={form}
-                setForm={setForm}
+                setForm={setInternalForm}
                 zones={zones}
                 machines={machines}
                 activeMachinesList={activeMachinesList}
@@ -2331,7 +2517,7 @@ export default function SortieRapideView({
             {isEntreeInterne && (
               <EntreeInterneContextSection
                 form={form}
-                setForm={setForm}
+                setForm={setInternalForm}
                 zones={zones}
                 machines={machines}
                 activeMachinesList={activeMachinesList}
@@ -2348,7 +2534,7 @@ export default function SortieRapideView({
               isEntreeExterne={isEntreeExterne}
               isCommandeFlow={isCommandeFlow}
               form={form}
-              setForm={setForm}
+              setForm={setExternalForm}
               supplierOptions={supplierOptions}
               machines={machines}
               activeMachinesList={activeMachinesList}
@@ -2459,19 +2645,16 @@ export default function SortieRapideView({
 
                         let exhaustionWarning: string | null = null;
                         for (const { ref, totalQte } of requestedByRef.values()) {
-                          const match =
-                            unifiedSearchCatalog.find(
-                              (c) => String(c.ref || '').trim().toUpperCase() === ref.toUpperCase()
-                            ) ||
-                            stockItems.find(
-                              (s) => String(s.ref || '').trim().toUpperCase() === ref.toUpperCase()
-                            );
-                          const currentStock = match
-                            ? (match.stockActuel ??
-                                match.raw?.stockActuel ??
-                                match.raw?.stockInitial ??
+                          const refKey = ref.toUpperCase();
+                          const catalogMatch = catalogByRefMap.get(refKey);
+                          const stockMatch = catalogMatch ? undefined : stockByRefMap.get(refKey);
+                          const rawCatalogStock = catalogMatch?.raw as IStockItem | undefined;
+                          const currentStock = catalogMatch
+                            ? (catalogMatch.stockActuel ??
+                                rawCatalogStock?.stockActuel ??
+                                rawCatalogStock?.stockInitial ??
                                 0)
-                            : 0;
+                            : (stockMatch?.stockActuel ?? stockMatch?.stockInitial ?? 0);
                           if (totalQte > currentStock) {
                             return {
                               valid: false,

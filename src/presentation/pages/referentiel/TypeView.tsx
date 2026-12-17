@@ -6,11 +6,15 @@ import PageHeaderIcon from '../../components/common/PageHeaderIcon';
 import GmaoIndustrialDataGrid from '../../components/common/GmaoIndustrialDataGrid';
 import CustomSelect from '../../components/common/CustomSelect';
 import SequentialCodePicker from '../../components/common/SequentialCodePicker';
+import AccessibleModalBackdrop from '../../components/common/AccessibleModalBackdrop';
 import { usePermission } from '../../components/common/PermissionGate';
 import { useI18n } from '../../../i18n/I18nContext';
 import { useGmaoStore } from '../../../store/useGmaoStore';
 import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
 import { listPdrGroups, listPdrTypesByGroup } from '../../../domain/stock/pdrHierarchyService';
+import { buildTypeRelationCountMap, getTypeRelationCount } from '../../../domain/stock/pdrLookupIndex';
+import { exportSanitizedCsv } from '../../../utils/safeCsvExport';
+import type { IStockItem, IType, PdrGroup } from '../../../types/domain';
 import {
   Tag,
   Layers,
@@ -35,6 +39,29 @@ import {
   FileSpreadsheet,
 } from 'lucide-react';
 
+interface DesignationLike {
+  id_diag?: string;
+  id_type?: string;
+  type?: string;
+  [key: string]: unknown;
+}
+
+interface TypeViewProps {
+  types?: IType[];
+  designations?: DesignationLike[];
+  stockItems?: IStockItem[];
+  pdrGroups?: PdrGroup[];
+  groupFilter?: string;
+  setGroupFilter?: (val: string) => void;
+  onAddType?: (payload: Partial<IType>) => void;
+  onUpdateType?: (id: string, payload: Partial<IType>) => void;
+  onDeleteType?: (id: string) => void;
+  onNavigateToPdrGroups?: () => void;
+  onNavigateToStockFiltered?: (typeVal: string) => void;
+  onNavigateToDesignationsFiltered?: (typeVal: string) => void;
+  onQuickCreateDesignation?: (typeVal: string) => void;
+}
+
 export default function TypeView({
   types = [],
   designations = [],
@@ -49,7 +76,7 @@ export default function TypeView({
   onNavigateToStockFiltered,
   onNavigateToDesignationsFiltered,
   onQuickCreateDesignation,
-}: any) {
+}: TypeViewProps) {
   const { t } = useI18n();
   const workspaceProfile = useWorkspaceProfile();
   const hideStockBalances = !workspaceProfile.moduleVisibility.showStockInventory;
@@ -82,13 +109,13 @@ export default function TypeView({
     libelle: '',
     id_group: '',
   });
-  const [toEdit, setToEdit] = useState<any>(null);
-  const [toDelete, setToDelete] = useState<any>(null);
+  const [toEdit, setToEdit] = useState<IType | null>(null);
+  const [toDelete, setToDelete] = useState<IType | null>(null);
 
   const safeTypes = Array.isArray(types) ? types : [];
 
   const groupMap = useMemo(() => {
-    const map = new Map<string, any>();
+    const map = new Map<string, PdrGroup>();
     for (const g of pdrGroups || []) {
       if (!g) continue;
       if (g.id) map.set(String(g.id).trim().toUpperCase(), g);
@@ -97,7 +124,17 @@ export default function TypeView({
     return map;
   }, [pdrGroups]);
 
-  const resolveTypeGroup = (item: any) => {
+  const desigCountByType = useMemo(
+    () => buildTypeRelationCountMap(designations),
+    [designations]
+  );
+
+  const stockCountByType = useMemo(
+    () => buildTypeRelationCountMap(stockItems),
+    [stockItems]
+  );
+
+  const resolveTypeGroup = (item: Pick<IType, 'id_group'> | null | undefined): PdrGroup | null => {
     const gKey = String(item?.id_group || '').trim().toUpperCase();
     return gKey ? groupMap.get(gKey) || null : null;
   };
@@ -204,44 +241,25 @@ export default function TypeView({
   const sortedData = useMemo(() => {
     if (!sortField) return filtered;
     return [...filtered].sort((a, b) => {
-      let valA, valB;
+      let valA: string | number;
+      let valB: string | number;
       if (sortField === 'desig_count') {
-        const typeValA = String(a?.id_type || a?.type || '').toLowerCase();
-        const typeValB = String(b?.id_type || b?.type || '').toLowerCase();
-        valA = designations.filter((d) => {
-          const dIdType = String(d?.id_type || '').toLowerCase();
-          const dType = String(d?.type || '').toLowerCase();
-          return Boolean(typeValA && (dIdType === typeValA || dType === typeValA));
-        }).length;
-        valB = designations.filter((d) => {
-          const dIdType = String(d?.id_type || '').toLowerCase();
-          const dType = String(d?.type || '').toLowerCase();
-          return Boolean(typeValB && (dIdType === typeValB || dType === typeValB));
-        }).length;
+        valA = getTypeRelationCount(desigCountByType, a?.id_type || a?.type);
+        valB = getTypeRelationCount(desigCountByType, b?.id_type || b?.type);
       } else if (sortField === 'article_count') {
-        const typeValA = String(a?.id_type || a?.type || '').toLowerCase();
-        const typeValB = String(b?.id_type || b?.type || '').toLowerCase();
-        valA = stockItems.filter((s) => {
-          const sIdType = String(s?.id_type || '').toLowerCase();
-          const sType = String(s?.type || '').toLowerCase();
-          return Boolean(typeValA && (sIdType === typeValA || sType === typeValA));
-        }).length;
-        valB = stockItems.filter((s) => {
-          const sIdType = String(s?.id_type || '').toLowerCase();
-          const sType = String(s?.type || '').toLowerCase();
-          return Boolean(typeValB && (sIdType === typeValB || sType === typeValB));
-        }).length;
+        valA = getTypeRelationCount(stockCountByType, a?.id_type || a?.type);
+        valB = getTypeRelationCount(stockCountByType, b?.id_type || b?.type);
       } else {
-        valA = a[sortField] || '';
-        valB = b[sortField] || '';
-        if (typeof valA === 'string') valA = valA.toLowerCase();
-        if (typeof valB === 'string') valB = valB.toLowerCase();
+        const rawA = (a as Record<string, unknown>)[sortField];
+        const rawB = (b as Record<string, unknown>)[sortField];
+        valA = typeof rawA === 'number' ? rawA : String(rawA ?? '').toLowerCase();
+        valB = typeof rawB === 'number' ? rawB : String(rawB ?? '').toLowerCase();
       }
       if (valA < valB) return sortOrder === 'asc' ? -1 : 1;
       if (valA > valB) return sortOrder === 'asc' ? 1 : -1;
       return 0;
     });
-  }, [filtered, sortField, sortOrder, designations, stockItems]);
+  }, [filtered, sortField, sortOrder, desigCountByType, stockCountByType]);
 
   const totalItems = sortedData.length;
   const effectivePageSize = pageSize === 0 ? totalItems : pageSize;
@@ -260,26 +278,20 @@ export default function TypeView({
     ];
     const rows = filtered.map((tItem) => {
       const grp = resolveTypeGroup(tItem);
+      const typeKey = tItem.id_type || tItem.type || '';
       return [
-        tItem.id_type || tItem.type || '',
+        typeKey,
         tItem.libelle || '',
         grp ? `${grp.code} - ${grp.libelle}` : 'Non classé',
-        designations.filter((d) => (d.id_type || d.type) === (tItem.id_type || tItem.type)).length,
-        ...(!hideStockBalances
-          ? [stockItems.filter((s) => (s.id_type || s.type) === (tItem.id_type || tItem.type)).length]
-          : []),
+        getTypeRelationCount(desigCountByType, typeKey),
+        ...(!hideStockBalances ? [getTypeRelationCount(stockCountByType, typeKey)] : []),
       ];
     });
-    const csvContent =
-      'data:text/csv;charset=utf-8,\uFEFF' +
-      [headers.join(';'), ...rows.map((e) => e.join(';'))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `types_pdr_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    exportSanitizedCsv({
+      filename: `types_pdr_${new Date().toISOString().slice(0, 10)}.csv`,
+      headers,
+      rows,
+    });
   };
 
   const handleSubmit = (e) => {
@@ -361,12 +373,7 @@ export default function TypeView({
         sortable: true,
         render: (item) => {
           const typeVal = String(item.id_type || item.libelle || '');
-          const desigCount = designations.filter((d) => {
-            const dIdType = String(d?.id_type || '').toLowerCase();
-            const dType = String(d?.type || '').toLowerCase();
-            const typeValLower = typeVal.toLowerCase();
-            return Boolean(typeValLower && (dIdType === typeValLower || dType === typeValLower));
-          }).length;
+          const desigCount = getTypeRelationCount(desigCountByType, typeVal);
           return (
             <button
               onClick={() => onNavigateToDesignationsFiltered && onNavigateToDesignationsFiltered(typeVal)}
@@ -389,12 +396,7 @@ export default function TypeView({
               sortable: true,
               render: (item) => {
                 const typeVal = String(item.id_type || item.libelle || '');
-                const articleCount = stockItems.filter((s) => {
-                  const sIdType = String(s?.id_type || '').toLowerCase();
-                  const sType = String(s?.type || '').toLowerCase();
-                  const typeValLower = typeVal.toLowerCase();
-                  return Boolean(typeValLower && (sIdType === typeValLower || sType === typeValLower));
-                }).length;
+                const articleCount = getTypeRelationCount(stockCountByType, typeVal);
                 return (
                   <button
                     onClick={() => onNavigateToStockFiltered && onNavigateToStockFiltered(typeVal)}
@@ -416,18 +418,8 @@ export default function TypeView({
         headerClassName: 'w-24 text-center font-bold text-slate-400 tracking-widest select-none',
         render: (item) => {
           const typeVal = String(item.id_type || item.libelle || '');
-          const desigCount = designations.filter((d) => {
-            const dIdType = String(d?.id_type || '').toLowerCase();
-            const dType = String(d?.type || '').toLowerCase();
-            const typeValLower = typeVal.toLowerCase();
-            return Boolean(typeValLower && (dIdType === typeValLower || dType === typeValLower));
-          }).length;
-          const articleCount = stockItems.filter((s) => {
-            const sIdType = String(s?.id_type || '').toLowerCase();
-            const sType = String(s?.type || '').toLowerCase();
-            const typeValLower = typeVal.toLowerCase();
-            return Boolean(typeValLower && (sIdType === typeValLower || sType === typeValLower));
-          }).length;
+          const desigCount = getTypeRelationCount(desigCountByType, typeVal);
+          const articleCount = getTypeRelationCount(stockCountByType, typeVal);
 
           return (
             <div className="relative inline-flex items-center justify-center action-menu-container">
@@ -597,10 +589,10 @@ export default function TypeView({
             <button
               type="button"
               onClick={() => onNavigateToPdrGroups()}
-              className="h-9 px-3 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
+              className="h-9 px-3 rounded-xl border border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
               title="Accéder aux Groupes PDR (Niveau 1)"
             >
-              <Boxes className="w-3.5 h-3.5 text-indigo-600" />
+              <Boxes className="w-3.5 h-3.5 text-cyan-600" />
               <span>Groupes PDR</span>
             </button>
           )}
@@ -632,7 +624,7 @@ export default function TypeView({
         {/* Header Toolbar: Icon + Title + Count Badge + Excel Export + Circular Reset */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-200/80 flex items-center justify-center text-amber-700 shadow-2xs shrink-0">
+            <div className="w-8 h-8 rounded-xl bg-white border border-slate-200/90 flex items-center justify-center text-amber-600 shadow-xs shrink-0">
               <SlidersHorizontal className="w-4 h-4" />
             </div>
             <div>
@@ -653,8 +645,9 @@ export default function TypeView({
           <div className="flex items-center gap-2 shrink-0">
             {/* Export Excel Button */}
             <button
+              type="button"
               onClick={handleExportExcel}
-              className="h-8 px-3 rounded-xl border border-emerald-200/80 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-2xs active:scale-95"
+              className="h-8 px-3 rounded-xl border border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-2xs active:scale-95"
               title={`${t('common.filters.export_excel', 'Exporter le tableau vers Excel / CSV')} — Type B : Export externe (non réimportable)`}
             >
               <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
@@ -691,7 +684,7 @@ export default function TypeView({
               </span>
             </div>
             <div className="relative flex items-center">
-              <span className="absolute left-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-md bg-amber-100 border border-amber-300/80 flex items-center justify-center text-amber-700 shadow-2xs pointer-events-none z-10">
+              <span className="absolute left-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-md bg-white border border-slate-200/90 flex items-center justify-center text-amber-600 shadow-2xs pointer-events-none z-10">
                 <Search className="w-3 h-3" />
               </span>
               <input
@@ -718,7 +711,7 @@ export default function TypeView({
               <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-800">
                 GROUPE PDR (NIVEAU 1)
               </label>
-              <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-indigo-50 text-indigo-700 border border-indigo-200 shadow-2xs">
+              <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 text-slate-700 border border-slate-200 shadow-2xs">
                 Col. C
               </span>
             </div>
@@ -756,7 +749,7 @@ export default function TypeView({
               }`}
             >
               <div className="flex items-center gap-2">
-                <span className="w-5 h-5 rounded-md bg-amber-100 border border-amber-300/80 flex items-center justify-center text-amber-700 shadow-2xs shrink-0">
+                <span className="w-5 h-5 rounded-md bg-white border border-slate-200/90 flex items-center justify-center text-amber-600 shadow-2xs shrink-0">
                   <ArrowUpDown className="w-3 h-3" />
                 </span>
                 <span>
@@ -890,9 +883,9 @@ export default function TypeView({
 
       {/* Unified Industrial Data Grid */}
       <GmaoIndustrialDataGrid
-        title={t('article_types.grid_title', "Tableau Types d'Articles • Colonnes A → D")}
+        title={t('article_types.grid_title', "Tableau Types d'Articles • Colonnes A → E")}
         icon={<Tag className="w-4 h-4 text-cyan-600" />}
-        excelMapping={t('article_types.excel_mapping', 'id_type (A) | libelle (B) | nb_designations (C) | nb_articles (D)')}
+        excelMapping={t('article_types.excel_mapping', 'id_type (A) | libelle (B) | groupe_pdr (C) | nb_designations (D) | nb_articles (E)')}
         bannerColor="slate"
         columns={typeColumns}
         data={displayedData}
@@ -917,7 +910,11 @@ export default function TypeView({
       />
 
       {showAddModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+        <AccessibleModalBackdrop
+          onClose={() => setShowAddModal(false)}
+          ariaLabel={t('article_types.add_title', "Nouveau Type d'Article")}
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4"
+        >
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 border border-slate-200">
             <h3 className="font-bold text-base text-slate-900 mb-1">{t('article_types.add_title', "Nouveau Type d'Article")}</h3>
             <p className="text-xs text-slate-500 mb-4">
@@ -988,11 +985,15 @@ export default function TypeView({
               </div>
             </form>
           </div>
-        </div>
+        </AccessibleModalBackdrop>
       )}
 
       {toEdit && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+        <AccessibleModalBackdrop
+          onClose={() => setToEdit(null)}
+          ariaLabel={t('article_types.edit_title', 'Modifier Type')}
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4"
+        >
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 border border-slate-200">
             <h3 className="font-bold text-base text-slate-900 mb-1">{t('article_types.edit_title', 'Modifier Type')}</h3>
             <form
@@ -1031,7 +1032,7 @@ export default function TypeView({
                   {t('article_types.group_label', 'Groupe PDR (Niveau 1)')}
                 </label>
                 <select
-                  value={toEdit.id_group || ''}
+                  value={String(toEdit.id_group || '')}
                   onChange={(e) => setToEdit({ ...toEdit, id_group: e.target.value || undefined })}
                   className="mt-1 w-full h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800"
                 >
@@ -1060,10 +1061,15 @@ export default function TypeView({
               </div>
             </form>
           </div>
-        </div>
+        </AccessibleModalBackdrop>
       )}
       {toDelete && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <AccessibleModalBackdrop
+          role="alertdialog"
+          onClose={() => setToDelete(null)}
+          ariaLabel={t('article_types.delete_title', 'Supprimer ce type ?')}
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
+        >
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-5 space-y-4">
             <div className="flex flex-col items-center text-center">
               <AlertTriangle className="w-8 h-8 text-rose-600 mb-2" />
@@ -1074,29 +1080,35 @@ export default function TypeView({
             </p>
             <div className="flex gap-2">
               <button
+                type="button"
                 onClick={() => setToDelete(null)}
-                className="flex-1 h-10 rounded-xl bg-slate-100 text-slate-700 text-xs font-medium"
+                className="flex-1 h-10 rounded-xl bg-slate-100 text-slate-700 text-xs font-medium cursor-pointer"
               >
                 {t('common.cancel', 'Annuler')}
               </button>
               <button
+                type="button"
                 onClick={() => {
                   if (!canDeleteStock) return;
                   onDeleteType(toDelete.id_type);
                   setToDelete(null);
                 }}
-                className="flex-1 h-10 rounded-xl bg-rose-600 text-white text-xs font-semibold"
+                className="flex-1 h-10 rounded-xl bg-rose-600 text-white text-xs font-semibold cursor-pointer"
               >
                 {t('common.delete', 'Supprimer')}
               </button>
             </div>
           </div>
-        </div>
+        </AccessibleModalBackdrop>
       )}
 
       {/* Excel Formulas Modal */}
       {showFormulasModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
+        <AccessibleModalBackdrop
+          onClose={() => setShowFormulasModal(false)}
+          ariaLabel={t('article_types.formulas_title', "Formules Excel — Types d'Articles")}
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200"
+        >
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden p-5 md:p-6 space-y-5">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
@@ -1109,8 +1121,10 @@ export default function TypeView({
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => setShowFormulasModal(false)}
-                className="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-400 hover:text-slate-600 transition"
+                aria-label={t('common.close', 'Fermer')}
+                className="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-400 hover:text-slate-600 transition cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1154,6 +1168,7 @@ export default function TypeView({
             <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
               <span className="text-xs text-slate-400 font-medium">{t('article_types.template_version', 'Modèle GMAO_Light_Template_V2')}</span>
               <button
+                type="button"
                 onClick={() => setShowFormulasModal(false)}
                 className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-bold transition shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out cursor-pointer"
               >
@@ -1161,7 +1176,7 @@ export default function TypeView({
               </button>
             </div>
           </div>
-        </div>
+        </AccessibleModalBackdrop>
       )}
     </AnimatedPage>
   );

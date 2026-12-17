@@ -4,7 +4,9 @@
  */
 
 export interface MovementZoneOption {
-  id_zone: string;
+  id_zone?: string;
+  code?: string;
+  code_zone?: string;
   libelle: string;
 }
 

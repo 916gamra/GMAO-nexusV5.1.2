@@ -1,6 +1,7 @@
 import * as XLSX from 'xlsx';
 import type { IStockItem, PdrGroup, StockType } from '../../types/domain';
 import { getEffectivePdrPolicyTags, resolvePdrHierarchy } from '../../domain/stock/pdrHierarchyService';
+import { sanitizeExcelRows } from '../../utils/excelFormulaSanitizer';
 import {
   PDR_EXCEL_SHEETS,
   type PdrGroupExcelRow,
@@ -107,19 +108,21 @@ export function buildPdrCatalogWorkbook(state: {
   const wb = XLSX.utils.book_new();
 
   const wsGroups = XLSX.utils.json_to_sheet(
-    groupRows.length > 0
-      ? groupRows
-      : [
-          {
-            id: 'GRP-ROUL',
-            code: 'ROUL',
-            libelle: 'Roulements & Paliers',
-            description: 'Exemple de groupe PDR',
-            default_policy_tags: 'REPLACING',
-            sort_order: 10,
-            is_active: true,
-          },
-        ]
+    sanitizeExcelRows(
+      (groupRows.length > 0
+        ? groupRows
+        : [
+            {
+              id: 'GRP-ROUL',
+              code: 'ROUL',
+              libelle: 'Roulements & Paliers',
+              description: 'Exemple de groupe PDR',
+              default_policy_tags: 'REPLACING',
+              sort_order: 10,
+              is_active: true,
+            },
+          ]) as unknown as Array<Record<string, unknown>>
+    )
   );
   wsGroups['!cols'] = [
     { wch: 14 },
@@ -132,39 +135,43 @@ export function buildPdrCatalogWorkbook(state: {
   ];
 
   const wsTypes = XLSX.utils.json_to_sheet(
-    typeRows.length > 0
-      ? typeRows
-      : [
-          {
-            code_type: 'TYP-RLM-BILLE',
-            libelle: 'Roulement à billes',
-            group_code: 'ROUL',
-            is_active: true,
-          },
-        ]
+    sanitizeExcelRows(
+      (typeRows.length > 0
+        ? typeRows
+        : [
+            {
+              code_type: 'TYP-RLM-BILLE',
+              libelle: 'Roulement à billes',
+              group_code: 'ROUL',
+              is_active: true,
+            },
+          ]) as unknown as Array<Record<string, unknown>>
+    )
   );
   wsTypes['!cols'] = [{ wch: 20 }, { wch: 34 }, { wch: 16 }, { wch: 12 }];
 
   const wsItems = XLSX.utils.json_to_sheet(
-    itemRows.length > 0
-      ? itemRows
-      : [
-          {
-            ref: 'RLM-6205',
-            designation: 'Roulement rigide à billes 6205-2RS',
-            type_code_or_id: 'TYP-RLM-BILLE',
-            group_code: 'ROUL',
-            unite_mesure: 'PCS',
-            criticite: 'A',
-            ref_constructeur: 'SKF 6205-2RSH/C3',
-            seuil: 5,
-            emplacement: 'MAG-A-01',
-            stockInitial: 10,
-            prix_unitaire: 14.5,
-            policy_tags: 'REPLACING',
-            stockActuel_info: 10,
-          },
-        ]
+    sanitizeExcelRows(
+      (itemRows.length > 0
+        ? itemRows
+        : [
+            {
+              ref: 'RLM-6205',
+              designation: 'Roulement rigide à billes 6205-2RS',
+              type_code_or_id: 'TYP-RLM-BILLE',
+              group_code: 'ROUL',
+              unite_mesure: 'PCS',
+              criticite: 'A',
+              ref_constructeur: 'SKF 6205-2RSH/C3',
+              seuil: 5,
+              emplacement: 'MAG-A-01',
+              stockInitial: 10,
+              prix_unitaire: 14.5,
+              policy_tags: 'REPLACING',
+              stockActuel_info: 10,
+            },
+          ]) as unknown as Array<Record<string, unknown>>
+    )
   );
   wsItems['!cols'] = [
     { wch: 18 },

@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import type { ClaimReconciliationResult } from '../../../../core/security/validationReconciliation';
+import AccessibleModalBackdrop from '../../../components/common/AccessibleModalBackdrop';
 
 export interface SortieDemandItemSummary {
   ref: string;
@@ -72,10 +73,15 @@ export interface SortieSuccessAlertModalProps {
 export function SortieSuccessAlertModal({ open }: SortieSuccessAlertModalProps) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 z-[100] animate-in fade-in zoom-in duration-200">
+    <div
+      role="status"
+      aria-live="polite"
+      aria-label="Opération réussie"
+      className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 z-[100] animate-in fade-in zoom-in duration-200"
+    >
       <div className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-2xl border border-emerald-200 flex flex-col items-center text-center space-y-4">
         <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center">
-          <Check className="w-8 h-8" />
+          <Check className="w-8 h-8" aria-hidden="true" />
         </div>
         <div>
           <h3 className="font-bold text-slate-900 text-lg">Opération réussie !</h3>
@@ -101,11 +107,17 @@ export function SortieValidationAlertModal({
 }: SortieValidationAlertModalProps) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 z-[100] animate-in fade-in zoom-in duration-200">
+    <AccessibleModalBackdrop
+      open={open}
+      onClose={onClose}
+      role="alertdialog"
+      ariaLabel="Formulaire incomplet — Erreurs de validation"
+      className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 z-[100] animate-in fade-in zoom-in duration-200"
+    >
       <div className="bg-white rounded-2xl p-6 max-w-md w-full shadow-2xl border border-rose-200 flex flex-col space-y-4">
         <div className="flex items-start gap-3">
           <div className="w-10 h-10 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center shrink-0">
-            <AlertTriangle className="w-5 h-5" />
+            <AlertTriangle className="w-5 h-5" aria-hidden="true" />
           </div>
           <div>
             <h3 className="font-bold text-slate-900 text-lg">Formulaire incomplet</h3>
@@ -122,13 +134,14 @@ export function SortieValidationAlertModal({
           </ul>
         </div>
         <button
+          type="button"
           onClick={onClose}
           className="w-full h-10 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold transition-colors cursor-pointer"
         >
           Compris, je vais corriger
         </button>
       </div>
-    </div>
+    </AccessibleModalBackdrop>
   );
 }
 
@@ -164,8 +177,11 @@ export function SortieDemandReviewModal({
   if (!reviewDemand) return null;
 
   return (
-    <div
-      data-testid="sortie-demand-review-modal"
+    <AccessibleModalBackdrop
+      open={Boolean(reviewDemand)}
+      onClose={onClose}
+      testId="sortie-demand-review-modal"
+      ariaLabel="Contrôle et Réconciliation Demande Sortie Terrain"
       className="fixed inset-0 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in"
     >
       <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
@@ -187,6 +203,7 @@ export function SortieDemandReviewModal({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Fermer le contrôle de demande sortie terrain"
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -353,7 +370,7 @@ export function SortieDemandReviewModal({
           </button>
         </div>
       </div>
-    </div>
+    </AccessibleModalBackdrop>
   );
 }
 
@@ -391,11 +408,16 @@ export function UnifiedArticleSearchModal({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in">
+    <AccessibleModalBackdrop
+      open={open}
+      onClose={onClose}
+      ariaLabel="Catalogue Unifié des Pièces et Équipements"
+      className="fixed inset-0 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in"
+    >
       <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
         <div className="p-4 border-b border-slate-200 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-700">
+            <div className="w-8 h-8 rounded-xl bg-cyan-50 border border-cyan-200 flex items-center justify-center text-cyan-700">
               <Search className="w-4 h-4" />
             </div>
             <div>
@@ -408,6 +430,7 @@ export function UnifiedArticleSearchModal({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Fermer la recherche catalogue unifié"
             className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -488,14 +511,15 @@ export function UnifiedArticleSearchModal({
             </div>
           ) : (
             filteredCatalogResults.map((art, idx) => (
-              <div
+              <button
+                type="button"
                 key={`cat-item-${art.id ?? ''}-${art.ref ?? ''}-${idx}`}
                 onClick={() => onSelectCatalogItem(art)}
-                className="p-3 rounded-xl border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/30 transition cursor-pointer flex items-center justify-between gap-3 shadow-2xs"
+                className="w-full text-left p-3 rounded-xl border border-slate-200 hover:border-cyan-300 hover:bg-cyan-50/30 transition cursor-pointer flex items-center justify-between gap-3 shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/40"
               >
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono font-bold text-xs text-indigo-950">
+                    <span className="font-mono font-bold text-xs text-slate-900">
                       {highlightMatch(art.ref, searchQuery)}
                     </span>
                     <span className={`text-[10px] px-2 py-0.5 rounded-md font-bold ${art.badgeColor}`}>
@@ -529,19 +553,16 @@ export function UnifiedArticleSearchModal({
                       </div>
                     </>
                   )}
-                  <button
-                    type="button"
-                    className="mt-1 text-[10px] font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 px-2 py-0.5 rounded cursor-pointer"
-                  >
+                  <span className="inline-block mt-1 text-[10px] font-bold text-cyan-700 bg-cyan-50 px-2 py-0.5 rounded border border-cyan-200/70">
                     Sélectionner
-                  </button>
+                  </span>
                 </div>
-              </div>
+              </button>
             ))
           )}
         </div>
       </div>
-    </div>
+    </AccessibleModalBackdrop>
   );
 }
 
@@ -557,17 +578,22 @@ export function MovementFormulasPreviewModal({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
+    <AccessibleModalBackdrop
+      open={open}
+      onClose={onClose}
+      ariaLabel="Formules Excel Miroir — Journal des Mouvements"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150"
+    >
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full p-5 space-y-4 animate-in zoom-in-95 duration-150">
         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-700 shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-cyan-50 border border-cyan-200 flex items-center justify-center text-cyan-700 shrink-0">
               <Calculator className="w-5 h-5" />
             </div>
             <div>
               <h3 className="text-base font-black text-slate-900 tracking-tight flex items-center gap-2">
                 <span>Formules Excel Miroir — Journal des Mouvements</span>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-50 text-cyan-800 border border-cyan-200">
                   Feuille Mouvements
                 </span>
               </h3>
@@ -579,6 +605,7 @@ export function MovementFormulasPreviewModal({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Fermer les formules du journal des mouvements"
             className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition cursor-pointer shrink-0"
             title="Fermer"
           >
@@ -674,6 +701,6 @@ export function MovementFormulasPreviewModal({
           </button>
         </div>
       </div>
-    </div>
+    </AccessibleModalBackdrop>
   );
 }

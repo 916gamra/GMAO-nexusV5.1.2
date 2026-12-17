@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import AccessibleModalBackdrop from '../../../components/common/AccessibleModalBackdrop';
 import {
   FileSpreadsheet,
   Download,
@@ -10,7 +11,7 @@ import {
   ShieldAlert,
   Layers,
 } from 'lucide-react';
-import type { IStockItem, PdrGroup, StockType } from '../../../../types/domain';
+import type { IMouvement, IStockItem, MaterialPolicyTag, PdrGroup, StockType } from '../../../../types/domain';
 import {
   parsePdrCatalogWorkbookBuffer,
   type PdrCatalogImportMode,
@@ -33,7 +34,7 @@ interface PdrCatalogExcelModalProps {
   pdrGroups: PdrGroup[];
   types: StockType[];
   rawStock: IStockItem[];
-  mouvements: any[];
+  mouvements: IMouvement[];
   canEditStock: boolean;
 }
 
@@ -46,7 +47,7 @@ export default function PdrCatalogExcelModal({
   mouvements: _mouvements = [],
   canEditStock,
 }: PdrCatalogExcelModalProps) {
-  const { user } = (useAuth() || {}) as any;
+  const { user } = useAuth();
   const actorRole = String(user?.role || 'ADMIN').trim().toUpperCase();
   const actorId = String(user?.id || user?.username || 'ADMIN');
   const actorName = String(user?.name || user?.username || 'Stock Modal Pipeline');
@@ -75,10 +76,11 @@ export default function PdrCatalogExcelModal({
         type: 'success',
         text: `Catalogue PDR Type A exporté avec succès (${fileName}) : ${pdrGroups.length} groupe(s), ${types.length} type(s), ${rawStock.length} article(s).`,
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Erreur inconnue';
       setStatusMessage({
         type: 'error',
-        text: `Erreur lors de l'export Type A (.xlsx) : ${err?.message || 'Erreur inconnue'}`,
+        text: `Erreur lors de l'export Type A (.xlsx) : ${msg}`,
       });
     }
   };
@@ -118,23 +120,25 @@ export default function PdrCatalogExcelModal({
         const rawSheets = parsePdrCatalogWorkbookBuffer(buffer);
         refPdrPayload = {
           bundleType: 'REF_PDR',
-          groups: (rawSheets.groups || []).map((g: any) => ({
+          groups: (rawSheets.groups || []).map((g) => ({
             code_group: String(g.code || '').trim(),
             libelle: String(g.libelle || ''),
             description: g.description != null ? String(g.description) : undefined,
             domaine_technique: g.domaine_technique != null ? String(g.domaine_technique) : undefined,
-            default_policy_tags: g.default_policy_tags,
+            default_policy_tags: Array.isArray(g.default_policy_tags)
+              ? (g.default_policy_tags as MaterialPolicyTag[])
+              : undefined,
             sort_order: typeof g.sort_order === 'number' ? g.sort_order : undefined,
             is_active: typeof g.is_active === 'boolean' ? g.is_active : undefined,
           })),
-          types: (rawSheets.types || []).map((t: any) => ({
+          types: (rawSheets.types || []).map((t) => ({
             code_type: String(t.code_type || '').trim(),
             code_group: String(t.group_code || '').trim(),
             libelle: String(t.libelle || ''),
             domaine_technique: t.domaine_technique != null ? String(t.domaine_technique) : undefined,
             is_active: typeof t.is_active === 'boolean' ? t.is_active : undefined,
           })),
-          items: (rawSheets.items || []).map((it: any) => ({
+          items: (rawSheets.items || []).map((it) => ({
             ref: String(it.ref || '').trim(),
             designation: String(it.designation || ''),
             code_type: String(it.type_code_or_id || '').trim(),
@@ -149,7 +153,9 @@ export default function PdrCatalogExcelModal({
             emplacement: it.emplacement != null ? String(it.emplacement) : undefined,
             stockInitial: typeof it.stockInitial === 'number' ? it.stockInitial : null,
             prix_unitaire: typeof it.prix_unitaire === 'number' ? it.prix_unitaire : undefined,
-            policy_tags: it.policy_tags,
+            policy_tags: Array.isArray(it.policy_tags)
+              ? (it.policy_tags as MaterialPolicyTag[])
+              : undefined,
           })),
         };
       }
@@ -202,7 +208,7 @@ export default function PdrCatalogExcelModal({
             ? 'PDR_GROUPS'
             : r.stage === '04_PDR_TYPES'
             ? 'PDR_TYPES'
-            : 'PDR_ITEMS') as any,
+            : 'PDR_ITEMS') as 'PDR_GROUPS' | 'PDR_TYPES' | 'PDR_ITEMS',
           row: r.row,
           field: r.identifier,
           message: `[${r.code}] ${r.message}`,
@@ -227,19 +233,23 @@ export default function PdrCatalogExcelModal({
         type: 'success',
         text: `Import Type A (${mode}) validé et engagé via UnifiedImportPipeline : ${createdTotal} créé(s), ${updatedTotal} mis à jour (0 erreur).`,
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Format invalide';
       setReport(null);
       setStatusMessage({
         type: 'error',
-        text: `Impossible de lire le fichier Excel (.xlsx) : ${err?.message || 'Format invalide'}`,
+        text: `Impossible de lire le fichier Excel (.xlsx) : ${msg}`,
       });
     }
   };
 
   return (
-    <div
+    <AccessibleModalBackdrop
+      open={isOpen}
+      onClose={onClose}
+      ariaLabel="Import / Export Excel — Catalogue PDR Hiérarchique"
+      testId="pdr-catalog-excel-modal"
       className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
-      data-testid="pdr-catalog-excel-modal"
     >
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
         {/* Header */}
@@ -262,6 +272,7 @@ export default function PdrCatalogExcelModal({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Fermer l'import/export catalogue PDR"
             className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -492,6 +503,6 @@ export default function PdrCatalogExcelModal({
           </button>
         </div>
       </div>
-    </div>
+    </AccessibleModalBackdrop>
   );
 }

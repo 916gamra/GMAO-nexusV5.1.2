@@ -1,5 +1,6 @@
 import { useState, useMemo, useRef, useEffect } from 'react';
-import * as XLSX from 'xlsx';
+import { exportSanitizedExcelWorkbook } from '../../../utils/lazyExcelExport';
+import AccessibleModalBackdrop from '../../components/common/AccessibleModalBackdrop';
 import { CubeIcon } from '../../components/common/icons/CubeIcon';
 import {
   FileSpreadsheet,
@@ -62,6 +63,15 @@ import {
   resolveStockEquation,
   TableFilterSelect,
 } from './mouvementsJournalResolvers';
+import type {
+  IMouvement,
+  IStockItem,
+  IWarehouseItem,
+  IMachine,
+  IZone,
+  ITechnician,
+  IOperation,
+} from '../../../types/domain';
 
 export {
   getSmartOtCommande,
@@ -71,6 +81,18 @@ export {
   resolveIntervenantInfo,
   resolveStockEquation,
 };
+
+export interface MouvementsJournalTableProps {
+  mouvements?: IMouvement[];
+  stockItems?: IStockItem[];
+  warehouseItems?: IWarehouseItem[];
+  machines?: IMachine[];
+  zones?: IZone[];
+  technicians?: ITechnician[];
+  operations?: IOperation[];
+  onUpdateMouvement?: (id: string | number, updated: Partial<IMouvement>) => void;
+  onDeleteMouvement?: (id: string | number) => void;
+}
 
 /**
  * Full-featured Journal Mouvements Table Component
@@ -85,7 +107,7 @@ export default function MouvementsJournalTable({
   operations = [],
   onUpdateMouvement,
   onDeleteMouvement,
-}: any) {
+}: MouvementsJournalTableProps) {
   // Table Filtering States
   const [tableFilterType, setTableFilterType] = useState('ALL');
   const [tableFilterSource, setTableFilterSource] = useState('ALL');
@@ -94,21 +116,21 @@ export default function MouvementsJournalTable({
   const [localTableSearchText, setLocalTableSearchText] = useState('');
 
   const availableMovementDates = useMemo(() => {
-    return mouvements.map((m: any) => m.date);
+    return mouvements.map((m) => m.date);
   }, [mouvements]);
 
   // Table Sorting States
   const [tableSortField, setTableSortField] = useState('date');
   const [tableSortOrder, setTableSortOrder] = useState('desc');
   const [showTableSortMenu, setShowTableSortMenu] = useState(false);
-  const tableSortMenuRef = useRef<any>(null);
+  const tableSortMenuRef = useRef<HTMLDivElement | null>(null);
 
   // Pagination State & Page Size
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
 
   // Voucher Modal State
-  const [voucherModalMvt, setVoucherModalMvt] = useState<any>(null);
+  const [voucherModalMvt, setVoucherModalMvt] = useState<IMouvement | null>(null);
 
   // Workspace Profile & RBAC Permission checks
   const workspaceProfile = useWorkspaceProfile();
@@ -117,18 +139,19 @@ export default function MouvementsJournalTable({
   const canEditMovement = usePermission('movement.edit');
 
   // Edit / Delete Movement Modals & Action Menu Popover
-  const [editingMovement, setEditingMovement] = useState<any>(null);
-  const [editFormData, setEditFormData] = useState<any>({});
-  const [deletingMovement, setDeletingMovement] = useState<any>(null);
-  const [activeActionMenuId, setActiveActionMenuId] = useState<any>(null);
+  const [editingMovement, setEditingMovement] = useState<IMouvement | null>(null);
+  const [editFormData, setEditFormData] = useState<Partial<IMouvement>>({});
+  const [deletingMovement, setDeletingMovement] = useState<IMouvement | null>(null);
+  const [activeActionMenuId, setActiveActionMenuId] = useState<string | number | null>(null);
 
   // Click outside listener for sort menu and action popovers
   useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (tableSortMenuRef.current && !tableSortMenuRef.current.contains(event.target)) {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (tableSortMenuRef.current && target && !tableSortMenuRef.current.contains(target)) {
         setShowTableSortMenu(false);
       }
-      if (!event.target.closest('.action-menu-container')) {
+      if (target && !target.closest('.action-menu-container')) {
         setActiveActionMenuId(null);
       }
     };
@@ -324,12 +347,12 @@ export default function MouvementsJournalTable({
 
   const renderTableSortIcon = (field) => {
     if (tableSortField !== field) {
-      return <ArrowUpDown className="w-3 h-3 text-slate-300 group-hover:text-slate-500 transition-colors shrink-0" />;
+      return <ArrowUpDown className="w-3 h-3 text-slate-300 group-hover:text-cyan-600 transition-colors shrink-0" />;
     }
     return tableSortOrder === 'asc' ? (
-      <ArrowUp className="w-3 h-3 text-indigo-600 font-bold shrink-0" />
+      <ArrowUp className="w-3 h-3 text-cyan-600 font-bold shrink-0" />
     ) : (
-      <ArrowDown className="w-3 h-3 text-indigo-600 font-bold shrink-0" />
+      <ArrowDown className="w-3 h-3 text-cyan-600 font-bold shrink-0" />
     );
   };
 
@@ -500,10 +523,11 @@ export default function MouvementsJournalTable({
       };
     });
 
-    const ws = XLSX.utils.json_to_sheet(exportRows);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Journal_Mouvements');
-    XLSX.writeFile(wb, `Journal_Mouvements_${new Date().toISOString().split('T')[0]}.xlsx`);
+    void exportSanitizedExcelWorkbook({
+      rows: exportRows,
+      sheetName: 'Journal_Mouvements',
+      fileName: `Journal_Mouvements_${new Date().toISOString().split('T')[0]}.xlsx`,
+    });
   };
 
   return (
@@ -513,7 +537,7 @@ export default function MouvementsJournalTable({
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div>
             <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
-              <FileSpreadsheet className="w-4 h-4 text-indigo-600" />
+              <FileSpreadsheet className="w-4 h-4 text-cyan-600" />
               <span>Journal des Mouvements ({filteredMouvements.length} / {mouvements.length})</span>
             </h3>
             <p className="text-[11px] text-slate-500">
@@ -525,10 +549,10 @@ export default function MouvementsJournalTable({
             <button
               type="button"
               onClick={handleExportFilteredMovements}
-              className="text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 cursor-pointer shadow-2xs"
+              className="text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200/90 px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 cursor-pointer shadow-2xs active:scale-95"
               title="Type B : Export externe du journal des mouvements (consultation uniquement, non réimportable)"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5" />
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
               <span>Exporter Excel (Type B)</span>
             </button>
 
@@ -556,16 +580,16 @@ export default function MouvementsJournalTable({
         </div>
 
         {/* Filter Bar with CustomSelects, Column Letters, and Sort Popover */}
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-3 border-t border-slate-100 items-end text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5 pt-3 border-t border-slate-100 items-end text-xs">
           {/* Flux Filter (B) */}
-          <div className="sm:col-span-3">
+          <div>
             <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
               Filtrer par Flux (B)
             </label>
             <TableFilterSelect
               value={tableFilterType}
               onChange={(val) => setTableFilterType(val)}
-              icon={<Layers className="w-3.5 h-3.5 text-indigo-600" />}
+              icon={<Layers className="w-3.5 h-3.5 text-cyan-600" />}
               options={[
                 { value: 'ALL', label: 'Tous les Types de Flux' },
                 {
@@ -607,7 +631,7 @@ export default function MouvementsJournalTable({
           </div>
 
           {/* Source Filter (C) */}
-          <div className="sm:col-span-2">
+          <div>
             <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
               Filtrer par Source (C)
             </label>
@@ -630,21 +654,21 @@ export default function MouvementsJournalTable({
                 {
                   value: 'WAREHOUSE_COMPOSANT',
                   label: '[C] Composant Révisé',
-                  icon: <CubeIcon className="w-3.5 h-3.5 text-indigo-600" />,
+                  icon: <CubeIcon className="w-3.5 h-3.5 text-cyan-600" />,
                 },
               ]}
             />
           </div>
 
           {/* Action Filter (F) */}
-          <div className="sm:col-span-2">
+          <div>
             <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
               Filtrer par Action (F)
             </label>
             <TableFilterSelect
               value={tableFilterAction}
               onChange={(val) => setTableFilterAction(val)}
-              icon={<Activity className="w-3.5 h-3.5 text-blue-600" />}
+              icon={<Activity className="w-3.5 h-3.5 text-cyan-600" />}
               options={[
                 { value: 'ALL', label: 'Toutes les Actions' },
                 { value: 'CORRECTIVE', label: '[F] Corrective' },
@@ -661,7 +685,7 @@ export default function MouvementsJournalTable({
           </div>
 
           {/* Sort By Dropdown Menu (Tri & Colonne) */}
-          <div className="sm:col-span-2 relative" ref={tableSortMenuRef}>
+          <div className="relative" ref={tableSortMenuRef}>
             <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
               Tri & Colonne
             </label>
@@ -670,13 +694,13 @@ export default function MouvementsJournalTable({
               onClick={() => setShowTableSortMenu(!showTableSortMenu)}
               className={`w-full h-8 px-2.5 rounded-xl border text-xs font-semibold transition flex items-center justify-between cursor-pointer ${
                 showTableSortMenu || tableSortField !== 'date' || tableSortOrder !== 'desc'
-                  ? 'bg-indigo-50 text-indigo-900 border-indigo-300 ring-1 ring-indigo-200 shadow-2xs'
+                  ? 'bg-cyan-50 text-cyan-900 border-cyan-300 ring-1 ring-cyan-200 shadow-2xs'
                   : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
               }`}
               title="Options de tri par colonne"
             >
               <div className="flex items-center gap-1.5 truncate">
-                <ArrowUpDown className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                <ArrowUpDown className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                 <span className="truncate">
                   Tri : <b className="font-mono text-slate-900">{tableSortField.slice(0, 6).toUpperCase()}</b> (
                   {tableSortOrder === 'asc' ? 'A→Z' : 'Z→A'})
@@ -694,7 +718,7 @@ export default function MouvementsJournalTable({
               <div className="absolute left-0 sm:right-0 sm:left-auto mt-1 w-72 bg-white rounded-2xl border border-slate-200 shadow-xl z-50 p-3 space-y-2.5 animate-in fade-in slide-in-from-top-2 duration-150">
                 <div className="flex items-center justify-between pb-2 border-b border-slate-100 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
                   <span className="flex items-center gap-1.5 text-slate-700 font-semibold">
-                    <SlidersHorizontal className="w-3.5 h-3.5 text-indigo-600" />
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-amber-600" />
                     Trier par (Sort By)
                   </span>
                   <span className="text-[10px] text-slate-400 font-normal">Colonnes A→I</span>
@@ -720,16 +744,16 @@ export default function MouvementsJournalTable({
                       onClick={() => handleTableSort(col.key)}
                       className={`px-2 py-1.5 rounded-lg border text-left font-medium text-[11px] flex items-center justify-between transition cursor-pointer ${
                         tableSortField === col.key
-                          ? 'bg-indigo-50 text-indigo-900 border-indigo-300 font-bold'
+                          ? 'bg-cyan-50 text-cyan-900 border-cyan-300 font-bold'
                           : 'bg-slate-50 text-slate-700 border-slate-200/80 hover:bg-slate-100'
                       }`}
                     >
                       <span className="truncate">{col.label}</span>
                       {tableSortField === col.key &&
                         (tableSortOrder === 'asc' ? (
-                          <ArrowUp className="w-3 h-3 text-indigo-600 shrink-0" />
+                          <ArrowUp className="w-3 h-3 text-cyan-600 shrink-0" />
                         ) : (
-                          <ArrowDown className="w-3 h-3 text-indigo-600 shrink-0" />
+                          <ArrowDown className="w-3 h-3 text-cyan-600 shrink-0" />
                         ))}
                     </button>
                   ))}
@@ -768,18 +792,18 @@ export default function MouvementsJournalTable({
           </div>
 
           {/* Global Search Input */}
-          <div className="sm:col-span-3">
+          <div className="sm:col-span-1 xl:col-span-2">
             <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
               Recherche Instantanée
             </label>
             <div className="relative">
-              <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-slate-400" />
+              <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-amber-600" />
               <input
                 type="text"
                 value={localTableSearchText}
                 onChange={(e) => setLocalTableSearchText(e.target.value)}
                 placeholder="Bon, OT, Réf, Machine, Zone..."
-                className="w-full h-8 pl-8 pr-7 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
+                className="w-full h-8 pl-8 pr-7 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
               />
               {localTableSearchText && (
                 <button
@@ -812,9 +836,9 @@ export default function MouvementsJournalTable({
       {/* Unified Industrial Data Grid */}
       <GmaoIndustrialDataGrid
         title="Tableau Mouvements_Journal • Colonnes A → J"
-        icon={<FileSpreadsheet className="w-4 h-4 text-indigo-600" />}
+        icon={<FileSpreadsheet className="w-4 h-4 text-cyan-600" />}
         excelMapping="date_bon (A) | type_flux (B) | source (C) | article (D) | quantite (E) | action (F) | destination (G) | intervenant (H) | commentaire (I) | statut (J)"
-        bannerColor="indigo"
+        bannerColor="slate"
         columns={mvtColumns}
         data={displayedMouvements}
         sortField={tableSortField}
@@ -832,7 +856,7 @@ export default function MouvementsJournalTable({
           setPageSize,
           totalItems,
           pageSizeOptions: [25, 50, 100, 200, 0],
-          color: 'indigo',
+          color: 'cyan',
           itemLabel: 'mouvements',
         }}
         renderRow={(m, idx, rowNumber) => {
@@ -1320,7 +1344,12 @@ export default function MouvementsJournalTable({
 
       {/* EDIT MOVEMENT MODAL */}
       {editingMovement && (
-        <div className="fixed inset-0 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in">
+        <AccessibleModalBackdrop
+          open={Boolean(editingMovement)}
+          onClose={() => setEditingMovement(null)}
+          ariaLabel="Modifier le mouvement"
+          className="fixed inset-0 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in"
+        >
           <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-slate-200 overflow-hidden p-5 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-3">
@@ -1335,6 +1364,7 @@ export default function MouvementsJournalTable({
               <button
                 type="button"
                 onClick={() => setEditingMovement(null)}
+                aria-label="Fermer la modification du mouvement"
                 className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -1412,7 +1442,7 @@ export default function MouvementsJournalTable({
                 </label>
                 <input
                   type="text"
-                  value={editFormData.num_commande || ''}
+                  value={String(editFormData.num_commande || '')}
                   onChange={(e) => setEditFormData({ ...editFormData, num_commande: e.target.value })}
                   placeholder="Ex: OT-2026-042 (ou vide = INCONNU)"
                   className="w-full h-8 px-2.5 rounded-xl border border-slate-200 bg-white font-mono text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
@@ -1501,11 +1531,14 @@ export default function MouvementsJournalTable({
                   className="w-full h-8 px-2 rounded-xl border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                 >
                   <option value="">Aucune zone</option>
-                  {zones.map((z) => (
-                    <option key={z.id_zone || z} value={z.id_zone || z}>
-                      {z.id_zone || z} - {z.libelle || ''}
-                    </option>
-                  ))}
+                  {zones.map((z) => {
+                    const zoneKey = z.id_zone || z.code || '';
+                    return (
+                      <option key={zoneKey} value={zoneKey}>
+                        {zoneKey} - {z.libelle || ''}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
 
@@ -1554,12 +1587,18 @@ export default function MouvementsJournalTable({
               </button>
             </div>
           </div>
-        </div>
+        </AccessibleModalBackdrop>
       )}
 
       {/* DELETE MOVEMENT MODAL */}
       {deletingMovement && (
-        <div className="fixed inset-0 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in">
+        <AccessibleModalBackdrop
+          open={Boolean(deletingMovement)}
+          onClose={() => setDeletingMovement(null)}
+          role="alertdialog"
+          ariaLabel="Supprimer le mouvement"
+          className="fixed inset-0 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in"
+        >
           <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-slate-200 overflow-hidden p-5 space-y-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600 shrink-0">
@@ -1608,7 +1647,7 @@ export default function MouvementsJournalTable({
               </button>
             </div>
           </div>
-        </div>
+        </AccessibleModalBackdrop>
       )}
 
       {/* MOVEMENT VOUCHER MODAL */}

@@ -480,6 +480,7 @@ export default function GmaoIndustrialDataGrid({
             />
           </div>
         ) : (
+          <>
           <div
             ref={scrollContainerRef}
             onScroll={handleScroll}
@@ -564,81 +565,83 @@ export default function GmaoIndustrialDataGrid({
               </thead>
 
               {/* Table Body */}
-              <tbody className="divide-y divide-slate-200/80 text-xs">
-                {isLoading ? (
-                  <TableSkeletonRows rows={loadingRowsCount} columnsCount={totalCols} />
-                ) : !data || data.length === 0 ? (
-                  <tr>
-                    <td colSpan={totalCols} className="py-16 text-center text-slate-400">
-                      <div className="flex flex-col items-center justify-center gap-2">
-                        {emptyIcon || <Inbox className="w-8 h-8 text-slate-300 stroke-1" />}
-                        <span className="font-semibold text-xs text-slate-500">{resolvedEmptyMessage}</span>
-                        {emptyAction}
-                      </div>
-                    </td>
-                  </tr>
-                ) : (
-                  <>
-                    {/* Top Spacer Row */}
-                    {isVirtualized && virtualWindow.topSpacerHeight > 0 && (
-                      <tr aria-hidden="true" style={{ height: virtualWindow.topSpacerHeight }} className="border-0 p-0 m-0 select-none">
-                        <td colSpan={totalCols} style={{ height: virtualWindow.topSpacerHeight, padding: 0, border: 0, margin: 0, lineHeight: 0 }} />
-                      </tr>
-                    )}
-
-                    {virtualWindow.visibleData.map((item, localIdx) => {
-                      const index = virtualWindow.startOffsetIndex + localIdx;
-                      const rowNumber = startIndex + index + 1;
-                      if (typeof renderRow === 'function') {
-                        return renderRow(item, index, rowNumber);
-                      }
-
-                      const rowKey =
-                        typeof getRowKey === 'function'
-                          ? getRowKey(item, index, rowNumber)
-                          : item.id || item.code_bon || item.ref || item.id_warehouse_item || item.id_group || item.id_type || item.id_part || item.code || index;
-
-                      return (
-                        <tr
-                          key={rowKey}
-                          className="hover:bg-slate-50/80 transition-colors duration-150 group"
-                        >
-                          {showRowNumber && (
-                            <td className="py-3 px-3 text-center text-slate-400 font-mono text-[10px] bg-slate-50/40 border-r border-slate-200 shrink-0 select-none">
-                              {rowNumber}
-                            </td>
-                          )}
-                          {columns.map((col) => (
-                            <td
-                              key={col.key}
-                              className={`py-3 px-3.5 border-r border-slate-200 last:border-r-0 ${
-                                col.align === 'center'
-                                  ? 'text-center'
-                                  : col.align === 'right'
-                                  ? 'text-right'
-                                  : 'text-left'
-                              } ${col.cellClassName || ''}`}
-                            >
-                              {typeof col.render === 'function'
-                                ? col.render(item, index, rowNumber)
-                                : item[col.key]}
-                            </td>
-                          ))}
+              {(isLoading || (data && data.length > 0)) && (
+                <tbody className="divide-y divide-slate-200/80 text-xs">
+                  {isLoading ? (
+                    <TableSkeletonRows rows={loadingRowsCount} columnsCount={totalCols} />
+                  ) : (
+                    <>
+                      {/* Top Spacer Row */}
+                      {isVirtualized && virtualWindow.topSpacerHeight > 0 && (
+                        <tr aria-hidden="true" style={{ height: virtualWindow.topSpacerHeight }} className="border-0 p-0 m-0 select-none">
+                          <td colSpan={totalCols} style={{ height: virtualWindow.topSpacerHeight, padding: 0, border: 0, margin: 0, lineHeight: 0 }} />
                         </tr>
-                      );
-                    })}
+                      )}
 
-                    {/* Bottom Spacer Row */}
-                    {isVirtualized && virtualWindow.bottomSpacerHeight > 0 && (
-                      <tr aria-hidden="true" style={{ height: virtualWindow.bottomSpacerHeight }} className="border-0 p-0 m-0 select-none">
-                        <td colSpan={totalCols} style={{ height: virtualWindow.bottomSpacerHeight, padding: 0, border: 0, margin: 0, lineHeight: 0 }} />
-                      </tr>
-                    )}
-                  </>
-                )}
-              </tbody>
+                      {virtualWindow.visibleData.map((item, localIdx) => {
+                        const index = virtualWindow.startOffsetIndex + localIdx;
+                        const rowNumber = startIndex + index + 1;
+                        if (typeof renderRow === 'function') {
+                          return renderRow(item, index, rowNumber);
+                        }
+
+                        const rowKey =
+                          typeof getRowKey === 'function'
+                            ? getRowKey(item, index, rowNumber)
+                            : item.id || item.code_bon || item.ref || item.id_warehouse_item || item.id_group || item.id_type || item.id_part || item.code || index;
+
+                        return (
+                          <tr
+                            key={rowKey}
+                            className="hover:bg-slate-50/80 transition-colors duration-150 group"
+                          >
+                            {showRowNumber && (
+                              <td className="py-3 px-3 text-center text-slate-400 font-mono text-[10px] bg-slate-50/40 border-r border-slate-200 shrink-0 select-none">
+                                {rowNumber}
+                              </td>
+                            )}
+                            {columns.map((col) => (
+                              <td
+                                key={col.key}
+                                className={`py-3 px-3.5 border-r border-slate-200 last:border-r-0 ${
+                                  col.align === 'center'
+                                    ? 'text-center'
+                                    : col.align === 'right'
+                                    ? 'text-right'
+                                    : 'text-left'
+                                } ${col.cellClassName || ''}`}
+                              >
+                                {typeof col.render === 'function'
+                                  ? col.render(item, index, rowNumber)
+                                  : item[col.key]}
+                              </td>
+                            ))}
+                          </tr>
+                        );
+                      })}
+
+                      {/* Bottom Spacer Row */}
+                      {isVirtualized && virtualWindow.bottomSpacerHeight > 0 && (
+                        <tr aria-hidden="true" style={{ height: virtualWindow.bottomSpacerHeight }} className="border-0 p-0 m-0 select-none">
+                          <td colSpan={totalCols} style={{ height: virtualWindow.bottomSpacerHeight, padding: 0, border: 0, margin: 0, lineHeight: 0 }} />
+                        </tr>
+                      )}
+                    </>
+                  )}
+                </tbody>
+              )}
             </table>
           </div>
+          {!isLoading && (!data || data.length === 0) && (
+            <div className="py-16 px-4 text-center text-slate-400 bg-white">
+              <div className="flex flex-col items-center justify-center gap-2">
+                {emptyIcon || <Inbox className="w-8 h-8 text-slate-300 stroke-1" />}
+                <span className="font-semibold text-xs text-slate-500">{resolvedEmptyMessage}</span>
+                {emptyAction}
+              </div>
+            </div>
+          )}
+        </>
         )}
       </div>
 

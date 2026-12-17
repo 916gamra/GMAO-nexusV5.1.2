@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
@@ -27,8 +27,8 @@ import FormulasModalButton from '../../components/common/FormulasModalButton';
 import PageHeaderIcon from '../../components/common/PageHeaderIcon';
 import StockReplenishmentModal from './components/StockReplenishmentModal';
 import PdrGroupsModal from './components/PdrGroupsModal';
-import PdrCatalogExcelModal from './components/PdrCatalogExcelModal';
 import StockLotCumpModal from './components/StockLotCumpModal';
+const PdrCatalogExcelModal = lazy(() => import('./components/PdrCatalogExcelModal'));
 import StockFormulasModal from './components/StockFormulasModal';
 import { StockAlertBanners } from './components/StockAlertBanners';
 import { StockCockpitBar } from './components/StockCockpitBar';
@@ -355,12 +355,12 @@ export default function StockView(props: StockViewProps) {
               data-testid="btn-toggle-batch-inventory"
               className={`px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer shadow-2xs border ${
                 isInventoryMode
-                  ? 'bg-indigo-600 text-white border-indigo-700 ring-2 ring-indigo-300'
-                  : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border-indigo-200'
+                  ? 'bg-cyan-700 text-white border-cyan-800 ring-2 ring-cyan-200'
+                  : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200/90'
               }`}
               title="Activer la saisie directe du comptage physique par rayon ou classe ABC"
             >
-              <ClipboardCheck className="w-4 h-4" />
+              <ClipboardCheck className={`w-4 h-4 ${isInventoryMode ? 'text-white' : 'text-cyan-600'}`} />
               <span>{isInventoryMode ? 'Inventaire Actif' : 'Inventaire Physique'}</span>
             </button>
           )}
@@ -370,7 +370,7 @@ export default function StockView(props: StockViewProps) {
           />
           <Action3DButton
             variant="circle"
-            color="primary"
+            color="cyan"
             icon={Boxes}
             onClick={() => setShowLotCumpModal(true)}
             title="Multi-Emplacements (Bins), Lots & Péremption (FEFO/FIFO) & Valorisation CUMP"
@@ -388,7 +388,7 @@ export default function StockView(props: StockViewProps) {
           {canCreateStock && (
             <Action3DButton
               variant="circle"
-              color="accent"
+              color="cyan"
               icon={Package}
               showAddBadge={true}
               onClick={onOpenAddArticle}
@@ -397,6 +397,16 @@ export default function StockView(props: StockViewProps) {
           )}
         </div>
       </div>
+
+      <StockKPIBar
+        stockItems={stockItems}
+        stockKPIs={stockKPIs}
+        types={types}
+        activeKpiFilter={activeKpiFilter}
+        setActiveKpiFilter={setActiveKpiFilter}
+        stockAlertOnly={stockAlertOnly}
+        setStockAlertOnly={setStockAlertOnly}
+      />
 
       {/* Phase C1: Storekeeper & Owner Live Cockpit */}
       <StockCockpitBar
@@ -413,16 +423,6 @@ export default function StockView(props: StockViewProps) {
         }}
         onNavigatePendingDemands={handleNavigateToSortieValidation}
         onOpenActivePOs={() => openReplenishmentModal('ORDERS')}
-      />
-
-      <StockKPIBar
-        stockItems={stockItems}
-        stockKPIs={stockKPIs}
-        types={types}
-        activeKpiFilter={activeKpiFilter}
-        setActiveKpiFilter={setActiveKpiFilter}
-        stockAlertOnly={stockAlertOnly}
-        setStockAlertOnly={setStockAlertOnly}
       />
 
       <StockAlertBanners
@@ -684,15 +684,19 @@ export default function StockView(props: StockViewProps) {
         onNavigateToPdrGroups={onNavigateToPdrGroups}
       />
 
-      <PdrCatalogExcelModal
-        isOpen={showPdrExcelModal}
-        onClose={() => setShowPdrExcelModal(false)}
-        pdrGroups={effectivePdrGroups}
-        types={types as StockType[]}
-        rawStock={stockItems}
-        mouvements={mouvements}
-        canEditStock={canEditStock}
-      />
+      {showPdrExcelModal && (
+        <Suspense fallback={null}>
+          <PdrCatalogExcelModal
+            isOpen={showPdrExcelModal}
+            onClose={() => setShowPdrExcelModal(false)}
+            pdrGroups={effectivePdrGroups}
+            types={types as StockType[]}
+            rawStock={stockItems}
+            mouvements={mouvements}
+            canEditStock={canEditStock}
+          />
+        </Suspense>
+      )}
 
       <StockFormulasModal isOpen={showFormulasModal} onClose={() => setShowFormulasModal(false)} />
 

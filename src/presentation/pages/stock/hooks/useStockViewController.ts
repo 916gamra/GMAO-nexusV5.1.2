@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { StockItem } from '../../../../core/domain';
 import { multiTokenSearch } from '../../../../utils/searchUtils';
+import { exportSanitizedCsv } from '../../../../utils/safeCsvExport';
 import { usePermission } from '../../../components/common/PermissionGate';
 import { useI18n } from '../../../../i18n/I18nContext';
 import { useCurrency } from '../../../../utils/currencyService';
@@ -832,19 +833,11 @@ export function useStockViewController({
           item.emplacement || '',
         ];
       });
-      const csvContent =
-        'data:text/csv;charset=utf-8,\uFEFF' +
-        [
-          headers.join(';'),
-          ...rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(';')),
-        ].join('\n');
-      const encodedUri = encodeURI(csvContent);
-      const link = document.createElement('a');
-      link.setAttribute('href', encodedUri);
-      link.setAttribute('download', `GMAO_Stock_Actuel_${new Date().toISOString().slice(0, 10)}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      exportSanitizedCsv({
+        filename: `GMAO_Stock_Actuel_${new Date().toISOString().slice(0, 10)}.csv`,
+        headers,
+        rows,
+      });
     } catch (e) {
       Logger.error('Export error in StockView:', e);
     }

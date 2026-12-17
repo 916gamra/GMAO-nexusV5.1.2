@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import AccessibleModalBackdrop from '../../../components/common/AccessibleModalBackdrop';
 import {
   Boxes,
   Calculator,
@@ -139,9 +140,11 @@ export default function StockLotCumpModal({
   };
 
   return (
-    <div
+    <AccessibleModalBackdrop
+      onClose={onClose}
+      ariaLabel="Multi-Emplacements, Lots, Péremption et Valorisation CUMP"
+      testId="stock-lot-cump-modal"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/65 backdrop-blur-xs animate-in fade-in duration-150"
-      data-testid="stock-lot-cump-modal"
     >
       <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-5xl w-full max-h-[92vh] flex flex-col overflow-hidden">
         {/* Header */}
@@ -162,6 +165,7 @@ export default function StockLotCumpModal({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Fermer la fenêtre Multi-Emplacements et CUMP"
             className="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -527,6 +531,6 @@ export default function StockLotCumpModal({
           </div>
         </div>
       </div>
-    </div>
+    </AccessibleModalBackdrop>
   );
 }

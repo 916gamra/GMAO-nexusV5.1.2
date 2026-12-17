@@ -28,6 +28,25 @@ import { confirmAction } from '../../../../utils/confirmAction';
 import { usePermission } from '../../../components/common/PermissionGate';
 import { filterActiveMachines } from '../../../../utils/activeMachines';
 import { useCurrency } from '../../../../utils/currencyService';
+import AccessibleModalBackdrop from '../../../components/common/AccessibleModalBackdrop';
+import type { IMachine, IMouvement, ITechnician, IWarehouseItem } from '../../../../types/domain';
+import type { SortieExterneItem, SortieMountedPayload } from '../../../../types/store';
+
+export interface SortieExterneBobinageTabProps {
+  sorties?: SortieExterneItem[];
+  onAddSortie?: ((record: Partial<SortieExterneItem>) => SortieExterneItem | void) | null;
+  onUpdateSortie?: ((id: string | number, updated: Partial<SortieExterneItem>) => void) | null;
+  onDeleteSortie?: ((id: string | number) => void) | null;
+  onMarkSortieReturned?: ((id: string | number, payload?: Record<string, unknown>) => void) | null;
+  onMarkSortieMounted?: ((id: string | number, payload?: SortieMountedPayload | Record<string, unknown>) => void) | null;
+  onClearSortiesForRealFactory?: (() => void) | null;
+  onResetSortiesToBaseline?: (() => void) | null;
+  machines?: IMachine[];
+  warehouseItems?: IWarehouseItem[];
+  technicians?: ITechnician[];
+  onAddMouvement?: ((mvt: Partial<IMouvement>) => void) | null;
+  showToast?: ((message: string, type?: 'success' | 'info' | 'warning' | 'error') => void) | null;
+}
 
 export default function SortieExterneBobinageTab({
   sorties = [],
@@ -43,7 +62,7 @@ export default function SortieExterneBobinageTab({
   technicians = [],
   onAddMouvement = null, // Sync back to movement journal if desired
   showToast = null,
-}: any) {
+}: SortieExterneBobinageTabProps) {
   const { symbol: currencySymbol } = useCurrency();
   const canCreateMovement = usePermission('movement.create');
   const canDeleteMovement = usePermission('movement.delete');
@@ -149,16 +168,16 @@ export default function SortieExterneBobinageTab({
       if (!searchQuery.trim()) return true;
       const q = searchQuery.toLowerCase();
       return (
-        (item.code && item.code.toLowerCase().includes(q)) ||
-        (item.ref && item.ref.toLowerCase().includes(q)) ||
-        (item.id_machine && item.id_machine.toLowerCase().includes(q)) ||
-        (item.code_moteur_reel && item.code_moteur_reel.toLowerCase().includes(q)) ||
-        (item.ref_moteur && item.ref_moteur.toLowerCase().includes(q)) ||
-        (item.fournisseur_externe && item.fournisseur_externe.toLowerCase().includes(q)) ||
-        (item.technicien_demontage && item.technicien_demontage.toLowerCase().includes(q)) ||
-        (item.type_probleme && item.type_probleme.toLowerCase().includes(q)) ||
-        (item.nature_travail && item.nature_travail.toLowerCase().includes(q)) ||
-        (item.id_corrective && item.id_corrective.toLowerCase().includes(q))
+        String(item.code || '').toLowerCase().includes(q) ||
+        String(item.ref || '').toLowerCase().includes(q) ||
+        String(item.id_machine || '').toLowerCase().includes(q) ||
+        String(item.code_moteur_reel || '').toLowerCase().includes(q) ||
+        String(item.ref_moteur || '').toLowerCase().includes(q) ||
+        String(item.fournisseur_externe || '').toLowerCase().includes(q) ||
+        String(item.technicien_demontage || '').toLowerCase().includes(q) ||
+        String(item.type_probleme || '').toLowerCase().includes(q) ||
+        String(item.nature_travail || '').toLowerCase().includes(q) ||
+        String(item.id_corrective || '').toLowerCase().includes(q)
       );
     });
   }, [sorties, categorieFilter, statusFilter, fournisseurFilter, searchQuery]);
@@ -909,7 +928,7 @@ export default function SortieExterneBobinageTab({
                 className="h-7 px-2 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 outline-none cursor-pointer"
               >
                 <option value="ALL">Tous les Prestataires</option>
-                {distinctFournisseurs.map((f: any) => (
+                {distinctFournisseurs.map((f) => (
                   <option key={String(f)} value={String(f)}>{String(f)}</option>
                 ))}
               </select>
@@ -945,7 +964,15 @@ export default function SortieExterneBobinageTab({
       {/* 4. MODAL: NOUVEAU BON D'ATELIER / SORTIE EXTERNE */}
       <AnimatePresence>
         {isNewModalOpen && (
-          <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <AccessibleModalBackdrop
+            onClose={() => setIsNewModalOpen(false)}
+            ariaLabel={
+              formData.categorie_flux === 'ATELIER_MECANIQUE'
+                ? 'Nouveau Bon de Réalisation / Rectification (Atelier Mécanique)'
+                : 'Nouvelle Sortie Externe / Bobinage'
+            }
+            className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+          >
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
@@ -978,7 +1005,8 @@ export default function SortieExterneBobinageTab({
                 <button
                   type="button"
                   onClick={() => setIsNewModalOpen(false)}
-                  className="w-8 h-8 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center"
+                  aria-label="Fermer"
+                  className="w-8 h-8 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1268,14 +1296,18 @@ export default function SortieExterneBobinageTab({
                 </div>
               </form>
             </motion.div>
-          </div>
+          </AccessibleModalBackdrop>
         )}
       </AnimatePresence>
 
       {/* 5. MODAL: RÉCEPTION RETOUR BOBINAGE */}
       <AnimatePresence>
         {isReturnModalOpen && selectedSortie && (
-          <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <AccessibleModalBackdrop
+            onClose={() => setIsReturnModalOpen(false)}
+            ariaLabel="Réception Retour Bobinage"
+            className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4"
+          >
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
@@ -1297,7 +1329,8 @@ export default function SortieExterneBobinageTab({
                 <button
                   type="button"
                   onClick={() => setIsReturnModalOpen(false)}
-                  className="text-slate-400 hover:text-slate-600"
+                  aria-label="Fermer"
+                  className="text-slate-400 hover:text-slate-600 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1360,14 +1393,18 @@ export default function SortieExterneBobinageTab({
                 </div>
               </form>
             </motion.div>
-          </div>
+          </AccessibleModalBackdrop>
         )}
       </AnimatePresence>
 
       {/* 6. MODAL: REMONTER SUR MACHINE */}
       <AnimatePresence>
         {isMountModalOpen && selectedSortie && (
-          <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <AccessibleModalBackdrop
+            onClose={() => setIsMountModalOpen(false)}
+            ariaLabel="Remontage Moteur sur Machine"
+            className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4"
+          >
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
@@ -1389,7 +1426,8 @@ export default function SortieExterneBobinageTab({
                 <button
                   type="button"
                   onClick={() => setIsMountModalOpen(false)}
-                  className="text-slate-400 hover:text-slate-600"
+                  aria-label="Fermer"
+                  className="text-slate-400 hover:text-slate-600 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1470,14 +1508,18 @@ export default function SortieExterneBobinageTab({
                 </div>
               </form>
             </motion.div>
-          </div>
+          </AccessibleModalBackdrop>
         )}
       </AnimatePresence>
 
       {/* 7. MODAL: BON DE SORTIE OFFICIEL (POUR IMPRESSION) */}
       <AnimatePresence>
         {isPrintModalOpen && selectedSortie && (
-          <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <AccessibleModalBackdrop
+            onClose={() => setIsPrintModalOpen(false)}
+            ariaLabel="Bon de Sortie Réparation / Bobinage"
+            className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+          >
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
@@ -1565,7 +1607,7 @@ export default function SortieExterneBobinageTab({
                 </button>
               </div>
             </motion.div>
-          </div>
+          </AccessibleModalBackdrop>
         )}
       </AnimatePresence>
     </div>
