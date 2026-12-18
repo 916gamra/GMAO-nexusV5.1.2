@@ -11,7 +11,7 @@ export default function AppModals({
   showAddUserModal, setShowAddUserModal, addUserModalType, setAddUserModalType,
   showAddZoneModal, setShowAddZoneModal,
   types, stockItems, effectiveFamilies, effectiveTemplates, blueprints = [], zones, technicians, machines, operations,
-  handleAddArticle, handleAddMachine, handleUpdateMachine, handleDeleteMachine,
+  handleAddArticle, handleAddMachine,
   handleAddTechnician, handleAddOperation, handleAddZone,
   setCurrentTab,
   toast, setToast
@@ -40,8 +40,6 @@ export default function AppModals({
         technicians={technicians}
         machines={machines}
         onAddMachine={handleAddMachine}
-        onUpdateMachine={handleUpdateMachine}
-        onDeleteMachine={handleDeleteMachine}
         onOpenAddFamilyModal={() => {
           setShowAddMachineModal(false);
           startTransition(() => setCurrentTab('families'));

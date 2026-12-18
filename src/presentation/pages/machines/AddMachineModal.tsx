@@ -627,13 +627,17 @@ export default function AddMachineModal({
                     !wouldCreateHierarchyCycle(
                       machines,
                       form.id_machine_registered,
-                      m.id_machine_registered
+                      String(m.id_machine_registered || '')
                     )
                 )
-                .map((m) => ({
-                  value: m.id_machine_registered,
-                  label: `${m.id_machine_registered} • ${m.designation}`,
-                })),
+                .map((m) => {
+                  const machineId = String(m.id_machine_registered || '');
+                  const designation = String(m.designation || '');
+                  return {
+                    value: machineId,
+                    label: `${machineId} • ${designation}`,
+                  };
+                }),
             ]}
           />
         </div>

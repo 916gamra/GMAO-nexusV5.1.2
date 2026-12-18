@@ -705,8 +705,6 @@ export default function AuthenticatedApp() {
           operations={operations}
           handleAddArticle={entityActions.handleAddArticle}
           handleAddMachine={entityActions.handleAddMachine}
-          handleUpdateMachine={entityActions.handleUpdateMachine}
-          handleDeleteMachine={entityActions.handleDeleteMachine}
           handleAddTechnician={entityActions.handleAddTechnician}
           handleAddOperation={entityActions.handleAddOperation}
           handleAddZone={entityActions.handleAddZone}

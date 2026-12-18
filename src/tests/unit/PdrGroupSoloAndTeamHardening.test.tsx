@@ -103,12 +103,15 @@ describe('PDR Group Hardening — SOLO_EXPERT & TEAM_FULL End-to-End Integrity',
     const machines = [
       {
         id_machine_registered: 'M-SOLO-01',
+        designation: 'Presse Hydraulique 01',
         nom: 'Presse Hydraulique 01',
         id_zone_default: 'Z-01',
         status: 'ACTIVE',
       },
     ];
-    const zones = [{ id_zone: 'Z-01', nom: 'Atelier Production' }];
+    const zones = [
+      { id_zone: 'Z-01', code: 'Z-01', libelle: 'Atelier Production', nom: 'Atelier Production' },
+    ];
 
     useGmaoStore.setState({
       rawStock: stockItems as any,
@@ -270,7 +273,13 @@ describe('PDR Group Hardening — SOLO_EXPERT & TEAM_FULL End-to-End Integrity',
       { ref: 'FILT-HYD-10', designation: 'Filtre Hydraulique 10µm', stockInitial: 0, stockActuel: 0, unite_mesure: 'PCS' },
     ];
     const machines = [
-      { id_machine_registered: 'M-SOLO-01', nom: 'Presse 01', id_zone_default: 'Z-01', status: 'ACTIVE' },
+      {
+        id_machine_registered: 'M-SOLO-01',
+        designation: 'Presse 01',
+        nom: 'Presse 01',
+        id_zone_default: 'Z-01',
+        status: 'ACTIVE',
+      },
     ];
 
     useGmaoStore.setState({
@@ -293,7 +302,7 @@ describe('PDR Group Hardening — SOLO_EXPERT & TEAM_FULL End-to-End Integrity',
         stockItems={stockItems}
         warehouseItems={[]}
         machines={machines}
-        zones={[{ id_zone: 'Z-01', nom: 'Atelier Production' }]}
+        zones={[{ id_zone: 'Z-01', code: 'Z-01', libelle: 'Atelier Production', nom: 'Atelier Production' }]}
         technicians={[]}
         operations={[]}
         quickSortiePreset={{
@@ -434,7 +443,7 @@ describe('PDR Group Hardening — SOLO_EXPERT & TEAM_FULL End-to-End Integrity',
       <MouvementsJournalTable
         mouvements={[sampleMvt]}
         stockItems={[{ ref: 'ROUL-6205', designation: 'Roulement 6205-2RS', stockInitial: 10, stockActuel: 7, unite_mesure: 'PCS' }]}
-        machines={[{ id_machine_registered: 'M-100', nom: 'Presse 100' }]}
+        machines={[{ id_machine_registered: 'M-100', designation: 'Presse 100', nom: 'Presse 100' }]}
       />
     );
     expect(container.textContent).toContain('10');
@@ -448,7 +457,7 @@ describe('PDR Group Hardening — SOLO_EXPERT & TEAM_FULL End-to-End Integrity',
       <MouvementsJournalTable
         mouvements={[sampleMvt]}
         stockItems={[{ ref: 'ROUL-6205', designation: 'Roulement 6205-2RS', stockInitial: 10, stockActuel: 7, unite_mesure: 'PCS' }]}
-        machines={[{ id_machine_registered: 'M-100', nom: 'Presse 100' }]}
+        machines={[{ id_machine_registered: 'M-100', designation: 'Presse 100', nom: 'Presse 100' }]}
       />
     );
     expect(container.textContent).toContain('−3');

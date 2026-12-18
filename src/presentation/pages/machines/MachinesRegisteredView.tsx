@@ -42,16 +42,16 @@ import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
 import { exportSanitizedExcelWorkbook } from '../../../utils/lazyExcelExport';
 import type {
   IBlueprint,
-  ICorrectiveIntervention,
-  IFamily,
   IGeneralSystemType,
   IMachine,
+  IMachineFamily,
+  IMachineTemplate,
   IMouvement,
-  IPreventiveExecution,
   ITechnician,
-  ITemplate,
   IZone,
 } from '../../../types/domain';
+import type { PreventiveExecutionRecord } from '../../../types/preventive';
+import type { CorrectiveInterventionItem } from '../../../types/store';
 
 // Helper to retrieve real machine serial number without fabricating fake data
 export const getMachineSerialNumber = (m) => {
@@ -120,10 +120,10 @@ const matchesZoneFilter = (machineZoneRef, filterVal, zonesList = []) => {
 
 export interface MachinesRegisteredViewProps {
   machines?: IMachine[];
-  families?: IFamily[];
-  effectiveFamilies?: IFamily[];
-  templates?: ITemplate[];
-  effectiveTemplates?: ITemplate[];
+  families?: IMachineFamily[];
+  effectiveFamilies?: IMachineFamily[];
+  templates?: IMachineTemplate[];
+  effectiveTemplates?: IMachineTemplate[];
   blueprints?: IBlueprint[];
   zones?: IZone[];
   technicians?: ITechnician[];
@@ -143,8 +143,8 @@ export interface MachinesRegisteredViewProps {
   onNavigateToFamily?: (familyId?: string) => void;
   onNavigateToTemplate?: (templateId?: string) => void;
   onNavigateToZone?: (zoneId?: string) => void;
-  onNavigateToBlueprints?: (blueprintId?: string) => void;
-  onNavigateToQuickSortie?: (machineCode?: string) => void;
+  onNavigateToBlueprints?: (familyId?: string, templateId?: string) => void;
+  onNavigateToQuickSortie?: (machine: IMachine) => void;
   onNavigateToPreventive?: (machineCode?: string) => void;
   onNavigateToEquipment?: (machineId?: string) => void;
   showToast?: (message: string, type?: 'success' | 'error' | 'warning' | 'info') => void;
@@ -315,7 +315,7 @@ export default function MachinesRegisteredView({
 
   // Precomputed O(1) lookup Maps to eliminate O(N × M) linear scans across filters, exports & table rows
   const familyByIdMap = useMemo(() => {
-    const map = new Map<string, IFamily>();
+    const map = new Map<string, IMachineFamily>();
     for (const f of families) {
       if (f?.id_family) map.set(f.id_family, f);
     }
@@ -323,7 +323,7 @@ export default function MachinesRegisteredView({
   }, [families]);
 
   const templateByIdMap = useMemo(() => {
-    const map = new Map<string, ITemplate>();
+    const map = new Map<string, IMachineTemplate>();
     for (const t of templates) {
       if (t?.id_templates) map.set(t.id_templates, t);
     }
@@ -381,7 +381,7 @@ export default function MachinesRegisteredView({
   // Calculate Real Interventions (Corrective BT + Preventive Executions) Count Map per Machine
   const interventionsCountMap = useMemo(() => {
     const map: Record<string, number> = {};
-    (correctiveInterventions || []).forEach((ci: ICorrectiveIntervention) => {
+    (correctiveInterventions || []).forEach((ci: CorrectiveInterventionItem) => {
       const rawCode = String(
         ci?.id_machine || ci?.id_machine_registered || ci?.machine_id || ci?.machine || ''
       ).trim();
@@ -390,7 +390,7 @@ export default function MachinesRegisteredView({
         map[normCode] = (map[normCode] || 0) + 1;
       }
     });
-    (preventiveExecutions || []).forEach((pe: IPreventiveExecution) => {
+    (preventiveExecutions || []).forEach((pe: PreventiveExecutionRecord) => {
       const rawCode = String(
         pe?.machineId || pe?.id_machine || pe?.id_machine_registered || ''
       ).trim();
@@ -2018,7 +2018,7 @@ export default function MachinesRegisteredView({
                               <span className="font-mono font-bold">{m.id_blueprint}</span>
                               {bp?.revision && (
                                 <span className="text-[9.5px] px-1 py-0.2 bg-teal-200/60 text-teal-900 rounded font-bold font-mono">
-                                  {bp.revision}
+                                  {String(bp.revision)}
                                 </span>
                               )}
                               {bp?.libelle && (
