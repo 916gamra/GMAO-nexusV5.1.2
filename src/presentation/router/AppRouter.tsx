@@ -55,8 +55,16 @@ export default function AppRouter({
   currentTab, setCurrentTab: _setCurrentTab, props
 }) {
   const { user: currentUser } = useAuth();
-  // Page load orchestrator: manages per-tab first load skeletons and instant visited transitions
-  const { isCurrentTabLoading } = usePageOrchestrator(currentTab);
+  const isCorrectiveHubTab =
+    currentTab === 'corrective' ||
+    (typeof currentTab === 'string' &&
+      currentTab.startsWith('corrective_') &&
+      currentTab !== 'corrective_referentiel');
+  const routeViewKey = isCorrectiveHubTab ? 'corrective' : currentTab;
+
+  // Page load orchestrator: manages per-tab first load skeletons and instant visited transitions.
+  // Internal CorrectiveView sub-tabs share the 'corrective' route key to avoid unmounting state or flashing skeletons.
+  const { isCurrentTabLoading } = usePageOrchestrator(routeViewKey);
 
   const isTabAllowed = Boolean(currentUser) && AuthorizationService.canAccessTab(currentUser, currentTab);
 
@@ -96,7 +104,7 @@ export default function AppRouter({
                 <AnimatePresence mode="wait">
                   {isCurrentTabLoading ? (
                     <motion.div
-                      key={`skel-${currentTab}`}
+                      key={`skel-${routeViewKey}`}
                       initial={{ opacity: 0 }}
                       animate={{ opacity: 1 }}
                       exit={{ opacity: 0 }}
@@ -108,7 +116,7 @@ export default function AppRouter({
                   ) : (
                     <Suspense fallback={<RouteLoader currentTab={currentTab} />}>
                       <div
-                        key={`view-${currentTab}`}
+                        key={`view-${routeViewKey}`}
                         className="w-full min-w-0 neural-fade-in"
                       >
                       {currentTab === 'dashboard' && (
@@ -308,7 +316,7 @@ export default function AppRouter({
                       )}
 
                       {currentTab === 'corrective_referentiel' && (
-                        <ErrorBoundary sectionName="Catalogue & Données GMAO (الكواليس)">
+                        <ErrorBoundary sectionName="Catalogue & Données GMAO">
                           <CatalogueDonneesView
                             {...props.corrective}
                             onNavigateToTab={_setCurrentTab}

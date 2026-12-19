@@ -1,4 +1,4 @@
-import * as XLSX from 'xlsx';
+import type * as XlsxType from 'xlsx';
 
 /**
  * Neutralizes spreadsheet formula injection (CSV/Excel DDE / formula prefixes)
@@ -63,18 +63,20 @@ export interface TypeBExcelExportOptions {
  * Exports a sanitized Type B operational Excel workbook (.xlsx)
  * with formula-injection protection and the canonical `README_TYPE_B` marker sheet
  * so `UnifiedImportPipeline` / guarded imports cleanly identify it as non-reimportable.
+ * Dynamically imports `xlsx` on demand to keep initial view bundles lean.
  */
-export function exportTypeBWorkbook({
+export async function exportTypeBWorkbook({
   filename,
   screenName,
   sheets,
-}: TypeBExcelExportOptions): void {
+}: TypeBExcelExportOptions): Promise<void> {
+  const XLSX = await import('xlsx');
   const wb = XLSX.utils.book_new();
   const generatedAt = new Date().toISOString();
 
   for (const spec of sheets) {
     const safeSheetName = String(spec.name || 'Export').slice(0, 31);
-    let ws: XLSX.WorkSheet;
+    let ws: XlsxType.WorkSheet;
     if (Array.isArray(spec.jsonRows)) {
       ws = XLSX.utils.json_to_sheet(sanitizeJsonRecords(spec.jsonRows));
     } else {

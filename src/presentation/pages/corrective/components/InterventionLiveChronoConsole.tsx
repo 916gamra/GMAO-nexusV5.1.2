@@ -66,15 +66,15 @@ export function InterventionLiveChronoConsole({
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping inline-block" />
               <span>Temps Réel Ouvré Payé (Excel)</span>
             </div>
-            <div className="text-4xl sm:text-5xl font-mono font-black tracking-tight text-white drop-shadow-md">
+            <div className="text-4xl sm:text-5xl font-mono tabular-nums font-black tracking-tight text-white drop-shadow-md">
               {liveWorkingTime.formatted}
             </div>
-            <p className="text-[11px] text-slate-400 font-mono">
+            <p className="text-[11px] text-slate-400 font-mono tabular-nums">
               {liveWorkingTime.minutes} minutes effectives (Pauses déduites)
             </p>
           </div>
 
-          <div className="bg-slate-800/80 p-3.5 rounded-xl border border-slate-700 text-xs font-mono space-y-1.5 text-slate-300 w-full sm:w-auto">
+          <div className="bg-slate-800/80 p-3.5 rounded-xl border border-slate-700 text-xs font-mono tabular-nums space-y-1.5 text-slate-300 w-full sm:w-auto">
             <div className="flex justify-between gap-4">
               <span className="text-slate-400">Début :</span>
               <span className="font-bold text-white">

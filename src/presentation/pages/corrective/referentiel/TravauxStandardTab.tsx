@@ -1,5 +1,6 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import GmaoIndustrialDataGrid from '../../../components/common/GmaoIndustrialDataGrid';
+import { useModalDialogA11y } from '../../../hooks/useModalDialogA11y';
 import { useI18n } from '../../../../i18n/I18nContext';
 import {
   BookOpen,
@@ -41,6 +42,25 @@ export default function TravauxStandardTab({
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingTravail, setEditingTravail] = useState<any>(null);
   const [travailToDelete, setTravailToDelete] = useState<any>(null);
+  const addDialogRef = useRef<HTMLDivElement | null>(null);
+  const editDialogRef = useRef<HTMLDivElement | null>(null);
+  const deleteDialogRef = useRef<HTMLDivElement | null>(null);
+
+  useModalDialogA11y({
+    open: isAddModalOpen,
+    onClose: () => setIsAddModalOpen(false),
+    dialogRef: addDialogRef,
+  });
+  useModalDialogA11y({
+    open: Boolean(editingTravail),
+    onClose: () => setEditingTravail(null),
+    dialogRef: editDialogRef,
+  });
+  useModalDialogA11y({
+    open: Boolean(travailToDelete),
+    onClose: () => setTravailToDelete(null),
+    dialogRef: deleteDialogRef,
+  });
 
   // Form field
   const [travailInputText, setTravailInputText] = useState('');
@@ -422,8 +442,20 @@ export default function TravauxStandardTab({
 
       {/* 6. MODAL: AJOUTER UNE TÂCHE STANDARD */}
       {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Nouvelle Tâche Standard"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsAddModalOpen(false);
+          }}
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+        >
+          <div
+            ref={addDialogRef}
+            tabIndex={-1}
+            className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4 focus:outline-hidden"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-blue-100 text-blue-800 flex items-center justify-center">
@@ -436,6 +468,7 @@ export default function TravauxStandardTab({
               </div>
               <button
                 type="button"
+                aria-label="Fermer"
                 onClick={() => setIsAddModalOpen(false)}
                 className="w-7 h-7 rounded-full hover:bg-slate-100 text-slate-400 flex items-center justify-center cursor-pointer"
               >
@@ -479,8 +512,20 @@ export default function TravauxStandardTab({
 
       {/* 7. MODAL: MODIFIER UNE TÂCHE STANDARD */}
       {editingTravail && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Modifier la Tâche Standard"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setEditingTravail(null);
+          }}
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+        >
+          <div
+            ref={editDialogRef}
+            tabIndex={-1}
+            className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4 focus:outline-hidden"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-blue-100 text-blue-800 flex items-center justify-center">
@@ -493,6 +538,7 @@ export default function TravauxStandardTab({
               </div>
               <button
                 type="button"
+                aria-label="Fermer"
                 onClick={() => setEditingTravail(null)}
                 className="w-7 h-7 rounded-full hover:bg-slate-100 text-slate-400 flex items-center justify-center cursor-pointer"
               >
@@ -535,8 +581,20 @@ export default function TravauxStandardTab({
 
       {/* 8. MODAL: CONFIRMATION SUPPRESSION TÂCHE */}
       {travailToDelete && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-sm w-full p-6 text-center space-y-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Supprimer la tâche"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setTravailToDelete(null);
+          }}
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+        >
+          <div
+            ref={deleteDialogRef}
+            tabIndex={-1}
+            className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-sm w-full p-6 text-center space-y-4 focus:outline-hidden"
+          >
             <div className="w-12 h-12 bg-rose-50 text-rose-600 rounded-2xl flex items-center justify-center mx-auto border border-rose-200">
               <Trash2 className="w-6 h-6" />
             </div>

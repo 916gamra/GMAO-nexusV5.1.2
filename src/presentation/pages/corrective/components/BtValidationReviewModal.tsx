@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
+import { useModalDialogA11y } from '../../../hooks/useModalDialogA11y';
 import {
   ShieldCheck,
   X,
@@ -79,6 +80,7 @@ export default function BtValidationReviewModal({
   const { t } = useI18n();
   const { symbol } = useCurrency();
   const workspaceProfile = useWorkspaceProfile();
+  const showStockInventory = workspaceProfile.moduleVisibility.showStockInventory;
   const auth = useAuth();
   const user = auth?.user ?? auth?.currentUser ?? null;
   const isStandaloneWithoutProvider = !auth || auth.__isFallbackContext === true;
@@ -96,6 +98,13 @@ export default function BtValidationReviewModal({
   const [selectedPdrRef, setSelectedPdrRef] = useState('');
   const [selectedPdrQty, setSelectedPdrQty] = useState<number>(1);
   const [reportModalOpen, setReportModalOpen] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useModalDialogA11y({
+    open: Boolean(reviewModalBt),
+    onClose: () => setReviewModalBt(null),
+    dialogRef,
+  });
 
   const liveReviewBt = useMemo(() => {
     if (!reviewModalBt) return null;
@@ -180,10 +189,14 @@ export default function BtValidationReviewModal({
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
+      aria-label="Contrôle et Validation de Clôture BT"
       data-testid="maker-checker-review-modal"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200"
+      onClick={() => setReviewModalBt(null)}
     >
       <div
         className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-200"
@@ -466,15 +479,17 @@ export default function BtValidationReviewModal({
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
-                        <span
-                          className={`font-mono text-[10.5px] font-bold px-2 py-0.5 rounded border ${
-                            isShort
-                              ? 'bg-rose-50 text-rose-800 border-rose-200'
-                              : 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                          }`}
-                        >
-                          Dispo: {dispo}
-                        </span>
+                        {showStockInventory && (
+                          <span
+                            className={`font-mono text-[10.5px] font-bold px-2 py-0.5 rounded border ${
+                              isShort
+                                ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                            }`}
+                          >
+                            Dispo: {dispo}
+                          </span>
+                        )}
                         <div className="flex items-center gap-1">
                           <span className="text-[10px] font-bold text-slate-500">Qté:</span>
                           <input
@@ -541,7 +556,8 @@ export default function BtValidationReviewModal({
                       const dispo = s.stockActuel ?? s.stock_actuel ?? s.quantite ?? 0;
                       return (
                         <option key={ref} value={ref}>
-                          {ref} — {s.designation || s.nom || ref} (Dispo: {dispo})
+                          {ref} — {s.designation || s.nom || ref}
+                          {showStockInventory ? ` (Dispo: ${dispo})` : ''}
                         </option>
                       );
                     })}

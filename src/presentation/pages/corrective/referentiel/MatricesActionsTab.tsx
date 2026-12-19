@@ -1,5 +1,6 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import GmaoIndustrialDataGrid from '../../../components/common/GmaoIndustrialDataGrid';
+import { useModalDialogA11y } from '../../../hooks/useModalDialogA11y';
 import { useI18n } from '../../../../i18n/I18nContext';
 import {
   Wrench,
@@ -45,6 +46,25 @@ export default function MatricesActionsTab({
 
   const [editingActionItem, setEditingActionItem] = useState<any>(null); // { panneKey, actionIndex, actionText }
   const [actionToDelete, setActionToDelete] = useState<any>(null); // { panneKey, actionIndex, actionText }
+  const addDialogRef = useRef<HTMLDivElement | null>(null);
+  const editDialogRef = useRef<HTMLDivElement | null>(null);
+  const deleteDialogRef = useRef<HTMLDivElement | null>(null);
+
+  useModalDialogA11y({
+    open: isAddModalOpen,
+    onClose: () => setIsAddModalOpen(false),
+    dialogRef: addDialogRef,
+  });
+  useModalDialogA11y({
+    open: Boolean(editingActionItem),
+    onClose: () => setEditingActionItem(null),
+    dialogRef: editDialogRef,
+  });
+  useModalDialogA11y({
+    open: Boolean(actionToDelete),
+    onClose: () => setActionToDelete(null),
+    dialogRef: deleteDialogRef,
+  });
 
   // Extract all available pannes from panneCategories for selection
   const allAvailablePannes = useMemo(() => {
@@ -516,8 +536,20 @@ export default function MatricesActionsTab({
 
       {/* 6. MODAL: AJOUTER UNE ACTION CORRECTIVE */}
       {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Nouvelle Action Corrective"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsAddModalOpen(false);
+          }}
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+        >
+          <div
+            ref={addDialogRef}
+            tabIndex={-1}
+            className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4 focus:outline-hidden"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center">
@@ -530,6 +562,7 @@ export default function MatricesActionsTab({
               </div>
               <button
                 type="button"
+                aria-label="Fermer"
                 onClick={() => setIsAddModalOpen(false)}
                 className="w-7 h-7 rounded-full hover:bg-slate-100 text-slate-400 flex items-center justify-center cursor-pointer"
               >
@@ -588,8 +621,20 @@ export default function MatricesActionsTab({
 
       {/* 7. MODAL: MODIFIER UNE ACTION CORRECTIVE */}
       {editingActionItem && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Modifier l'Action Corrective"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setEditingActionItem(null);
+          }}
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+        >
+          <div
+            ref={editDialogRef}
+            tabIndex={-1}
+            className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4 focus:outline-hidden"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-blue-100 text-blue-800 flex items-center justify-center">
@@ -602,6 +647,7 @@ export default function MatricesActionsTab({
               </div>
               <button
                 type="button"
+                aria-label="Fermer"
                 onClick={() => setEditingActionItem(null)}
                 className="w-7 h-7 rounded-full hover:bg-slate-100 text-slate-400 flex items-center justify-center cursor-pointer"
               >
@@ -644,8 +690,20 @@ export default function MatricesActionsTab({
 
       {/* 8. MODAL: CONFIRMATION SUPPRESSION ACTION */}
       {actionToDelete && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-sm w-full p-6 text-center space-y-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Supprimer cette solution"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setActionToDelete(null);
+          }}
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+        >
+          <div
+            ref={deleteDialogRef}
+            tabIndex={-1}
+            className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-sm w-full p-6 text-center space-y-4 focus:outline-hidden"
+          >
             <div className="w-12 h-12 bg-rose-50 text-rose-600 rounded-2xl flex items-center justify-center mx-auto border border-rose-200">
               <Trash2 className="w-6 h-6" />
             </div>

@@ -4,6 +4,7 @@ import {
   ISO14224_SUBSYSTEMS,
   type Iso14224SubsystemCode,
 } from '../../../../domain/corrective/iso14224FailureCatalog';
+import { useWorkspaceProfile } from '../../../../core/workspace/workspaceProfile';
 import type {
   LiveInterventionFormState,
   LivePieceUsedItem,
@@ -49,6 +50,8 @@ export function InterventionLivePdrStep({
   activeMachineBomRefs,
   onCapturePdrToBom,
 }: InterventionLivePdrStepProps) {
+  const workspaceProfile = useWorkspaceProfile();
+  const showStockInventory = workspaceProfile.moduleVisibility.showStockInventory;
   const [bomSubsystemOverride, setBomSubsystemOverride] = useState<Iso14224SubsystemCode | ''>('');
   const effectiveBomSubsys = (bomSubsystemOverride || formState.subsystem_code || '') as
     | Iso14224SubsystemCode
@@ -67,7 +70,7 @@ export function InterventionLivePdrStep({
           Pièce de Rechange Utilisée (Col L) &amp; Sortie Magasin
         </span>
         <span className="text-[10px] font-mono text-cyan-800 bg-cyan-100 px-2 py-0.5 rounded-full font-bold">
-          Liaison Stock_Actuel
+          {showStockInventory ? 'Liaison Stock_Actuel' : 'Traçabilité PDR Terrain'}
         </span>
       </div>
 
@@ -110,15 +113,17 @@ export function InterventionLivePdrStep({
                       <span className="font-mono font-bold text-cyan-900">{itemRef}</span>
                       <span className="text-slate-600 truncate">{itemDesig}</span>
                     </div>
-                    <span
-                      className={`font-mono text-[11px] font-bold px-2 py-0.5 rounded border shrink-0 ${
-                        dispo > 0
-                          ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
-                          : 'text-rose-700 bg-rose-50 border-rose-200'
-                      }`}
-                    >
-                      Dispo: {dispo}
-                    </span>
+                    {showStockInventory && (
+                      <span
+                        className={`font-mono text-[11px] font-bold px-2 py-0.5 rounded border shrink-0 ${
+                          dispo > 0
+                            ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                            : 'text-rose-700 bg-rose-50 border-rose-200'
+                        }`}
+                      >
+                        Dispo: {dispo}
+                      </span>
+                    )}
                   </div>
                 );
               })}
@@ -138,15 +143,17 @@ export function InterventionLivePdrStep({
                   </span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <span
-                    className={`font-mono font-bold text-[11px] px-2 py-0.5 rounded border ${
-                      Number(formState.pdr_quantite) > Number(formState.pdr_stock_actuel)
-                        ? 'bg-amber-100 text-amber-900 border-amber-300'
-                        : 'bg-emerald-100 text-emerald-900 border-emerald-300'
-                    }`}
-                  >
-                    Stock: {formState.pdr_stock_actuel ?? 0}
-                  </span>
+                  {showStockInventory && (
+                    <span
+                      className={`font-mono font-bold text-[11px] px-2 py-0.5 rounded border ${
+                        Number(formState.pdr_quantite) > Number(formState.pdr_stock_actuel)
+                          ? 'bg-amber-100 text-amber-900 border-amber-300'
+                          : 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                      }`}
+                    >
+                      Stock: {formState.pdr_stock_actuel ?? 0}
+                    </span>
+                  )}
                   <button
                     type="button"
                     onClick={() => {

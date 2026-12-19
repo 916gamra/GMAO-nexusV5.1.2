@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { Flame, X, Wrench, BookOpen, Check, Play } from 'lucide-react';
 import { useI18n } from '../../../../i18n/I18nContext';
 import { useWorkspaceProfile } from '../../../../core/workspace/workspaceProfile';
+import { useModalDialogA11y } from '../../../hooks/useModalDialogA11y';
 import type {
   IBlueprintCommonFailureItem,
   IStockItem,
@@ -180,16 +181,35 @@ export default function DemandesInterventionModals({
 }: DemandesInterventionModalsProps) {
   const { t } = useI18n();
   const workspaceProfile = useWorkspaceProfile();
+  const showStockInventory = workspaceProfile.moduleVisibility.showStockInventory;
   const dynamicTravauxCount = totalTravauxCount ?? filteredStandardTravaux.length;
+  const createDialogRef = useRef<HTMLDivElement>(null);
+  const convertDialogRef = useRef<HTMLDivElement>(null);
+
+  useModalDialogA11y({
+    open: Boolean(showCreateModal),
+    onClose: () => setShowCreateModal(false),
+    dialogRef: createDialogRef,
+  });
+
+  useModalDialogA11y({
+    open: Boolean(showConvertModal),
+    onClose: () => setShowConvertModal(null),
+    dialogRef: convertDialogRef,
+  });
 
   return (
     <>
       {/* MODAL 1: Nouvelle Demande d'Intervention (DI) */}
       {showCreateModal && (
         <div
+          ref={createDialogRef}
+          tabIndex={-1}
           role="dialog"
           aria-modal="true"
+          aria-label="Nouvelle Demande d'Intervention (DI)"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200"
+          onClick={() => setShowCreateModal(false)}
         >
           <div
             className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-xl overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200"
@@ -210,6 +230,8 @@ export default function DemandesInterventionModals({
                 </div>
               </div>
               <button
+                type="button"
+                aria-label="Fermer la nouvelle demande d'intervention"
                 onClick={() => setShowCreateModal(false)}
                 className="w-8 h-8 rounded-full border border-slate-200 bg-white hover:bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer shadow-2xs"
               >
@@ -397,7 +419,10 @@ export default function DemandesInterventionModals({
                       return (
                         <option key={itemRef || String(s.id ?? '')} value={itemRef}>
                           {s.isBomRecommended ? `★ [${s.bomSourceLabel}] ` : ''}
-                          {itemRef} - {s.designation || s.nom || ''} (Dispo: {s.stockActuel ?? s.stock_actuel ?? 0} {s.unite || 'U'})
+                          {itemRef} - {s.designation || s.nom || ''}
+                          {showStockInventory
+                            ? ` (Dispo: ${s.stockActuel ?? s.stock_actuel ?? 0} ${s.unite || 'U'})`
+                            : ''}
                         </option>
                       );
                     })}
@@ -724,9 +749,13 @@ export default function DemandesInterventionModals({
       {/* MODAL 2: Convertir en Bon de Travail (BT) */}
       {showConvertModal && (
         <div
+          ref={convertDialogRef}
+          tabIndex={-1}
           role="dialog"
           aria-modal="true"
+          aria-label="Générer le Bon de Travail (BT)"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200"
+          onClick={() => setShowConvertModal(null)}
         >
           <div
             className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200"
@@ -747,6 +776,8 @@ export default function DemandesInterventionModals({
                 </div>
               </div>
               <button
+                type="button"
+                aria-label="Fermer la conversion en Bon de Travail"
                 onClick={() => setShowConvertModal(null)}
                 className="w-8 h-8 rounded-full border border-slate-200 bg-white hover:bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer shadow-2xs"
               >
@@ -856,10 +887,12 @@ export default function DemandesInterventionModals({
               <div className="p-3 rounded-2xl bg-purple-50/60 border border-purple-200 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-black uppercase tracking-wider text-purple-950">
-                    Réservation Préalable PDR (Stock Réservé vs Disponible)
+                    {showStockInventory
+                      ? 'Réservation Préalable PDR (Stock Réservé vs Disponible)'
+                      : 'Pièce de Rechange Prévue (PDR)'}
                   </span>
                   <span className="text-[10px] font-mono text-purple-700">
-                    Anti-conflit inter-machines
+                    {showStockInventory ? 'Anti-conflit inter-machines' : 'Traçabilité BT'}
                   </span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -878,7 +911,10 @@ export default function DemandesInterventionModals({
                       <option value="">-- Aucune pièce réservée à l&apos;avance --</option>
                       {stockItems.map((st) => (
                         <option key={st.ref} value={st.ref}>
-                          {st.ref} — {st.designation} (Physique: {st.stockActuel ?? st.stockInitial ?? 0})
+                          {st.ref} — {st.designation}
+                          {showStockInventory
+                            ? ` (Physique: ${st.stockActuel ?? st.stockInitial ?? 0})`
+                            : ''}
                         </option>
                       ))}
                     </select>
@@ -901,7 +937,7 @@ export default function DemandesInterventionModals({
                   </div>
                 </div>
 
-                {convertReservationEval && convertReservationEval.evaluations[0] && (
+                {showStockInventory && convertReservationEval && convertReservationEval.evaluations[0] && (
                   <div
                     className={`p-2.5 rounded-xl border text-[11px] space-y-1.5 ${
                       convertReservationEval.canAllocateAll

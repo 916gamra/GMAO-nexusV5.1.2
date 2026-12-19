@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
+import { useModalDialogA11y } from '../../hooks/useModalDialogA11y';
 import {
   Wrench,
   Play,
@@ -42,6 +43,11 @@ import {
 } from '../../../core/security/technicianScope';
 import { reconcileFieldClaim } from '../../../core/security/validationReconciliation';
 import ValidationStatusBadge from '../../components/common/ValidationStatusBadge';
+import {
+  buildTechnicianLookupIndex,
+  buildStockLookupIndex,
+  resolveStockItemByRef,
+} from '../../../domain/corrective/correctiveLookupIndex';
 import { SortieExterneService } from '../../../application/services/SortieExterneService';
 import {
   getLinkedWorkshopOrdersForIntervention,
@@ -94,9 +100,7 @@ export default function BonsTravailTab({
   const isTechUser = isTechnicianRole(user);
   const canExecuteBt = Boolean(user) && AuthorizationService.hasPermission(user, 'corrective.execute');
   const canValidateBt =
-    Boolean(user) &&
-    (AuthorizationService.hasPermission(user, 'corrective.manage') ||
-      AuthorizationService.hasPermission(user, 'validation.approve'));
+    Boolean(user) && AuthorizationService.hasPermission(user, 'corrective.manage');
   const storeReviewValidation = useGmaoStore((s) => s.handleReviewInterventionValidation);
   const storeMouvements = useGmaoStore((s) => s.mouvements);
   const storePreventiveExecutions = useGmaoStore((s) => s.preventiveExecutions);
@@ -126,6 +130,12 @@ export default function BonsTravailTab({
 
   // Quick ISO 14224 Coding Modal State (for direct coding on any BT)
   const [isoModalBt, setIsoModalBt] = useState<any | null>(null);
+  const isoDialogRef = useRef<HTMLDivElement>(null);
+  useModalDialogA11y({
+    open: Boolean(isoModalBt),
+    onClose: () => setIsoModalBt(null),
+    dialogRef: isoDialogRef,
+  });
   const [isoModalValue, setIsoModalValue] = useState<Iso14224CodingValue>({
     subsystem_code: '',
     failure_mode_code: '',
@@ -313,6 +323,7 @@ export default function BonsTravailTab({
           validation_note: reviewNote,
           validated_by_id: user?.id || user?.code || 'admin',
           validated_by_name: user?.name || 'Administrateur',
+          ...(user?.role ? { actorRole: user.role } : {}),
         },
         onAddMouvement
       );
@@ -348,20 +359,21 @@ export default function BonsTravailTab({
     setReviewModalBt(null);
   };
 
-  const resolveTechNom = (bt) => {
-    if (bt.technicien_matricule) {
-      const found = (technicians || []).find(
-        (t) => (t.id_technician || t.id) === bt.technicien_matricule
-      );
-      if (found) return found.nom;
-    }
-    return bt.intervenant || 'Non assigné';
-  };
+  const techLookupIndex = useMemo(
+    () => buildTechnicianLookupIndex(technicians),
+    [technicians]
+  );
+  const stockLookupIndex = useMemo(
+    () => buildStockLookupIndex(stockItems),
+    [stockItems]
+  );
 
-  const resolvePdrDisplay = (bt) => {
+  const resolveTechNom = (bt: any) => techLookupIndex.resolveDisplayName(bt, 'Non assigné');
+
+  const resolvePdrDisplay = (bt: any) => {
     const ref = bt.pdr_ref || bt.pdr;
     if (!ref) return null;
-    const item = (stockItems || []).find((s) => s.ref === ref || s.code_article === ref);
+    const item = resolveStockItemByRef(stockLookupIndex, ref);
     return {
       ref,
       designation: item ? (item.designation || item.nom) : (bt.pdr_designation || ref),
@@ -668,7 +680,7 @@ export default function BonsTravailTab({
     }
   };
 
-  const handleExportFilteredExcel = () => {
+  const handleExportFilteredExcel = async () => {
     try {
       const headers = [
         'N° BT (B)',
@@ -703,7 +715,7 @@ export default function BonsTravailTab({
         String((item as unknown as Record<string, unknown>).maintenance_action_code || ''),
       ]);
 
-      exportTypeBWorkbook({
+      await exportTypeBWorkbook({
         filename: `Bons_de_Travail_Export_${new Date().toISOString().split('T')[0]}.xlsx`,
         screenName: 'Bons de Travail (Correctif)',
         sheets: [
@@ -735,7 +747,7 @@ export default function BonsTravailTab({
             <span className="w-7 h-7 rounded-lg bg-blue-500/10 text-blue-700 flex items-center justify-center font-black text-[10px] border border-blue-200/60 shadow-2xs font-mono">
               BT
             </span>
-            <span className="font-bold text-blue-900 font-mono">{bt.num_bt}</span>
+            <span className="font-bold text-blue-900 font-mono tabular-nums">{bt.num_bt}</span>
           </div>
         ),
       },
@@ -1161,7 +1173,7 @@ export default function BonsTravailTab({
               )}
             </div>
           ) : (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 font-mono font-bold text-xs shadow-2xs">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 font-mono tabular-nums font-bold text-xs shadow-2xs">
               <CheckCircle className="w-3 h-3 text-emerald-600" />
               {bt.temps_intervention_calc || bt.temps_intervention || '00:00'}
             </span>
@@ -2030,15 +2042,15 @@ export default function BonsTravailTab({
       {/* Quick ISO 14224 Coding Modal (for any BT) */}
       {isoModalBt && (
         <div
+          ref={isoDialogRef}
+          tabIndex={-1}
           role="dialog"
           aria-modal="true"
+          aria-label={`Codification ISO 14224 — ${isoModalBt.num_bt || isoModalBt.id}`}
           data-testid="bt-quick-iso-modal"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
           onClick={(e) => {
             if (e.target === e.currentTarget) setIsoModalBt(null);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') setIsoModalBt(null);
           }}
         >
           <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col">
@@ -2059,6 +2071,7 @@ export default function BonsTravailTab({
               </div>
               <button
                 type="button"
+                aria-label="Fermer la codification ISO 14224"
                 onClick={() => setIsoModalBt(null)}
                 className="w-8 h-8 rounded-full border border-slate-200 bg-white hover:bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer"
               >

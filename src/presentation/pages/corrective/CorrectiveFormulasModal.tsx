@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Calculator,
   X,
@@ -7,18 +7,30 @@ import {
   Layers,
 } from 'lucide-react';
 import { useI18n } from '../../../i18n/I18nContext';
+import { useModalDialogA11y } from '../../hooks/useModalDialogA11y';
 
 export default function CorrectiveFormulasModal({ isOpen, onClose }) {
   const { t } = useI18n();
   const [activeTab, setActiveTab] = useState('time'); // 'time' | 'mttr' | 'pareto'
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useModalDialogA11y({
+    open: Boolean(isOpen),
+    onClose,
+    dialogRef,
+  });
 
   if (!isOpen) return null;
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
+      aria-label={t('corrective.formulas.title')}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200"
+      onClick={onClose}
     >
       <div
         className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200"

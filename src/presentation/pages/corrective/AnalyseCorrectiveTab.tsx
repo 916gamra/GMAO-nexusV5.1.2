@@ -670,7 +670,7 @@ export default function AnalyseCorrectiveTab({
     );
   };
 
-  const handleExportParetoExcel = () => {
+  const handleExportParetoExcel = async () => {
     try {
       const dimLabel =
         paretoDimension === 'COST'
@@ -700,7 +700,7 @@ export default function AnalyseCorrectiveTab({
           Zone_ABC: r.isPareto80 ? 'A (80%)' : 'B/C',
         }));
 
-      exportTypeBWorkbook({
+      await exportTypeBWorkbook({
         filename: `Pareto_3D_${paretoDimension}_GMAO_${new Date().toISOString().split('T')[0]}.xlsx`,
         screenName: `Analyse & Pareto 3D (${dimLabel})`,
         sheets: [
@@ -751,19 +751,19 @@ export default function AnalyseCorrectiveTab({
               <Activity className="w-5 h-5 text-emerald-600 shrink-0 group-hover:scale-110 transition-transform" />
             </div>
             <div className="flex items-baseline gap-1.5">
-              <span className="text-2xl sm:text-3xl font-black text-emerald-600 font-mono tracking-tight">
+              <span className="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400 font-mono tabular-nums tracking-tight">
                 {executiveKpis.availability}
               </span>
-              <span className="text-[11px] font-bold text-slate-400 font-mono">cible ≥ 95%</span>
+              <span className="text-[11px] font-bold text-slate-400 font-mono tabular-nums">cible ≥ 95%</span>
             </div>
             <div className="mt-2 text-[10.5px] text-slate-500 flex items-center gap-1 flex-wrap">
-              <span className="text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 font-mono">
+              <span className="text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 font-mono tabular-nums">
                 {activeMachinesForKpi.length} Machines actives
               </span>
             </div>
           </div>
           <div className="mt-2.5 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[10.5px]">
-            <span className="text-slate-400 font-medium">
+            <span className="text-slate-400 font-medium tabular-nums">
               Disponibilité Op. ({executiveKpis.workingDays}j) :
             </span>
             <span className={`font-mono font-bold ${executiveKpis.availabilityStatus.colorClass}`}>
@@ -780,16 +780,16 @@ export default function AnalyseCorrectiveTab({
               <span className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">
                 MTBF (Fiabilité)
               </span>
-              <TrendingUp className="w-5 h-5 text-blue-600 shrink-0 group-hover:scale-110 transition-transform" />
+              <TrendingUp className="w-5 h-5 text-blue-600 dark:text-blue-400 shrink-0 group-hover:scale-110 transition-transform" />
             </div>
             <div className="flex items-baseline gap-1.5">
-              <span className="text-2xl sm:text-3xl font-black text-blue-600 font-mono tracking-tight">
+              <span className="text-2xl sm:text-3xl font-black text-blue-600 dark:text-blue-400 font-mono tabular-nums tracking-tight">
                 {executiveKpis.mtbf}
               </span>
               <span className="text-[11px] font-bold text-slate-400 font-mono">/ panne</span>
             </div>
             <div className="mt-2 text-[10.5px] text-slate-500 flex items-center gap-1 flex-wrap">
-              <span className="text-blue-700 font-bold bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200 font-mono">
+              <span className="text-blue-700 font-bold bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200 font-mono tabular-nums">
                 Base {executiveKpis.scheduledHours}h ouvrées
               </span>
             </div>
@@ -810,16 +810,16 @@ export default function AnalyseCorrectiveTab({
               <span className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">
                 MTTR (Maintenabilité)
               </span>
-              <Clock className="w-5 h-5 text-amber-600 shrink-0 group-hover:scale-110 transition-transform" />
+              <Clock className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 group-hover:scale-110 transition-transform" />
             </div>
             <div className="flex items-baseline gap-1.5">
-              <span className="text-2xl sm:text-3xl font-black text-amber-600 font-mono tracking-tight">
+              <span className="text-2xl sm:text-3xl font-black text-amber-600 dark:text-amber-400 font-mono tabular-nums tracking-tight">
                 {executiveKpis.mttr}
               </span>
               <span className="text-[11px] font-bold text-slate-400 font-mono">/ dépannage</span>
             </div>
             <div className="mt-2 text-[10.5px] text-slate-500 flex items-center gap-1 flex-wrap">
-              <span className="text-amber-700 font-bold bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 font-mono">
+              <span className="text-amber-700 font-bold bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 font-mono tabular-nums">
                 {executiveKpis.closed} clôturés
               </span>
             </div>
@@ -840,15 +840,15 @@ export default function AnalyseCorrectiveTab({
               <span className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">
                 Stoppage & Arrêt
               </span>
-              <AlertOctagon className="w-5 h-5 text-rose-600 shrink-0 group-hover:scale-110 transition-transform" />
+              <AlertOctagon className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 group-hover:scale-110 transition-transform" />
             </div>
             <div className="flex items-baseline gap-1.5">
-              <span className="text-2xl sm:text-3xl font-black text-rose-600 font-mono tracking-tight">
+              <span className="text-2xl sm:text-3xl font-black text-rose-600 dark:text-rose-400 font-mono tabular-nums tracking-tight">
                 {executiveKpis.downtime}
               </span>
             </div>
             <div className="mt-2 text-[10.5px] text-slate-500 flex items-center gap-1 flex-wrap">
-              <span className="text-rose-700 font-bold bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200 font-mono">
+              <span className="text-rose-700 font-bold bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200 font-mono tabular-nums">
                 {executiveKpis.arret} arrêts usine
               </span>
             </div>
@@ -873,23 +873,23 @@ export default function AnalyseCorrectiveTab({
                 <span className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">
                   Coût Global TCO
                 </span>
-                <BarChart3 className="w-5 h-5 text-purple-600 shrink-0 group-hover:scale-110 transition-transform" />
+                <BarChart3 className="w-5 h-5 text-purple-600 dark:text-purple-400 shrink-0 group-hover:scale-110 transition-transform" />
               </div>
               <div className="flex items-baseline gap-1.5">
-                <span className="text-2xl sm:text-3xl font-black text-purple-600 font-mono tracking-tight">
+                <span className="text-2xl sm:text-3xl font-black text-purple-600 dark:text-purple-400 font-mono tabular-nums tracking-tight">
                   {executiveKpis.totalTco.toLocaleString()}
                 </span>
                 <span className="text-[11px] font-bold text-slate-400 font-mono">{symbol}</span>
               </div>
               <div className="mt-2 text-[10.5px] text-slate-500 flex items-center gap-1 flex-wrap">
-                <span className="text-purple-700 font-bold bg-purple-50 px-1.5 py-0.5 rounded border border-purple-200 font-mono">
+                <span className="text-purple-700 font-bold bg-purple-50 px-1.5 py-0.5 rounded border border-purple-200 font-mono tabular-nums">
                   Direct: {executiveKpis.directCost.toLocaleString()} {symbol}
                 </span>
               </div>
             </div>
             <div className="mt-2.5 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[10.5px]">
               <span className="text-slate-400 font-medium">PDR + MO + Atelier :</span>
-              <span className="font-mono font-bold text-purple-700">
+              <span className="font-mono tabular-nums font-bold text-purple-700">
                 {executiveKpis.total} BT
               </span>
             </div>
@@ -920,7 +920,7 @@ export default function AnalyseCorrectiveTab({
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-cyan-800 block">
               Pièces de Rechange (PDR)
             </span>
-            <span className="text-lg font-black font-mono text-cyan-950 block mt-0.5">
+            <span className="text-lg font-black font-mono tabular-nums text-cyan-950 block mt-0.5">
               {executiveKpis.pdrCost.toLocaleString()} {symbol}
             </span>
             <span className="text-[10px] text-cyan-700">Valorisation stock magasin</span>
@@ -929,7 +929,7 @@ export default function AnalyseCorrectiveTab({
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-800 block">
               Main-d&apos;Œuvre Interne
             </span>
-            <span className="text-lg font-black font-mono text-amber-950 block mt-0.5">
+            <span className="text-lg font-black font-mono tabular-nums text-amber-950 block mt-0.5">
               {executiveKpis.laborCost.toLocaleString()} {symbol}
             </span>
             <span className="text-[10px] text-amber-700">Heures ouvrées × taux horaire</span>
@@ -938,7 +938,7 @@ export default function AnalyseCorrectiveTab({
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-800 block">
               Atelier &amp; Sous-traitance
             </span>
-            <span className="text-lg font-black font-mono text-indigo-950 block mt-0.5">
+            <span className="text-lg font-black font-mono tabular-nums text-indigo-950 block mt-0.5">
               {executiveKpis.atelierCost.toLocaleString()} {symbol}
             </span>
             <span className="text-[10px] text-indigo-700">Bons externes &amp; bobinage</span>
@@ -947,10 +947,10 @@ export default function AnalyseCorrectiveTab({
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-rose-800 block">
               Perte d&apos;Arrêt Production
             </span>
-            <span className="text-lg font-black font-mono text-rose-950 block mt-0.5">
+            <span className="text-lg font-black font-mono tabular-nums text-rose-950 block mt-0.5">
               {executiveKpis.downtimeLossCost.toLocaleString()} {symbol}
             </span>
-            <span className="text-[10px] text-rose-700">
+            <span className="text-[10px] text-rose-700 tabular-nums">
               {executiveKpis.machinesWithDowntimeRateCount > 0
                 ? `${executiveKpis.machinesWithDowntimeRateCount} machine(s) tarifée(s)`
                 : `Taux arrêt machine non configuré (0 ${symbol})`}
@@ -1157,14 +1157,14 @@ export default function AnalyseCorrectiveTab({
                           </span>
                         )}
                       </span>
-                      <div className="flex items-center gap-2 font-mono text-[11px] shrink-0">
+                      <div className="flex items-center gap-2 font-mono tabular-nums text-[11px] shrink-0">
                         <span className="font-black text-slate-900">{primaryMetricText}</span>
                         <span className="text-slate-400">({item.percentage}%)</span>
                         <span className="font-bold text-rose-700">Cumul: {item.cumulativePercentage}%</span>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 text-[10px] font-mono text-slate-500 pl-5">
+                    <div className="flex items-center gap-2 text-[10px] font-mono tabular-nums text-slate-500 pl-5">
                       <span>{item.count} BT</span>
                       <span>•</span>
                       <span>Arrêt: {CorrectiveCalculationService.formatDurationHuman(item.downtimeMinutes)}</span>
@@ -1178,7 +1178,7 @@ export default function AnalyseCorrectiveTab({
                       )}
                     </div>
 
-                    <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden flex">
+                    <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden flex">
                       <div
                         className={`h-full rounded-full transition-all duration-500 ${
                           item.isPareto80 ? 'bg-gradient-to-r from-rose-500 to-amber-500' : 'bg-slate-400'
@@ -1246,14 +1246,14 @@ export default function AnalyseCorrectiveTab({
                           </span>
                         )}
                       </span>
-                      <div className="flex items-center gap-2 font-mono text-[11px] shrink-0">
+                      <div className="flex items-center gap-2 font-mono tabular-nums text-[11px] shrink-0">
                         <span className="font-black text-slate-900">{primaryMetricText}</span>
                         <span className="text-slate-400">({item.percentage}%)</span>
                         <span className="font-bold text-blue-700">Cumul: {item.cumulativePercentage}%</span>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 text-[10px] font-mono text-slate-500 pl-5">
+                    <div className="flex items-center gap-2 text-[10px] font-mono tabular-nums text-slate-500 pl-5">
                       <span>{item.count} BT</span>
                       <span>•</span>
                       <span>Arrêt: {CorrectiveCalculationService.formatDurationHuman(item.downtimeMinutes)}</span>
@@ -1267,7 +1267,7 @@ export default function AnalyseCorrectiveTab({
                       )}
                     </div>
 
-                    <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden flex">
+                    <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden flex">
                       <div
                         className={`h-full rounded-full transition-all duration-500 ${
                           item.isPareto80 ? 'bg-gradient-to-r from-blue-500 to-cyan-500' : 'bg-slate-400'
@@ -1368,7 +1368,7 @@ export default function AnalyseCorrectiveTab({
                         </span>
                       )}
                     </span>
-                    <div className="flex items-center gap-2 font-mono text-[11px] shrink-0">
+                    <div className="flex items-center gap-2 font-mono tabular-nums text-[11px] shrink-0">
                       <span className="font-black text-slate-900">{primaryMetricText}</span>
                       <span className="text-slate-400">({item.percentage}%)</span>
                       <span className="font-bold text-blue-700">
@@ -1377,7 +1377,7 @@ export default function AnalyseCorrectiveTab({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 text-[10px] font-mono text-slate-500 pl-5">
+                  <div className="flex items-center gap-2 text-[10px] font-mono tabular-nums text-slate-500 pl-5">
                     <span>{item.count} occurrence(s)</span>
                     <span>•</span>
                     <span>
@@ -1386,7 +1386,7 @@ export default function AnalyseCorrectiveTab({
                     </span>
                   </div>
 
-                  <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden flex">
+                  <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden flex">
                     <div
                       className={`h-full rounded-full transition-all duration-500 ${
                         item.isPareto80
@@ -1418,9 +1418,9 @@ export default function AnalyseCorrectiveTab({
               <div key={i} className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
                 <div className="flex justify-between items-center text-xs">
                   <span className="font-mono font-bold text-slate-800">Type {tp.type}</span>
-                  <span className="font-bold text-purple-700">{tp.percentage}%</span>
+                  <span className="font-bold font-mono tabular-nums text-purple-700">{tp.percentage}%</span>
                 </div>
-                <div className="text-[11px] text-slate-400 font-mono">{tp.count} interventions</div>
+                <div className="text-[11px] text-slate-400 font-mono tabular-nums">{tp.count} interventions</div>
               </div>
             ))}
           </div>
@@ -1438,7 +1438,7 @@ export default function AnalyseCorrectiveTab({
                 Performance, MTTR &amp; Charge par Intervenant (Col D)
               </h3>
             </div>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
               {techBreakdown.length} intervenant(s)
             </span>
           </div>
@@ -1451,19 +1451,19 @@ export default function AnalyseCorrectiveTab({
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="font-bold text-slate-900 text-xs truncate">{tech.tech}</div>
-                  <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-600">
+                  <span className="text-[10px] font-mono tabular-nums font-bold px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-600">
                     {tech.percentage}% vol.
                   </span>
                 </div>
                 <div className="flex items-baseline justify-between gap-2">
-                  <div className="text-lg font-black font-mono text-emerald-700">
+                  <div className="text-lg font-black font-mono tabular-nums text-emerald-700">
                     {tech.count} <span className="text-[10px] font-semibold text-slate-500">BT ({tech.closedCount} clôt.)</span>
                   </div>
-                  <span className="text-[10.5px] font-mono font-bold text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
+                  <span className="text-[10.5px] font-mono tabular-nums font-bold text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
                     MTTR: {tech.mttrFormatted}
                   </span>
                 </div>
-                <div className="flex items-center justify-between text-[10px] text-slate-500 font-mono pt-1 border-t border-slate-200/70">
+                <div className="flex items-center justify-between text-[10px] text-slate-500 font-mono tabular-nums pt-1 border-t border-slate-200/70">
                   <span>En cours: {tech.activeBtCount} BT</span>
                   <span
                     className={`font-bold ${
@@ -1607,7 +1607,7 @@ export default function AnalyseCorrectiveTab({
                     Cible : <span className="text-amber-800">{rec.targetLabel}</span>
                   </p>
 
-                  <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-mono">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-mono tabular-nums">
                     {rec.empiricalMtbfDays !== null ? (
                       <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-800 border border-slate-200 font-bold">
                         MTBF : {rec.empiricalMtbfDays} j

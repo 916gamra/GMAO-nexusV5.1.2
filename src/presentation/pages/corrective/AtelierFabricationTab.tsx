@@ -297,7 +297,7 @@ export const AtelierFabricationTab: React.FC<AtelierFabricationTabProps> = ({
     setCurrentPage(1);
   };
 
-  const handleExportFilteredExcel = () => {
+  const handleExportFilteredExcel = async () => {
     try {
       const headers = [
         'Code Bon (A)',
@@ -326,7 +326,7 @@ export const AtelierFabricationTab: React.FC<AtelierFabricationTabProps> = ({
         WORKSHOP_STATUS_LABELS[item.statut] || item.statut || '',
       ]);
 
-      exportTypeBWorkbook({
+      await exportTypeBWorkbook({
         filename: `Atelier_Mecanique_BR_RECT_${new Date().toISOString().split('T')[0]}.xlsx`,
         screenName: 'Atelier Fabrication Mécanique (BR / RECT)',
         sheets: [
@@ -441,7 +441,7 @@ export const AtelierFabricationTab: React.FC<AtelierFabricationTabProps> = ({
               >
                 {isRect ? 'RECT' : 'BR'}
               </span>
-              <span className="font-bold text-slate-900 font-mono">{ord.code_bon}</span>
+              <span className="font-bold text-slate-900 font-mono tabular-nums">{ord.code_bon}</span>
             </div>
           );
         },
@@ -521,7 +521,7 @@ export const AtelierFabricationTab: React.FC<AtelierFabricationTabProps> = ({
         render: (ord: IWorkshopOrder) => (
           <div className="max-w-xs">
             <div className="font-semibold text-slate-900 flex items-center gap-1.5 flex-wrap">
-              <span className="inline-flex items-center px-1.5 py-0.5 bg-amber-50 text-amber-900 border border-amber-200 rounded font-mono text-[10px] font-black shrink-0">
+              <span className="inline-flex items-center px-1.5 py-0.5 bg-amber-50 text-amber-900 border border-amber-200 rounded font-mono tabular-nums text-[10px] font-black shrink-0">
                 Qté: {ord.quantite}
               </span>
               <span className="truncate" title={ord.description_travaux}>
@@ -556,7 +556,7 @@ export const AtelierFabricationTab: React.FC<AtelierFabricationTabProps> = ({
                   {ord.emetteur_name ? ` · ${ord.emetteur_name}` : ''}
                 </span>
               </div>
-              <div className="text-[10px] font-mono text-slate-400 mt-0.5">
+              <div className="text-[10px] font-mono tabular-nums text-slate-400 mt-0.5">
                 Émis le {dateEmissionShort}
               </div>
             </div>
@@ -688,7 +688,7 @@ export const AtelierFabricationTab: React.FC<AtelierFabricationTabProps> = ({
                 <span className="text-xs font-black uppercase tracking-wider text-slate-900">
                   {t('common.filters.title', 'Filtres & Recherche')}
                 </span>
-                <span className="bg-amber-50 text-amber-800 px-3 py-1 rounded-lg text-xs font-bold border border-amber-200/70 shadow-2xs">
+                <span className="bg-amber-50 text-amber-800 px-3 py-1 rounded-lg text-xs font-bold tabular-nums border border-amber-200/70 shadow-2xs">
                   {filteredOrders.length} Bon{filteredOrders.length > 1 ? 's' : ''} affiché
                   {filteredOrders.length > 1 ? 's' : ''} / {workshopOrders.length}
                 </span>
@@ -817,7 +817,7 @@ export const AtelierFabricationTab: React.FC<AtelierFabricationTabProps> = ({
                 )}
                 <span>{preset.label}</span>
                 <span
-                  className={`px-1.5 py-0.2 rounded text-[10px] font-mono font-bold ${
+                  className={`px-1.5 py-0.2 rounded text-[10px] font-mono tabular-nums font-bold ${
                     isActive
                       ? 'bg-white/20 text-white'
                       : 'bg-white text-slate-600 border border-slate-200/60'

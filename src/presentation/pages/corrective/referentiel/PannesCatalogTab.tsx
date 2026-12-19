@@ -1,5 +1,6 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import GmaoIndustrialDataGrid from '../../../components/common/GmaoIndustrialDataGrid';
+import { useModalDialogA11y } from '../../../hooks/useModalDialogA11y';
 import { useI18n } from '../../../../i18n/I18nContext';
 import {
   ShieldAlert,
@@ -45,6 +46,25 @@ export default function PannesCatalogTab({
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingPanne, setEditingPanne] = useState<any>(null);
   const [panneToDelete, setPanneToDelete] = useState<any>(null);
+  const addDialogRef = useRef<HTMLDivElement | null>(null);
+  const editDialogRef = useRef<HTMLDivElement | null>(null);
+  const deleteDialogRef = useRef<HTMLDivElement | null>(null);
+
+  useModalDialogA11y({
+    open: isAddModalOpen,
+    onClose: () => setIsAddModalOpen(false),
+    dialogRef: addDialogRef,
+  });
+  useModalDialogA11y({
+    open: Boolean(editingPanne),
+    onClose: () => setEditingPanne(null),
+    dialogRef: editDialogRef,
+  });
+  useModalDialogA11y({
+    open: Boolean(panneToDelete),
+    onClose: () => setPanneToDelete(null),
+    dialogRef: deleteDialogRef,
+  });
 
   // Form fields
   const [formCategory, setFormCategory] = useState('E');
@@ -478,8 +498,20 @@ export default function PannesCatalogTab({
 
       {/* 6. MODAL: AJOUTER UNE PANNE */}
       {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Nouvelle Anomalie / Panne"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsAddModalOpen(false);
+          }}
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+        >
+          <div
+            ref={addDialogRef}
+            tabIndex={-1}
+            className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4 focus:outline-hidden"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center">
@@ -487,13 +519,14 @@ export default function PannesCatalogTab({
                 </div>
                 <div>
                   <h3 className="text-sm font-black text-slate-900">Nouvelle Anomalie / Panne</h3>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-[11px] text-slate-400 tabular-nums">
                     Ajout au référentiel des {totalPannesCount || filteredPannes.length} pannes
                   </p>
                 </div>
               </div>
               <button
                 type="button"
+                aria-label="Fermer"
                 onClick={() => setIsAddModalOpen(false)}
                 className="w-7 h-7 rounded-full hover:bg-slate-100 text-slate-400 flex items-center justify-center cursor-pointer"
               >
@@ -555,8 +588,20 @@ export default function PannesCatalogTab({
 
       {/* 7. MODAL: MODIFIER UNE PANNE */}
       {editingPanne && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Modifier l'Anomalie"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setEditingPanne(null);
+          }}
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+        >
+          <div
+            ref={editDialogRef}
+            tabIndex={-1}
+            className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4 focus:outline-hidden"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-blue-100 text-blue-800 flex items-center justify-center">
@@ -569,6 +614,7 @@ export default function PannesCatalogTab({
               </div>
               <button
                 type="button"
+                aria-label="Fermer"
                 onClick={() => setEditingPanne(null)}
                 className="w-7 h-7 rounded-full hover:bg-slate-100 text-slate-400 flex items-center justify-center cursor-pointer"
               >
@@ -611,8 +657,20 @@ export default function PannesCatalogTab({
 
       {/* 8. MODAL: CONFIRMATION SUPPRESSION PANNE */}
       {panneToDelete && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-sm w-full p-6 text-center space-y-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Supprimer l'anomalie"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPanneToDelete(null);
+          }}
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+        >
+          <div
+            ref={deleteDialogRef}
+            tabIndex={-1}
+            className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-sm w-full p-6 text-center space-y-4 focus:outline-hidden"
+          >
             <div className="w-12 h-12 bg-rose-50 text-rose-600 rounded-2xl flex items-center justify-center mx-auto border border-rose-200">
               <Trash2 className="w-6 h-6" />
             </div>

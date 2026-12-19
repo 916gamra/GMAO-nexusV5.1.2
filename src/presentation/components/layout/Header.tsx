@@ -791,12 +791,16 @@ export default function Header({
                       preventiveTasks: st.preventiveTasks,
                     });
                   }}
-                  className="h-8 inline-flex items-center gap-1.5 px-2.5 rounded-full text-[11px] font-extrabold bg-blue-600 hover:bg-blue-700 text-white border border-blue-500 shadow-xs transition cursor-pointer shrink-0"
+                  className={`h-8 inline-flex items-center gap-1.5 ${
+                    isInlineTabsActive ? 'px-2 2xl:px-2.5' : 'px-2.5'
+                  } rounded-full text-[11px] font-extrabold bg-blue-600 hover:bg-blue-700 text-white border border-blue-500 shadow-xs transition cursor-pointer shrink-0 focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:outline-hidden`}
                   title="Ouvrir GMAO Field Ledger Mobile (One UI 8.5) synchronisé avec votre session Solo Expert"
                   aria-label="Ouvrir Field Ledger Mobile (One UI)"
                 >
                   <Smartphone size={13} className="shrink-0" aria-hidden="true" />
-                  <span className="tracking-tight">Field Ledger</span>
+                  <span className={`${isInlineTabsActive ? 'hidden 2xl:inline' : 'inline'} tracking-tight`}>
+                    Field Ledger
+                  </span>
                 </button>
               )}
             </>

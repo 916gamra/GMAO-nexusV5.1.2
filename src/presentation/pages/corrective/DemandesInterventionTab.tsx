@@ -51,6 +51,7 @@ import DemandesInterventionModals, {
   type DemandesNewFormState,
 } from './components/DemandesInterventionModals';
 import { Iso14224CodeBadges } from './components/Iso14224CodingBar';
+import { isTechnicianArchived } from '../../../domain/corrective/correctiveLookupIndex';
 
 export default function DemandesInterventionTab({
   interventions = [],
@@ -185,15 +186,10 @@ export default function DemandesInterventionTab({
     const list = [];
     const seen = new Set();
 
-    const isArchivedTech = (t) =>
-      t?.is_active === false ||
-      t?.actif === false ||
-      String(t?.statut || t?.status || '').toUpperCase().startsWith('ARCHIV');
-
     // 1. Add real registered active technicians from userSub (SSOT)
     if (Array.isArray(technicians) && technicians.length > 0) {
       technicians.forEach((t) => {
-        if (typeof t === 'object' && t !== null && isArchivedTech(t)) return;
+        if (typeof t === 'object' && t !== null && isTechnicianArchived(t)) return;
         const nom = t.nom || t.name || String(t);
         if (nom && !seen.has(nom.toLowerCase())) {
           seen.add(nom.toLowerCase());
@@ -210,7 +206,7 @@ export default function DemandesInterventionTab({
     // 2. Add fallback intervenants if present (excluding archived entries)
     if (Array.isArray(intervenants)) {
       intervenants.forEach((i) => {
-        if (typeof i === 'object' && i !== null && isArchivedTech(i)) return;
+        if (typeof i === 'object' && i !== null && isTechnicianArchived(i)) return;
         const nom = i.nom || i.name || String(i);
         if (nom && !seen.has(nom.toLowerCase())) {
           seen.add(nom.toLowerCase());
@@ -663,7 +659,7 @@ export default function DemandesInterventionTab({
     setCurrentPage(1);
   };
 
-  const handleExportFilteredExcel = () => {
+  const handleExportFilteredExcel = async () => {
     try {
       const headers = [
         'ID',
@@ -694,7 +690,7 @@ export default function DemandesInterventionTab({
         item.intervenant || '',
       ]);
 
-      exportTypeBWorkbook({
+      await exportTypeBWorkbook({
         filename: `Demandes_Intervention_Export_${new Date().toISOString().split('T')[0]}.xlsx`,
         screenName: 'Demandes d’Intervention (DI)',
         sheets: [
@@ -930,7 +926,7 @@ export default function DemandesInterventionTab({
         icon: Clock,
         sortable: true,
         render: (di) => (
-          <div className="font-mono whitespace-nowrap">
+          <div className="font-mono tabular-nums whitespace-nowrap">
             <div className="font-semibold text-slate-800">{di.date_demande || di.date || '—'}</div>
             <div className="text-[10.5px] text-slate-400">{di.heure_demande || di.heure || '—'}</div>
           </div>
@@ -1136,7 +1132,7 @@ export default function DemandesInterventionTab({
               </span>
             )
           ) : (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-900 font-mono font-bold text-xs shadow-2xs">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-900 font-mono tabular-nums font-bold text-xs shadow-2xs">
               <Check className="w-3 h-3 text-indigo-600" />
               {di.num_bt || 'BT-OK'}
             </span>

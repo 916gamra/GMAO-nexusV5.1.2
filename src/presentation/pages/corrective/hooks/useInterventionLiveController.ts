@@ -254,8 +254,7 @@ export function useInterventionLiveController({
   const canManageCorrective =
     Boolean(user) &&
     !isReadOnlyUser &&
-    (AuthorizationService.hasPermission(user, 'corrective.manage') ||
-      AuthorizationService.hasPermission(user, 'validation.approve'));
+    AuthorizationService.hasPermission(user, 'corrective.manage');
   const canCreateNeed =
     Boolean(user) &&
     !isReadOnlyUser &&

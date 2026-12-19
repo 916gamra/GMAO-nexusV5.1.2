@@ -48,8 +48,15 @@ import {
 import { AuthorizationService } from '../../../core/security/AuthorizationService';
 import { useCurrency } from '../../../utils/currencyService';
 import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
+import { useModalDialogA11y } from '../../hooks/useModalDialogA11y';
 import InterventionReportModal, { hasTechnicalReport } from './components/InterventionReportModal';
 import { Iso14224CodeBadges } from './components/Iso14224CodingBar';
+import {
+  buildTechnicianLookupIndex,
+  buildStockLookupIndex,
+  buildMachineLookupIndex,
+  resolveStockItemByRef,
+} from '../../../domain/corrective/correctiveLookupIndex';
 
 export default function ClotureRapportsTab({
   interventions = [],
@@ -98,24 +105,27 @@ export default function ClotureRapportsTab({
     return (interventions || []).filter((item) => matchesTechnicianRecord(item, user, technicians));
   }, [interventions, isTechUser, user, technicians]);
 
-  const resolveTechNom = (item) => {
-    if (item.technicien_matricule) {
-      const found = (technicians || []).find(
-        (t) => (t.id_technician || t.id) === item.technicien_matricule
-      );
-      if (found) return found.nom;
-    }
-    return item.intervenant || 'Non assigné';
-  };
+  // O(1) Relational Lookup Maps
+  const techLookupIndex = useMemo(
+    () => buildTechnicianLookupIndex(technicians),
+    [technicians]
+  );
+  const stockMap = useMemo(() => buildStockLookupIndex(stockItems), [stockItems]);
+  const machineMap = useMemo(
+    () => buildMachineLookupIndex(registeredMachines),
+    [registeredMachines]
+  );
 
-  const resolvePdrDisplay = (item) => {
+  const resolveTechNom = (item: any) => techLookupIndex.resolveDisplayName(item, 'Non assigné');
+
+  const resolvePdrDisplay = (item: any) => {
     if (Array.isArray(item.pieces_utilisees) && item.pieces_utilisees.length > 0) {
       const first = item.pieces_utilisees[0];
       const firstRef = first.ref || first.code || first.nom || 'PDR';
       const firstQty = Number(first.quantite || 1);
       const extraCount = item.pieces_utilisees.length - 1;
       const summaryLabel = item.pieces_utilisees
-        .map((p) => {
+        .map((p: any) => {
           const r = p.ref || p.code || '';
           const d = p.designation || p.nom || r;
           const q = Number(p.quantite || 1);
@@ -129,7 +139,7 @@ export default function ClotureRapportsTab({
     }
     const ref = item.pdr_ref || item.pdr;
     if (!ref) return null;
-    const stockFound = (stockItems || []).find((s) => s.ref === ref || s.code_article === ref);
+    const stockFound = resolveStockItemByRef(stockMap, ref);
     return {
       ref,
       designation: stockFound ? (stockFound.designation || stockFound.nom) : (item.pdr_designation || ref),
@@ -140,7 +150,13 @@ export default function ClotureRapportsTab({
   const [selectedTech, setSelectedTech] = useState('ALL');
   const [selectedTypePanne, setSelectedTypePanne] = useState('ALL');
   const [selectedStatus, setSelectedStatus] = useState('ALL'); // 'ALL', 'CLOTURE', 'ARRET', 'PDR'
-  const [previewItem, setPreviewItem] = useState(null);
+  const [previewItem, setPreviewItem] = useState<any>(null);
+  const previewDialogRef = useRef<HTMLDivElement>(null);
+  useModalDialogA11y({
+    open: Boolean(previewItem),
+    onClose: () => setPreviewItem(null),
+    dialogRef: previewDialogRef,
+  });
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [reportTargetItem, setReportTargetItem] = useState<any | null>(null);
 
@@ -172,33 +188,14 @@ export default function ClotureRapportsTab({
   const sortMenuRef = useRef(null);
 
   useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (sortMenuRef.current && !sortMenuRef.current.contains(e.target)) {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (sortMenuRef.current && !(sortMenuRef.current as HTMLElement).contains(e.target as Node)) {
         setShowSortMenu(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
-
-  // O(1) Relational Lookup Maps
-  const stockMap = useMemo(() => {
-    const map = new Map();
-    (stockItems || []).forEach((s) => {
-      const ref = s.ref || s.code_article;
-      if (ref) map.set(String(ref).trim().toUpperCase(), s);
-    });
-    return map;
-  }, [stockItems]);
-
-  const machineMap = useMemo(() => {
-    const map = new Map();
-    (registeredMachines || []).forEach((m) => {
-      const id = m.id_machine_registered || m.id;
-      if (id) map.set(String(id).trim().toUpperCase(), m);
-    });
-    return map;
-  }, [registeredMachines]);
 
   // Machine options
   const machines = useMemo(() => {
@@ -446,7 +443,7 @@ export default function ClotureRapportsTab({
     setCurrentPage(1);
   };
 
-  const handleExportFilteredExcel = () => {
+  const handleExportFilteredExcel = async () => {
     try {
       const headers = [
         'N° BT (B)',
@@ -500,7 +497,7 @@ export default function ClotureRapportsTab({
         ];
       });
 
-      exportTypeBWorkbook({
+      await exportTypeBWorkbook({
         filename: `Rapport_Correctif_${new Date().toISOString().split('T')[0]}.xlsx`,
         screenName: 'Clôture & Rapports Correctifs',
         sheets: [
@@ -532,7 +529,7 @@ export default function ClotureRapportsTab({
             <span className="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-700 flex items-center justify-center font-black text-[10px] border border-emerald-200/60 shadow-2xs font-mono">
               BT
             </span>
-            <span className="font-bold text-emerald-900 font-mono">
+            <span className="font-bold text-emerald-900 font-mono tabular-nums">
               {item.num_bt || `BT-${String(item.id || 'OK').slice(-4)}`}
             </span>
           </div>
@@ -570,7 +567,7 @@ export default function ClotureRapportsTab({
         icon: Calendar,
         sortable: true,
         render: (item) => (
-          <span className="font-semibold text-slate-800 font-mono whitespace-nowrap">
+          <span className="font-semibold text-slate-800 font-mono tabular-nums whitespace-nowrap">
             {item.date_demande || item.demande_date || item.date || '—'}
           </span>
         ),
@@ -582,7 +579,7 @@ export default function ClotureRapportsTab({
         icon: Clock,
         sortable: true,
         render: (item) => (
-          <div className="flex items-center gap-1.5 font-mono font-bold text-emerald-700 whitespace-nowrap">
+          <div className="flex items-center gap-1.5 font-mono tabular-nums font-bold text-emerald-700 whitespace-nowrap">
             <Clock className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
             <span>{item.temps_intervention_calc || item.temps_intervention || '00:00'}</span>
           </div>
@@ -926,7 +923,7 @@ export default function ClotureRapportsTab({
                 <span className="text-xs font-black uppercase tracking-wider text-slate-900">
                   {t('common.filters.title')}
                 </span>
-                <span className="bg-amber-50 text-amber-800 px-3 py-1 rounded-lg text-xs font-bold border border-amber-200/70 shadow-2xs">
+                <span className="bg-amber-50 text-amber-800 px-3 py-1 rounded-lg text-xs font-bold tabular-nums border border-amber-200/70 shadow-2xs">
                   {filteredInterventions.length} rapport{filteredInterventions.length > 1 ? 's' : ''} affiché{filteredInterventions.length > 1 ? 's' : ''} / {scopedInterventions.length}
                 </span>
               </div>
@@ -1076,7 +1073,7 @@ export default function ClotureRapportsTab({
                 )}
                 <span>{preset.label}</span>
                 <span
-                  className={`px-1.5 py-0.2 rounded text-[10px] font-mono font-bold ${
+                  className={`px-1.5 py-0.2 rounded text-[10px] font-mono tabular-nums font-bold ${
                     isActive ? 'bg-white/20 text-white' : 'bg-white text-slate-600 border border-slate-200/60'
                   }`}
                 >
@@ -1562,9 +1559,13 @@ export default function ClotureRapportsTab({
       {/* Technical Report Preview Modal */}
       {previewItem && (
         <div
+          ref={previewDialogRef}
+          tabIndex={-1}
           role="dialog"
           aria-modal="true"
+          aria-label="Fiche Technique de Rapport d'Intervention"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200"
+          onClick={() => setPreviewItem(null)}
         >
           <div
             className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200"
@@ -1577,7 +1578,7 @@ export default function ClotureRapportsTab({
                 </div>
                 <div>
                   <h3 className="text-base font-black text-slate-900 tracking-tight">
-                    Fiche Technique de Rapport d'Intervention
+                    Fiche Technique de Rapport d&apos;Intervention
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
                     Bon de Travail : <b>{previewItem.num_bt || `BT-${String(previewItem.id || '').slice(-4) || 'N/A'}`}</b> • Machine : <b>{previewItem.code_machine}</b>
@@ -1585,6 +1586,8 @@ export default function ClotureRapportsTab({
                 </div>
               </div>
               <button
+                type="button"
+                aria-label="Fermer l'aperçu du rapport"
                 onClick={() => setPreviewItem(null)}
                 className="w-8 h-8 rounded-full border border-slate-200 bg-white hover:bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer shadow-2xs"
               >
@@ -1746,7 +1749,7 @@ export default function ClotureRapportsTab({
                       </div>
                       <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-cyan-100/60">
                         <span>État de la pièce : <b>{previewItem.etat_piece || 'Neuve'}</b></span>
-                        {stockDispo !== null && (
+                        {workspaceProfile.moduleVisibility.showStockInventory && stockDispo !== null && (
                           <span className="font-mono font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
                             Stock Actuel en Magasin: {stockDispo}
                           </span>

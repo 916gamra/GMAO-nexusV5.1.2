@@ -1,5 +1,6 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import GmaoIndustrialDataGrid from '../../../components/common/GmaoIndustrialDataGrid';
+import { useModalDialogA11y } from '../../../hooks/useModalDialogA11y';
 import { useI18n } from '../../../../i18n/I18nContext';
 import {
   Users,
@@ -52,6 +53,25 @@ export default function EquipeIntervenantsTab({
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingTech, setEditingTech] = useState<any>(null);
   const [techToDelete, setTechToDelete] = useState<any>(null);
+  const addDialogRef = useRef<HTMLDivElement | null>(null);
+  const editDialogRef = useRef<HTMLDivElement | null>(null);
+  const deleteDialogRef = useRef<HTMLDivElement | null>(null);
+
+  useModalDialogA11y({
+    open: isAddModalOpen,
+    onClose: () => setIsAddModalOpen(false),
+    dialogRef: addDialogRef,
+  });
+  useModalDialogA11y({
+    open: Boolean(editingTech),
+    onClose: () => setEditingTech(null),
+    dialogRef: editDialogRef,
+  });
+  useModalDialogA11y({
+    open: Boolean(techToDelete),
+    onClose: () => setTechToDelete(null),
+    dialogRef: deleteDialogRef,
+  });
 
   // Form State
   const [formId, setFormId] = useState('');
@@ -578,8 +598,20 @@ export default function EquipeIntervenantsTab({
 
       {/* 6. MODAL: NOUVEAU TECHNICIEN */}
       {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Nouveau Technicien Habilité"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsAddModalOpen(false);
+          }}
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+        >
+          <div
+            ref={addDialogRef}
+            tabIndex={-1}
+            className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4 focus:outline-hidden"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-purple-100 text-purple-800 flex items-center justify-center">
@@ -592,6 +624,7 @@ export default function EquipeIntervenantsTab({
               </div>
               <button
                 type="button"
+                aria-label="Fermer"
                 onClick={() => setIsAddModalOpen(false)}
                 className="w-7 h-7 rounded-full hover:bg-slate-100 text-slate-400 flex items-center justify-center cursor-pointer"
               >
@@ -677,7 +710,7 @@ export default function EquipeIntervenantsTab({
                     step={30}
                     value={formCapacityMin}
                     onChange={(e) => setFormCapacityMin(Math.max(60, Number(e.target.value) || 480))}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold text-slate-900"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono tabular-nums font-bold text-slate-900"
                   />
                 </div>
               </div>
@@ -725,8 +758,20 @@ export default function EquipeIntervenantsTab({
 
       {/* 7. MODAL: MODIFIER TECHNICIEN */}
       {editingTech && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Modifier le Technicien"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setEditingTech(null);
+          }}
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+        >
+          <div
+            ref={editDialogRef}
+            tabIndex={-1}
+            className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4 focus:outline-hidden"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-blue-100 text-blue-800 flex items-center justify-center">
@@ -734,11 +779,12 @@ export default function EquipeIntervenantsTab({
                 </div>
                 <div>
                   <h3 className="text-sm font-black text-slate-900">Modifier le Technicien</h3>
-                  <p className="text-[11px] text-slate-400">ID : {formId}</p>
+                  <p className="text-[11px] text-slate-400 font-mono tabular-nums">ID : {formId}</p>
                 </div>
               </div>
               <button
                 type="button"
+                aria-label="Fermer"
                 onClick={() => setEditingTech(null)}
                 className="w-7 h-7 rounded-full hover:bg-slate-100 text-slate-400 flex items-center justify-center cursor-pointer"
               >
@@ -810,7 +856,7 @@ export default function EquipeIntervenantsTab({
                     step={30}
                     value={formCapacityMin}
                     onChange={(e) => setFormCapacityMin(Math.max(60, Number(e.target.value) || 480))}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold text-slate-900"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono tabular-nums font-bold text-slate-900"
                   />
                 </div>
               </div>
@@ -858,8 +904,20 @@ export default function EquipeIntervenantsTab({
 
       {/* 8. MODAL: CONFIRMATION SUPPRESSION TECHNICIEN */}
       {techToDelete && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-sm w-full p-6 text-center space-y-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Supprimer le technicien"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setTechToDelete(null);
+          }}
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+        >
+          <div
+            ref={deleteDialogRef}
+            tabIndex={-1}
+            className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-sm w-full p-6 text-center space-y-4 focus:outline-hidden"
+          >
             <div className="w-12 h-12 bg-rose-50 text-rose-600 rounded-2xl flex items-center justify-center mx-auto border border-rose-200">
               <Trash2 className="w-6 h-6" />
             </div>

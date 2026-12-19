@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { lazy, Suspense, useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Wrench,
@@ -9,15 +9,9 @@ import {
   RefreshCw,
   FileSpreadsheet,
   Hammer,
+  Package,
 } from 'lucide-react';
 import DemandesInterventionTab from './DemandesInterventionTab';
-import BonsTravailTab from './BonsTravailTab';
-import InterventionLiveTab from './InterventionLiveTab';
-import ClotureRapportsTab from './ClotureRapportsTab';
-import AnalyseCorrectiveTab from './AnalyseCorrectiveTab';
-import AtelierFabricationTab from './AtelierFabricationTab';
-import BesoinsMainCouranteTab from './BesoinsMainCouranteTab';
-import CorrectiveFormulasModal from './CorrectiveFormulasModal';
 import LiveStoppedMachinesBoard from './components/LiveStoppedMachinesBoard';
 import Action3DButton from '../../components/common/Action3DButton';
 import FormulasModalButton from '../../components/common/FormulasModalButton';
@@ -37,9 +31,76 @@ import { STORAGE_KEYS } from '../../../infrastructure/persistence/storageKeys';
 import { confirmAction } from '../../../utils/confirmAction';
 import { isWorkshopOrderActive } from '../../../domain/corrective/workshopOrderService';
 import { isNeedRequestActive } from '../../../domain/corrective/needRequestService';
-import { Package } from 'lucide-react';
 import { exportTypeBWorkbook } from '../../../utils/safeExcelExport';
 import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
+import { computeCorrectiveTabBadges } from '../../../domain/corrective/correctiveLookupIndex';
+
+const BonsTravailTab = lazy(() => import('./BonsTravailTab'));
+const InterventionLiveTab = lazy(() => import('./InterventionLiveTab'));
+const ClotureRapportsTab = lazy(() => import('./ClotureRapportsTab'));
+const AnalyseCorrectiveTab = lazy(() => import('./AnalyseCorrectiveTab'));
+const AtelierFabricationTab = lazy(() => import('./AtelierFabricationTab'));
+const BesoinsMainCouranteTab = lazy(() => import('./BesoinsMainCouranteTab'));
+const CorrectiveFormulasModal = lazy(() => import('./CorrectiveFormulasModal'));
+
+function CorrectiveSubTabSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="bg-white dark:bg-zinc-900/90 rounded-2xl border border-slate-200/90 dark:border-zinc-800 p-8 shadow-xs animate-pulse space-y-4"
+    >
+      <div className="flex items-center justify-between gap-4">
+        <div className="h-5 w-52 rounded-lg bg-slate-200/80 dark:bg-zinc-800" />
+        <div className="h-8 w-32 rounded-xl bg-slate-100 dark:bg-zinc-800/80" />
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="h-20 rounded-xl bg-slate-100/90 dark:bg-zinc-800/60" />
+        <div className="h-20 rounded-xl bg-slate-100/90 dark:bg-zinc-800/60" />
+        <div className="h-20 rounded-xl bg-slate-100/90 dark:bg-zinc-800/60" />
+      </div>
+      <div className="h-44 rounded-xl bg-slate-100/70 dark:bg-zinc-800/40" />
+    </div>
+  );
+}
+
+export interface CorrectiveViewProps {
+  subTab?: string;
+  onSubTabChange?: (tabId: string) => void;
+  interventions?: any[];
+  activeLiveId?: string | number | null;
+  setActiveLiveId?: (id: string | number | null) => void;
+  kpis?: Record<string, unknown>;
+  paretoAnomalies?: any[];
+  paretoMachines?: any[];
+  preventiveRecommendations?: any[];
+  onAddDemande?: (...args: any[]) => any;
+  onConvertToBt?: (...args: any[]) => any;
+  onStartLive?: (...args: any[]) => any;
+  onSubmitForValidation?: (...args: any[]) => any;
+  onReviewValidation?: (...args: any[]) => any;
+  onClotureIntervention?: (...args: any[]) => any;
+  onUpdateIntervention?: (...args: any[]) => any;
+  onDeleteIntervention?: (...args: any[]) => any;
+  onResetToSeed?: (...args: any[]) => any;
+  actionsByPanne?: Record<string, string[]>;
+  panneCategories?: Record<string, string[]>;
+  travauxAFaire?: string[];
+  intervenants?: any[];
+  getActionsForPanne?: (anomalie: string) => string[];
+  onAddActionForPanne?: (...args: any[]) => any;
+  onResetActionsToSeed?: () => any;
+  onForceSyncSeed?: () => any;
+  machines?: any[];
+  blueprints?: any[];
+  technicians?: any[];
+  stockItems?: any[];
+  warehouseItems?: any[];
+  onAddMouvement?: (...args: any[]) => any;
+  onAddPreventiveTask?: (...args: any[]) => any;
+  showToast?: (message: string, type?: string) => void;
+  onNavigateToTab?: (tabId: string) => void;
+}
 
 export default function CorrectiveView({
   subTab = 'corrective_di',
@@ -77,7 +138,7 @@ export default function CorrectiveView({
   onAddPreventiveTask,
   showToast,
   onNavigateToTab: _onNavigateToTab,
-}) {
+}: CorrectiveViewProps) {
   const { t } = useI18n();
   const { user } = useAuth();
   const workspaceProfile = useWorkspaceProfile();
@@ -109,23 +170,24 @@ export default function CorrectiveView({
     }
   }, [subTab]);
 
-  const handleTabChange = (tabId) => {
+  const handleTabChange = (tabId: string) => {
     setActiveTab(tabId);
     if (typeof onSubTabChange === 'function') {
       onSubTabChange(tabId);
     }
   };
 
-  const handleAddDemandeWithPreset = (preset) => {
+  const handleAddDemandeWithPreset = (preset: any) => {
     setDiPresetData(preset);
     handleTabChange('corrective_di');
     setTriggerCreateDiModal(true);
   };
 
   // Badge counts (scoped to technician for BTs & closed reports when role is TECHNICIEN)
-  const techScopedInterventions = isTechUser
-    ? interventions.filter((i) => matchesTechnicianRecord(i, user, technicians))
-    : interventions;
+  const techScopedInterventions = useMemo(() => {
+    if (!isTechUser) return interventions;
+    return interventions.filter((i) => matchesTechnicianRecord(i, user, technicians));
+  }, [interventions, isTechUser, user, technicians]);
 
   const canCreateDi = Boolean(user) && AuthorizationService.hasPermission(user, 'corrective.execute');
   const canManageCorrective = Boolean(user) && AuthorizationService.hasPermission(user, 'corrective.manage');
@@ -135,7 +197,7 @@ export default function CorrectiveView({
     (demoFlag === true || demoFlag === 'true') && startMode !== 'empty';
 
   // Quick export all corrective interventions to Excel (.xlsx)
-  const handleExportAllCorrective = () => {
+  const handleExportAllCorrective = async () => {
     try {
       const headers = [
         'ID',
@@ -195,7 +257,7 @@ export default function CorrectiveView({
         ];
       });
 
-      exportTypeBWorkbook({
+      await exportTypeBWorkbook({
         filename: `GMAO_Correctif_Export_${new Date().toISOString().split('T')[0]}.xlsx`,
         screenName: 'Correctif Hub (Global)',
         sheets: [
@@ -214,27 +276,22 @@ export default function CorrectiveView({
     }
   };
 
-  const pendingDiCount = techScopedInterventions.filter(
-    (i) => i.statut === 'DEMANDE' || i.statut === 'DEMANDE_CREEE'
-  ).length;
-  const inProgressBtCount = techScopedInterventions.filter(
-    (i) => (i.statut === 'EN_COURS' || i.statut === 'BT_PLANIFIE' || i.statut === 'EN_ATTENTE_PDR') && i.num_bt
-  ).length;
-  const pendingValidationCount = techScopedInterventions.filter(
-    (i) => i.statut !== 'CLOTURE' && i.validation_status === 'PENDING_VALIDATION'
-  ).length;
-  const needsClarificationCount = techScopedInterventions.filter(
-    (i) =>
-      i.statut !== 'CLOTURE' &&
-      (i.validation_status === 'NEEDS_CLARIFICATION' || i.validation_status === 'REJECTED')
-  ).length;
-  const closedCount = techScopedInterventions.filter((i) => i.statut === 'CLOTURE').length;
-  const activeWorkshopCount = (workshopOrders || []).filter((o) =>
-    isWorkshopOrderActive(o.statut)
-  ).length;
-  const activeNeedRequestsCount = (needRequests || []).filter((r) =>
-    isNeedRequestActive(r.statut)
-  ).length;
+  const {
+    pendingDiCount,
+    inProgressBtCount,
+    pendingValidationCount,
+    needsClarificationCount,
+    closedCount,
+  } = useMemo(() => computeCorrectiveTabBadges(techScopedInterventions), [techScopedInterventions]);
+
+  const activeWorkshopCount = useMemo(
+    () => (workshopOrders || []).filter((o) => isWorkshopOrderActive(o.statut)).length,
+    [workshopOrders]
+  );
+  const activeNeedRequestsCount = useMemo(
+    () => (needRequests || []).filter((r) => isNeedRequestActive(r.statut)).length,
+    [needRequests]
+  );
   const isLiveRunning = Boolean(activeLiveId);
 
   const allTabs = [
@@ -293,64 +350,64 @@ export default function CorrectiveView({
   return (
     <div className="space-y-6 select-none font-sans max-w-[2200px] mx-auto pb-12">
       {/* 1. Top Executive Banner & Action Buttons + Integrated Sub-Tabs (BDR Light GMAO Header Card Archetype) */}
-      <div className="bg-white p-5 md:p-6 rounded-2xl border border-slate-200/90 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out flex flex-col xl:flex-row xl:items-center xl:justify-between gap-5 relative overflow-hidden group/header">
+      <div className="bg-white p-5 md:p-6 rounded-2xl border border-slate-200/90 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out flex flex-col gap-4 relative overflow-hidden group/header">
         {/* Subtle Ambient Gradient Background Highlight */}
         <div className="absolute -top-12 -right-12 w-48 h-48 bg-amber-500/5 rounded-full blur-2xl pointer-events-none group-hover/header:bg-amber-500/10 transition-colors duration-500" />
 
-        {/* Left Column: Title, Icon & Description */}
-        <div className="min-w-0 flex-1 flex items-start sm:items-center gap-3.5 relative">
-          <PageHeaderIcon icon={Wrench} colorClass="text-amber-700" />
+        {/* Top Row: Title, Icon & Description + 3D Circular Action Buttons */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-100/90 pb-4 relative">
+          {/* Left Column: Title, Icon & Description */}
+          <div className="min-w-0 flex-1 flex items-start sm:items-center gap-3.5">
+            <PageHeaderIcon icon={Wrench} colorClass="text-amber-700" />
 
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-xl font-black text-slate-900 tracking-tight flex items-center gap-2">
-                <span>{t('corrective.title')}</span>
-              </h2>
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 font-mono">
-                Feuilles Rapport & Base
-              </span>
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono">
-                {t('corrective.interventions_count', { count: techScopedInterventions.length.toLocaleString() })}
-              </span>
-              {workspaceProfile.preset === 'SOLO_EXPERT' && (
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200 font-mono">
-                  Mode Solo Expert · Clôture Directe
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-xl font-black text-slate-900 tracking-tight flex items-center gap-2">
+                  <span>{t('corrective.title')}</span>
+                </h2>
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 font-mono">
+                  Feuilles Rapport & Base
                 </span>
-              )}
-              {isTechUser && (
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 text-purple-800 border border-purple-200 font-mono">
-                  Mes Interventions · {getTechnicianBadgeLabel(user, technicians)}
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono tabular-nums">
+                  {t('corrective.interventions_count', { count: techScopedInterventions.length.toLocaleString() })}
                 </span>
-              )}
-              {canManageCorrective && pendingValidationCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => handleTabChange('corrective_bt')}
-                  className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 hover:bg-purple-200 text-purple-900 border border-purple-300 font-mono cursor-pointer transition animate-pulse"
-                >
-                  À valider : {pendingValidationCount} BT
-                </button>
-              )}
-              {isTechUser && needsClarificationCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => handleTabChange('corrective_bt')}
-                  className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 hover:bg-rose-200 text-rose-900 border border-rose-300 font-mono cursor-pointer transition animate-pulse"
-                >
-                  À clarifier : {needsClarificationCount} BT
-                </button>
-              )}
+                {workspaceProfile.preset === 'SOLO_EXPERT' && (
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200 font-mono">
+                    Mode Solo Expert · Clôture Directe
+                  </span>
+                )}
+                {isTechUser && (
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 text-purple-800 border border-purple-200 font-mono">
+                    Mes Interventions · {getTechnicianBadgeLabel(user, technicians)}
+                  </span>
+                )}
+                {canManageCorrective && pendingValidationCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => handleTabChange('corrective_bt')}
+                    className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 hover:bg-purple-200 text-purple-900 border border-purple-300 font-mono tabular-nums cursor-pointer transition animate-pulse"
+                  >
+                    À valider : {pendingValidationCount} BT
+                  </button>
+                )}
+                {isTechUser && needsClarificationCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => handleTabChange('corrective_bt')}
+                    className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 hover:bg-rose-200 text-rose-900 border border-rose-300 font-mono tabular-nums cursor-pointer transition animate-pulse"
+                  >
+                    À clarifier : {needsClarificationCount} BT
+                  </button>
+                )}
+              </div>
+              <p className="text-xs text-slate-500 mt-1 max-w-3xl leading-relaxed">
+                {t('corrective.subtitle')}
+              </p>
             </div>
-            <p className="text-xs text-slate-500 mt-1 max-w-3xl leading-relaxed">
-              {t('corrective.subtitle')}
-            </p>
           </div>
-        </div>
 
-        {/* Right Column: Action Buttons on Top, Navigation Tabs Directly Below */}
-        <div className="flex flex-col items-stretch sm:items-end gap-2.5 shrink-0 relative">
-          {/* Top Row: Iconic 3D Circular Action Buttons */}
-          <div className="flex items-center justify-end gap-2">
+          {/* Right Column: Iconic 3D Circular Action Buttons */}
+          <div className="flex items-center justify-end gap-2 shrink-0">
             {/* 3D Formula Circular Trigger Button */}
             {!isTechUser && (
               <FormulasModalButton
@@ -415,11 +472,12 @@ export default function CorrectiveView({
               />
             )}
           </div>
+        </div>
 
-          {/* Bottom Row: Navigation SubTabs Container (5 Main Daily Operational Pages) */}
-          <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 overflow-x-auto max-w-full">
-            <div className="inline-flex items-center p-1 bg-slate-100/90 rounded-2xl border border-slate-200/90 shadow-2xs select-none max-w-full overflow-x-auto">
-              {tabs.map((tab) => {
+        {/* Bottom Row: Navigation SubTabs Container (7 Operational Sub-Tabs) */}
+        <div className="flex items-center overflow-x-auto max-w-full relative">
+          <div className="inline-flex items-center p-1 bg-slate-100/90 rounded-2xl border border-slate-200/90 shadow-2xs select-none max-w-full overflow-x-auto">
+            {tabs.map((tab) => {
                 const Icon = tab.icon;
                 const isActive = activeTab === tab.id;
 
@@ -428,25 +486,25 @@ export default function CorrectiveView({
                     key={tab.id}
                     type="button"
                     onClick={() => handleTabChange(tab.id)}
-                    className={`py-1.5 px-3 rounded-xl text-xs font-bold transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap active:scale-95 ${
+                    className={`py-1.5 px-3 rounded-xl text-xs font-bold transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-amber-500/60 ${
                       isActive
-                        ? 'bg-white text-amber-950 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-slate-200/60 font-black'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 border border-transparent'
+                        ? 'bg-white dark:bg-white/10 text-amber-950 dark:text-amber-300 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-slate-200/60 dark:border-amber-400/30 font-black'
+                        : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 hover:bg-slate-200/50 dark:hover:bg-white/5 border border-transparent'
                     }`}
                   >
                     <Icon
                       className={`w-3.5 h-3.5 shrink-0 transition-transform ${
                         tab.isPulsing
-                          ? 'animate-pulse text-amber-600'
+                          ? 'animate-pulse text-amber-600 dark:text-amber-400'
                           : isActive
-                          ? 'text-amber-600 scale-105'
-                          : 'text-slate-500'
+                          ? 'text-amber-600 dark:text-amber-400 scale-105'
+                          : 'text-slate-500 dark:text-zinc-400'
                       }`}
                     />
                     <span>{tab.label}</span>
                     {tab.badge !== undefined && tab.badge > 0 && (
                       <span
-                        className={`text-[10px] font-mono font-extrabold px-1.5 py-0.2 rounded-full shadow-2xs ${
+                        className={`text-[10px] font-mono tabular-nums font-extrabold px-1.5 py-0.2 rounded-full shadow-2xs ${
                           isActive
                             ? 'bg-amber-100 text-amber-900 border border-amber-300'
                             : tab.badgeColor || 'bg-slate-200 text-slate-700'
@@ -461,7 +519,6 @@ export default function CorrectiveView({
                   </button>
                 );
               })}
-            </div>
           </div>
         </div>
       </div>
@@ -515,102 +572,108 @@ export default function CorrectiveView({
             />
           )}
 
-          {activeTab === 'corrective_bt' && (
-            <BonsTravailTab
-              interventions={techScopedInterventions}
-              machines={machines}
-              onStartLive={onStartLive}
-              onUpdateIntervention={onUpdateIntervention}
-              onReviewValidation={onReviewValidation}
-              onClotureIntervention={onClotureIntervention}
-              onAddMouvement={onAddMouvement}
-              onNavigateToTab={handleTabChange}
-              stockItems={stockItems}
-              warehouseItems={warehouseItems}
-              technicians={technicians}
-              intervenants={intervenants}
-              panneCategories={panneCategories}
-              actionsByPanne={actionsByPanne}
-              travauxAFaire={travauxAFaire}
-              showToast={showToast}
-            />
-          )}
+          <Suspense fallback={<CorrectiveSubTabSkeleton />}>
+            {activeTab === 'corrective_bt' && (
+              <BonsTravailTab
+                interventions={techScopedInterventions}
+                machines={machines}
+                onStartLive={onStartLive}
+                onUpdateIntervention={onUpdateIntervention}
+                onReviewValidation={onReviewValidation}
+                onClotureIntervention={onClotureIntervention}
+                onAddMouvement={onAddMouvement}
+                onNavigateToTab={handleTabChange}
+                stockItems={stockItems}
+                warehouseItems={warehouseItems}
+                technicians={technicians}
+                intervenants={intervenants}
+                panneCategories={panneCategories}
+                actionsByPanne={actionsByPanne}
+                travauxAFaire={travauxAFaire}
+                showToast={showToast}
+              />
+            )}
 
-          {activeTab === 'corrective_live' && (
-            <InterventionLiveTab
-              interventions={techScopedInterventions}
-              machines={machines}
-              technicians={technicians}
-              activeLiveId={activeLiveId}
-              setActiveLiveId={setActiveLiveId}
-              onSubmitForValidation={onSubmitForValidation}
-              onClotureIntervention={onClotureIntervention}
-              onBtClosedSuccess={(btId) => setLastClosedBtId(btId)}
-              onUpdateIntervention={onUpdateIntervention}
-              onNavigateToTab={handleTabChange}
-              stockItems={stockItems}
-              warehouseItems={warehouseItems}
-              onAddMouvement={onAddMouvement}
-              actionsByPanne={actionsByPanne}
-              travauxAFaire={travauxAFaire}
-              getActionsForPanne={getActionsForPanne}
-              onAddActionForPanne={onAddActionForPanne}
-              showToast={showToast}
-            />
-          )}
+            {activeTab === 'corrective_live' && (
+              <InterventionLiveTab
+                interventions={techScopedInterventions}
+                machines={machines}
+                technicians={technicians}
+                activeLiveId={activeLiveId}
+                setActiveLiveId={setActiveLiveId}
+                onSubmitForValidation={onSubmitForValidation}
+                onClotureIntervention={onClotureIntervention}
+                onBtClosedSuccess={(btId) => setLastClosedBtId(btId)}
+                onUpdateIntervention={onUpdateIntervention}
+                onNavigateToTab={handleTabChange}
+                stockItems={stockItems}
+                warehouseItems={warehouseItems}
+                onAddMouvement={onAddMouvement}
+                actionsByPanne={actionsByPanne}
+                travauxAFaire={travauxAFaire}
+                getActionsForPanne={getActionsForPanne}
+                onAddActionForPanne={onAddActionForPanne}
+                showToast={showToast}
+              />
+            )}
 
-          {activeTab === 'corrective_besoins' && (
-            <BesoinsMainCouranteTab
-              onNavigateToTab={handleTabChange}
-              showToast={showToast}
-            />
-          )}
+            {activeTab === 'corrective_besoins' && (
+              <BesoinsMainCouranteTab
+                onNavigateToTab={handleTabChange}
+                showToast={showToast}
+              />
+            )}
 
-          {activeTab === 'corrective_atelier' && (
-            <AtelierFabricationTab
-              onNavigateToBt={() => handleTabChange('corrective_bt')}
-              showToast={showToast}
-            />
-          )}
+            {activeTab === 'corrective_atelier' && (
+              <AtelierFabricationTab
+                onNavigateToBt={() => handleTabChange('corrective_bt')}
+                showToast={showToast}
+              />
+            )}
 
-          {activeTab === 'corrective_cloture' && (
-            <ClotureRapportsTab
-              interventions={techScopedInterventions}
-              machines={machines}
-              stockItems={stockItems}
-              warehouseItems={warehouseItems}
-              technicians={technicians}
-              onUpdateIntervention={onUpdateIntervention}
-              onNavigateToTab={handleTabChange}
-              lastClosedBtId={lastClosedBtId}
-              onClearLastClosedBt={() => setLastClosedBtId(null)}
-              showToast={showToast}
-            />
-          )}
+            {activeTab === 'corrective_cloture' && (
+              <ClotureRapportsTab
+                interventions={techScopedInterventions}
+                machines={machines}
+                stockItems={stockItems}
+                warehouseItems={warehouseItems}
+                technicians={technicians}
+                onUpdateIntervention={onUpdateIntervention}
+                onNavigateToTab={handleTabChange}
+                lastClosedBtId={lastClosedBtId}
+                onClearLastClosedBt={() => setLastClosedBtId(null)}
+                showToast={showToast}
+              />
+            )}
 
-          {activeTab === 'corrective_analyse' && (
-            <AnalyseCorrectiveTab
-              interventions={techScopedInterventions}
-              machines={machines}
-              stockItems={stockItems}
-              technicians={technicians}
-              kpis={kpis}
-              paretoAnomalies={paretoAnomalies}
-              paretoMachines={paretoMachines}
-              preventiveRecommendations={preventiveRecommendations}
-              onNavigateToTab={handleTabChange}
-              onAddPreventiveTask={onAddPreventiveTask}
-              showToast={showToast}
-            />
-          )}
+            {activeTab === 'corrective_analyse' && (
+              <AnalyseCorrectiveTab
+                interventions={techScopedInterventions}
+                machines={machines}
+                stockItems={stockItems}
+                technicians={technicians}
+                kpis={kpis}
+                paretoAnomalies={paretoAnomalies}
+                paretoMachines={paretoMachines}
+                preventiveRecommendations={preventiveRecommendations}
+                onNavigateToTab={handleTabChange}
+                onAddPreventiveTask={onAddPreventiveTask}
+                showToast={showToast}
+              />
+            )}
+          </Suspense>
         </motion.div>
       </AnimatePresence>
 
-      {/* Excel Formulas Documentation Modal */}
-      <CorrectiveFormulasModal
-        isOpen={showFormulasModal}
-        onClose={() => setShowFormulasModal(false)}
-      />
+      {/* Excel Formulas Documentation Modal (loaded on demand when opened) */}
+      {showFormulasModal && (
+        <Suspense fallback={null}>
+          <CorrectiveFormulasModal
+            isOpen={showFormulasModal}
+            onClose={() => setShowFormulasModal(false)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

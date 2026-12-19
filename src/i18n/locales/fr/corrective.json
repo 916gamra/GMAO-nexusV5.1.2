@@ -134,9 +134,9 @@
     "AUTRE": "Autres Anomalies"
   },
   "catalogue": {
-    "title": "Catalogue & Données GMAO (Référentiel Coulisses)",
+    "title": "Catalogue & Données GMAO",
     "subtitle": "Espace de configuration et de stockage du référentiel correctif : pannes catalogue, travaux standards, matrices d'actions et équipe d'intervenants qualifiés.",
-    "secondary_page": "Page Secondaire (Coulisses)",
+    "secondary_page": "Référentiel Maître",
     "access_restricted": "Accès Responsables & Administrateurs",
     "subtitle_with_counts": "Espace réservé à la configuration et sauvegarde des référentiels maîtres : {{pannes}} pannes cataloguées, {{travaux}} tâches standards, {{actions}} matrices d'actions et {{intervenants}} techniciens habilités.",
     "sync_data_loading": "Synchronisation...",

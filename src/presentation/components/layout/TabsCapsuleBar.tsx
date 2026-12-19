@@ -177,7 +177,11 @@ export default function TabsCapsuleBar({
         data-testid="tabs-capsule-inline"
         aria-label={t('header.subtabs_aria', 'Sous-onglets de navigation')}
         className={`flex items-center justify-center flex-1 mx-1 sm:mx-1.5 overflow-hidden gap-1 ${
-          childTabs.length > 0 ? 'min-w-[130px] sm:min-w-[175px]' : 'min-w-0'
+          childTabs.length >= 2
+            ? 'min-w-[180px] sm:min-w-[215px] xl:min-w-[240px]'
+            : childTabs.length > 0
+            ? 'min-w-[130px] sm:min-w-[175px]'
+            : 'min-w-0'
         }`}
       >
         {childTabs.length > 0 && (

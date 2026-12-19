@@ -167,7 +167,7 @@ export function LiveStoppedMachinesBoard({
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 flex-wrap">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-rose-600 text-white text-xs font-black uppercase tracking-wider shadow-xs">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-rose-600 text-white text-xs font-black uppercase tracking-wider shadow-xs tabular-nums">
             <span className="w-2 h-2 rounded-full bg-white animate-ping" />
             <AlertOctagon className="w-3.5 h-3.5" />
             <span>
@@ -183,7 +183,7 @@ export function LiveStoppedMachinesBoard({
         {workspaceProfile.moduleVisibility.showFinance && totalEstimatedLoss > 0 && (
           <div
             data-testid="live-stopped-total-loss"
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white border border-rose-300 text-rose-900 text-xs font-mono font-black shadow-2xs self-start sm:self-auto"
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white border border-rose-300 text-rose-900 text-xs font-mono tabular-nums font-black shadow-2xs self-start sm:self-auto"
           >
             <Coins className="w-3.5 h-3.5 text-rose-600" />
             <span>
@@ -213,7 +213,7 @@ export function LiveStoppedMachinesBoard({
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="px-2 py-0.5 rounded-lg bg-slate-900 text-white font-mono font-black text-xs shrink-0">
+                    <span className="px-2 py-0.5 rounded-lg bg-slate-900 dark:bg-slate-800 dark:border dark:border-slate-700 text-white font-mono font-black text-xs shrink-0">
                       {item.code_machine || 'MACHINE'}
                     </span>
                     {item.num_bt ? (
@@ -251,7 +251,7 @@ export function LiveStoppedMachinesBoard({
               </div>
 
               <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-2 text-[11px] font-mono text-slate-700 flex-wrap">
+                <div className="flex items-center gap-2 text-[11px] font-mono tabular-nums text-slate-700 flex-wrap">
                   <span className="inline-flex items-center gap-1 font-black text-rose-700 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
                     <Clock className="w-3 h-3" />
                     <span>{formatElapsedDuration(elapsedMinutes)}</span>
@@ -263,7 +263,7 @@ export function LiveStoppedMachinesBoard({
                     </span>
                   )}
                   {workspaceProfile.moduleVisibility.showFinance && hourlyRate > 0 && (
-                    <span className="text-[10.5px] font-black text-rose-800">
+                    <span className="text-[10.5px] font-black text-rose-800 tabular-nums">
                       ~{estimatedLoss.toLocaleString()} {symbol}
                     </span>
                   )}

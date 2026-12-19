@@ -18,6 +18,33 @@ import { Logger } from '../../../core/logger/LoggerService';
 import { exportTypeBWorkbook } from '../../../utils/safeExcelExport';
 import { storageService } from '../../../utils/storageService';
 import { STORAGE_KEYS } from '../../../infrastructure/persistence/storageKeys';
+import { resolveActiveIntervenantsWithCounts } from '../../../domain/corrective/correctiveLookupIndex';
+
+export interface CatalogueDonneesViewProps {
+  panneCategories?: Record<string, string[]>;
+  travauxAFaire?: string[];
+  actionsByPanne?: Record<string, string[]>;
+  intervenants?: any[];
+  technicians?: any[];
+  interventions?: any[];
+  onAddDemandeWithPreset?: (preset: Record<string, unknown>) => void;
+  onForceSyncSeed?: () => Promise<any> | any;
+  onAddActionForPanne?: (...args: any[]) => any;
+  onUpdateActionForPanne?: (...args: any[]) => any;
+  onDeleteActionForPanne?: (...args: any[]) => any;
+  onAddPanne?: (...args: any[]) => any;
+  onUpdatePanne?: (...args: any[]) => any;
+  onDeletePanne?: (...args: any[]) => any;
+  onAddTravail?: (...args: any[]) => any;
+  onUpdateTravail?: (...args: any[]) => any;
+  onDeleteTravail?: (...args: any[]) => any;
+  onAddTechnician?: (...args: any[]) => any;
+  onUpdateTechnician?: (...args: any[]) => any;
+  onDeleteTechnician?: (...args: any[]) => any;
+  zones?: any[];
+  showToast?: (message: string, type?: string) => void;
+  onNavigateToTab?: (tabId: string) => void;
+}
 
 export default function CatalogueDonneesView({
   panneCategories = {},
@@ -43,7 +70,7 @@ export default function CatalogueDonneesView({
   zones = [],
   showToast,
   onNavigateToTab,
-}) {
+}: CatalogueDonneesViewProps) {
   const { t } = useI18n();
   const { user } = useAuth();
   const canManageCatalog =
@@ -53,7 +80,7 @@ export default function CatalogueDonneesView({
   const [activeSubTab, setActiveSubTab] = useState('pannes'); // 'pannes', 'travaux', 'actions', 'intervenants'
   const [isSyncing, setIsSyncing] = useState(false);
 
-  const handleAddDemandeFromCatalog = (preset) => {
+  const handleAddDemandeFromCatalog = (preset: Record<string, unknown>) => {
     if (typeof onAddDemandeWithPreset === 'function') {
       onAddDemandeWithPreset(preset);
       return;
@@ -68,46 +95,11 @@ export default function CatalogueDonneesView({
     }
   };
 
-  // Dynamic Relational Formula:
-  // Intervenants = FILTER(Utilisateurs/Technicians, active)
-  // TotalInterventions = COUNTIFS(Interventions, intervenant === tech.nom)
-  const resolvedIntervenants = useMemo(() => {
-    const rawList =
-      Array.isArray(technicians) && technicians.length > 0
-        ? technicians
-        : Array.isArray(intervenants) && intervenants.length > 0
-        ? intervenants
-        : [];
-
-    const activeList = rawList.filter(
-      (tech) =>
-        !(
-          tech?.is_active === false ||
-          tech?.actif === false ||
-          String(tech?.statut || tech?.status || '').toUpperCase().startsWith('ARCHIV')
-        )
-    );
-
-    return activeList.map((tech) => {
-      const techName = String(tech.nom || tech.name || '').trim().toLowerCase();
-      const count = (interventions || []).filter((bt) => {
-        const btTech = String(bt.intervenant || '').trim().toLowerCase();
-        return btTech && (btTech === techName || btTech.includes(techName) || techName.includes(btTech));
-      }).length;
-
-      return {
-        ...tech,
-        id: tech.id_technician || tech.id || `TECH-${tech.nom}`,
-        id_technician: tech.id_technician || tech.id || `TECH-${tech.nom}`,
-        nom: tech.nom || tech.name || 'Technicien',
-        name: tech.nom || tech.name || 'Technicien',
-        id_zone: tech.id_zone || 'Toutes zones',
-        specialite: tech.specialite || 'Maintenance & Dépannage',
-        role: tech.role || 'Technicien Correctif',
-        total: count,
-      };
-    });
-  }, [technicians, intervenants, interventions]);
+  // Dynamic Relational Formula (pre-aggregated single pass over interventions)
+  const resolvedIntervenants = useMemo(
+    () => resolveActiveIntervenantsWithCounts(technicians, intervenants, interventions),
+    [technicians, intervenants, interventions]
+  );
 
   // Counts for tabs & badges (Truthful zero-tolerant calculations)
   const totalPannesCount = useMemo(() => {
@@ -142,7 +134,7 @@ export default function CatalogueDonneesView({
     }
   };
 
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     try {
       const pannesData: Record<string, unknown>[] = [];
       Object.entries(panneCategories || {}).forEach(([cat, pannes]) => {
@@ -171,7 +163,7 @@ export default function CatalogueDonneesView({
         Statut: 'Habilité GMAO',
       }));
 
-      exportTypeBWorkbook({
+      await exportTypeBWorkbook({
         filename: `GMAO_Catalogue_Donnees_${new Date().toISOString().split('T')[0]}.xlsx`,
         screenName: 'Catalogue & Données GMAO',
         sheets: [
@@ -233,8 +225,8 @@ export default function CatalogueDonneesView({
             <PageHeaderIcon icon={Database} colorClass="text-amber-700" />
 
             <div>
-              <h2 className="text-xl font-black text-slate-900 tracking-tight">
-                {t('corrective.catalogue.title', 'Catalogue & Données GMAO (الكواليس)')}
+              <h2 className="text-xl font-black text-slate-900 dark:text-zinc-100 tracking-tight">
+                {t('corrective.catalogue.title', 'Catalogue & Données GMAO')}
               </h2>
               <p className="text-xs text-slate-500 mt-1 max-w-3xl leading-relaxed">
                 {t('corrective.catalogue.subtitle', 'Espace réservé à la configuration et sauvegarde des référentiels maîtres : pannes cataloguées, tâches standards, matrices d\'actions correctives et techniciens habilités.')}
@@ -295,20 +287,20 @@ export default function CatalogueDonneesView({
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveSubTab(tab.id)}
-                  className={`py-1.5 px-3.5 rounded-xl text-xs font-bold transition-all duration-200 flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap active:scale-95 ${
+                  className={`py-1.5 px-3.5 rounded-xl text-xs font-bold transition-all duration-200 flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-amber-500/60 ${
                     isActive
-                      ? 'bg-white text-amber-950 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-slate-200/60 font-black'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 border border-transparent'
+                      ? 'bg-white dark:bg-white/10 text-amber-950 dark:text-amber-300 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-slate-200/60 dark:border-amber-400/30 font-black'
+                      : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 hover:bg-slate-200/50 dark:hover:bg-white/5 border border-transparent'
                   }`}
                 >
                   <Icon
                     className={`w-3.5 h-3.5 shrink-0 transition-transform ${
-                      isActive ? 'text-amber-600 scale-105' : 'text-slate-500'
+                      isActive ? 'text-amber-600 dark:text-amber-400 scale-105' : 'text-slate-500 dark:text-zinc-400'
                     }`}
                   />
                   <span>{tab.label}</span>
                   <span
-                    className={`text-[10px] font-mono font-extrabold px-1.5 py-0.2 rounded-full shadow-2xs ${
+                    className={`text-[10px] font-mono tabular-nums font-extrabold px-1.5 py-0.2 rounded-full shadow-2xs ${
                       isActive
                         ? 'bg-amber-100 text-amber-900 border border-amber-300'
                         : tab.badgeColor || 'bg-slate-200 text-slate-700'

@@ -5,6 +5,7 @@ import { useGmaoStore } from '../../../../store/useGmaoStore';
 import { useAuth } from '../../../../context/AuthContext';
 import { AuthorizationService } from '../../../../core/security/AuthorizationService';
 import { useI18n } from '../../../../i18n/I18nContext';
+import { useModalDialogA11y } from '../../../hooks/useModalDialogA11y';
 import type { ICorrectiveTechnicalReport } from '../../../../types/store';
 
 export interface InterventionReportFields {
@@ -429,16 +430,12 @@ export default function InterventionReportModal({
     setSavedTimestamp(draftTime);
   }, [isOpen, draftKey, btTargetId, intervention, machine, technicianName]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  const reportDialogRef = useRef<HTMLDivElement>(null);
+  useModalDialogA11y({
+    open: Boolean(isOpen),
+    onClose,
+    dialogRef: reportDialogRef,
+  });
 
   useEffect(() => {
     const cleanupPrintClass = () => {
@@ -589,6 +586,8 @@ export default function InterventionReportModal({
 
   const portalContent = (
     <div
+      ref={reportDialogRef}
+      tabIndex={-1}
       id="gmao-report-print-portal"
       role="dialog"
       aria-modal="true"

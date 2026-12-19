@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
+import { useModalDialogA11y } from '../../hooks/useModalDialogA11y';
 import {
   Package,
   Wrench,
@@ -165,6 +166,12 @@ export default function BesoinsMainCouranteTab({
 
   // Create Need Request Modal
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const createDialogRef = useRef<HTMLDivElement>(null);
+  useModalDialogA11y({
+    open: showCreateModal,
+    onClose: () => setShowCreateModal(false),
+    dialogRef: createDialogRef,
+  });
   const [createForm, setCreateForm] = useState<{
     id_machine: string;
     id_bt: string;
@@ -185,6 +192,12 @@ export default function BesoinsMainCouranteTab({
 
   // Supervisor Review Modal
   const [reviewModalItem, setReviewModalItem] = useState<INeedRequest | null>(null);
+  const reviewDialogRef = useRef<HTMLDivElement>(null);
+  useModalDialogA11y({
+    open: Boolean(reviewModalItem),
+    onClose: () => setReviewModalItem(null),
+    dialogRef: reviewDialogRef,
+  });
   const [reviewDecision, setReviewDecision] = useState<
     'APPROVISIONNEMENT' | 'CLARIFICATION' | 'REJETE'
   >('APPROVISIONNEMENT');
@@ -741,7 +754,7 @@ export default function BesoinsMainCouranteTab({
         icon: Package,
         sortable: true,
         render: (req) => (
-          <div className="flex flex-col gap-0.5">
+          <div className="flex flex-col gap-0.5 tabular-nums">
             <span className="font-mono font-black text-xs text-slate-900 bg-slate-100 px-2 py-0.5 rounded border border-slate-200 inline-block w-fit">
               {req.code_demande}
             </span>
@@ -787,7 +800,7 @@ export default function BesoinsMainCouranteTab({
           const tagMeta = firstTag ? POLICY_TAG_META[firstTag] : null;
           return (
             <div className="flex flex-col gap-1 items-start">
-              <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-900 border border-amber-200 font-mono font-bold text-[11px]">
+              <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-900 border border-amber-200 font-mono tabular-nums font-bold text-[11px]">
                 {req.material_class} (×{req.quantite})
               </span>
               {tagMeta && (
@@ -1121,7 +1134,7 @@ export default function BesoinsMainCouranteTab({
               </div>
 
               <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70 space-y-1">
-                <div className="flex items-center justify-between text-[10.5px] font-mono text-slate-600">
+                <div className="flex items-center justify-between text-[10.5px] font-mono tabular-nums text-slate-600">
                   <span>
                     Classe: <b>{req.material_class}</b> (Qté: <b>{req.quantite}</b>)
                   </span>
@@ -1154,8 +1167,19 @@ export default function BesoinsMainCouranteTab({
 
       {/* 4. Modal: Create Need Request (Technician / Field Declaration) */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-lg w-full p-6 space-y-4">
+        <div
+          ref={createDialogRef}
+          tabIndex={-1}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Déclarer un Besoin Matière / Pièce"
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setShowCreateModal(false)}
+        >
+          <div
+            className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-lg w-full p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="text-base font-black text-slate-900">
@@ -1376,8 +1400,19 @@ export default function BesoinsMainCouranteTab({
 
       {/* 5. Modal: Supervisor Review & Channel Arbitration (`REVUE_SUPERVISEUR` -> `APPROVISIONNEMENT`) */}
       {reviewModalItem && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-xl w-full p-6 space-y-4">
+        <div
+          ref={reviewDialogRef}
+          tabIndex={-1}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Orientation du Canal d'Approvisionnement / Atelier"
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setReviewModalItem(null)}
+        >
+          <div
+            className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-xl w-full p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-purple-100 text-purple-900">

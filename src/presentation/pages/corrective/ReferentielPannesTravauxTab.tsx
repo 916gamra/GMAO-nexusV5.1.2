@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { lazy, Suspense, useState, useMemo } from 'react';
 import {
   Database,
   Search,
@@ -16,15 +16,30 @@ import {
 import { exportTypeBWorkbook } from '../../../utils/safeExcelExport';
 import CustomSelect from '../../components/common/CustomSelect';
 import PannesCatalogTab from './referentiel/PannesCatalogTab';
-import TravauxStandardTab from './referentiel/TravauxStandardTab';
-import MatricesActionsTab from './referentiel/MatricesActionsTab';
-import EquipeIntervenantsTab from './referentiel/EquipeIntervenantsTab';
 import { useI18n } from '../../../i18n/I18nContext';
 import { useAuth } from '../../../context/AuthContext';
 import { AuthorizationService } from '../../../core/security/AuthorizationService';
 import { Logger } from '../../../core/logger/LoggerService';
+import { resolveActiveIntervenantsWithCounts } from '../../../domain/corrective/correctiveLookupIndex';
 
-const CATEGORY_META = {
+const TravauxStandardTab = lazy(() => import('./referentiel/TravauxStandardTab'));
+const MatricesActionsTab = lazy(() => import('./referentiel/MatricesActionsTab'));
+const EquipeIntervenantsTab = lazy(() => import('./referentiel/EquipeIntervenantsTab'));
+
+function ReferentielSubTabSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="bg-white dark:bg-zinc-900/90 rounded-2xl border border-slate-200/90 dark:border-zinc-800 p-6 shadow-xs animate-pulse space-y-3"
+    >
+      <div className="h-5 w-48 rounded-lg bg-slate-200/80 dark:bg-zinc-800" />
+      <div className="h-32 rounded-xl bg-slate-100/80 dark:bg-zinc-800/50" />
+    </div>
+  );
+}
+
+const CATEGORY_META: Record<string, { label: string; color: string; dot: string }> = {
   E: { label: 'Électrique', color: 'bg-amber-100 text-amber-900 border-amber-300', dot: 'bg-amber-500' },
   M: { label: 'Mécanique', color: 'bg-blue-100 text-blue-900 border-blue-300', dot: 'bg-blue-500' },
   H: { label: 'Hydraulique', color: 'bg-cyan-100 text-cyan-900 border-cyan-300', dot: 'bg-cyan-500' },
@@ -37,11 +52,41 @@ const CATEGORY_META = {
   AUTRE: { label: 'Autres Anomalies', color: 'bg-slate-100 text-slate-800 border-slate-300', dot: 'bg-slate-500' },
 };
 
-function formatPanneName(str) {
+function formatPanneName(str: string | null | undefined): string {
   if (!str) return '';
   return String(str)
     .replace(/_/g, ' ')
     .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+export interface ReferentielPannesTravauxTabProps {
+  activeSubTab?: string;
+  onSubTabChange?: (val: string) => void;
+  hideHeaderCard?: boolean;
+  canManageCatalog?: boolean;
+  canCreateDi?: boolean;
+  panneCategories?: Record<string, string[]>;
+  travauxAFaire?: string[];
+  actionsByPanne?: Record<string, string[]>;
+  intervenants?: any[];
+  technicians?: any[];
+  interventions?: any[];
+  onAddDemandeWithPreset?: (preset: Record<string, unknown>) => void;
+  onForceSyncSeed?: () => Promise<any> | any;
+  onAddActionForPanne?: (...args: any[]) => any;
+  onUpdateActionForPanne?: (...args: any[]) => any;
+  onDeleteActionForPanne?: (...args: any[]) => any;
+  onAddPanne?: (...args: any[]) => any;
+  onUpdatePanne?: (...args: any[]) => any;
+  onDeletePanne?: (...args: any[]) => any;
+  onAddTravail?: (...args: any[]) => any;
+  onUpdateTravail?: (...args: any[]) => any;
+  onDeleteTravail?: (...args: any[]) => any;
+  onAddTechnician?: (...args: any[]) => any;
+  onUpdateTechnician?: (...args: any[]) => any;
+  onDeleteTechnician?: (...args: any[]) => any;
+  zones?: any[];
+  showToast?: (message: string, type?: string) => void;
 }
 
 export default function ReferentielPannesTravauxTab({
@@ -72,7 +117,7 @@ export default function ReferentielPannesTravauxTab({
   onDeleteTechnician,
   zones = [],
   showToast,
-}) {
+}: ReferentielPannesTravauxTabProps) {
   const { t } = useI18n();
   const { user } = useAuth();
   const effectiveCanManageCatalog =
@@ -85,7 +130,7 @@ export default function ReferentielPannesTravauxTab({
       : Boolean(user) && AuthorizationService.hasPermission(user, 'corrective.execute');
   const [internalSubTab, setInternalSubTab] = useState('pannes'); // 'pannes', 'travaux', 'actions', 'intervenants'
   const subTab = activeSubTab || internalSubTab;
-  const setSubTab = (val) => {
+  const setSubTab = (val: string) => {
     setInternalSubTab(val);
     if (typeof onSubTabChange === 'function') {
       onSubTabChange(val);
@@ -93,48 +138,18 @@ export default function ReferentielPannesTravauxTab({
   };
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
-  const [expandedPanne, setExpandedPanne] = useState(null);
-  const [copiedIndex, setCopiedIndex] = useState(null);
+  const [expandedPanne, setExpandedPanne] = useState<string | null>(null);
+  const [copiedIndex, setCopiedIndex] = useState<string | number | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
 
-  // Dynamic Relational Formula for Intervenants (Utilisateurs SSOT — active only)
-  const resolvedIntervenants = useMemo(() => {
-    const rawList =
-      Array.isArray(technicians) && technicians.length > 0
-        ? technicians
-        : Array.isArray(intervenants) && intervenants.length > 0
-        ? intervenants
-        : [];
-
-    const activeList = rawList.filter(
-      (tech) =>
-        !(
-          tech?.is_active === false ||
-          tech?.actif === false ||
-          String(tech?.statut || tech?.status || '').toUpperCase().startsWith('ARCHIV')
-        )
-    );
-
-    return activeList.map((tech) => {
-      const techName = String(tech.nom || tech.name || '').trim().toLowerCase();
-      const count = (interventions || []).filter((bt) => {
-        const btTech = String(bt.intervenant || '').trim().toLowerCase();
-        return btTech && (btTech === techName || btTech.includes(techName) || techName.includes(btTech));
-      }).length;
-
-      return {
-        ...tech,
-        id: tech.id_technician || tech.id || `TECH-${tech.nom}`,
-        id_technician: tech.id_technician || tech.id || `TECH-${tech.nom}`,
-        nom: tech.nom || tech.name || 'Technicien',
-        name: tech.nom || tech.name || 'Technicien',
-        id_zone: tech.id_zone || 'Toutes zones',
-        specialite: tech.specialite || 'Maintenance & Dépannage',
-        role: tech.role || 'Technicien Correctif',
-        total: tech.total !== undefined ? tech.total : count,
-      };
-    });
-  }, [technicians, intervenants, interventions]);
+  // Dynamic Relational Formula for Intervenants (Utilisateurs SSOT — active only, single-pass indexed)
+  const resolvedIntervenants = useMemo(
+    () =>
+      resolveActiveIntervenantsWithCounts(technicians, intervenants, interventions, {
+        preserveExistingTotal: true,
+      }),
+    [technicians, intervenants, interventions]
+  );
 
   // 1. Calculations & Counts
   const allCategories = useMemo(() => {
@@ -254,7 +269,7 @@ export default function ReferentielPannesTravauxTab({
     }
   };
 
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     try {
       const pannesData = flatPannes.map((p) => ({
         Catégorie_Code: p.category,
@@ -270,8 +285,8 @@ export default function ReferentielPannesTravauxTab({
       }));
 
       const actionsData: Record<string, unknown>[] = [];
-      Object.entries(actionsByPanne || {}).forEach(([p, acts]: [string, any]) => {
-        (Array.isArray(acts) ? acts : []).forEach((a: any, i: number) => {
+      Object.entries(actionsByPanne || {}).forEach(([p, acts]) => {
+        (Array.isArray(acts) ? acts : []).forEach((a, i: number) => {
           actionsData.push({
             Anomalie_Panne: p,
             N_Action: i + 1,
@@ -288,7 +303,7 @@ export default function ReferentielPannesTravauxTab({
         Total_Interventions_BT: i.total || 0,
       }));
 
-      exportTypeBWorkbook({
+      await exportTypeBWorkbook({
         filename: `GMAO_Referentiel_Pannes_Travaux_${new Date().toISOString().split('T')[0]}.xlsx`,
         screenName: 'Référentiel Pannes & Travaux',
         sheets: [
@@ -318,13 +333,17 @@ export default function ReferentielPannesTravauxTab({
     ];
 
     allCategories.forEach((cat) => {
-      const meta = CATEGORY_META[cat] || { label: cat };
+      const meta = CATEGORY_META[cat] || {
+        label: cat,
+        color: 'bg-amber-100 text-amber-900 border-amber-300',
+        dot: 'bg-amber-500',
+      };
       const count = (panneCategories[cat] || []).length;
       list.push({
         value: cat,
         label: `${cat} - ${meta.label} (${count})`,
         badge: count,
-        badgeColor: meta.color || 'bg-amber-100 text-amber-900 border-amber-300',
+        badgeColor: meta.color,
       });
     });
 
@@ -345,11 +364,11 @@ export default function ReferentielPannesTravauxTab({
               </div>
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h3 className="text-lg font-black text-slate-900 tracking-tight">
-                    {t('corrective.catalogue.title', 'Catalogue & Référentiel Données GMAO (الكواليس)')}
+                  <h3 className="text-lg font-black text-slate-900 dark:text-zinc-100 tracking-tight">
+                    {t('corrective.catalogue.title', 'Catalogue & Référentiel Données GMAO')}
                   </h3>
-                  <span className="px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300 font-mono font-black">
-                    {t('corrective.catalogue.secondary_page', 'Page Secondaire (Coulisses)')}
+                  <span className="px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300 font-mono">
+                    {t('corrective.catalogue.secondary_page', 'Référentiel Maître')}
                   </span>
                   <span className="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-slate-100 text-slate-800 border border-slate-300 font-mono">
                     {t('corrective.catalogue.access_restricted', 'Accès Responsables & Administrateurs')}
@@ -392,12 +411,13 @@ export default function ReferentielPannesTravauxTab({
 
           {/* 4 Interactive Statistics Counters (Click to jump to sub-tab) */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-5">
-            <div
+            <button
+              type="button"
               onClick={() => {
                 setSubTab('pannes');
                 setSearchQuery('');
               }}
-              className={`p-3.5 rounded-xl border transition cursor-pointer select-none ${
+              className={`text-left p-3.5 rounded-xl border transition cursor-pointer select-none focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-amber-500/60 ${
                 subTab === 'pannes'
                   ? 'bg-amber-500/10 border-amber-300 shadow-2xs ring-1 ring-amber-300'
                   : 'bg-slate-50 hover:bg-slate-100/80 border-slate-200'
@@ -407,16 +427,17 @@ export default function ReferentielPannesTravauxTab({
                 <span>{t('corrective.catalogue.kpi_pannes_title', 'Pannes Répertoriées')}</span>
                 <ShieldAlert className="w-4 h-4 text-amber-600" />
               </div>
-              <div className="text-2xl font-black text-slate-900 font-mono">{totalPannesCount}</div>
+              <div className="text-2xl font-black text-slate-900 font-mono tabular-nums">{totalPannesCount}</div>
               <div className="text-[10px] text-slate-400 mt-0.5">{t('corrective.catalogue.kpi_pannes_desc', '10 catégories industrielles')}</div>
-            </div>
+            </button>
 
-            <div
+            <button
+              type="button"
               onClick={() => {
                 setSubTab('travaux');
                 setSearchQuery('');
               }}
-              className={`p-3.5 rounded-xl border transition cursor-pointer select-none ${
+              className={`text-left p-3.5 rounded-xl border transition cursor-pointer select-none focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500/60 ${
                 subTab === 'travaux'
                   ? 'bg-blue-500/10 border-blue-300 shadow-2xs ring-1 ring-blue-300'
                   : 'bg-slate-50 hover:bg-slate-100/80 border-slate-200'
@@ -426,16 +447,17 @@ export default function ReferentielPannesTravauxTab({
                 <span>{t('corrective.catalogue.kpi_travaux_title', 'Travaux Standard')}</span>
                 <BookOpen className="w-4 h-4 text-blue-600" />
               </div>
-              <div className="text-2xl font-black text-slate-900 font-mono">{totalTravauxCount}</div>
+              <div className="text-2xl font-black text-slate-900 font-mono tabular-nums">{totalTravauxCount}</div>
               <div className="text-[10px] text-slate-400 mt-0.5">{t('corrective.catalogue.kpi_travaux_desc', 'Ordres & tâches d\'atelier')}</div>
-            </div>
+            </button>
 
-            <div
+            <button
+              type="button"
               onClick={() => {
                 setSubTab('actions');
                 setSearchQuery('');
               }}
-              className={`p-3.5 rounded-xl border transition cursor-pointer select-none ${
+              className={`text-left p-3.5 rounded-xl border transition cursor-pointer select-none focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-500/60 ${
                 subTab === 'actions'
                   ? 'bg-emerald-500/10 border-emerald-300 shadow-2xs ring-1 ring-emerald-300'
                   : 'bg-slate-50 hover:bg-slate-100/80 border-slate-200'
@@ -445,16 +467,17 @@ export default function ReferentielPannesTravauxTab({
                 <span>{t('corrective.catalogue.kpi_actions_title', 'Matrices Actions')}</span>
                 <Wrench className="w-4 h-4 text-emerald-600" />
               </div>
-              <div className="text-2xl font-black text-slate-900 font-mono">{totalActionsKeysCount}</div>
+              <div className="text-2xl font-black text-slate-900 font-mono tabular-nums">{totalActionsKeysCount}</div>
               <div className="text-[10px] text-slate-400 mt-0.5">{t('corrective.catalogue.kpi_actions_desc', 'Pannes avec solutions types')}</div>
-            </div>
+            </button>
 
-            <div
+            <button
+              type="button"
               onClick={() => {
                 setSubTab('intervenants');
                 setSearchQuery('');
               }}
-              className={`p-3.5 rounded-xl border transition cursor-pointer select-none ${
+              className={`text-left p-3.5 rounded-xl border transition cursor-pointer select-none focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-purple-500/60 ${
                 subTab === 'intervenants'
                   ? 'bg-purple-500/10 border-purple-300 shadow-2xs ring-1 ring-purple-300'
                   : 'bg-slate-50 hover:bg-slate-100/80 border-slate-200'
@@ -464,9 +487,9 @@ export default function ReferentielPannesTravauxTab({
                 <span>{t('corrective.catalogue.kpi_intervenants_title', 'Équipe Intervenants')}</span>
                 <Users className="w-4 h-4 text-purple-600" />
               </div>
-              <div className="text-2xl font-black text-slate-900 font-mono">{totalIntervenantsCount}</div>
+              <div className="text-2xl font-black text-slate-900 font-mono tabular-nums">{totalIntervenantsCount}</div>
               <div className="text-[10px] text-slate-400 mt-0.5">{t('corrective.catalogue.kpi_intervenants_desc', 'Fiches techniciens usine')}</div>
-            </div>
+            </button>
           </div>
         </div>
       )}
@@ -597,7 +620,11 @@ export default function ReferentielPannesTravauxTab({
             </button>
 
             {allCategories.map((cat) => {
-              const meta = CATEGORY_META[cat] || { label: cat, color: 'bg-slate-100 text-slate-800' };
+              const meta = CATEGORY_META[cat] || {
+                label: cat,
+                color: 'bg-slate-100 text-slate-800',
+                dot: 'bg-slate-400',
+              };
               const count = (panneCategories[cat] || []).length;
               const isSelected = selectedCategory === cat;
               return (
@@ -611,7 +638,7 @@ export default function ReferentielPannesTravauxTab({
                       : 'bg-slate-100/90 text-slate-600 hover:bg-slate-200/80 border border-slate-200/60'
                   }`}
                 >
-                  <span className={`w-2 h-2 rounded-full ${meta.dot || 'bg-slate-400'}`} />
+                  <span className={`w-2 h-2 rounded-full ${meta.dot}`} />
                   <span>{t(`corrective.categories.${cat}`, meta.label)}</span>
                   <span className="px-1.5 py-0.2 text-[9.5px] font-mono font-bold rounded-md bg-white/80 border border-slate-200/50">
                     {count}
@@ -644,56 +671,58 @@ export default function ReferentielPannesTravauxTab({
         />
       )}
 
-      {subTab === 'travaux' && (
-        <TravauxStandardTab
-          filteredTravaux={filteredTravaux}
-          totalTravauxCount={totalTravauxCount}
-          copiedIndex={copiedIndex}
-          handleCopyText={handleCopyText}
-          canManageCatalog={effectiveCanManageCatalog}
-          canCreateDi={effectiveCanCreateDi}
-          onAddDemandeWithPreset={onAddDemandeWithPreset}
-          setSearchQuery={setSearchQuery}
-          onAddTravail={onAddTravail}
-          onUpdateTravail={onUpdateTravail}
-          onDeleteTravail={onDeleteTravail}
-          showToast={showToast}
-        />
-      )}
+      <Suspense fallback={<ReferentielSubTabSkeleton />}>
+        {subTab === 'travaux' && (
+          <TravauxStandardTab
+            filteredTravaux={filteredTravaux}
+            totalTravauxCount={totalTravauxCount}
+            copiedIndex={copiedIndex}
+            handleCopyText={handleCopyText}
+            canManageCatalog={effectiveCanManageCatalog}
+            canCreateDi={effectiveCanCreateDi}
+            onAddDemandeWithPreset={onAddDemandeWithPreset}
+            setSearchQuery={setSearchQuery}
+            onAddTravail={onAddTravail}
+            onUpdateTravail={onUpdateTravail}
+            onDeleteTravail={onDeleteTravail}
+            showToast={showToast}
+          />
+        )}
 
-      {subTab === 'actions' && (
-        <MatricesActionsTab
-          filteredActionsMatrix={filteredActionsMatrix}
-          totalActionsKeysCount={totalActionsKeysCount}
-          copiedIndex={copiedIndex}
-          handleCopyText={handleCopyText}
-          formatPanneName={formatPanneName}
-          canManageCatalog={effectiveCanManageCatalog}
-          canCreateDi={effectiveCanCreateDi}
-          onAddDemandeWithPreset={onAddDemandeWithPreset}
-          onAddActionForPanne={onAddActionForPanne}
-          onUpdateActionForPanne={onUpdateActionForPanne}
-          onDeleteActionForPanne={onDeleteActionForPanne}
-          panneCategories={panneCategories}
-          showToast={showToast}
-        />
-      )}
+        {subTab === 'actions' && (
+          <MatricesActionsTab
+            filteredActionsMatrix={filteredActionsMatrix}
+            totalActionsKeysCount={totalActionsKeysCount}
+            copiedIndex={copiedIndex}
+            handleCopyText={handleCopyText}
+            formatPanneName={formatPanneName}
+            canManageCatalog={effectiveCanManageCatalog}
+            canCreateDi={effectiveCanCreateDi}
+            onAddDemandeWithPreset={onAddDemandeWithPreset}
+            onAddActionForPanne={onAddActionForPanne}
+            onUpdateActionForPanne={onUpdateActionForPanne}
+            onDeleteActionForPanne={onDeleteActionForPanne}
+            panneCategories={panneCategories}
+            showToast={showToast}
+          />
+        )}
 
-      {subTab === 'intervenants' && (
-        <EquipeIntervenantsTab
-          filteredIntervenants={filteredIntervenants}
-          totalIntervenantsCount={totalIntervenantsCount}
-          canManageCatalog={effectiveCanManageCatalog}
-          canCreateDi={effectiveCanCreateDi}
-          onAddDemandeWithPreset={onAddDemandeWithPreset}
-          setSearchQuery={setSearchQuery}
-          onAddTechnician={onAddTechnician}
-          onUpdateTechnician={onUpdateTechnician}
-          onDeleteTechnician={onDeleteTechnician}
-          zones={zones}
-          showToast={showToast}
-        />
-      )}
+        {subTab === 'intervenants' && (
+          <EquipeIntervenantsTab
+            filteredIntervenants={filteredIntervenants}
+            totalIntervenantsCount={totalIntervenantsCount}
+            canManageCatalog={effectiveCanManageCatalog}
+            canCreateDi={effectiveCanCreateDi}
+            onAddDemandeWithPreset={onAddDemandeWithPreset}
+            setSearchQuery={setSearchQuery}
+            onAddTechnician={onAddTechnician}
+            onUpdateTechnician={onUpdateTechnician}
+            onDeleteTechnician={onDeleteTechnician}
+            zones={zones}
+            showToast={showToast}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

@@ -136,7 +136,7 @@
   "catalogue": {
     "title": "GMAO Catalog & Data Reference",
     "subtitle": "Configuration and storage area for corrective reference data: catalog breakdowns, standard tasks, action matrices, and qualified technicians.",
-    "secondary_page": "Secondary Page (Backstage)",
+    "secondary_page": "Master Reference",
     "access_restricted": "Restricted Access: Admins & Managers",
     "subtitle_with_counts": "Space reserved for the configuration and storage of master reference records: {{pannes}} cataloged breakdowns, {{travaux}} standard tasks, {{actions}} action matrices, and {{intervenants}} qualified technicians.",
     "sync_data_loading": "Synchronizing...",
