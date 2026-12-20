@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useModalDialogA11y } from '../../../hooks/useModalDialogA11y';
 import {
   X,
   Plus,
@@ -162,6 +163,13 @@ export default function CompTemplatePmPlanModal({
     );
   }, [taskDraft.acceptance_criteria_template, workingTemplate]);
 
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useModalDialogA11y({
+    open: Boolean(template),
+    onClose,
+    dialogRef,
+  });
+
   if (!template || !workingTemplate) return null;
 
   const templateId = resolveCompTemplateId(template);
@@ -292,37 +300,44 @@ export default function CompTemplatePmPlanModal({
       className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
       data-testid="comp-template-pm-modal"
     >
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-4xl w-full my-6 overflow-hidden flex flex-col max-h-[90vh]">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Plan PM Standard & Slots PDR — ${templateId}`}
+        tabIndex={-1}
+        className="bg-white dark:bg-[#14171f] rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-4xl w-full my-6 overflow-hidden flex flex-col max-h-[90vh] focus:outline-none"
+      >
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-100 flex items-start justify-between gap-4 bg-slate-50/70">
+        <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-4 bg-slate-50/70 dark:bg-slate-900/50">
           <div className="flex items-start gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-700 shrink-0">
+            <div className="nexus-icon-box w-10 h-10 rounded-2xl flex items-center justify-center text-indigo-700 dark:text-indigo-400 shrink-0">
               <CalendarClock className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-base font-black text-slate-900 truncate">
+                <h3 className="text-base font-black text-slate-900 dark:text-slate-100 truncate">
                   Plan PM Standard &amp; Slots PDR — EN 13306
                 </h3>
-                <span className="px-2 py-0.5 rounded-md font-mono text-[10.5px] font-bold bg-indigo-100 text-indigo-800 border border-indigo-200">
+                <span className="px-2 py-0.5 rounded-md font-mono text-[10.5px] font-bold bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60">
                   {templateId}
                 </span>
               </div>
-              <p className="text-xs text-slate-500 mt-0.5 truncate">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
                 {template.libelle}
               </p>
               {/* Nameplate Specs Strip */}
               <div className="flex items-center gap-2 flex-wrap mt-2 text-[11px]">
-                <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 font-mono text-slate-700">
+                <span className="px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono text-slate-700 dark:text-slate-300 tabular-nums">
                   Courant : <b>{nameplate.courant || 'N/D'}</b>
                 </span>
-                <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 font-mono text-slate-700">
+                <span className="px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono text-slate-700 dark:text-slate-300 tabular-nums">
                   Tension : <b>{nameplate.tension || 'N/D'}</b>
                 </span>
-                <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 font-mono text-slate-700">
+                <span className="px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono text-slate-700 dark:text-slate-300">
                   IP : <b>{nameplate.ip || 'N/D'}</b>
                 </span>
-                <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 font-mono text-slate-700">
+                <span className="px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono text-slate-700 dark:text-slate-300">
                   Fixation : <b>{nameplate.fixation || 'N/D'}</b>
                 </span>
               </div>
@@ -330,8 +345,9 @@ export default function CompTemplatePmPlanModal({
           </div>
           <button
             type="button"
+            aria-label="Fermer"
             onClick={onClose}
-            className="w-8 h-8 rounded-full hover:bg-slate-200/70 text-slate-500 flex items-center justify-center cursor-pointer shrink-0"
+            className="w-8 h-8 rounded-full hover:bg-slate-200/70 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 flex items-center justify-center cursor-pointer shrink-0"
             title="Fermer"
           >
             <X className="w-4 h-4" />
@@ -339,18 +355,20 @@ export default function CompTemplatePmPlanModal({
         </div>
 
         {/* Sub-Tabs & Master Update Action Bar */}
-        <div className="px-6 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-white">
-          <div className="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200 gap-1">
+        <div className="px-6 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-[#14171f]">
+          <div className="inline-flex bg-slate-100 dark:bg-slate-900 p-1 rounded-xl border border-slate-200 dark:border-slate-800 gap-1" role="tablist">
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'pm' && !showPropagationPreview}
               onClick={() => {
                 setActiveTab('pm');
                 setShowPropagationPreview(false);
               }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition tabular-nums ${
                 activeTab === 'pm' && !showPropagationPreview
-                  ? 'bg-white text-indigo-800 shadow-2xs border border-indigo-200/70'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white dark:bg-[#1e2433] text-indigo-800 dark:text-indigo-300 shadow-2xs border border-indigo-200/70 dark:border-indigo-800/60'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               <CalendarClock className="w-3.5 h-3.5" />
@@ -358,14 +376,16 @@ export default function CompTemplatePmPlanModal({
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'slots' && !showPropagationPreview}
               onClick={() => {
                 setActiveTab('slots');
                 setShowPropagationPreview(false);
               }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition tabular-nums ${
                 activeTab === 'slots' && !showPropagationPreview
-                  ? 'bg-white text-teal-800 shadow-2xs border border-teal-200/70'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white dark:bg-[#1e2433] text-teal-800 dark:text-teal-300 shadow-2xs border border-teal-200/70 dark:border-teal-800/60'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               <Package className="w-3.5 h-3.5" />
@@ -423,35 +443,35 @@ export default function CompTemplatePmPlanModal({
 
               {/* KPI Strip */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                <div className="bg-white p-3 rounded-xl border border-slate-200">
+                <div className="bg-white dark:bg-[#1a1e28] p-3 rounded-xl border border-slate-200 dark:border-slate-700">
                   <div className="text-[10.5px] font-bold uppercase text-slate-400">Machines actives</div>
-                  <div className="text-lg font-black text-slate-900 font-mono">
+                  <div className="text-lg font-black text-slate-900 dark:text-slate-100 font-mono tabular-nums">
                     {propagationPreview.affectedMachinesCount}
                   </div>
-                  <div className="text-[10.5px] text-slate-500">
+                  <div className="text-[10.5px] text-slate-500 dark:text-slate-400 tabular-nums">
                     {propagationPreview.matchedComponentsCount} composant(s) monté(s)
                   </div>
                 </div>
-                <div className="bg-white p-3 rounded-xl border border-emerald-200">
-                  <div className="text-[10.5px] font-bold uppercase text-emerald-700">Nouvelles tâches</div>
-                  <div className="text-lg font-black text-emerald-700 font-mono">
+                <div className="bg-white dark:bg-[#1a1e28] p-3 rounded-xl border border-emerald-200 dark:border-emerald-800/60">
+                  <div className="text-[10.5px] font-bold uppercase text-emerald-700 dark:text-emerald-400">Nouvelles tâches</div>
+                  <div className="text-lg font-black text-emerald-700 dark:text-emerald-400 font-mono tabular-nums">
                     +{propagationPreview.tasksToCreate.length}
                   </div>
-                  <div className="text-[10.5px] text-emerald-700/80">À injecter au planning</div>
+                  <div className="text-[10.5px] text-emerald-700/80 dark:text-emerald-300/80">À injecter au planning</div>
                 </div>
-                <div className="bg-white p-3 rounded-xl border border-slate-200">
+                <div className="bg-white dark:bg-[#1a1e28] p-3 rounded-xl border border-slate-200 dark:border-slate-700">
                   <div className="text-[10.5px] font-bold uppercase text-slate-400">Déjà présentes</div>
-                  <div className="text-lg font-black text-slate-700 font-mono">
+                  <div className="text-lg font-black text-slate-700 dark:text-slate-200 font-mono tabular-nums">
                     {propagationPreview.skippedExistingCount}
                   </div>
-                  <div className="text-[10.5px] text-slate-500">Ignorées (idempotence)</div>
+                  <div className="text-[10.5px] text-slate-500 dark:text-slate-400">Ignorées (idempotence)</div>
                 </div>
-                <div className="bg-white p-3 rounded-xl border border-amber-200">
-                  <div className="text-[10.5px] font-bold uppercase text-amber-700">Personnalisées</div>
-                  <div className="text-lg font-black text-amber-700 font-mono">
+                <div className="bg-white dark:bg-[#1a1e28] p-3 rounded-xl border border-amber-200 dark:border-amber-800/60">
+                  <div className="text-[10.5px] font-bold uppercase text-amber-700 dark:text-amber-400">Personnalisées</div>
+                  <div className="text-lg font-black text-amber-700 dark:text-amber-400 font-mono tabular-nums">
                     {propagationPreview.protectedCustomizedCount}
                   </div>
-                  <div className="text-[10.5px] text-amber-700/80">Protégées contre écrasement</div>
+                  <div className="text-[10.5px] text-amber-700/80 dark:text-amber-300/80">Protégées contre écrasement</div>
                 </div>
               </div>
 
@@ -1006,10 +1026,10 @@ export default function CompTemplatePmPlanModal({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3.5 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between gap-3">
-          <div className="text-[11px] text-slate-500">
+        <div className="px-6 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 flex items-center justify-between gap-3">
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
             {isDirty ? (
-              <span className="font-bold text-amber-700">
+              <span className="font-bold text-amber-700 dark:text-amber-400">
                 Modifications non enregistrées sur le modèle {templateId}.
               </span>
             ) : (
@@ -1022,7 +1042,7 @@ export default function CompTemplatePmPlanModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-200/70 cursor-pointer"
+              className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
             >
               Fermer
             </button>
@@ -1032,7 +1052,7 @@ export default function CompTemplatePmPlanModal({
                 onClick={() => persistTemplateChanges()}
                 disabled={!isDirty}
                 data-testid="btn-save-comp-template-pm"
-                className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-black disabled:opacity-40 text-white text-xs font-black shadow-xs cursor-pointer"
+                className="px-5 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 hover:bg-black dark:hover:bg-white disabled:opacity-40 text-white dark:text-slate-900 text-xs font-black shadow-xs cursor-pointer"
               >
                 Enregistrer sur le modèle
               </button>

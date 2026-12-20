@@ -1,4 +1,4 @@
-import { CheckCircle2, Warehouse } from 'lucide-react';
+import { CheckCircle2, Sparkles, Warehouse } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import PageHeaderIcon from '../../../components/common/PageHeaderIcon';
 import FormulasModalButton from '../../../components/common/FormulasModalButton';
@@ -7,6 +7,7 @@ import { GmaoKpiCard, GmaoKpiGrid } from '../../../components/common/GmaoKpiCard
 import { CubeIcon } from '../../../components/common/icons/CubeIcon';
 import { LayersIcon } from '../../../components/common/icons/LayersIcon';
 import { isComponentNature, isPartNature } from '../../../../core/domain/EntrepotItem';
+import { useWorkspaceProfile } from '../../../../core/workspace/workspaceProfile';
 
 export interface EntrepotHeaderAndKpisProps {
   t: (key: string, paramsOrFallback?: Record<string, unknown> | string) => string;
@@ -44,24 +45,36 @@ export function EntrepotHeaderAndKpis({
   currentNatureFilter,
   changeNatureFilter,
 }: EntrepotHeaderAndKpisProps) {
+  const workspaceProfile = useWorkspaceProfile();
+  const isSoloExpert = workspaceProfile.preset === 'SOLO_EXPERT';
+
   return (
     <>
       {/* 1. Top Banner */}
-      <div className="bg-white px-4 py-3.5 md:px-5 md:py-4 rounded-2xl border border-slate-200/90 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3.5 relative overflow-hidden group/header">
-        <div className="absolute -top-12 -right-12 w-48 h-48 bg-indigo-500/5 rounded-full blur-2xl pointer-events-none group-hover/header:bg-indigo-500/10 transition-colors duration-500" />
+      <div className="bg-white dark:bg-slate-900 px-4 py-3.5 md:px-5 md:py-4 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3.5 relative overflow-hidden group/header">
+        <div className="absolute -top-12 -right-12 w-48 h-48 bg-indigo-500/5 dark:bg-indigo-400/10 rounded-full blur-2xl pointer-events-none group-hover/header:bg-indigo-500/10 transition-colors duration-500" />
 
         <div className="min-w-0 flex-1 flex items-start sm:items-center gap-3 relative">
-          <PageHeaderIcon icon={Warehouse} colorClass="text-indigo-700" />
-          <div>
+          <PageHeaderIcon icon={Warehouse} colorClass="text-indigo-700 dark:text-indigo-400" />
+          <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-lg md:text-xl font-black text-slate-900 tracking-tight">
+              <h2 className="text-lg md:text-xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
                 {t('entrepot.title')}
               </h2>
-              <span className="px-2.5 py-0.5 text-[10px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-full">
+              <span className="px-2.5 py-0.5 text-[10px] font-mono font-bold tabular-nums bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/80 rounded-full">
                 {t('entrepot.registered_count', { count: totalWarehouseCount })}
               </span>
+              {isSoloExpert && (
+                <span
+                  data-testid="entrepot-solo-expert-badge"
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[10px] font-bold bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800/80 rounded-full"
+                >
+                  <Sparkles className="w-3 h-3 shrink-0" />
+                  <span>Mode Solo Expert · Exécution Directe</span>
+                </span>
+              )}
             </div>
-            <p className="text-xs text-slate-500 mt-0.5 max-w-3xl leading-snug line-clamp-1">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 max-w-3xl leading-snug line-clamp-1">
               {t('entrepot.subtitle')}
             </p>
           </div>
@@ -69,31 +82,55 @@ export function EntrepotHeaderAndKpis({
 
         {/* Unified Single-Row Tab Switcher + Action Buttons */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5 shrink-0 relative">
-          <div className="inline-grid grid-cols-2 p-1 bg-slate-100/90 rounded-2xl border border-slate-200/90 shadow-2xs w-full sm:w-[320px] select-none">
+          <div
+            role="tablist"
+            aria-label="Catégorie Entrepôt"
+            className="inline-grid grid-cols-2 p-1 bg-slate-100/90 dark:bg-slate-800/90 rounded-2xl border border-slate-200/90 dark:border-slate-700/80 shadow-2xs w-full sm:w-[320px] select-none"
+          >
             <button
               type="button"
+              role="tab"
+              aria-selected={activeWarehouseTab === 'COMPONENTS'}
               onClick={() => onTabSwitch('COMPONENTS')}
-              className={`w-full py-1.5 px-3 rounded-xl text-xs font-bold transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+              className={`w-full py-1.5 px-3 rounded-xl text-xs font-bold tabular-nums transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 activeWarehouseTab === 'COMPONENTS'
-                  ? 'bg-white text-blue-950 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-slate-200/60'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 border border-transparent'
+                  ? 'bg-white dark:bg-slate-900 text-blue-950 dark:text-sky-300 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-slate-200/60 dark:border-slate-700'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/50 dark:hover:bg-slate-700/60 border border-transparent'
               }`}
             >
-              <CubeIcon className={`w-4 h-4 shrink-0 ${activeWarehouseTab === 'COMPONENTS' ? 'text-blue-600' : 'text-slate-500'}`} />
-              <span className="truncate">{t('entrepot.tabs.components')} ({kpis.components})</span>
+              <CubeIcon
+                className={`w-4 h-4 shrink-0 ${
+                  activeWarehouseTab === 'COMPONENTS'
+                    ? 'text-blue-600 dark:text-sky-400'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              />
+              <span className="truncate">
+                {t('entrepot.tabs.components')} ({kpis.components})
+              </span>
             </button>
 
             <button
               type="button"
+              role="tab"
+              aria-selected={activeWarehouseTab === 'PARTS'}
               onClick={() => onTabSwitch('PARTS')}
-              className={`w-full py-1.5 px-3 rounded-xl text-xs font-bold transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+              className={`w-full py-1.5 px-3 rounded-xl text-xs font-bold tabular-nums transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 activeWarehouseTab === 'PARTS'
-                  ? 'bg-white text-indigo-950 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-slate-200/60'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 border border-transparent'
+                  ? 'bg-white dark:bg-slate-900 text-indigo-950 dark:text-indigo-300 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-slate-200/60 dark:border-slate-700'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/50 dark:hover:bg-slate-700/60 border border-transparent'
               }`}
             >
-              <LayersIcon className={`w-4 h-4 shrink-0 ${activeWarehouseTab === 'PARTS' ? 'text-indigo-600' : 'text-slate-500'}`} />
-              <span className="truncate">{t('entrepot.tabs.parts')} ({kpis.parts})</span>
+              <LayersIcon
+                className={`w-4 h-4 shrink-0 ${
+                  activeWarehouseTab === 'PARTS'
+                    ? 'text-indigo-600 dark:text-indigo-400'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              />
+              <span className="truncate">
+                {t('entrepot.tabs.parts')} ({kpis.parts})
+              </span>
             </button>
           </div>
 

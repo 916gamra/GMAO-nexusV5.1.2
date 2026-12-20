@@ -30,8 +30,25 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { getGroupId, getGroupRecordId } from '../../../domain/stock/pdrHierarchyService';
-import { isWarehousePart } from '../../../core/domain/EntrepotItem';
+import { buildPartTypeStatsIndex } from '../../../domain/warehouse/entrepotLookupIndex';
+import { useModalDialogA11y } from '../../hooks/useModalDialogA11y';
 import { exportTypeBCsv } from '../../../utils/safeExcelExport';
+import type { IPartGroup, IPartType, IPartDesignation, IWarehouseItem } from '../../../types/domain';
+
+export interface PartTypeViewProps {
+  partGroups?: IPartGroup[];
+  partTypes?: IPartType[];
+  partDesignations?: IPartDesignation[];
+  warehouseItems?: IWarehouseItem[];
+  groupFilter?: string;
+  setGroupFilter?: (val: string) => void;
+  onAddPartType?: (item: Partial<IPartType>) => boolean | void;
+  onUpdatePartType?: (id: string, item: Partial<IPartType>) => void;
+  onDeletePartType?: (id: string) => void;
+  onNavigateToPartGroups?: () => void;
+  onNavigateToPartDesignations?: (typeId: string) => void;
+  onNavigateToEntrepotByType?: (typeId: string) => void;
+}
 
 export default function PartTypeView({
   partGroups = [],
@@ -46,7 +63,7 @@ export default function PartTypeView({
   onNavigateToPartGroups,
   onNavigateToPartDesignations,
   onNavigateToEntrepotByType,
-}) {
+}: PartTypeViewProps) {
   const { t } = useI18n();
   const canCreateStock = usePermission('stock.create');
   const canEditStock = usePermission('stock.edit');
@@ -64,10 +81,46 @@ export default function PartTypeView({
   const [sortField, setSortField] = useState('id_type');
   const [sortOrder, setSortOrder] = useState('asc');
   const [showSortMenu, setShowSortMenu] = useState(false);
-  const sortMenuRef = useRef(null);
+  const sortMenuRef = useRef<HTMLDivElement | null>(null);
+  const addDialogRef = useRef<HTMLDivElement | null>(null);
+  const editDialogRef = useRef<HTMLDivElement | null>(null);
+  const deleteDialogRef = useRef<HTMLDivElement | null>(null);
+  const formulasDialogRef = useRef<HTMLDivElement | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [formError, setFormError] = useState('');
+
+  useModalDialogA11y({
+    open: showAddModal,
+    onClose: () => {
+      setShowAddModal(false);
+      setFormError('');
+    },
+    dialogRef: addDialogRef,
+  });
+
+  useModalDialogA11y({
+    open: Boolean(toEdit),
+    onClose: () => setToEdit(null),
+    dialogRef: editDialogRef,
+  });
+
+  useModalDialogA11y({
+    open: Boolean(toDelete),
+    onClose: () => setToDelete(null),
+    dialogRef: deleteDialogRef,
+  });
+
+  useModalDialogA11y({
+    open: showFormulasModal,
+    onClose: () => setShowFormulasModal(false),
+    dialogRef: formulasDialogRef,
+  });
+
+  const partTypeStats = useMemo(
+    () => buildPartTypeStatsIndex(partDesignations, warehouseItems),
+    [partDesignations, warehouseItems]
+  );
 
   useEffect(() => {
     setCurrentPage(1);
@@ -84,6 +137,14 @@ export default function PartTypeView({
     });
     return map;
   }, [partGroups]);
+
+  const unassignedTypesCount = useMemo(
+    () =>
+      (partTypes || []).filter(
+        (pt) => !partGroupMap.has(String(pt.id_group || pt.id_groupe || '').trim())
+      ).length,
+    [partTypes, partGroupMap]
+  );
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -143,11 +204,11 @@ export default function PartTypeView({
         valA = gA ? `${gA.code || ''} ${gA.libelle || ''}` : 'zzz';
         valB = gB ? `${gB.code || ''} ${gB.libelle || ''}` : 'zzz';
       } else if (sortField === 'part_designations' || sortField === 'designations_count') {
-        valA = partDesignations.filter((d) => d.id_type === a.id_type).length;
-        valB = partDesignations.filter((d) => d.id_type === b.id_type).length;
+        valA = partTypeStats.designationCountByTypeId.get(a.id_type) || 0;
+        valB = partTypeStats.designationCountByTypeId.get(b.id_type) || 0;
       } else if (sortField === 'warehouse_parts' || sortField === 'warehouse_count') {
-        valA = warehouseItems.filter((w) => isWarehousePart(w) && w.id_type === a.id_type).length;
-        valB = warehouseItems.filter((w) => isWarehousePart(w) && w.id_type === b.id_type).length;
+        valA = partTypeStats.warehouseCountByTypeId.get(a.id_type) || 0;
+        valB = partTypeStats.warehouseCountByTypeId.get(b.id_type) || 0;
       }
       if (typeof valA === 'string') valA = valA.toLowerCase();
       if (typeof valB === 'string') valB = valB.toLowerCase();
@@ -155,7 +216,7 @@ export default function PartTypeView({
       if (valA > valB) return sortOrder === 'asc' ? 1 : -1;
       return 0;
     });
-  }, [filtered, sortField, sortOrder, partGroupMap, partDesignations, warehouseItems]);
+  }, [filtered, sortField, sortOrder, partGroupMap, partTypeStats]);
 
   const totalItems = sortedData.length;
   const effectivePageSize = pageSize === 0 ? totalItems : pageSize;
@@ -229,8 +290,8 @@ export default function PartTypeView({
         tItem.id_type || '',
         tItem.libelle || '',
         grp ? `${grp.code} - ${grp.libelle}` : 'Non classé',
-        partDesignations.filter((d) => d.id_type === tItem.id_type).length,
-        warehouseItems.filter((i) => isWarehousePart(i) && i.id_type === tItem.id_type).length,
+        partTypeStats.designationCountByTypeId.get(tItem.id_type) || 0,
+        partTypeStats.warehouseCountByTypeId.get(tItem.id_type) || 0,
       ];
     });
     exportTypeBCsv({
@@ -334,19 +395,19 @@ export default function PartTypeView({
         icon: PartInfoIcon,
         sortable: true,
         render: (item) => {
-          const dCount = partDesignations.filter((d) => d.id_type === item.id_type).length;
+          const dCount = partTypeStats.designationCountByTypeId.get(item.id_type) || 0;
           return (
             <button
               type="button"
               onClick={() =>
                 onNavigateToPartDesignations && onNavigateToPartDesignations(item.id_type)
               }
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-teal-50 text-teal-800 hover:bg-teal-100 border border-teal-200 text-xs font-semibold transition group shadow-2xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-teal-50 dark:bg-teal-950/40 text-teal-800 dark:text-teal-300 hover:bg-teal-100 dark:hover:bg-teal-900/50 border border-teal-200 dark:border-teal-800/60 text-xs font-semibold tabular-nums transition group shadow-2xs cursor-pointer"
               title={t('part_types.view_designations', 'Voir les désignations rattachées à ce type de part')}
             >
-              <PartInfoIcon className="w-3.5 h-3.5 text-teal-600" />
+              <PartInfoIcon className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
               <span>{dCount} {t('part_types.designation_unit', 'désignations')}</span>
-              <ArrowRight className="w-3 h-3 text-teal-600 group-hover:translate-x-0.5 transition-transform" />
+              <ArrowRight className="w-3 h-3 text-teal-600 dark:text-teal-400 group-hover:translate-x-0.5 transition-transform" />
             </button>
           );
         },
@@ -358,21 +419,19 @@ export default function PartTypeView({
         icon: Warehouse,
         sortable: true,
         render: (item) => {
-          const pCount = warehouseItems.filter(
-            (w) => isWarehousePart(w) && w.id_type === item.id_type
-          ).length;
+          const pCount = partTypeStats.warehouseCountByTypeId.get(item.id_type) || 0;
           return (
             <button
               type="button"
               onClick={() =>
                 onNavigateToEntrepotByType && onNavigateToEntrepotByType(item.id_type)
               }
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-200 text-xs font-semibold transition group shadow-2xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 border border-emerald-200 dark:border-emerald-800/60 text-xs font-semibold tabular-nums transition group shadow-2xs cursor-pointer"
               title={t('part_types.filter_warehouse', 'Filtrer Entrepôt sur ce type de part')}
             >
-              <Warehouse className="w-3.5 h-3.5 text-emerald-600" />
+              <Warehouse className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>{pCount} {t('part_types.part_unit', 'parts')}</span>
-              <ArrowRight className="w-3 h-3 text-emerald-600 group-hover:translate-x-0.5 transition-transform" />
+              <ArrowRight className="w-3 h-3 text-emerald-600 dark:text-emerald-400 group-hover:translate-x-0.5 transition-transform" />
             </button>
           );
         },
@@ -465,8 +524,7 @@ export default function PartTypeView({
       partGroupMap,
       activeGroupFilter,
       setActiveGroupFilter,
-      partDesignations,
-      warehouseItems,
+      partTypeStats,
       activeActionMenuId,
       onNavigateToPartDesignations,
       onNavigateToEntrepotByType,
@@ -478,29 +536,29 @@ export default function PartTypeView({
   return (
     <AnimatedPage className="space-y-4">
       {/* Top Banner (BDR Light GMAO Header Card with 3D Tactile Elevation) */}
-      <div className="bg-white p-5 md:p-6 rounded-2xl border border-slate-200/90 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out flex flex-col md:flex-row items-start md:items-center justify-between gap-4 relative overflow-hidden group/header">
+      <div className="bg-white dark:bg-slate-900 p-5 md:p-6 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out flex flex-col md:flex-row items-start md:items-center justify-between gap-4 relative overflow-hidden group/header">
         {/* Subtle Ambient Gradient Background Highlight */}
         <div className="absolute -top-12 -right-12 w-48 h-48 bg-indigo-500/5 rounded-full blur-2xl pointer-events-none group-hover/header:bg-indigo-500/10 transition-colors duration-500" />
 
         <div className="min-w-0 flex-1 flex items-start sm:items-center gap-3.5 relative">
           <PageHeaderIcon icon={LayersIcon} colorClass="text-indigo-700" />
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-xl font-black text-slate-900 tracking-tight">
+              <h2 className="text-xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
                 {t('part_types.title', 'Types de Parts d’Entrepôt (Niveau 2)')}
               </h2>
               {onNavigateToPartGroups && (
                 <button
                   type="button"
                   onClick={onNavigateToPartGroups}
-                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-teal-50 text-teal-700 border border-teal-200 hover:bg-teal-100 transition cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800/70 hover:bg-teal-100 transition cursor-pointer"
                 >
                   <Boxes className="w-3 h-3" />
                   <span>Gérer Groupes Parts (Niv 1)</span>
                 </button>
               )}
             </div>
-            <p className="text-xs text-slate-500 mt-1 max-w-3xl leading-relaxed">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-3xl leading-relaxed">
               {t('part_types.subtitle', 'Nomenclature des types et catégories de pièces gérées au sein du groupe entrepôt (Distinctes du Stock PDR).')}
             </p>
           </div>
@@ -535,23 +593,23 @@ export default function PartTypeView({
       </div>
 
       {/* Filter Bar */}
-      <div className="relative z-30 bg-white border border-slate-200 rounded-2xl p-4 md:p-5 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out space-y-4">
+      <div className="relative z-30 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 md:p-5 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out space-y-4">
         {/* Header Toolbar: Icon + Title + Count Badge + Excel Export + Circular Reset */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-200/80 flex items-center justify-center text-amber-700 shadow-2xs shrink-0">
+            <div className="nexus-icon-box w-8 h-8 rounded-xl flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
               <SlidersHorizontal className="w-4 h-4" />
             </div>
             <div>
               <div className="flex items-center gap-2.5 flex-wrap">
-                <span className="text-xs font-black uppercase tracking-wider text-slate-800">
+                <span className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100">
                   {t('common.filters.title', 'Filtres & Recherche Avancée')}
                 </span>
-                <span className="bg-amber-50 text-amber-800 px-2.5 py-0.5 rounded-lg text-[11px] font-bold border border-amber-200/70 shadow-2xs font-mono">
+                <span className="bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 px-2.5 py-0.5 rounded-lg text-[11px] font-bold border border-amber-200/70 dark:border-amber-800/70 shadow-2xs font-mono tabular-nums">
                   {filtered.length} / {partTypes.length}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400 font-medium">
+              <p className="text-[11px] text-slate-400 dark:text-slate-500 font-medium">
                 {t('part_types.filters_subtitle', 'Référentiel des Types de Parts Entrepôt • Colonnes A → E')}
               </p>
             </div>
@@ -639,9 +697,7 @@ export default function PartTypeView({
                 { value: 'ALL', label: `Tous les groupes (${partTypes.length})` },
                 {
                   value: 'UNASSIGNED',
-                  label: `Non classés (${
-                    partTypes.filter((pt) => !partGroupMap.has(String(pt.id_group || pt.id_groupe || '').trim())).length
-                  })`,
+                  label: `Non classés (${unassignedTypesCount})`,
                 },
                 ...(partGroups || [])
                   .filter((g) => g.is_active !== false)
@@ -669,19 +725,21 @@ export default function PartTypeView({
               </span>
             </div>
             <button
+              type="button"
               onClick={() => setShowSortMenu(!showSortMenu)}
+              aria-expanded={showSortMenu}
               className={`w-full h-10 px-3 rounded-xl border text-xs font-semibold transition flex items-center justify-between cursor-pointer ${
                 showSortMenu || sortField !== 'id_type' || sortOrder !== 'asc'
-                  ? 'bg-amber-50 text-amber-800 border-amber-300 ring-1 ring-amber-200 shadow-2xs'
-                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700 ring-1 ring-amber-200 dark:ring-amber-800 shadow-2xs'
+                  : 'bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
               <div className="flex items-center gap-2">
-                <span className="w-5 h-5 rounded-md bg-amber-100 border border-amber-300/80 flex items-center justify-center text-amber-700 shadow-2xs shrink-0">
+                <span className="w-5 h-5 rounded-md bg-amber-100 dark:bg-amber-900/60 border border-amber-300/80 dark:border-amber-700 flex items-center justify-center text-amber-700 dark:text-amber-300 shadow-2xs shrink-0">
                   <ArrowUpDown className="w-3 h-3" />
                 </span>
                 <span>
-                  {t('common.filters.sort_prefix', 'Tri :')} <b className="font-semibold text-slate-900">{getSortFieldLabel(sortField)}</b> ({sortOrder === 'asc' ? t('common.filters.order_asc_short', 'A→Z') : t('common.filters.order_desc_short', 'Z→A')})
+                  {t('common.filters.sort_prefix', 'Tri :')} <b className="font-semibold text-slate-900 dark:text-slate-100">{getSortFieldLabel(sortField)}</b> ({sortOrder === 'asc' ? t('common.filters.order_asc_short', 'A→Z') : t('common.filters.order_desc_short', 'Z→A')})
                 </span>
               </div>
               <ChevronDown
@@ -690,9 +748,9 @@ export default function PartTypeView({
             </button>
 
             {showSortMenu && (
-              <div className="absolute left-0 right-0 mt-2 bg-white rounded-2xl border border-slate-200 shadow-xl z-50 p-3 space-y-2 animate-in fade-in slide-in-from-top-2 duration-150">
-                <div className="flex items-center justify-between pb-2 border-b border-slate-100 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                  <span className="flex items-center gap-1.5 text-slate-700 font-semibold">
+              <div className="absolute left-0 right-0 mt-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xl z-50 p-3 space-y-2 animate-in fade-in slide-in-from-top-2 duration-150">
+                <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                  <span className="flex items-center gap-1.5 text-slate-700 dark:text-slate-200 font-semibold">
                     <SlidersHorizontal className="w-3.5 h-3.5 text-amber-600" />
                     {t('common.sort_options', 'Trier par')}
                   </span>
@@ -800,11 +858,18 @@ export default function PartTypeView({
       {/* Add Modal */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto p-6 border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
-            <h3 className="font-bold text-base text-slate-900 mb-1">
+          <div
+            ref={addDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('part_types.add_title', 'Nouveau Type de Part')}
+            tabIndex={-1}
+            className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto p-6 border border-slate-200 dark:border-slate-700 animate-in fade-in zoom-in-95 duration-150 focus:outline-none"
+          >
+            <h3 className="font-bold text-base text-slate-900 dark:text-slate-100 mb-1">
               {t('part_types.add_title', 'Nouveau Type de Part')}
             </h3>
-            <p className="text-xs text-slate-500 mb-4">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
               {t('part_types.add_desc', "Catégorie de parts d'entrepôt (Niveau 2).")}
             </p>
             {formError && (
@@ -889,11 +954,18 @@ export default function PartTypeView({
       {/* Edit Modal */}
       {toEdit && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto p-6 border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
-            <h3 className="font-bold text-base text-slate-900 mb-1">
+          <div
+            ref={editDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('part_types.edit_title', 'Modifier Type de Part')}
+            tabIndex={-1}
+            className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto p-6 border border-slate-200 dark:border-slate-700 animate-in fade-in zoom-in-95 duration-150 focus:outline-none"
+          >
+            <h3 className="font-bold text-base text-slate-900 dark:text-slate-100 mb-1">
               {t('part_types.edit_title', 'Modifier Type de Part')}
             </h3>
-            <p className="text-xs font-mono text-teal-700 mb-4">{toEdit.id_type}</p>
+            <p className="text-xs font-mono text-teal-700 dark:text-teal-400 mb-4">{toEdit.id_type}</p>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -972,23 +1044,28 @@ export default function PartTypeView({
 
       {/* Delete Modal */}
       {toDelete && (() => {
-        const linkedDesignationsCount = partDesignations.filter((d) => d.id_type === toDelete.id_type).length;
-        const linkedWarehouseCount = warehouseItems.filter(
-          (w) => isWarehousePart(w) && w.id_type === toDelete.id_type
-        ).length;
+        const linkedDesignationsCount = partTypeStats.designationCountByTypeId.get(toDelete.id_type) || 0;
+        const linkedWarehouseCount = partTypeStats.warehouseCountByTypeId.get(toDelete.id_type) || 0;
         const hasLinks = linkedDesignationsCount > 0 || linkedWarehouseCount > 0;
         return (
           <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-6 border border-slate-200">
-              <h3 className="font-bold text-base text-slate-900 mb-1">
+            <div
+              ref={deleteDialogRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label={t('part_types.delete_title', 'Supprimer ce Type de Part ?')}
+              tabIndex={-1}
+              className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl w-full max-w-sm p-6 border border-slate-200 dark:border-slate-700 focus:outline-none"
+            >
+              <h3 className="font-bold text-base text-slate-900 dark:text-slate-100 mb-1">
                 {t('part_types.delete_title', 'Supprimer ce Type de Part ?')}
               </h3>
-              <p className="text-xs text-slate-500 mb-3">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">
                 {t('part_types.delete_confirm', 'Confirmez-vous la suppression de {{name}} ?', { name: `${toDelete.id_type} (${toDelete.libelle})` })}
               </p>
               {hasLinks && (
-                <div className="mb-4 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800 flex items-start gap-2">
-                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <div className="mb-4 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-[11px] font-semibold text-amber-800 dark:text-amber-300 flex items-start gap-2 tabular-nums">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                   <span>
                     Suppression bloquée : {linkedDesignationsCount} désignation(s) et {linkedWarehouseCount} part(s) en entrepôt dépendent de ce type.
                   </span>
@@ -996,22 +1073,24 @@ export default function PartTypeView({
               )}
               <div className="flex justify-end gap-2">
                 <button
+                  type="button"
                   onClick={() => setToDelete(null)}
-                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+                  className="px-4 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer"
                 >
                   {t('common.cancel', 'Annuler')}
                 </button>
 
                 <button
+                  type="button"
                   disabled={hasLinks}
                   onClick={() => {
                     if (!canDeleteStock || hasLinks) return;
-                    onDeletePartType(toDelete.id_type);
+                    onDeletePartType?.(toDelete.id_type);
                     setToDelete(null);
                   }}
                   className={`px-4 py-2 text-xs font-bold text-white rounded-xl transition-all duration-300 ease-out ${
                     hasLinks
-                      ? 'bg-slate-300 cursor-not-allowed'
+                      ? 'bg-slate-300 dark:bg-slate-700 cursor-not-allowed'
                       : 'bg-rose-600 hover:bg-rose-700 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 cursor-pointer'
                   }`}
                 >
@@ -1026,20 +1105,29 @@ export default function PartTypeView({
       {/* Excel Formulas Modal */}
       {showFormulasModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden p-5 md:p-6 space-y-5">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+          <div
+            ref={formulasDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('part_types.formulas_title', "Formules Excel — Types de Parts d'Entrepôt")}
+            tabIndex={-1}
+            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full max-w-2xl overflow-hidden p-5 md:p-6 space-y-5 focus:outline-none"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-teal-50 border border-teal-200 text-teal-700 flex items-center justify-center">
+                <div className="nexus-icon-box w-9 h-9 rounded-xl text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0">
                   <Calculator className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-black text-slate-900 text-base">{t('part_types.formulas_title', "Formules Excel — Types de Parts d'Entrepôt")}</h3>
-                  <p className="text-xs text-slate-500">{t('part_types.formulas_subtitle', "Formules miroir de l'onglet Part_Types (GMAO)")}</p>
+                  <h3 className="font-black text-slate-900 dark:text-slate-100 text-base">{t('part_types.formulas_title', "Formules Excel — Types de Parts d'Entrepôt")}</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">{t('part_types.formulas_subtitle', "Formules miroir de l'onglet Part_Types (GMAO)")}</p>
                 </div>
               </div>
               <button
+                type="button"
+                aria-label="Fermer"
                 onClick={() => setShowFormulasModal(false)}
-                className="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-400 hover:text-slate-600 transition"
+                className="w-8 h-8 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1047,34 +1135,35 @@ export default function PartTypeView({
             </div>
 
             <div className="space-y-3.5 max-h-[60vh] overflow-y-auto pr-1">
-              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200/90 space-y-1.5">
+              <div className="bg-slate-50 dark:bg-slate-800/70 p-4 rounded-xl border border-slate-200/90 dark:border-slate-700 space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">Formule A — Identifiant Unique Type</span>
-                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-teal-100 text-teal-800">CLE_PRIMAIRE</span>
+                  <span className="text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider">Formule A — Identifiant Unique Type</span>
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-teal-100 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300">CLE_PRIMAIRE</span>
                 </div>
-                <div className="font-mono text-xs text-teal-800 font-bold bg-white p-2 rounded-lg border border-teal-100">
+                <div className="font-mono text-xs text-teal-800 dark:text-teal-300 font-bold bg-white dark:bg-slate-900 p-2 rounded-lg border border-teal-100 dark:border-slate-700">
                   =[@id_type] (ex: TYPE-PRT01)
                 </div>
-                <p className="text-[11px] text-slate-500">Clé primaire de classification des pièces d'entrepôt.</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">Clé primaire de classification des pièces d'entrepôt.</p>
               </div>
 
-              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200/90 space-y-1.5">
+              <div className="bg-slate-50 dark:bg-slate-800/70 p-4 rounded-xl border border-slate-200/90 dark:border-slate-700 space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">Formule B — Nombre d'articles rattachés</span>
-                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-cyan-100 text-cyan-800">COUNTIF</span>
+                  <span className="text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider">Formule B — Nombre d'articles rattachés</span>
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-cyan-100 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300">COUNTIF</span>
                 </div>
-                <div className="font-mono text-xs text-cyan-800 font-bold bg-white p-2 rounded-lg border border-cyan-100">
+                <div className="font-mono text-xs text-cyan-800 dark:text-cyan-300 font-bold bg-white dark:bg-slate-900 p-2 rounded-lg border border-cyan-100 dark:border-slate-700">
                   =COUNTIF(Part_Designations!D:D, [@id_type])
                 </div>
-                <p className="text-[11px] text-slate-500">Compte le nombre total de références cataloguées sous ce type dans l'entrepôt.</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">Compte le nombre total de références cataloguées sous ce type dans l'entrepôt.</p>
               </div>
             </div>
 
-            <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
+            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
               <span className="text-xs text-slate-400 font-medium">Modèle GMAO_Light_Template_V2</span>
               <button
+                type="button"
                 onClick={() => setShowFormulasModal(false)}
-                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-bold transition shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-slate-900 dark:bg-slate-700 hover:bg-black dark:hover:bg-slate-600 text-white text-xs font-bold transition shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out cursor-pointer"
               >
                 {t('common.close', 'Fermer')}
               </button>

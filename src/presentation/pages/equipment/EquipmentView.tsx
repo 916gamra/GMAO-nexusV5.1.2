@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, Suspense } from 'react';
 import {
   ShieldAlert,
   Settings2,
@@ -48,11 +48,13 @@ import {
   type EquipmentCockpitFilter,
   type EquipmentQuickEditDraft,
 } from '../../../application/services/ZoneEquipmentPhaseCService';
+import { buildEquipmentDirectoryIndex } from '../../../domain/referentiel/zoneUsersEquipmentLookupIndex';
 import { generateSystemGeneralCode } from '../machines/AddMachineModal';
 import { dataIntegrityService } from '../../../services/dataIntegrityService';
 import { storageService } from '../../../utils/storageService';
 import { STORAGE_KEYS } from '../../../infrastructure/persistence/storageKeys';
 import { usePermission } from '../../components/common/PermissionGate';
+import { lazyWithRetry } from '../../../utils/lazyWithRetry';
 import AnimatedPage from '../../components/common/AnimatedPage';
 import PageHeaderIcon from '../../components/common/PageHeaderIcon';
 import Action3DButton from '../../components/common/Action3DButton';
@@ -62,7 +64,6 @@ import GmaoIndustrialDataGrid, {
   GmaoColumn,
 } from '../../components/common/GmaoIndustrialDataGrid';
 import CustomSelect from '../../components/common/CustomSelect';
-import MachinePassport360Modal from '../machines/components/MachinePassport360Modal';
 import { useCurrency } from '../../../utils/currencyService';
 import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
 import type {
@@ -77,7 +78,15 @@ import type {
   PreventiveTaskItem,
   StateUpdater,
 } from '../../../types/store';
-import EquipmentModals from './components/EquipmentModals';
+
+const MachinePassport360Modal = lazyWithRetry(
+  () => import('../machines/components/MachinePassport360Modal'),
+  'MachinePassport360Modal'
+);
+const EquipmentModals = lazyWithRetry(
+  () => import('./components/EquipmentModals'),
+  'EquipmentModals'
+);
 
 export type CanonicalEquipmentStatus = 'En Service' | 'En Maintenance' | "À l'Arrêt";
 
@@ -304,14 +313,19 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
     }
   }, [equipZoneFilter, setEquipZoneFilter]);
 
-  // Normalized Lookup Maps (supporting both id/name and id_zone/libelle or id_technician/nom)
-  const systemTypeMap = useMemo(() => {
-    const map = new Map<string, IGeneralSystemType>();
-    (generalSystemTypes || []).forEach((t) => {
-      if (t && t.id) map.set(String(t.id), t);
-    });
-    return map;
-  }, [generalSystemTypes]);
+  // O(1) Directory Index for System Types, Zones, Technicians, and duplicate code checks
+  const equipmentDirectoryIndex = useMemo(
+    () =>
+      buildEquipmentDirectoryIndex(
+        machines || [],
+        generalSystemTypes || [],
+        zones || [],
+        technicians || []
+      ),
+    [machines, generalSystemTypes, zones, technicians]
+  );
+
+  const systemTypeMap = equipmentDirectoryIndex.systemTypeById;
 
   const normalizedZones = useMemo(() => {
     return (zones || []).map((z) => ({
@@ -751,8 +765,9 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
 
   // Open Create Equipment Modal
   const openCreateEquipmentModal = (preselectedTypeId?: string) => {
+    if (!canCreate) return;
     const defaultType =
-      (preselectedTypeId && activeSystemTypes.find((t) => t.id === preselectedTypeId)) ||
+      (preselectedTypeId && systemTypeMap.get(preselectedTypeId)) ||
       activeSystemTypes[0] ||
       null;
     const autoCode = defaultType ? generateSystemGeneralCode(defaultType, machines) : '';
@@ -780,6 +795,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
 
   // Open Edit Equipment Modal
   const openEditEquipmentModal = (equip: IMachine) => {
+    if (!canEdit) return;
     setEditingEquipment(equip);
     setEquipForm({
       id_machine_registered: equip.id_machine_registered || '',
@@ -805,6 +821,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
   // Submit Equipment Create / Edit
   const handleSaveEquipment = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (editingEquipment ? !canEdit : !canCreate) return;
     setEquipFormError('');
 
     const code = String(equipForm.id_machine_registered || '').trim().toUpperCase();
@@ -830,10 +847,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
     }
 
     if (!editingEquipment) {
-      const duplicate = (machines || []).some(
-        (m) => String(m.id_machine_registered || '').toUpperCase() === code
-      );
-      if (duplicate) {
+      if (equipmentDirectoryIndex.isDuplicateMachineCode(code)) {
         setEquipFormError(`Le code "${code}" est déjà utilisé par un actif enregistré.`);
         return;
       }
@@ -897,6 +911,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
 
   // Reactivate archived equipment
   const handleReactivateEquipment = (equip: IMachine) => {
+    if (!canEdit) return;
     const { updatedMachine } = transitionMachineLifecycle({
       machine: equip,
       targetStatus: 'En Service',
@@ -911,6 +926,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
 
   // Open Create / Edit System Type Modal
   const openCreateTypeModal = () => {
+    if (!canCreate) return;
     setEditingType(null);
     setTypeForm({ code: '', name: '' });
     setTypeFormError('');
@@ -918,6 +934,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
   };
 
   const openEditTypeModal = (sysType: IGeneralSystemType) => {
+    if (!canEdit) return;
     setEditingType(sysType);
     setTypeForm({
       code: sysType.code || '',
@@ -929,6 +946,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
 
   const handleSaveSystemType = (e: React.FormEvent) => {
     e.preventDefault();
+    if (editingType ? !canEdit : !canCreate) return;
     setTypeFormError('');
 
     const cleanCode = String(typeForm.code || '')
@@ -989,6 +1007,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
   };
 
   const handleDeleteSystemType = (sysType: IGeneralSystemType) => {
+    if (!canDelete) return;
     const linkedCount = equipCountByType[sysType.id] || 0;
     if (linkedCount > 0) {
       showToast?.(
@@ -1104,11 +1123,11 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
             <span
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-mono font-bold text-xs border shadow-2xs ${
                 isFocused
-                  ? 'bg-amber-50 text-amber-900 border-amber-400 ring-2 ring-amber-400/30'
-                  : 'bg-slate-100 text-slate-900 border-slate-200/90'
+                  ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 border-amber-400 dark:border-amber-600 ring-2 ring-amber-400/30'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border-slate-200/90 dark:border-slate-700'
               }`}
             >
-              <ShieldAlert className="w-3 h-3 text-amber-600 shrink-0" />
+              <ShieldAlert className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
               <span>{m.id_machine_registered}</span>
             </span>
           );
@@ -1126,29 +1145,31 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
           const unite = m.compteur_unite_defaut || 'HEURES';
           return (
             <div className="flex items-center gap-2.5 min-w-[200px]">
-              <div className="w-7 h-7 rounded-lg flex items-center justify-center font-bold text-xs shrink-0 border shadow-2xs bg-amber-50 text-amber-700 border-amber-200">
-                <ShieldAlert className="w-3.5 h-3.5 text-amber-600" />
+              <div className="w-7 h-7 rounded-lg flex items-center justify-center font-bold text-xs shrink-0 border shadow-2xs bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/70">
+                <ShieldAlert className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
               </div>
               <div>
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <span
                     className={`font-bold text-xs sm:text-[12.5px] leading-tight ${
-                      archived ? 'text-slate-400 line-through' : 'text-slate-900'
+                      archived
+                        ? 'text-slate-400 dark:text-slate-500 line-through'
+                        : 'text-slate-900 dark:text-slate-100'
                     }`}
                   >
                     {m.designation}
                   </span>
                   {archived && (
-                    <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[9.5px] font-mono font-bold uppercase">
+                    <span className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70 text-[9.5px] font-mono font-bold uppercase">
                       Archivé
                     </span>
                   )}
                 </div>
-                <div className="text-[10px] text-slate-400 font-mono flex items-center gap-2 mt-0.5">
+                <div className="text-[10px] text-slate-400 dark:text-slate-500 font-mono tabular-nums flex items-center gap-2 mt-0.5">
                   <span>S/N: {m.serial_number || '—'}</span>
                   {m.date_mise_en_service && <span>• Svc: {m.date_mise_en_service}</span>}
                   {compteur > 0 && (
-                    <span className="text-slate-600 font-bold">
+                    <span className="text-slate-600 dark:text-slate-300 font-bold">
                       • {compteur.toLocaleString()} {unite}
                     </span>
                   )}
@@ -1167,8 +1188,8 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
         render: (m) => {
           const sysType = systemTypeMap.get(String(m.id_general_system_type || ''));
           return (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 shadow-2xs">
-              <Layers className="w-3 h-3 text-indigo-600 shrink-0" />
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/70 shadow-2xs">
+              <Layers className="w-3 h-3 text-indigo-600 dark:text-indigo-400 shrink-0" />
               <span>
                 {sysType
                   ? `[${sysType.code}] ${sysType.name}`
@@ -1191,14 +1212,14 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
             <button
               type="button"
               onClick={() => m.id_zone_default && onNavigateToZone?.(m.id_zone_default)}
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-700 bg-slate-100 hover:bg-emerald-50 hover:border-emerald-200 px-2 py-0.5 rounded-md border border-slate-200 shadow-2xs transition cursor-pointer"
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 hover:border-emerald-200 dark:hover:border-emerald-800/70 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 shadow-2xs transition cursor-pointer"
               title="Voir la zone géographique réelle"
             >
-              <MapPin className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
-              <span className="font-semibold text-slate-800">
+              <MapPin className="w-2.5 h-2.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span className="font-semibold text-slate-800 dark:text-slate-100">
                 {zoneObj ? zoneObj.name : zId}
               </span>
-              {zoneObj && <span className="text-[10px] font-mono text-slate-400">({zId})</span>}
+              {zoneObj && <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500">({zId})</span>}
             </button>
           );
         },
@@ -1224,7 +1245,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
                     [id]: { ...(prev[id] || {}), technician: e.target.value },
                   }))
                 }
-                className="h-8 px-2 rounded-lg border border-indigo-200 bg-indigo-50/40 text-xs font-semibold text-slate-800 focus:outline-none focus:border-indigo-500 max-w-[175px]"
+                className="h-8 px-2 rounded-lg border border-indigo-200 dark:border-indigo-700 bg-indigo-50/40 dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500 max-w-[175px]"
               >
                 <option value="">— Équipe Générale —</option>
                 {activeTechnicians.map((tech) => (
@@ -1238,20 +1259,20 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
           const techObj = techMap.get(String(m.technician || ''));
           if (!m.technician) {
             return (
-              <div className="flex items-center gap-1.5 text-xs text-slate-400">
-                <Sparkles className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+              <div className="flex items-center gap-1.5 text-xs text-slate-400 dark:text-slate-500">
+                <Sparkles className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 shrink-0" />
                 <span>— Équipe Générale —</span>
               </div>
             );
           }
           return (
             <div className="flex items-center gap-1.5 text-xs">
-              <UserCheck className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-              <span className="font-semibold text-slate-800">
+              <UserCheck className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+              <span className="font-semibold text-slate-800 dark:text-slate-100">
                 {techObj ? techObj.name : m.technician}
               </span>
               {techObj && (
-                <span className="text-[10px] font-mono text-slate-400">({techObj.id})</span>
+                <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500">({techObj.id})</span>
               )}
             </div>
           );
@@ -1266,7 +1287,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
               align: 'center' as const,
               render: (m: IMachine) => {
                 const archived = isArchivedMachine(m);
-                if (archived) return <span className="text-xs text-slate-400">—</span>;
+                if (archived) return <span className="text-xs text-slate-400 dark:text-slate-500">—</span>;
                 const id = String(m.id_machine_registered || '').trim();
                 const draft = quickEditDrafts[id];
                 const regimeVal =
@@ -1287,7 +1308,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
                           [id]: { ...(prev[id] || {}), regime_travail: e.target.value },
                         }))
                       }
-                      className="h-8 px-1.5 rounded-lg border border-indigo-200 bg-indigo-50/40 text-xs font-mono font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
+                      className="h-8 px-1.5 rounded-lg border border-indigo-200 dark:border-indigo-700 bg-indigo-50/40 dark:bg-slate-900 text-xs font-mono font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
                     >
                       <option value="1x8">1x8</option>
                       <option value="2x8">2x8</option>
@@ -1305,7 +1326,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
                             [id]: { ...(prev[id] || {}), cout_arret_horaire: e.target.value },
                           }))
                         }
-                        className="h-8 w-20 px-2 rounded-lg border border-indigo-200 bg-indigo-50/40 text-xs font-mono font-bold text-slate-800 focus:outline-none focus:border-indigo-500 text-right"
+                        className="h-8 w-20 px-2 rounded-lg border border-indigo-200 dark:border-indigo-700 bg-indigo-50/40 dark:bg-slate-900 text-xs font-mono tabular-nums font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500 text-right"
                         title={`Coût d'arrêt horaire (${currencySymbol}/h)`}
                       />
                     )}
@@ -1332,10 +1353,10 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
           const passport = passportByCode.get(codeNorm);
           const healthStatus = passport?.healthStatus || 'SAIN';
           return (
-            <div className="flex flex-col items-center justify-center gap-1">
+            <div className="flex flex-col items-center justify-center gap-1 tabular-nums">
               <div className="flex items-center justify-center gap-1 flex-wrap">
                 <span
-                  className="px-2 py-0.5 rounded-md text-[10.5px] font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80 shadow-2xs"
+                  className="px-2 py-0.5 rounded-md text-[10.5px] font-mono font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/70 shadow-2xs"
                   title="Plans préventifs actifs rattachés"
                 >
                   {flux.pmCount} PM
@@ -1344,14 +1365,14 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
                   className={`px-2 py-0.5 rounded-md text-[10.5px] font-mono font-bold border shadow-2xs ${
                     flux.openWoCount > 0
                       ? 'bg-rose-600 text-white border-rose-600'
-                      : 'bg-rose-50 text-rose-700 border-rose-200/80'
+                      : 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200/80 dark:border-rose-800/70'
                   }`}
                   title={`${flux.openWoCount} BT ouvert(s) / ${flux.woCount} BT total`}
                 >
                   {flux.openWoCount > 0 ? `${flux.openWoCount} BT ouv.` : `${flux.woCount} BT`}
                 </span>
                 <span
-                  className="px-2 py-0.5 rounded-md text-[10.5px] font-mono font-bold bg-amber-50 text-amber-800 border border-amber-200/80 shadow-2xs"
+                  className="px-2 py-0.5 rounded-md text-[10.5px] font-mono font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/70 shadow-2xs"
                   title="Sorties PDR rattachées"
                 >
                   {flux.movCount} PDR
@@ -1363,10 +1384,10 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
                   onClick={() => setPassportMachine(m)}
                   className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border transition cursor-pointer ${
                     healthStatus === 'CRITIQUE_BER'
-                      ? 'bg-rose-50 text-rose-800 border-rose-300 hover:bg-rose-100'
+                      ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800 hover:bg-rose-100 dark:hover:bg-rose-900/60'
                       : healthStatus === 'SURVEILLANCE'
-                        ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
-                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-indigo-50 hover:text-indigo-800'
+                        ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/60'
+                        : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 hover:text-indigo-800 dark:hover:text-indigo-300'
                   }`}
                   title="Ouvrir le Passeport Santé 360° (TCO, Arrêts, MTTR/MTBF)"
                 >
@@ -1395,8 +1416,8 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
           const archived = isArchivedMachine(m);
           if (archived) {
             return (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200 shadow-2xs">
-                <Archive className="w-3 h-3 text-slate-500 shrink-0" />
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 shadow-2xs">
+                <Archive className="w-3 h-3 text-slate-500 dark:text-slate-400 shrink-0" />
                 <span>Archivé</span>
               </span>
             );
@@ -1416,7 +1437,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
                     [id]: { ...(prev[id] || {}), status: e.target.value },
                   }))
                 }
-                className="h-8 px-2 rounded-lg border border-indigo-200 bg-indigo-50/40 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
+                className="h-8 px-2 rounded-lg border border-indigo-200 dark:border-indigo-700 bg-indigo-50/40 dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
               >
                 <option value="En Service">En Service</option>
                 <option value="En Maintenance">En Maintenance</option>
@@ -1426,23 +1447,23 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
           }
           if (normStatus === 'En Service') {
             return (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 shadow-2xs">
-                <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70 shadow-2xs">
+                <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <span>En Service</span>
               </span>
             );
           }
           if (normStatus === 'En Maintenance') {
             return (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 shadow-2xs">
-                <Wrench className="w-3 h-3 text-amber-600 shrink-0" />
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70 shadow-2xs">
+                <Wrench className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
                 <span>Maintenance</span>
               </span>
             );
           }
           return (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-50 text-rose-800 border border-rose-200 shadow-2xs">
-              <PowerOff className="w-3 h-3 text-rose-600 shrink-0" />
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800/70 shadow-2xs">
+              <PowerOff className="w-3 h-3 text-rose-600 dark:text-rose-400 shrink-0" />
               <span>À l&apos;Arrêt</span>
             </span>
           );
@@ -1452,7 +1473,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
         key: 'actions',
         label: 'Actions',
         align: 'center',
-        headerClassName: 'w-36 text-center font-bold text-slate-400 tracking-widest select-none',
+        headerClassName: 'w-36 text-center font-bold text-slate-400 dark:text-slate-500 tracking-widest select-none',
         render: (m) => {
           const archived = isArchivedMachine(m);
           return (
@@ -1460,7 +1481,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
               <button
                 type="button"
                 onClick={() => setPassportMachine(m)}
-                className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-purple-700 hover:bg-purple-50 border border-slate-200 hover:border-purple-200 transition cursor-pointer shadow-2xs"
+                className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-purple-700 dark:hover:text-purple-300 hover:bg-purple-50 dark:hover:bg-purple-950/60 border border-slate-200 dark:border-slate-700 hover:border-purple-200 dark:hover:border-purple-800/70 transition cursor-pointer shadow-2xs"
                 title="Passeport Santé & TCO 360°"
               >
                 <Activity className="w-3.5 h-3.5" />
@@ -1469,7 +1490,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigateToPreventive(m.id_machine_registered)}
-                  className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-200 transition cursor-pointer shadow-2xs"
+                  className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 border border-slate-200 dark:border-slate-700 hover:border-emerald-200 dark:hover:border-emerald-800/70 transition cursor-pointer shadow-2xs"
                   title="Planifier / Voir Préventif"
                 >
                   <Calendar className="w-3.5 h-3.5" />
@@ -1479,7 +1500,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigateToQuickSortie(m)}
-                  className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-amber-700 hover:bg-amber-50 border border-slate-200 hover:border-amber-200 transition cursor-pointer shadow-2xs"
+                  className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-amber-700 dark:hover:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/60 border border-slate-200 dark:border-slate-700 hover:border-amber-200 dark:hover:border-amber-800/70 transition cursor-pointer shadow-2xs"
                   title="Sortie PDR pour cet équipement"
                 >
                   <Wrench className="w-3.5 h-3.5" />
@@ -1489,7 +1510,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
                 <button
                   type="button"
                   onClick={() => handleReactivateEquipment(m)}
-                  className="w-7 h-7 rounded-lg flex items-center justify-center text-emerald-600 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition cursor-pointer shadow-2xs"
+                  className="w-7 h-7 rounded-lg flex items-center justify-center text-emerald-600 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800/70 transition cursor-pointer shadow-2xs"
                   title="Réactiver cet équipement archivé"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
@@ -1499,7 +1520,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
                 <button
                   type="button"
                   onClick={() => openEditEquipmentModal(m)}
-                  className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-200 transition cursor-pointer shadow-2xs"
+                  className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 border border-slate-200 dark:border-slate-700 hover:border-indigo-200 dark:hover:border-indigo-800/70 transition cursor-pointer shadow-2xs"
                   title="Modifier l'équipement"
                 >
                   <Edit2 className="w-3.5 h-3.5" />
@@ -1509,7 +1530,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setArchiveTarget(m)}
-                  className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 hover:border-rose-200 transition cursor-pointer shadow-2xs"
+                  className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/60 border border-slate-200 dark:border-slate-700 hover:border-rose-200 dark:hover:border-rose-800/70 transition cursor-pointer shadow-2xs"
                   title="Supprimer / Archiver l'équipement"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -1551,8 +1572,8 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
         sortable: true,
         width: '150px',
         render: (t) => (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-mono font-bold text-xs bg-slate-100 text-slate-900 border border-slate-200/90 shadow-2xs">
-            <Hash className="w-3 h-3 text-indigo-600 shrink-0" />
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-mono font-bold text-xs bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200/90 dark:border-slate-700 shadow-2xs">
+            <Hash className="w-3 h-3 text-indigo-600 dark:text-indigo-400 shrink-0" />
             <span>{t.code}</span>
           </span>
         ),
@@ -1565,14 +1586,14 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
         sortable: true,
         render: (t) => (
           <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-lg flex items-center justify-center font-bold text-xs shrink-0 border shadow-2xs bg-indigo-50 text-indigo-700 border-indigo-200">
-              <Settings2 className="w-3.5 h-3.5 text-indigo-600" />
+            <div className="w-7 h-7 rounded-lg flex items-center justify-center font-bold text-xs shrink-0 border shadow-2xs bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/70">
+              <Settings2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
             </div>
             <div>
-              <span className="font-bold text-slate-900 text-xs sm:text-[12.5px] block leading-tight">
+              <span className="font-bold text-slate-900 dark:text-slate-100 text-xs sm:text-[12.5px] block leading-tight">
                 {t.name}
               </span>
-              <span className="text-[10px] font-mono text-slate-400">ID: {t.id}</span>
+              <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500">ID: {t.id}</span>
             </div>
           </div>
         ),
@@ -1584,7 +1605,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
         icon: Tag,
         align: 'center',
         render: (t) => (
-          <span className="px-2.5 py-1 rounded-md bg-slate-100 border border-slate-200 font-mono text-xs font-bold text-slate-700 shadow-2xs">
+          <span className="px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs font-bold text-slate-700 dark:text-slate-200 shadow-2xs">
             {t.code}-01, {t.code}-02…
           </span>
         ),
@@ -1605,7 +1626,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
                 setSystemTypeFilter(t.id);
                 setActiveSection('equipments');
               }}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition cursor-pointer shadow-2xs font-mono"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition cursor-pointer shadow-2xs font-mono tabular-nums"
               title="Filtrer les équipements de ce type"
             >
               <span>
@@ -1624,12 +1645,12 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
         render: (t) => {
           const isAct = t.is_active !== false;
           return isAct ? (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 shadow-2xs">
-              <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70 shadow-2xs">
+              <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <span>Actif</span>
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-500 border border-slate-200 shadow-2xs">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 shadow-2xs">
               <span>Inactif</span>
             </span>
           );
@@ -1639,7 +1660,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
         key: 'actions',
         label: 'Actions',
         align: 'center',
-        headerClassName: 'w-32 text-center font-bold text-slate-400 tracking-widest select-none',
+        headerClassName: 'w-32 text-center font-bold text-slate-400 dark:text-slate-500 tracking-widest select-none',
         render: (t) => {
           const isAct = t.is_active !== false;
           return (
@@ -1648,7 +1669,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
                 <button
                   type="button"
                   onClick={() => openCreateEquipmentModal(t.id)}
-                  className="h-7 px-2 rounded-lg flex items-center justify-center gap-1 text-[11px] font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition cursor-pointer shadow-2xs font-mono"
+                  className="h-7 px-2 rounded-lg flex items-center justify-center gap-1 text-[11px] font-bold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 border border-amber-200 dark:border-amber-800/70 transition cursor-pointer shadow-2xs font-mono"
                   title="Créer un équipement de ce type"
                 >
                   <Plus className="w-3 h-3" />
@@ -1659,7 +1680,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
                 <button
                   type="button"
                   onClick={() => openEditTypeModal(t)}
-                  className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-200 transition cursor-pointer shadow-2xs"
+                  className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 border border-slate-200 dark:border-slate-700 hover:border-indigo-200 dark:hover:border-indigo-800/70 transition cursor-pointer shadow-2xs"
                   title="Modifier le code ou libellé"
                 >
                   <Edit2 className="w-3.5 h-3.5" />
@@ -1671,8 +1692,8 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
                   onClick={() => handleToggleGeneralSystemType(t.id)}
                   className={`w-7 h-7 rounded-lg flex items-center justify-center border transition cursor-pointer shadow-2xs ${
                     isAct
-                      ? 'text-emerald-600 bg-emerald-50/60 border-emerald-200 hover:bg-emerald-100'
-                      : 'text-slate-400 bg-slate-50 border-slate-200 hover:text-emerald-600 hover:border-emerald-200'
+                      ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-50/60 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800/70 hover:bg-emerald-100 dark:hover:bg-emerald-900/60'
+                      : 'text-slate-400 dark:text-slate-500 bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:text-emerald-600 dark:hover:text-emerald-400 hover:border-emerald-200 dark:hover:border-emerald-800/70'
                   }`}
                   title={isAct ? 'Désactiver ce type' : 'Activer ce type'}
                 >
@@ -1687,7 +1708,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
                 <button
                   type="button"
                   onClick={() => handleDeleteSystemType(t)}
-                  className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 hover:border-rose-200 transition cursor-pointer shadow-2xs"
+                  className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/60 border border-slate-200 dark:border-slate-700 hover:border-rose-200 dark:hover:border-rose-800/70 transition cursor-pointer shadow-2xs"
                   title="Supprimer ce type inutilisé"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -1731,6 +1752,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
     const hasHistory = archiveDependencies?.hasHistory;
 
     if (hasHistory) {
+      if (!(canEdit || canDelete)) return;
       const { updatedMachine } = transitionMachineLifecycle({
         machine: archiveTarget,
         targetStatus: 'ARCHIVEE',
@@ -1738,6 +1760,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
       });
       handleUpdateMachine(code, updatedMachine);
     } else {
+      if (!canDelete) return;
       handleDeleteMachine(code);
     }
     setArchiveTarget(null);
@@ -1752,25 +1775,35 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
     sortField !== 'id_machine_registered' ||
     sortOrder !== 'asc';
 
+  const isSoloExpert = workspaceProfile.preset === 'SOLO_EXPERT';
+
   return (
     <AnimatedPage className="space-y-5">
       {/* 1. FLOATING HEADER CARD (matching UtilisateursView) */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-5 md:p-6 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4 w-full relative overflow-hidden group/header">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-5 md:p-6 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4 w-full relative overflow-hidden group/header">
         {/* Subtle Ambient Gradient Background Highlight */}
-        <div className="absolute -top-12 -right-12 w-48 h-48 bg-amber-500/5 rounded-full blur-2xl pointer-events-none group-hover/header:bg-amber-500/10 transition-colors duration-500" />
+        <div className="absolute -top-12 -right-12 w-48 h-48 bg-amber-500/5 dark:bg-amber-500/10 rounded-full blur-2xl pointer-events-none group-hover/header:bg-amber-500/10 dark:group-hover/header:bg-amber-500/15 transition-colors duration-500" />
 
         <div className="flex items-center gap-3 min-w-0 relative">
-          <PageHeaderIcon icon={ShieldAlert} colorClass="text-amber-600" />
+          <PageHeaderIcon icon={ShieldAlert} colorClass="text-amber-600 dark:text-amber-400" />
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-lg font-bold text-slate-900 tracking-tight">
-                Équipements & Système Général
+              <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight">
+                Équipements &amp; Système Général
               </h2>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-50 text-amber-800 border border-amber-200">
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70">
                 SYS-GEN
               </span>
+              {isSoloExpert && (
+                <span
+                  data-testid="equipment-solo-expert-badge"
+                  className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/70"
+                >
+                  SOLO EXPERT
+                </span>
+              )}
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               Référentiel des utilités d&apos;usine (air comprimé, sécurité incendie, traitement d&apos;eau, groupes électrogènes) rattachées aux zones réelles.
             </p>
           </div>
@@ -1778,19 +1811,19 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
 
         <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
           {/* Integrated Section Switcher */}
-          <div className="p-1 bg-slate-100 rounded-xl border border-slate-200/80 inline-flex items-center gap-1">
+          <div className="p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl border border-slate-200/80 dark:border-slate-700 inline-flex items-center gap-1">
             <button
               type="button"
               onClick={() => setActiveSection('equipments')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition cursor-pointer ${
                 activeSection === 'equipments'
-                  ? 'bg-white text-slate-900 font-bold shadow-2xs'
-                  : 'text-slate-500 hover:text-slate-800 font-semibold'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-bold shadow-2xs'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 font-semibold'
               }`}
             >
-              <ShieldAlert className="w-3.5 h-3.5 text-amber-600" />
+              <ShieldAlert className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
               <span>Équipements</span>
-              <span className="px-1.5 py-0.2 rounded bg-amber-50 text-amber-800 border border-amber-200/70 text-[10px] font-mono font-bold">
+              <span className="px-1.5 py-0.2 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/70 text-[10px] font-mono tabular-nums font-bold">
                 {kpiStats.totalActive}
               </span>
             </button>
@@ -1799,13 +1832,13 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
               onClick={() => setActiveSection('types')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition cursor-pointer ${
                 activeSection === 'types'
-                  ? 'bg-white text-slate-900 font-bold shadow-2xs'
-                  : 'text-slate-500 hover:text-slate-800 font-semibold'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-bold shadow-2xs'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 font-semibold'
               }`}
             >
-              <Settings2 className="w-3.5 h-3.5 text-indigo-600" />
+              <Settings2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
               <span>Types Système</span>
-              <span className="px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-800 border border-indigo-200/70 text-[10px] font-mono font-bold">
+              <span className="px-1.5 py-0.2 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/70 text-[10px] font-mono tabular-nums font-bold">
                 {kpiStats.totalTypesCount}
               </span>
             </button>
@@ -1925,9 +1958,9 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
       {activeSection === 'equipments' && (
         <>
           {/* Owner & Utility Live Cockpit Strip */}
-          <div className="bg-white border border-slate-200/90 rounded-2xl px-4 py-3 shadow-2xs flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-slate-700">
-              <Activity className="w-4 h-4 text-amber-600 shrink-0" />
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl px-4 py-3 shadow-2xs flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
+              <Activity className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
               <span>Cockpit Utilités</span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -1942,13 +1975,13 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
                   cockpitFilter === 'STOPPED_OR_MAINT'
                     ? 'bg-rose-600 text-white border-rose-600'
                     : cockpitMetrics.stoppedOrMaintCount > 0
-                      ? 'bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100'
-                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                      ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800/70 hover:bg-rose-100 dark:hover:bg-rose-900/50'
+                      : 'bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
                 }`}
               >
                 <PowerOff className="w-3.5 h-3.5 shrink-0" />
                 <span>Arrêt / Maint. :</span>
-                <span className="font-mono font-black">
+                <span className="font-mono font-black tabular-nums">
                   {showFinance
                     ? `${cockpitMetrics.stoppedOrMaintCount} (${Math.round(cockpitMetrics.activeHourlyLossDh).toLocaleString()} ${currencySymbol}/h)`
                     : `${cockpitMetrics.stoppedOrMaintCount} équip.`}
@@ -1964,13 +1997,13 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
                   cockpitFilter === 'BAD_ACTORS'
                     ? 'bg-rose-700 text-white border-rose-700'
                     : cockpitMetrics.badActorsCount > 0
-                      ? 'bg-amber-50 text-amber-900 border-amber-200 hover:bg-amber-100'
-                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                      ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-300 border-amber-200 dark:border-amber-800/70 hover:bg-amber-100 dark:hover:bg-amber-900/50'
+                      : 'bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
                 }`}
               >
                 <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
                 <span>{showFinance ? 'Critiques / BER :' : 'Santé Critique :'}</span>
-                <span className="font-mono font-black">
+                <span className="font-mono font-black tabular-nums">
                   {cockpitMetrics.badActorsCount}
                   {showFinance && cockpitMetrics.badActorsEconomicImpact12m > 0
                     ? ` (${formatCurrency(cockpitMetrics.badActorsEconomicImpact12m, { decimals: 0 })})`
@@ -1987,13 +2020,13 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
                   cockpitFilter === 'MAINT_DUE'
                     ? 'bg-indigo-600 text-white border-indigo-600'
                     : cockpitMetrics.maintDueCount > 0
-                      ? 'bg-indigo-50 text-indigo-800 border-indigo-200 hover:bg-indigo-100'
-                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                      ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-800 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-900/50'
+                      : 'bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
                 }`}
               >
                 <Wrench className="w-3.5 h-3.5 shrink-0" />
                 <span>Maint. Requise :</span>
-                <span className="font-mono font-black">
+                <span className="font-mono font-black tabular-nums">
                   {cockpitMetrics.maintDueCount} équip. ({cockpitMetrics.totalOpenBtsCount} BT)
                 </span>
               </button>
@@ -2009,8 +2042,8 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
                   cockpitFilter === 'INCOMPLETE_SETUP'
                     ? 'bg-amber-600 text-white border-amber-600'
                     : cockpitMetrics.incompleteSetupCount > 0
-                      ? 'bg-orange-50 text-orange-800 border-orange-200 hover:bg-orange-100'
-                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                      ? 'bg-orange-50 dark:bg-orange-950/50 text-orange-800 dark:text-orange-300 border-orange-200 dark:border-orange-800/70 hover:bg-orange-100 dark:hover:bg-orange-900/50'
+                      : 'bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
                 }`}
                 title={
                   showFinance && showTeamManagement
@@ -2024,28 +2057,30 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
               >
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                 <span>Fiches Incomplètes :</span>
-                <span className="font-mono font-black">{cockpitMetrics.incompleteSetupCount}</span>
+                <span className="font-mono font-black tabular-nums">
+                  {cockpitMetrics.incompleteSetupCount}
+                </span>
               </button>
             </div>
           </div>
           {/* Elevated Filter & Search Card (matching UtilisateursView) */}
-          <div className="relative z-30 bg-white border border-slate-200 rounded-2xl p-4 md:p-5 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out space-y-4">
+          <div className="relative z-30 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 md:p-5 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out space-y-4">
             {/* Header Toolbar: Icon + Title + Count Badge + Status Presets + Excel Export + Circular Reset */}
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-200/80 flex items-center justify-center text-amber-700 shadow-2xs shrink-0">
-                  <SlidersHorizontal className="w-4 h-4" />
+                <div className="nexus-icon-box w-9 h-9 rounded-xl flex items-center justify-center shrink-0">
+                  <SlidersHorizontal className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2.5 flex-wrap">
-                    <span className="text-xs font-black uppercase tracking-wider text-slate-800">
+                    <span className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100">
                       Filtres & Recherche Équipements
                     </span>
-                    <span className="bg-amber-50 text-amber-800 px-2.5 py-0.5 rounded-lg text-[11px] font-bold border border-amber-200/70 shadow-2xs font-mono">
+                    <span className="bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 px-2.5 py-0.5 rounded-lg text-[11px] font-bold border border-amber-200/70 dark:border-amber-800/70 shadow-2xs font-mono tabular-nums">
                       {filteredEquipments.length} / {systemGeneralEquipments.length}
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-400 font-medium">
+                  <p className="text-[11px] text-slate-400 dark:text-slate-400 font-medium">
                     Filtrage multicritères par code, utilité, zone réelle, statut opérationnel et tri Excel
                   </p>
                 </div>
@@ -2053,7 +2088,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
 
               <div className="flex items-center gap-2 flex-wrap">
                 {/* Status Preset Pills */}
-                <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200/70">
+                <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/80">
                   {[
                     { id: 'ALL', label: 'Actifs', count: kpiStats.totalActive },
                     { id: 'En Service', label: 'En Service', count: kpiStats.enService },
@@ -2069,12 +2104,12 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
                         onClick={() => setStatusFilter(pill.id)}
                         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
                           isSelected
-                            ? 'bg-white text-slate-900 shadow-2xs'
-                            : 'text-slate-600 hover:text-slate-900'
+                            ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                         }`}
                       >
                         <span>{pill.label}</span>
-                        <span className="text-[10px] font-mono px-1 rounded bg-slate-200/70 text-slate-700">
+                        <span className="text-[10px] font-mono tabular-nums px-1 rounded bg-slate-200/70 dark:bg-slate-700 text-slate-700 dark:text-slate-200">
                           {pill.count}
                         </span>
                       </button>
@@ -2098,7 +2133,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
                       className={`h-8 px-3 rounded-xl border text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-2xs ${
                         quickEditMode
                           ? 'bg-indigo-600 text-white border-indigo-600'
-                          : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border-indigo-200/80'
+                          : 'bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-800 dark:text-indigo-300 border-indigo-200/80 dark:border-indigo-800/70'
                       }`}
                       title={
                         showFinance
@@ -2114,7 +2149,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
                       <button
                         type="button"
                         onClick={handleCommitQuickEdits}
-                        className="h-8 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-sm"
+                        className="h-8 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-sm tabular-nums"
                       >
                         <Save className="w-3.5 h-3.5" />
                         <span>Enregistrer ({pendingQuickEditUpdates.length})</span>
@@ -2128,10 +2163,10 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
                   type="button"
                   onClick={handleExportExcel}
                   disabled={filteredEquipments.length === 0}
-                  className="h-8 px-3 rounded-xl border border-emerald-200/80 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-40 text-emerald-800 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-2xs active:scale-95"
+                  className="h-8 px-3 rounded-xl border border-emerald-200/80 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 disabled:opacity-40 text-emerald-800 dark:text-emerald-300 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-2xs active:scale-95"
                   title="Exporter la liste filtrée vers Excel (.xlsx) — Type B : Export externe (non réimportable ; pour Round-Trip utilisez Paramètres ➔ ASSETS_MACHINES)"
                 >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                   <span>Export Excel (Type B)</span>
                 </button>
 
@@ -2149,8 +2184,9 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
                       setSortField('id_machine_registered');
                       setSortOrder('asc');
                     }}
+                    aria-label="Réinitialiser tous les filtres et le tri"
                     title="Réinitialiser tous les filtres et le tri"
-                    className="w-8 h-8 rounded-full border border-rose-200/80 bg-rose-50 hover:bg-rose-100 text-rose-700 transition flex items-center justify-center cursor-pointer shadow-2xs active:scale-95 animate-in fade-in shrink-0"
+                    className="w-8 h-8 rounded-full border border-rose-200/80 dark:border-rose-800/70 bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 transition flex items-center justify-center cursor-pointer shadow-2xs active:scale-95 animate-in fade-in shrink-0"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                   </button>
@@ -2163,15 +2199,15 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
               {/* 1. Search Input */}
               <div className="relative w-full">
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-800">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                     Recherche Globale
                   </label>
-                  <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 text-slate-700 border border-slate-200 shadow-2xs font-mono">
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 shadow-2xs font-mono">
                     Col. B+C+F
                   </span>
                 </div>
                 <div className="relative flex items-center">
-                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-md bg-amber-100 border border-amber-300/80 flex items-center justify-center text-amber-700 shadow-2xs pointer-events-none z-10">
+                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-md bg-amber-100 dark:bg-amber-950/80 border border-amber-300/80 dark:border-amber-800/70 flex items-center justify-center text-amber-700 dark:text-amber-300 shadow-2xs pointer-events-none z-10">
                     <Search className="w-3 h-3" />
                   </span>
                   <input
@@ -2179,13 +2215,14 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
                     placeholder="AIR-01, Compresseur, S/N, Technicien..."
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className="w-full h-10 pl-9 pr-8 text-xs font-medium text-slate-800 placeholder-slate-400 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-amber-500 focus:bg-white focus:ring-2 focus:ring-amber-500/20 transition"
+                    className="w-full h-10 pl-9 pr-8 text-xs font-medium text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:border-amber-500 focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-amber-500/20 transition"
                   />
                   {searchTerm && (
                     <button
                       type="button"
                       onClick={() => setSearchTerm('')}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer z-10"
+                      aria-label="Effacer la recherche"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer z-10"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -2196,16 +2233,16 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
               {/* 2. System Type Select */}
               <div className="w-full">
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-800">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                     Type de Système
                   </label>
-                  <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 text-slate-700 border border-slate-200 shadow-2xs font-mono">
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 shadow-2xs font-mono">
                     Col. D
                   </span>
                 </div>
                 <CustomSelect
                   prefixIcon={
-                    <span className="w-5 h-5 rounded-md bg-amber-100 border border-amber-300/80 flex items-center justify-center text-amber-700 shadow-2xs shrink-0">
+                    <span className="w-5 h-5 rounded-md bg-amber-100 dark:bg-amber-950/80 border border-amber-300/80 dark:border-amber-800/70 flex items-center justify-center text-amber-700 dark:text-amber-300 shadow-2xs shrink-0">
                       <Layers className="w-3 h-3" />
                     </span>
                   }
@@ -2224,16 +2261,16 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
               {/* 3. Zone Select */}
               <div className="w-full">
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-800">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                     Zone Géographique
                   </label>
-                  <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 text-slate-700 border border-slate-200 shadow-2xs font-mono">
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 shadow-2xs font-mono">
                     Col. E
                   </span>
                 </div>
                 <CustomSelect
                   prefixIcon={
-                    <span className="w-5 h-5 rounded-md bg-amber-100 border border-amber-300/80 flex items-center justify-center text-amber-700 shadow-2xs shrink-0">
+                    <span className="w-5 h-5 rounded-md bg-amber-100 dark:bg-amber-950/80 border border-amber-300/80 dark:border-amber-800/70 flex items-center justify-center text-amber-700 dark:text-amber-300 shadow-2xs shrink-0">
                       <MapPin className="w-3 h-3" />
                     </span>
                   }
@@ -2252,10 +2289,10 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
               {/* 4. Sort Dropdown (Tri) */}
               <div className="w-full relative" ref={sortMenuRef}>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-800">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                     Tri Dynamique
                   </label>
-                  <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 text-slate-700 border border-slate-200 shadow-2xs font-mono">
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 shadow-2xs font-mono">
                     {sortOrder === 'asc' ? 'A → Z' : 'Z → A'}
                   </span>
                 </div>
@@ -2266,17 +2303,17 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
                     showSortMenu ||
                     sortField !== 'id_machine_registered' ||
                     sortOrder !== 'asc'
-                      ? 'bg-amber-50 text-amber-800 border-amber-300 ring-1 ring-amber-200 shadow-2xs'
-                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                      ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-700 ring-1 ring-amber-200 dark:ring-amber-800/70 shadow-2xs'
+                      : 'bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
                   <div className="flex items-center gap-2 truncate">
-                    <span className="w-5 h-5 rounded-md bg-amber-100 border border-amber-300/80 flex items-center justify-center text-amber-700 shadow-2xs shrink-0">
+                    <span className="w-5 h-5 rounded-md bg-amber-100 dark:bg-amber-950/80 border border-amber-300/80 dark:border-amber-800/70 flex items-center justify-center text-amber-700 dark:text-amber-300 shadow-2xs shrink-0">
                       <ArrowUpDown className="w-3 h-3" />
                     </span>
                     <span className="truncate">
                       Tri :{' '}
-                      <b className="font-mono text-slate-900">
+                      <b className="font-mono text-slate-900 dark:text-white">
                         {sortField === 'id_machine_registered'
                           ? 'CODE (B)'
                           : sortField === 'designation'
@@ -2299,10 +2336,10 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
                 </button>
 
                 {showSortMenu && (
-                  <div className="absolute left-0 right-0 mt-2 bg-white rounded-2xl border border-slate-200 shadow-xl z-50 p-3 space-y-2 animate-in fade-in slide-in-from-top-2 duration-150">
-                    <div className="flex items-center justify-between pb-2 border-b border-slate-100 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                      <span className="flex items-center gap-1.5 text-slate-700 font-semibold">
-                        <SlidersHorizontal className="w-3.5 h-3.5 text-amber-700" />
+                  <div className="absolute left-0 right-0 mt-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xl z-50 p-3 space-y-2 animate-in fade-in slide-in-from-top-2 duration-150">
+                    <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                      <span className="flex items-center gap-1.5 text-slate-700 dark:text-slate-200 font-semibold">
+                        <SlidersHorizontal className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
                         Trier par colonne Excel
                       </span>
                     </div>
@@ -2323,16 +2360,16 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
                           onClick={() => handleSort(opt.field)}
                           className={`flex items-center justify-between px-3 py-2 rounded-lg font-medium transition cursor-pointer ${
                             sortField === opt.field
-                              ? 'bg-amber-50 text-amber-950 border border-amber-300 font-bold'
-                              : 'hover:bg-slate-50 text-slate-600 hover:text-slate-900'
+                              ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-950 dark:text-amber-200 border border-amber-300 dark:border-amber-700 font-bold'
+                              : 'hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                           }`}
                         >
                           <span>{opt.label}</span>
                           {sortField === opt.field &&
                             (sortOrder === 'asc' ? (
-                              <ArrowUp className="w-3 h-3 text-amber-700 shrink-0" />
+                              <ArrowUp className="w-3 h-3 text-amber-700 dark:text-amber-400 shrink-0" />
                             ) : (
-                              <ArrowDown className="w-3 h-3 text-amber-700 shrink-0" />
+                              <ArrowDown className="w-3 h-3 text-amber-700 dark:text-amber-400 shrink-0" />
                             ))}
                         </button>
                       ))}
@@ -2348,70 +2385,75 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
               systemTypeFilter !== 'ALL' ||
               zoneFilter !== 'ALL' ||
               cockpitFilter !== 'NONE') && (
-              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 text-xs">
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
                 <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
                   Filtres actifs :
                 </span>
                 {cockpitFilter !== 'NONE' && (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold">
-                    <Activity className="w-3 h-3 text-amber-600" />
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800/70 text-amber-900 dark:text-amber-300 text-xs font-semibold">
+                    <Activity className="w-3 h-3 text-amber-600 dark:text-amber-400" />
                     Cockpit: {cockpitFilter}
                     <button
                       type="button"
                       onClick={() => setCockpitFilter('NONE')}
-                      className="hover:bg-amber-200/60 p-0.5 rounded-full transition cursor-pointer"
+                      aria-label="Retirer le filtre cockpit"
+                      className="hover:bg-amber-200/60 dark:hover:bg-amber-800/60 p-0.5 rounded-full transition cursor-pointer"
                     >
                       <X className="w-3 h-3" />
                     </button>
                   </span>
                 )}
                 {searchTerm && (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-semibold">
-                    <Search className="w-3 h-3 text-indigo-600" />
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 text-indigo-800 dark:text-indigo-300 text-xs font-semibold">
+                    <Search className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
                     Recherche: &quot;{searchTerm}&quot;
                     <button
                       type="button"
                       onClick={() => setSearchTerm('')}
-                      className="hover:bg-indigo-200/60 p-0.5 rounded-full transition cursor-pointer"
+                      aria-label="Retirer le filtre recherche"
+                      className="hover:bg-indigo-200/60 dark:hover:bg-indigo-800/60 p-0.5 rounded-full transition cursor-pointer"
                     >
                       <X className="w-3 h-3" />
                     </button>
                   </span>
                 )}
                 {statusFilter !== 'ALL' && (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-semibold">
-                    <CheckCircle2 className="w-3 h-3 text-indigo-600" />
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 text-indigo-800 dark:text-indigo-300 text-xs font-semibold">
+                    <CheckCircle2 className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
                     Statut: {statusFilter}
                     <button
                       type="button"
                       onClick={() => setStatusFilter('ALL')}
-                      className="hover:bg-indigo-200/60 p-0.5 rounded-full transition cursor-pointer"
+                      aria-label="Retirer le filtre statut"
+                      className="hover:bg-indigo-200/60 dark:hover:bg-indigo-800/60 p-0.5 rounded-full transition cursor-pointer"
                     >
                       <X className="w-3 h-3" />
                     </button>
                   </span>
                 )}
                 {systemTypeFilter !== 'ALL' && (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-semibold">
-                    <Layers className="w-3 h-3 text-indigo-600" />
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 text-indigo-800 dark:text-indigo-300 text-xs font-semibold">
+                    <Layers className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
                     Système: {systemTypeMap.get(systemTypeFilter)?.code || systemTypeFilter}
                     <button
                       type="button"
                       onClick={() => setSystemTypeFilter('ALL')}
-                      className="hover:bg-indigo-200/60 p-0.5 rounded-full transition cursor-pointer"
+                      aria-label="Retirer le filtre système"
+                      className="hover:bg-indigo-200/60 dark:hover:bg-indigo-800/60 p-0.5 rounded-full transition cursor-pointer"
                     >
                       <X className="w-3 h-3" />
                     </button>
                   </span>
                 )}
                 {zoneFilter !== 'ALL' && (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-semibold">
-                    <MapPin className="w-3 h-3 text-indigo-600" />
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 text-indigo-800 dark:text-indigo-300 text-xs font-semibold">
+                    <MapPin className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
                     Zone: {zoneMap.get(zoneFilter)?.name || zoneFilter}
                     <button
                       type="button"
                       onClick={() => setZoneFilter('ALL')}
-                      className="hover:bg-indigo-200/60 p-0.5 rounded-full transition cursor-pointer"
+                      aria-label="Retirer le filtre zone"
+                      className="hover:bg-indigo-200/60 dark:hover:bg-indigo-800/60 p-0.5 rounded-full transition cursor-pointer"
                     >
                       <X className="w-3 h-3" />
                     </button>
@@ -2459,18 +2501,18 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
       {/* 3B. SECTION 2: GENERAL SYSTEM TYPES */}
       {activeSection === 'types' && (
         <>
-          <div className="relative z-30 bg-white border border-slate-200 rounded-2xl p-4 md:p-5 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+          <div className="relative z-30 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 md:p-5 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-xl bg-indigo-500/10 border border-indigo-200/80 flex items-center justify-center text-indigo-700 shadow-2xs shrink-0">
-                  <SlidersHorizontal className="w-4 h-4" />
+                <div className="nexus-icon-box w-9 h-9 rounded-xl flex items-center justify-center shrink-0">
+                  <SlidersHorizontal className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2.5 flex-wrap">
-                    <span className="text-xs font-black uppercase tracking-wider text-slate-800">
+                    <span className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100">
                       Catalogue des Types de Système Général
                     </span>
-                    <span className="bg-indigo-50 text-indigo-800 px-2.5 py-0.5 rounded-lg text-[11px] font-bold border border-indigo-200/70 shadow-2xs font-mono">
+                    <span className="bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300 px-2.5 py-0.5 rounded-lg text-[11px] font-bold border border-indigo-200/70 dark:border-indigo-800/70 shadow-2xs font-mono tabular-nums">
                       {filteredSystemTypes.length} / {(generalSystemTypes || []).length}
                     </span>
                   </div>
@@ -2481,7 +2523,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
               </div>
 
               <div className="flex items-center gap-2 flex-wrap">
-                <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200/80">
+                <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800/80 p-1 border border-slate-200/80 dark:border-slate-700/80">
                   {(['ALL', 'ACTIVE', 'INACTIVE'] as const).map((st) => (
                     <button
                       key={st}
@@ -2489,8 +2531,8 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
                       onClick={() => setTypeStatusFilter(st)}
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
                         typeStatusFilter === st
-                          ? 'bg-white text-slate-900 shadow-2xs'
-                          : 'text-slate-500 hover:text-slate-800'
+                          ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100'
                       }`}
                     >
                       {st === 'ALL' ? 'Tous' : st === 'ACTIVE' ? 'Actifs' : 'Inactifs'}
@@ -2505,7 +2547,8 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
                       setTypeSearchTerm('');
                       setTypeStatusFilter('ALL');
                     }}
-                    className="w-8 h-8 rounded-full border border-rose-200/80 bg-rose-50 hover:bg-rose-100 text-rose-700 transition flex items-center justify-center cursor-pointer shadow-2xs"
+                    aria-label="Réinitialiser les filtres"
+                    className="w-8 h-8 rounded-full border border-rose-200/80 dark:border-rose-800/70 bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 transition flex items-center justify-center cursor-pointer shadow-2xs"
                     title="Réinitialiser les filtres"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
@@ -2517,15 +2560,15 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
               <div className="relative w-full">
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-800">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                     Rechercher un Préfixe ou Libellé
                   </label>
-                  <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 text-slate-700 border border-slate-200 shadow-2xs font-mono">
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 shadow-2xs font-mono">
                     Col. B+C
                   </span>
                 </div>
                 <div className="relative flex items-center">
-                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-md bg-amber-100 border border-amber-300/80 flex items-center justify-center text-amber-700 shadow-2xs pointer-events-none z-10">
+                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-md bg-amber-100 dark:bg-amber-950/80 border border-amber-300/80 dark:border-amber-800/70 flex items-center justify-center text-amber-700 dark:text-amber-300 shadow-2xs pointer-events-none z-10">
                     <Search className="w-3 h-3" />
                   </span>
                   <input
@@ -2533,13 +2576,14 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
                     value={typeSearchTerm}
                     onChange={(e) => setTypeSearchTerm(e.target.value)}
                     placeholder="Ex: AIR, SEC, EAU, Air comprimé..."
-                    className="w-full h-10 pl-9 pr-8 text-xs font-medium text-slate-800 placeholder-slate-400 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 transition"
+                    className="w-full h-10 pl-9 pr-8 text-xs font-medium text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-indigo-500/20 transition"
                   />
                   {typeSearchTerm && (
                     <button
                       type="button"
                       onClick={() => setTypeSearchTerm('')}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer z-10"
+                      aria-label="Effacer la recherche de type"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer z-10"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -2576,7 +2620,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
             renderSortIcon={renderTypeSortIcon}
             startIndex={typeStartIndex}
             showRowNumber={true}
-            emptyIcon={<Settings2 className="w-8 h-8 text-slate-300" />}
+            emptyIcon={<Settings2 className="w-8 h-8 text-slate-300 dark:text-slate-600" />}
             emptyMessage="Créez des catégories comme AIR (Air comprimé), SEC (Sécurité incendie), EAU (Traitement d'eau) pour numéroter automatiquement vos équipements."
             pagination={{
               currentPage: typeCurrentPage,
@@ -2592,48 +2636,51 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
         </>
       )}
 
-      <EquipmentModals
-        showFormulasModal={showFormulasModal}
-        setShowFormulasModal={setShowFormulasModal}
-        showEquipmentModal={showEquipmentModal}
-        setShowEquipmentModal={setShowEquipmentModal}
-        editingEquipment={editingEquipment}
-        handleSaveEquipment={handleSaveEquipment}
-        equipFormError={equipFormError}
-        canCreate={canCreate}
-        openCreateTypeModal={openCreateTypeModal}
-        equipForm={equipForm}
-        setEquipForm={setEquipForm}
-        handleSelectFormSystemType={handleSelectFormSystemType}
-        generalSystemTypes={generalSystemTypes}
-        selectedFormSystemType={selectedFormSystemType}
-        machines={machines}
-        normalizedZones={normalizedZones}
-        activeTechnicians={activeTechnicians}
-        showTypeModal={showTypeModal}
-        setShowTypeModal={setShowTypeModal}
-        editingType={editingType}
-        handleSaveSystemType={handleSaveSystemType}
-        typeFormError={typeFormError}
-        typeForm={typeForm}
-        setTypeForm={setTypeForm}
-        archiveTarget={archiveTarget}
-        setArchiveTarget={setArchiveTarget}
-        archiveDependencies={archiveDependencies}
-        preventiveTasks={preventiveTasks}
-        handleUpdateMachine={handleUpdateMachine}
-        showToast={showToast}
-        confirmArchiveOrDelete={confirmArchiveOrDelete}
-      />
-
-      {passportMachine && (
-        <MachinePassport360Modal
-          machine={passportMachine}
-          onClose={() => setPassportMachine(null)}
-          onNavigateToPreventive={onNavigateToPreventive}
-          onNavigateToQuickSortie={(m) => onNavigateToQuickSortie?.(m)}
+      <Suspense fallback={null}>
+        <EquipmentModals
+          showFormulasModal={showFormulasModal}
+          setShowFormulasModal={setShowFormulasModal}
+          showEquipmentModal={showEquipmentModal}
+          setShowEquipmentModal={setShowEquipmentModal}
+          editingEquipment={editingEquipment}
+          handleSaveEquipment={handleSaveEquipment}
+          equipFormError={equipFormError}
+          canCreate={canCreate}
+          canEdit={canEdit}
+          openCreateTypeModal={openCreateTypeModal}
+          equipForm={equipForm}
+          setEquipForm={setEquipForm}
+          handleSelectFormSystemType={handleSelectFormSystemType}
+          generalSystemTypes={generalSystemTypes}
+          selectedFormSystemType={selectedFormSystemType}
+          machines={machines}
+          normalizedZones={normalizedZones}
+          activeTechnicians={activeTechnicians}
+          showTypeModal={showTypeModal}
+          setShowTypeModal={setShowTypeModal}
+          editingType={editingType}
+          handleSaveSystemType={handleSaveSystemType}
+          typeFormError={typeFormError}
+          typeForm={typeForm}
+          setTypeForm={setTypeForm}
+          archiveTarget={archiveTarget}
+          setArchiveTarget={setArchiveTarget}
+          archiveDependencies={archiveDependencies}
+          preventiveTasks={preventiveTasks}
+          handleUpdateMachine={handleUpdateMachine}
+          showToast={showToast}
+          confirmArchiveOrDelete={confirmArchiveOrDelete}
         />
-      )}
+
+        {passportMachine && (
+          <MachinePassport360Modal
+            machine={passportMachine}
+            onClose={() => setPassportMachine(null)}
+            onNavigateToPreventive={onNavigateToPreventive}
+            onNavigateToQuickSortie={(m) => onNavigateToQuickSortie?.(m)}
+          />
+        )}
+      </Suspense>
     </AnimatedPage>
   );
 };

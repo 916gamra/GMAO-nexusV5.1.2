@@ -1,4 +1,5 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
+import { useModalDialogA11y } from '../../../hooks/useModalDialogA11y';
 import {
   CalendarDays,
   ChevronLeft,
@@ -75,6 +76,13 @@ export default function MonthlyCalendarView({
   const [searchTerm, setSearchTerm] = useState('');
   const [activeDayDetail, setActiveDayDetail] = useState<any>(null); // { dateStr, dayNum, machines: [...] }
   const [expandedMachineInDrawer, setExpandedMachineInDrawer] = useState<Record<string, any>>({});
+  const dayDetailDialogRef = useRef<HTMLDivElement>(null);
+
+  useModalDialogA11y({
+    open: Boolean(activeDayDetail),
+    onClose: () => setActiveDayDetail(null),
+    dialogRef: dayDetailDialogRef,
+  });
 
   // Machine lookup map for Strict Relational Engine (Single Source of Truth)
   const masterMachineMap = useMemo(() => {
@@ -859,7 +867,14 @@ export default function MonthlyCalendarView({
       {/* ========================================================================= */}
       {activeDayDetail && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-3xl w-full max-h-[85vh] flex flex-col overflow-hidden animate-scale-up">
+          <div
+            ref={dayDetailDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Planning préventif du ${activeDayDetail.isoDateStr}`}
+            tabIndex={-1}
+            className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-3xl w-full max-h-[85vh] flex flex-col overflow-hidden animate-scale-up focus:outline-none"
+          >
             {/* Modal Header */}
             <div className="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/90 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">

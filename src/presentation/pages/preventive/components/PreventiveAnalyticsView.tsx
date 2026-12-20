@@ -89,12 +89,12 @@ export default function PreventiveAnalyticsView({
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
               Conformité Cycle Actuel
             </span>
-            <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <span className="font-mono tabular-nums text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
               {overview.doneCount}/{overview.totalTasks}
             </span>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-black font-mono text-slate-900">
+            <span className="text-2xl font-black font-mono tabular-nums text-slate-900">
               {overview.dynamicComplianceRate}%
             </span>
             {overview.overdueCount > 0 ? (
@@ -128,12 +128,12 @@ export default function PreventiveAnalyticsView({
               <Clock className="w-3.5 h-3.5 text-indigo-600" />
               Ponctualité (OTCR)
             </span>
-            <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+            <span className="font-mono tabular-nums text-[10px] px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
               {punctuality.approvedExecutionsCount} exéc.
             </span>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-black font-mono text-slate-900">
+            <span className="text-2xl font-black font-mono tabular-nums text-slate-900">
               {punctuality.onTimeComplianceRate !== null
                 ? `${punctuality.onTimeComplianceRate}%`
                 : '—'}
@@ -173,12 +173,12 @@ export default function PreventiveAnalyticsView({
                 <DollarSign className="w-3.5 h-3.5 text-amber-600" />
                 Coût Réel Approuvé
               </span>
-              <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+              <span className="font-mono tabular-nums text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
                 {totalHours} h MO
               </span>
             </div>
             <div className="mt-2 flex items-baseline gap-1.5">
-              <span className="text-2xl font-black font-mono text-slate-900">
+              <span className="text-2xl font-black font-mono tabular-nums text-slate-900">
                 {costs.totalCost.toFixed(2)}
               </span>
               <span className="text-xs font-bold text-slate-500">{symbol}</span>
@@ -211,12 +211,12 @@ export default function PreventiveAnalyticsView({
                 <Wrench className="w-3.5 h-3.5 text-amber-600" />
                 Charge Horaire Préventive
               </span>
-              <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+              <span className="font-mono tabular-nums text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
                 {punctuality.approvedExecutionsCount} exéc.
               </span>
             </div>
             <div className="mt-2 flex items-baseline gap-1.5">
-              <span className="text-2xl font-black font-mono text-slate-900">{totalHours}</span>
+              <span className="text-2xl font-black font-mono tabular-nums text-slate-900">{totalHours}</span>
               <span className="text-xs font-bold text-slate-500">heures</span>
             </div>
             <div className="mt-2 w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
@@ -244,7 +244,7 @@ export default function PreventiveAnalyticsView({
             </span>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-black font-mono text-slate-900">
+            <span className="text-2xl font-black font-mono tabular-nums text-slate-900">
               {pmCmBalance.pmRatioPct !== null ? `${pmCmBalance.pmRatioPct}%` : '—'}
             </span>
             <span className="text-[11px] text-slate-500 font-medium">
@@ -278,7 +278,7 @@ export default function PreventiveAnalyticsView({
 
       {/* UPCOMING PDR STOCK READINESS ALERT */}
       {pdrReadinessRisks.length > 0 && (
-        <div className="bg-rose-50/70 border border-rose-200 rounded-2xl p-4 shadow-xs space-y-3">
+        <div className="bg-rose-50/70 dark:bg-rose-950/25 border border-rose-200 dark:border-rose-900/60 rounded-2xl p-4 shadow-xs space-y-3">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="flex items-center gap-2 text-xs font-black text-rose-900 uppercase tracking-wider">
               <Package className="w-4 h-4 text-rose-600" />
@@ -518,14 +518,16 @@ export default function PreventiveAnalyticsView({
                   <tr
                     key={t.technicianName}
                     className={
-                      t.overdueTasks > 0 ? 'bg-rose-50/20 hover:bg-rose-50/50' : 'hover:bg-slate-50'
+                      t.overdueTasks > 0
+                        ? 'bg-rose-50/20 dark:bg-rose-950/20 hover:bg-rose-50/50 dark:hover:bg-rose-950/35'
+                        : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
                     }
                   >
                     <td className="py-2.5 px-4 font-bold text-slate-900">{t.technicianName}</td>
-                    <td className="py-2.5 px-4 text-center font-mono text-slate-700">
+                    <td className="py-2.5 px-4 text-center font-mono tabular-nums text-slate-700">
                       {t.totalTasks}
                     </td>
-                    <td className="py-2.5 px-4 text-center font-mono">
+                    <td className="py-2.5 px-4 text-center font-mono tabular-nums">
                       <span
                         className={`px-2 py-0.5 rounded-full font-bold text-[11px] ${
                           t.complianceRate >= 80
@@ -538,7 +540,7 @@ export default function PreventiveAnalyticsView({
                         {t.doneTasks}/{t.totalTasks} ({t.complianceRate}%)
                       </span>
                     </td>
-                    <td className="py-2.5 px-4 text-center font-mono">
+                    <td className="py-2.5 px-4 text-center font-mono tabular-nums">
                       {t.overdueTasks > 0 ? (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-black">
                           <AlertTriangle className="w-3 h-3" />
@@ -548,14 +550,14 @@ export default function PreventiveAnalyticsView({
                         <span className="text-emerald-600 font-bold">0</span>
                       )}
                     </td>
-                    <td className="py-2.5 px-4 text-center font-mono text-slate-700">
+                    <td className="py-2.5 px-4 text-center font-mono tabular-nums text-slate-700">
                       {t.approvedExecs}
                     </td>
-                    <td className="py-2.5 px-4 text-center font-mono text-indigo-700 font-bold">
+                    <td className="py-2.5 px-4 text-center font-mono tabular-nums text-indigo-700 font-bold">
                       {(t.totalDurationMinutes / 60).toFixed(1)} h
                     </td>
                     {showFinance && (
-                      <td className="py-2.5 px-4 text-right font-mono font-black text-slate-900">
+                      <td className="py-2.5 px-4 text-right font-mono tabular-nums font-black text-slate-900">
                         {t.totalCost.toFixed(2)} {symbol}
                       </td>
                     )}
@@ -607,7 +609,11 @@ export default function PreventiveAnalyticsView({
                 {topMachines.map((m) => (
                   <tr
                     key={m.machineCode}
-                    className={m.overdueTasks > 0 ? 'bg-rose-50/30 hover:bg-rose-50/60' : 'hover:bg-slate-50'}
+                    className={
+                      m.overdueTasks > 0
+                        ? 'bg-rose-50/30 dark:bg-rose-950/20 hover:bg-rose-50/60 dark:hover:bg-rose-950/35'
+                        : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                    }
                   >
                     <td className="py-2.5 px-4">
                       <div className="font-mono font-black text-slate-900">{m.machineCode}</div>
@@ -616,7 +622,7 @@ export default function PreventiveAnalyticsView({
                       </div>
                     </td>
                     <td className="py-2.5 px-4 text-slate-600 font-medium">{m.zone}</td>
-                    <td className="py-2.5 px-4 text-center font-mono">
+                    <td className="py-2.5 px-4 text-center font-mono tabular-nums">
                       <span
                         className={`px-2 py-0.5 rounded-full font-bold text-[11px] ${
                           m.complianceRate >= 80
@@ -629,7 +635,7 @@ export default function PreventiveAnalyticsView({
                         {m.doneTasks}/{m.totalTasks} ({m.complianceRate}%)
                       </span>
                     </td>
-                    <td className="py-2.5 px-4 text-center font-mono">
+                    <td className="py-2.5 px-4 text-center font-mono tabular-nums">
                       {m.overdueTasks > 0 ? (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-black">
                           <AlertTriangle className="w-3 h-3" />
@@ -639,21 +645,21 @@ export default function PreventiveAnalyticsView({
                         <span className="text-emerald-600 font-bold">0</span>
                       )}
                     </td>
-                    <td className="py-2.5 px-4 text-center font-mono text-slate-700">
+                    <td className="py-2.5 px-4 text-center font-mono tabular-nums text-slate-700">
                       {m.approvedExecs}
                     </td>
                     {showFinance && (
-                      <td className="py-2.5 px-4 text-right font-mono text-indigo-700">
+                      <td className="py-2.5 px-4 text-right font-mono tabular-nums text-indigo-700">
                         {m.laborCost.toFixed(2)} {symbol}
                       </td>
                     )}
                     {showFinance && (
-                      <td className="py-2.5 px-4 text-right font-mono text-amber-700">
+                      <td className="py-2.5 px-4 text-right font-mono tabular-nums text-amber-700">
                         {m.sparesCost.toFixed(2)} {symbol}
                       </td>
                     )}
                     {showFinance && (
-                      <td className="py-2.5 px-4 text-right font-mono font-black text-slate-900">
+                      <td className="py-2.5 px-4 text-right font-mono tabular-nums font-black text-slate-900">
                         {m.totalCost.toFixed(2)} {symbol}
                       </td>
                     )}

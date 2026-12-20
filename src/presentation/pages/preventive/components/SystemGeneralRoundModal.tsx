@@ -1,4 +1,5 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
+import { useModalDialogA11y } from '../../../hooks/useModalDialogA11y';
 import {
   ShieldCheck,
   CheckCircle2,
@@ -71,7 +72,7 @@ export interface RoundTaskCorrectivePayload {
 }
 
 export type RoundTaskEntry = PreventiveTaskItem & {
-  id: string;
+  id: string | number;
   id_machine?: string;
   nom_machine?: string;
   composant?: string;
@@ -112,7 +113,7 @@ interface SystemGeneralRoundModalProps {
   stockItems: RoundStockEntry[];
   isTechUser?: boolean;
   defaultTechName?: string;
-  onMarkTaskDone?: (taskId: string, validationData: RoundTaskValidationPayload) => void;
+  onMarkTaskDone?: (taskId: string | number, validationData: RoundTaskValidationPayload) => void;
   onCreateCorrective?: (task: RoundTaskEntry, btData: RoundTaskCorrectivePayload) => void;
   showToast?: (msg: string, type?: 'success' | 'error' | 'warning' | 'info' | string) => void;
 }
@@ -299,13 +300,22 @@ export default function SystemGeneralRoundModal({
     });
   }, [filteredRoundTasks, machineMap]);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useModalDialogA11y({
+    open: Boolean(isOpen),
+    onClose: () => onClose?.(),
+    dialogRef,
+  });
+
   if (!isOpen) return null;
 
-  const updatePoint = (taskId: string, patch: Partial<RoundPointState>) => {
+  const updatePoint = (taskId: string | number, patch: Partial<RoundPointState>) => {
+    const key = String(taskId);
     setPointStates((prev) => ({
       ...prev,
-      [taskId]: {
-        ...(prev[taskId] || {
+      [key]: {
+        ...(prev[key] || {
           selected: true,
           outcome: 'CONFORME',
           anomalyNote: '',
@@ -461,7 +471,14 @@ export default function SystemGeneralRoundModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-5xl w-full max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Mode ronde rapide préventive"
+        tabIndex={-1}
+        className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-5xl w-full max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150 focus:outline-none"
+      >
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-indigo-950 via-indigo-900 to-slate-900 text-white shrink-0">
           <div className="flex items-center gap-3.5">

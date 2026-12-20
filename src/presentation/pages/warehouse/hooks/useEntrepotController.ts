@@ -1145,6 +1145,14 @@ export function useEntrepotController({
     };
   }, [toDelete, mouvements, storeCorrective, storePreventiveTasks, storePreventiveExecs, storeSortiesExterne]);
 
+  const typeByIdMap = useMemo(() => {
+    const map = new Map<string, EntrepotCatalogType>();
+    for (const tObj of types) {
+      if (tObj?.id_type) map.set(tObj.id_type, tObj);
+    }
+    return map;
+  }, [types]);
+
   const filteredItems = useMemo(() => {
     return warehouseItems.filter((item) => {
       const isArchived = isWarehouseItemArchived(item);
@@ -1193,7 +1201,7 @@ export function useEntrepotController({
       if (itemIsComp && currentTemplateFilter !== 'ALL' && item.id_templates !== currentTemplateFilter) return false;
 
       if (itemIsPart && currentPartGroupFilter !== 'ALL') {
-        const typeObj = types.find((tObj: EntrepotCatalogType) => tObj.id_type === item.id_type);
+        const typeObj = item.id_type ? typeByIdMap.get(item.id_type) : undefined;
         const itemGrp = String(
           item.id_group || item.id_groupe || typeObj?.id_group || typeObj?.id_groupe || ''
         )
@@ -1264,7 +1272,7 @@ export function useEntrepotController({
     });
   }, [
     warehouseItems,
-    types,
+    typeByIdMap,
     activeWarehouseTab,
     currentNatureFilter,
     activeKpiFilter,

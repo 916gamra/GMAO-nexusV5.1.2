@@ -1,20 +1,27 @@
-import { useCallback } from 'react';
+import { Suspense, useCallback } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
 import AnimatedPage from '../../components/common/AnimatedPage';
-import QuickMovementModal from './QuickMovementModal';
 import TablePaginationCard from '../../components/common/TablePaginationCard';
 import ComponentsTable from './components/ComponentsTable';
-import PartsTable from './components/PartsTable';
 import { EntrepotDeleteModal, EntrepotFormulasModal } from './components/EntrepotModals';
-import { EntrepotDetailsModal } from './components/EntrepotDetailsModal';
-import { EntrepotFormModals } from './components/EntrepotFormModals';
 import { EntrepotHeaderAndKpis } from './components/EntrepotHeaderAndKpis';
 import { EntrepotFilterBar } from './components/EntrepotFilterBar';
 import {
   useEntrepotController,
   type EntrepotViewProps,
 } from './hooks/useEntrepotController';
+import { lazyWithRetry } from '../../../utils/lazyWithRetry';
+
+const PartsTable = lazyWithRetry(() => import('./components/PartsTable'), 'EntrepotPartsTable');
+const QuickMovementModal = lazyWithRetry(() => import('./QuickMovementModal'), 'QuickMovementModal');
+const EntrepotDetailsModal = lazyWithRetry(
+  () => import('./components/EntrepotDetailsModal').then((m) => ({ default: m.EntrepotDetailsModal })),
+  'EntrepotDetailsModal'
+);
+const EntrepotFormModals = lazyWithRetry(
+  () => import('./components/EntrepotFormModals').then((m) => ({ default: m.EntrepotFormModals })),
+  'EntrepotFormModals'
+);
 
 export default function EntrepotView(props: EntrepotViewProps) {
   const {
@@ -36,13 +43,13 @@ export default function EntrepotView(props: EntrepotViewProps) {
     (field: string) => {
       if (ctrl.sortField !== field) {
         return (
-          <ArrowUpDown className="w-3 h-3 text-slate-300 group-hover:text-slate-500 transition shrink-0" />
+          <ArrowUpDown className="w-3 h-3 text-slate-300 dark:text-slate-600 group-hover:text-slate-500 dark:group-hover:text-slate-300 transition shrink-0" />
         );
       }
       return ctrl.sortOrder === 'asc' ? (
-        <ArrowUp className="w-3 h-3 text-cyan-700 shrink-0 font-bold" />
+        <ArrowUp className="w-3 h-3 text-cyan-700 dark:text-cyan-400 shrink-0 font-bold" />
       ) : (
-        <ArrowDown className="w-3 h-3 text-cyan-700 shrink-0 font-bold" />
+        <ArrowDown className="w-3 h-3 text-cyan-700 dark:text-cyan-400 shrink-0 font-bold" />
       );
     },
     [ctrl.sortField, ctrl.sortOrder]
@@ -102,45 +109,43 @@ export default function EntrepotView(props: EntrepotViewProps) {
         handleSort={ctrl.handleSort}
       />
 
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={`warehouse-table-${ctrl.activeWarehouseTab}`}
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          transition={{ duration: 0.22, ease: 'easeOut' }}
-        >
-          {ctrl.activeWarehouseTab === 'COMPONENTS' ? (
-            <ComponentsTable
-              displayedData={ctrl.rawDisplayedData}
-              rawLength={ctrl.rawDisplayedData.length}
-              isTableReady={ctrl.isTableReady}
-              startIndex={ctrl.startIndex}
-              sortField={ctrl.sortField}
-              sortOrder={ctrl.sortOrder}
-              handleSort={ctrl.handleSort}
-              renderSortIcon={renderSortIcon}
-              families={ctrl.families}
-              templates={ctrl.templates}
-              zones={ctrl.zones}
-              machines={ctrl.machines}
-              machineMotorCounts={ctrl.machineMotorCounts}
-              activeActionMenuId={ctrl.activeActionMenuId}
-              setActiveActionMenuId={ctrl.setActiveActionMenuId}
-              handleOpenQuickModal={ctrl.handleOpenQuickModal}
-              setSelectedDetails={ctrl.setSelectedDetails}
-              handleOpenEditModal={ctrl.handleOpenEditModal}
-              setToDelete={ctrl.setToDelete}
-              canCreateMovement={ctrl.canCreateMovement}
-              canEditStock={ctrl.canEditStock}
-              canDeleteStock={ctrl.canDeleteStock}
-              onNavigateToFamily={onNavigateToFamily}
-              onNavigateToTemplate={onNavigateToTemplate}
-              onNavigateToMachine={onNavigateToMachine}
-              onNavigateToZone={onNavigateToZone}
-              handleOpenAddModal={ctrl.canCreateStock ? ctrl.handleOpenAddModal : undefined}
-            />
-          ) : (
+      <div key={`warehouse-table-${ctrl.activeWarehouseTab}`} className="neural-fade-in">
+        {ctrl.activeWarehouseTab === 'COMPONENTS' ? (
+          <ComponentsTable
+            displayedData={ctrl.rawDisplayedData}
+            rawLength={ctrl.rawDisplayedData.length}
+            isTableReady={ctrl.isTableReady}
+            startIndex={ctrl.startIndex}
+            sortField={ctrl.sortField}
+            sortOrder={ctrl.sortOrder}
+            handleSort={ctrl.handleSort}
+            renderSortIcon={renderSortIcon}
+            families={ctrl.families}
+            templates={ctrl.templates}
+            zones={ctrl.zones}
+            machines={ctrl.machines}
+            machineMotorCounts={ctrl.machineMotorCounts}
+            activeActionMenuId={ctrl.activeActionMenuId}
+            setActiveActionMenuId={ctrl.setActiveActionMenuId}
+            handleOpenQuickModal={ctrl.handleOpenQuickModal}
+            setSelectedDetails={ctrl.setSelectedDetails}
+            handleOpenEditModal={ctrl.handleOpenEditModal}
+            setToDelete={ctrl.setToDelete}
+            canCreateMovement={ctrl.canCreateMovement}
+            canEditStock={ctrl.canEditStock}
+            canDeleteStock={ctrl.canDeleteStock}
+            onNavigateToFamily={onNavigateToFamily}
+            onNavigateToTemplate={onNavigateToTemplate}
+            onNavigateToMachine={onNavigateToMachine}
+            onNavigateToZone={onNavigateToZone}
+            handleOpenAddModal={ctrl.canCreateStock ? ctrl.handleOpenAddModal : undefined}
+          />
+        ) : (
+          <Suspense
+            fallback={
+              <div className="h-64 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 animate-pulse" />
+            }
+          >
             <PartsTable
               displayedData={ctrl.rawDisplayedData}
               rawLength={ctrl.rawDisplayedData.length}
@@ -172,9 +177,9 @@ export default function EntrepotView(props: EntrepotViewProps) {
               onNavigateToZone={onNavigateToZone}
               handleOpenAddModal={ctrl.canCreateStock ? ctrl.handleOpenAddModal : undefined}
             />
-          )}
-        </motion.div>
-      </AnimatePresence>
+          </Suspense>
+        )}
+      </div>
 
       <TablePaginationCard
         currentPage={ctrl.currentPage}
@@ -191,36 +196,40 @@ export default function EntrepotView(props: EntrepotViewProps) {
         }
       />
 
-      <EntrepotFormModals
-        showAddModal={ctrl.showAddModal}
-        onCloseAddModal={() => ctrl.setShowAddModal(false)}
-        addForm={ctrl.addForm}
-        setAddForm={ctrl.setAddForm}
-        onSubmitAdd={ctrl.handleSubmitAdd}
-        onAddNatureSwitch={ctrl.handleAddNatureSwitch}
-        onAddFamilyChange={ctrl.handleAddFamilyChange}
-        onAddFamilyPrefixChange={ctrl.handleAddFamilyPrefixChange}
-        onAddTemplateChange={ctrl.handleAddTemplateChange}
-        onAddTypeChange={ctrl.handleAddTypeChange}
-        onAddDiagChange={ctrl.handleAddDiagChange}
-        onCascadeFamilyPrefixUpdate={ctrl.handleCascadeFamilyPrefixUpdate}
-        toEdit={ctrl.toEdit}
-        onCloseEditModal={() => ctrl.setToEdit(null)}
-        editForm={ctrl.editForm}
-        setEditForm={ctrl.setEditForm}
-        onSubmitEdit={ctrl.handleSubmitEdit}
-        families={ctrl.families}
-        templates={ctrl.templates}
-        availableAddTemplates={ctrl.availableAddTemplates}
-        types={ctrl.types}
-        diagnostics={ctrl.diagnostics}
-        availableAddDiags={ctrl.availableAddDiags}
-        familyComponentCodes={ctrl.familyComponentCodes}
-        zones={ctrl.zones}
-        machines={ctrl.machines}
-        activeTechnicians={ctrl.activeTechnicians}
-        t={ctrl.t}
-      />
+      {(ctrl.showAddModal || Boolean(ctrl.toEdit)) && (
+        <Suspense fallback={null}>
+          <EntrepotFormModals
+            showAddModal={ctrl.showAddModal}
+            onCloseAddModal={() => ctrl.setShowAddModal(false)}
+            addForm={ctrl.addForm}
+            setAddForm={ctrl.setAddForm}
+            onSubmitAdd={ctrl.handleSubmitAdd}
+            onAddNatureSwitch={ctrl.handleAddNatureSwitch}
+            onAddFamilyChange={ctrl.handleAddFamilyChange}
+            onAddFamilyPrefixChange={ctrl.handleAddFamilyPrefixChange}
+            onAddTemplateChange={ctrl.handleAddTemplateChange}
+            onAddTypeChange={ctrl.handleAddTypeChange}
+            onAddDiagChange={ctrl.handleAddDiagChange}
+            onCascadeFamilyPrefixUpdate={ctrl.handleCascadeFamilyPrefixUpdate}
+            toEdit={ctrl.toEdit}
+            onCloseEditModal={() => ctrl.setToEdit(null)}
+            editForm={ctrl.editForm}
+            setEditForm={ctrl.setEditForm}
+            onSubmitEdit={ctrl.handleSubmitEdit}
+            families={ctrl.families}
+            templates={ctrl.templates}
+            availableAddTemplates={ctrl.availableAddTemplates}
+            types={ctrl.types}
+            diagnostics={ctrl.diagnostics}
+            availableAddDiags={ctrl.availableAddDiags}
+            familyComponentCodes={ctrl.familyComponentCodes}
+            zones={ctrl.zones}
+            machines={ctrl.machines}
+            activeTechnicians={ctrl.activeTechnicians}
+            t={ctrl.t}
+          />
+        </Suspense>
+      )}
 
       <EntrepotDeleteModal
         open={Boolean(ctrl.toDelete)}
@@ -231,24 +240,32 @@ export default function EntrepotView(props: EntrepotViewProps) {
         t={ctrl.t}
       />
 
-      <EntrepotDetailsModal
-        selectedDetails={ctrl.selectedDetails}
-        onClose={() => ctrl.setSelectedDetails(null)}
-        t={ctrl.t}
-      />
+      {Boolean(ctrl.selectedDetails) && (
+        <Suspense fallback={null}>
+          <EntrepotDetailsModal
+            selectedDetails={ctrl.selectedDetails}
+            onClose={() => ctrl.setSelectedDetails(null)}
+            t={ctrl.t}
+          />
+        </Suspense>
+      )}
 
-      <QuickMovementModal
-        isOpen={ctrl.quickModalState.isOpen}
-        onClose={() => ctrl.setQuickModalState((prev) => ({ ...prev, isOpen: false }))}
-        article={ctrl.quickModalState.article}
-        initialFlow={ctrl.quickModalState.initialFlow}
-        initialAction={ctrl.quickModalState.initialAction}
-        zones={ctrl.zones}
-        machines={ctrl.machines}
-        technicians={ctrl.activeTechnicians}
-        mouvements={ctrl.mouvements}
-        onAddMouvement={onAddMouvement}
-      />
+      {ctrl.quickModalState.isOpen && (
+        <Suspense fallback={null}>
+          <QuickMovementModal
+            isOpen={ctrl.quickModalState.isOpen}
+            onClose={() => ctrl.setQuickModalState((prev) => ({ ...prev, isOpen: false }))}
+            article={ctrl.quickModalState.article}
+            initialFlow={ctrl.quickModalState.initialFlow}
+            initialAction={ctrl.quickModalState.initialAction}
+            zones={ctrl.zones}
+            machines={ctrl.machines}
+            technicians={ctrl.activeTechnicians}
+            mouvements={ctrl.mouvements}
+            onAddMouvement={onAddMouvement}
+          />
+        </Suspense>
+      )}
 
       <EntrepotFormulasModal
         open={ctrl.showFormulasModal}

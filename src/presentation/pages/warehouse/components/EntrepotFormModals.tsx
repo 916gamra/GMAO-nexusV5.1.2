@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { Plus, Layers, Edit2, Check, X, Zap } from 'lucide-react';
 import { CubeIcon } from '../../../components/common/icons/CubeIcon';
 import { LayersIcon } from '../../../components/common/icons/LayersIcon';
@@ -6,6 +6,7 @@ import { isComponentNature, isPartNature } from '../../../../core/domain/Entrepo
 import { filterProductionMachines, filterActiveMachines } from '../../../../utils/activeMachines';
 import { MaterialPolicyTag } from '../../../../types/domain';
 import { useWorkspaceProfile } from '../../../../core/workspace/workspaceProfile';
+import { useModalDialogA11y } from '../../../hooks/useModalDialogA11y';
 
 export interface EntrepotFormModalsProps {
   showAddModal: boolean;
@@ -70,6 +71,11 @@ export const EntrepotFormModals: React.FC<EntrepotFormModalsProps> = ({
   activeTechnicians,
   t,
 }) => {
+  const addDialogRef = useRef<HTMLDivElement>(null);
+  const editDialogRef = useRef<HTMLDivElement>(null);
+  useModalDialogA11y({ open: showAddModal, onClose: onCloseAddModal, dialogRef: addDialogRef });
+  useModalDialogA11y({ open: Boolean(toEdit), onClose: onCloseEditModal, dialogRef: editDialogRef });
+
   const workspaceProfile = useWorkspaceProfile();
   const showTeamUi = workspaceProfile.moduleVisibility.showTeamManagement;
 
@@ -77,21 +83,32 @@ export const EntrepotFormModals: React.FC<EntrepotFormModalsProps> = ({
     <>
       {/* ADD MODAL (Dual Twin Architecture) */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-fadeIn">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-fadeIn">
+          <div
+            ref={addDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={
+              isComponentNature(addForm.nature)
+                ? t('entrepot.modal.add_component_title')
+                : t('entrepot.buttons.add_part')
+            }
+            tabIndex={-1}
+            className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-lg border border-slate-200 dark:border-slate-700/80 overflow-hidden flex flex-col max-h-[90vh] outline-none"
+          >
             {/* Header */}
-            <div className="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between bg-white shrink-0">
+            <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-white dark:bg-slate-900 shrink-0">
               <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-700 font-bold">
+                <div className="nexus-icon-box w-9 h-9 rounded-xl flex items-center justify-center text-teal-700 dark:text-teal-400 font-bold">
                   <Plus className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-sm text-slate-900">
+                  <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100">
                     {isComponentNature(addForm.nature)
                       ? t('entrepot.modal.add_component_title')
                       : t('entrepot.buttons.add_part')}
                   </h3>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
                     {t('entrepot.modal.nature')}
                   </p>
                 </div>
@@ -99,7 +116,8 @@ export const EntrepotFormModals: React.FC<EntrepotFormModalsProps> = ({
               <button
                 type="button"
                 onClick={onCloseAddModal}
-                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition cursor-pointer"
+                aria-label={t('entrepot.buttons.close')}
+                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -708,24 +726,32 @@ export const EntrepotFormModals: React.FC<EntrepotFormModalsProps> = ({
 
       {/* EDIT MODAL */}
       {toEdit && (
-        <div className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-fadeIn">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
-            <div className="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between bg-white shrink-0">
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-fadeIn">
+          <div
+            ref={editDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${t('entrepot.modal.edit_title')} : ${toEdit.id_warehouse_item}`}
+            tabIndex={-1}
+            className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-lg border border-slate-200 dark:border-slate-700/80 overflow-hidden flex flex-col max-h-[90vh] outline-none"
+          >
+            <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-white dark:bg-slate-900 shrink-0">
               <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-700 font-bold">
+                <div className="nexus-icon-box w-9 h-9 rounded-xl flex items-center justify-center text-blue-700 dark:text-sky-400 font-bold">
                   <Edit2 className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-sm text-slate-900">
+                  <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100">
                     {t('entrepot.modal.edit_title')} : {toEdit.id_warehouse_item}
                   </h3>
-                  <p className="text-xs text-slate-500">{t('entrepot.modal.designation')}</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">{t('entrepot.modal.designation')}</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={onCloseEditModal}
-                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition cursor-pointer"
+                aria-label={t('entrepot.buttons.close')}
+                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>

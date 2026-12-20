@@ -143,7 +143,7 @@
   },
   "referentiel": {
     "title": "Ingénierie & Référentiel Préventif",
-    "subtitle_badge": "CONFIG MODULES",
+    "subtitle_badge": "MODULES DE CONFIGURATION",
     "subtitle": "Configurez le concepteur de plans récurrents, le guide organe-action avec liaison PDR stock, et le catalogue des actions normalisées AFNOR.",
     "tab_builder": "Concepteur de Plans",
     "tab_guide": "Guide & PDR",

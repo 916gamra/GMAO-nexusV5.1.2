@@ -1,8 +1,9 @@
 // src/presentation/pages/preventive/components/TaskImportModal.jsx
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { Upload, FileText, CheckCircle2, AlertTriangle, X } from 'lucide-react';
 import PreventiveService from '../../../../application/services/PreventiveService';
 import { useAuth } from '../../../../context/AuthContext';
+import { useModalDialogA11y } from '../../../hooks/useModalDialogA11y';
 
 export default function TaskImportModal({ isOpen, onClose, onImportSuccess }) {
   const { user } = useAuth();
@@ -11,6 +12,13 @@ export default function TaskImportModal({ isOpen, onClose, onImportSuccess }) {
   const [error, setError] = useState(null);
   const [statusMsg, setStatusMsg] = useState(null);
   const [mode, setMode] = useState('append'); // 'append' | 'replace'
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useModalDialogA11y({
+    open: Boolean(isOpen),
+    onClose: () => onClose?.(),
+    dialogRef,
+  });
 
   if (!isOpen) return null;
 
@@ -75,7 +83,14 @@ export default function TaskImportModal({ isOpen, onClose, onImportSuccess }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Import de tâches préventives"
+        tabIndex={-1}
+        className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh] focus:outline-none"
+      >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50/70">
           <div className="flex items-center gap-2.5">
@@ -92,7 +107,9 @@ export default function TaskImportModal({ isOpen, onClose, onImportSuccess }) {
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Fermer"
             className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 transition"
           >
             <X className="w-5 h-5" />

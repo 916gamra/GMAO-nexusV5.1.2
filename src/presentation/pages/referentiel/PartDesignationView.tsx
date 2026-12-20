@@ -36,6 +36,11 @@ import {
 } from '../../../domain/corrective/needRequestService';
 import { getGroupId, getGroupRecordId } from '../../../domain/stock/pdrHierarchyService';
 import { isWarehousePart } from '../../../core/domain/EntrepotItem';
+import {
+  buildPartDesignationStatsIndex,
+  getPartDesignationRecordKey,
+} from '../../../domain/warehouse/entrepotLookupIndex';
+import { useModalDialogA11y } from '../../hooks/useModalDialogA11y';
 import { exportTypeBCsv } from '../../../utils/safeExcelExport';
 import type {
   IPartDesignation,
@@ -44,7 +49,7 @@ import type {
   IWarehouseItem,
 } from '../../../types/domain';
 
-interface PartDesignationViewProps {
+export interface PartDesignationViewProps {
   partDesignations?: IPartDesignation[];
   partTypes?: IPartType[];
   partGroups?: IPartGroup[];
@@ -90,9 +95,55 @@ export default function PartDesignationView({
   const [sortOrder, setSortOrder] = useState('asc');
   const [showSortMenu, setShowSortMenu] = useState(false);
   const sortMenuRef = useRef<HTMLDivElement | null>(null);
+  const addDialogRef = useRef<HTMLDivElement | null>(null);
+  const editDialogRef = useRef<HTMLDivElement | null>(null);
+  const deleteDialogRef = useRef<HTMLDivElement | null>(null);
+  const formulasDialogRef = useRef<HTMLDivElement | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [formError, setFormError] = useState('');
+
+  useModalDialogA11y({
+    open: showAddModal,
+    onClose: () => {
+      setShowAddModal(false);
+      setFormError('');
+    },
+    dialogRef: addDialogRef,
+  });
+
+  useModalDialogA11y({
+    open: Boolean(toEdit),
+    onClose: () => setToEdit(null),
+    dialogRef: editDialogRef,
+  });
+
+  useModalDialogA11y({
+    open: Boolean(toDelete),
+    onClose: () => setToDelete(null),
+    dialogRef: deleteDialogRef,
+  });
+
+  useModalDialogA11y({
+    open: showFormulasModal,
+    onClose: () => setShowFormulasModal(false),
+    dialogRef: formulasDialogRef,
+  });
+
+  const designationIndex = useMemo(
+    () => buildPartDesignationStatsIndex(partTypes, partDesignations, warehouseItems),
+    [partTypes, partDesignations, warehouseItems]
+  );
+
+  const designationCountByTypeId = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const d of partDesignations || []) {
+      if (d?.id_type) {
+        counts.set(d.id_type, (counts.get(d.id_type) || 0) + 1);
+      }
+    }
+    return counts;
+  }, [partDesignations]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -143,7 +194,7 @@ export default function PartDesignationView({
   const filtered = useMemo(() => {
     return partDesignations.filter((d: IPartDesignation) => {
       const q = search.toLowerCase();
-      const typeObj = partTypes.find((tItem: IPartType) => tItem.id_type === d.id_type);
+      const typeObj = d.id_type ? designationIndex.typeById.get(d.id_type) : undefined;
       const effectiveGroupId = (getGroupId(d) || getGroupId(typeObj)).toUpperCase();
 
       const matchSearch =
@@ -168,7 +219,7 @@ export default function PartDesignationView({
       const matchType = !partDesignationTypeFilter || d.id_type === partDesignationTypeFilter;
       return matchSearch && matchGroup && matchType;
     });
-  }, [partDesignations, partTypes, search, partGroupFilter, partDesignationTypeFilter]);
+  }, [partDesignations, designationIndex, search, partGroupFilter, partDesignationTypeFilter]);
 
   // Sort
   const sortedData = useMemo(() => {
@@ -254,8 +305,8 @@ export default function PartDesignationView({
       'Emplacement',
     ];
     const rows = filtered.map((d: IPartDesignation) => {
-      const dKey = d.ref || d.id_part || d.id_diag || d.id;
-      const typeObj = partTypes.find((tItem: IPartType) => tItem.id_type === d.id_type);
+      const dKey = getPartDesignationRecordKey(d);
+      const typeObj = d.id_type ? designationIndex.typeById.get(d.id_type) : undefined;
       const grpId = getGroupId(d) || getGroupId(typeObj);
       const matchingItems = warehouseItems.filter(
         (w: IWarehouseItem) =>
@@ -309,7 +360,7 @@ export default function PartDesignationView({
       setFormError(`La référence "${cleanRef}" existe déjà dans les désignations de parts.`);
       return;
     }
-    const matchedTypeObj = partTypes.find((tItem: IPartType) => tItem.id_type === form.id_type);
+    const matchedTypeObj = form.id_type ? designationIndex.typeById.get(form.id_type) : undefined;
     const effectiveGroup = form.id_group || getGroupId(matchedTypeObj) || undefined;
     const created = onAddPartDesignation({
       ...form,
@@ -419,7 +470,7 @@ export default function PartDesignationView({
         icon: LayersIcon,
         sortable: true,
         render: (item: IPartDesignation) => {
-          const typeObj = partTypes.find((tItem: IPartType) => tItem.id_type === item.id_type);
+          const typeObj = item.id_type ? designationIndex.typeById.get(item.id_type) : undefined;
           const rawGroupKey = String(
             item.id_group || item.id_groupe || typeObj?.id_group || typeObj?.id_groupe || ''
           )
@@ -487,16 +538,8 @@ export default function PartDesignationView({
         colLetter: 'F',
         icon: Warehouse,
         render: (item) => {
-          const dKey = item.ref || item.id_part || item.id_diag || item.id;
-          const pCount = warehouseItems.filter(
-            (w) =>
-              isWarehousePart(w) &&
-              (w.id_warehouse_item === dKey ||
-                w.ref === dKey ||
-                w.id_diag === dKey ||
-                w.id_part_designation === dKey ||
-                w.designation === item.designation)
-          ).length;
+          const dKey = getPartDesignationRecordKey(item);
+          const pCount = designationIndex.warehouseCountByDesignationKey.get(dKey) || 0;
           return (
             <button
               type="button"
@@ -504,12 +547,12 @@ export default function PartDesignationView({
                 onNavigateToEntrepotByPart &&
                 onNavigateToEntrepotByPart(item.ref || item.id_part, item.id_type)
               }
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-200 text-xs font-semibold transition group shadow-2xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 border border-emerald-200 dark:border-emerald-800/60 text-xs font-semibold tabular-nums transition group shadow-2xs cursor-pointer"
               title={t('designations.filter_warehouse', 'Filtrer Entrepôt sur cette désignation de part')}
             >
-              <Warehouse className="w-3.5 h-3.5 text-emerald-600" />
+              <Warehouse className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>{pCount} {t('designations.part_unit', 'parts')}</span>
-              <ArrowRight className="w-3 h-3 text-emerald-600 group-hover:translate-x-0.5 transition-transform" />
+              <ArrowRight className="w-3 h-3 text-emerald-600 dark:text-emerald-400 group-hover:translate-x-0.5 transition-transform" />
             </button>
           );
         },
@@ -547,16 +590,8 @@ export default function PartDesignationView({
         colLetter: '',
         align: 'center',
         render: (item) => {
-          const rowKey = item.ref || item.id_part || item.id_diag || item.id || '';
-          const pCount = warehouseItems.filter(
-            (w) =>
-              isWarehousePart(w) &&
-              (w.id_warehouse_item === rowKey ||
-                w.ref === rowKey ||
-                w.id_diag === rowKey ||
-                w.id_part_designation === rowKey ||
-                w.designation === item.designation)
-          ).length;
+          const rowKey = getPartDesignationRecordKey(item);
+          const pCount = designationIndex.warehouseCountByDesignationKey.get(rowKey) || 0;
           return (
             <div className="relative inline-flex items-center justify-center action-menu-container">
               <div className="inline-flex rounded-xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
@@ -647,23 +682,23 @@ export default function PartDesignationView({
         },
       },
     ],
-    [t, partTypes, partGroupMap, warehouseItems, activeActionMenuId, onNavigateToEntrepotByPart, onNavigateToPartTypes, onNavigateToPartGroups, canEditStock, canDeleteStock]
+    [t, designationIndex, partGroupMap, activeActionMenuId, onNavigateToEntrepotByPart, onNavigateToPartTypes, onNavigateToPartGroups, canEditStock, canDeleteStock]
   );
 
   return (
     <AnimatedPage className="space-y-4">
       {/* Top Banner (BDR Light GMAO Header Card with 3D Tactile Elevation) */}
-      <div className="bg-white p-5 md:p-6 rounded-2xl border border-slate-200/90 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out flex flex-col md:flex-row items-start md:items-center justify-between gap-4 relative overflow-hidden group/header">
+      <div className="bg-white dark:bg-slate-900 p-5 md:p-6 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out flex flex-col md:flex-row items-start md:items-center justify-between gap-4 relative overflow-hidden group/header">
         {/* Subtle Ambient Gradient Background Highlight */}
         <div className="absolute -top-12 -right-12 w-48 h-48 bg-indigo-500/5 rounded-full blur-2xl pointer-events-none group-hover/header:bg-indigo-500/10 transition-colors duration-500" />
 
         <div className="min-w-0 flex-1 flex items-start sm:items-center gap-3.5 relative">
           <PageHeaderIcon icon={PartInfoIcon} colorClass="text-indigo-700" />
-          <div>
-            <h2 className="text-xl font-black text-slate-900 tracking-tight">
+          <div className="min-w-0">
+            <h2 className="text-xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
               {t('nav.designation_pdr', 'Désignations de Parts d’Entrepôt')}
             </h2>
-            <p className="text-xs text-slate-500 mt-1 max-w-3xl leading-relaxed">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-3xl leading-relaxed">
               {t('designations.subtitle', 'Catalogue des désignations et spécifications de pièces détachées rattachées aux Types de Parts.')}
             </p>
           </div>
@@ -707,23 +742,23 @@ export default function PartDesignationView({
       </div>
 
       {/* Filter Bar */}
-      <div className="relative z-30 bg-white border border-slate-200 rounded-2xl p-4 md:p-5 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out space-y-4">
+      <div className="relative z-30 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 md:p-5 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out space-y-4">
         {/* Header Toolbar: Icon + Title + Count Badge + Excel Export + Circular Reset */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-200/80 flex items-center justify-center text-amber-700 shadow-2xs shrink-0">
+            <div className="nexus-icon-box w-8 h-8 rounded-xl flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
               <SlidersHorizontal className="w-4 h-4" />
             </div>
             <div>
               <div className="flex items-center gap-2.5 flex-wrap">
-                <span className="text-xs font-black uppercase tracking-wider text-slate-800">
+                <span className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100">
                   {t('common.filters.title', 'Filtres & Recherche Avancée')}
                 </span>
-                <span className="bg-amber-50 text-amber-800 px-2.5 py-0.5 rounded-lg text-[11px] font-bold border border-amber-200/70 shadow-2xs font-mono">
+                <span className="bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 px-2.5 py-0.5 rounded-lg text-[11px] font-bold border border-amber-200/70 dark:border-amber-800/70 shadow-2xs font-mono tabular-nums">
                   {filtered.length} / {partDesignations.length}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400 font-medium">
+              <p className="text-[11px] text-slate-400 dark:text-slate-500 font-medium">
                 {t('designations.filters_subtitle', 'Référentiel des Désignations de Pièces Entrepôt • Colonnes A → F')}
               </p>
             </div>
@@ -865,7 +900,7 @@ export default function PartDesignationView({
                     return gId === String(partGroupFilter).trim().toUpperCase();
                   })
                   .map((tItem: IPartType) => {
-                    const count = partDesignations.filter((d: IPartDesignation) => d.id_type === tItem.id_type).length;
+                    const count = designationCountByTypeId.get(String(tItem.id_type || '')) || 0;
                     return {
                       value: String(tItem.id_type || ''),
                       label: `${tItem.id_type} - ${tItem.libelle}`,
@@ -888,19 +923,21 @@ export default function PartDesignationView({
               </span>
             </div>
             <button
+              type="button"
               onClick={() => setShowSortMenu(!showSortMenu)}
+              aria-expanded={showSortMenu}
               className={`w-full h-10 px-3 rounded-xl border text-xs font-semibold transition flex items-center justify-between cursor-pointer ${
                 showSortMenu || sortField !== 'ref' || sortOrder !== 'asc'
-                  ? 'bg-amber-50 text-amber-800 border-amber-300 ring-1 ring-amber-200 shadow-2xs'
-                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700 ring-1 ring-amber-200 dark:ring-amber-800 shadow-2xs'
+                  : 'bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
               <div className="flex items-center gap-2">
-                <span className="w-5 h-5 rounded-md bg-amber-100 border border-amber-300/80 flex items-center justify-center text-amber-700 shadow-2xs shrink-0">
+                <span className="w-5 h-5 rounded-md bg-amber-100 dark:bg-amber-900/60 border border-amber-300/80 dark:border-amber-700 flex items-center justify-center text-amber-700 dark:text-amber-300 shadow-2xs shrink-0">
                   <ArrowUpDown className="w-3 h-3" />
                 </span>
                 <span>
-                  {t('common.filters.sort_prefix', 'Tri :')} <b className="font-semibold text-slate-900">{getSortFieldLabel(sortField)}</b> ({sortOrder === 'asc' ? t('common.filters.order_asc_short', 'A→Z') : t('common.filters.order_desc_short', 'Z→A')})
+                  {t('common.filters.sort_prefix', 'Tri :')} <b className="font-semibold text-slate-900 dark:text-slate-100">{getSortFieldLabel(sortField)}</b> ({sortOrder === 'asc' ? t('common.filters.order_asc_short', 'A→Z') : t('common.filters.order_desc_short', 'Z→A')})
                 </span>
               </div>
               <ChevronDown
@@ -909,9 +946,9 @@ export default function PartDesignationView({
             </button>
 
             {showSortMenu && (
-              <div className="absolute left-0 right-0 mt-2 bg-white rounded-2xl border border-slate-200 shadow-xl z-50 p-3 space-y-2 animate-in fade-in slide-in-from-top-2 duration-150">
-                <div className="flex items-center justify-between pb-2 border-b border-slate-100 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                  <span className="flex items-center gap-1.5 text-slate-700 font-semibold">
+              <div className="absolute left-0 right-0 mt-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xl z-50 p-3 space-y-2 animate-in fade-in slide-in-from-top-2 duration-150">
+                <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                  <span className="flex items-center gap-1.5 text-slate-700 dark:text-slate-200 font-semibold">
                     <SlidersHorizontal className="w-3.5 h-3.5 text-amber-600" />
                     {t('common.filters.sort_by', 'Trier par')}
                   </span>
@@ -1120,11 +1157,18 @@ export default function PartDesignationView({
       {/* Add Modal */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto p-6 border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
-            <h3 className="font-bold text-base text-slate-900 mb-1">
+          <div
+            ref={addDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('part_designations.add_title', 'Nouvelle Désignation de Part')}
+            tabIndex={-1}
+            className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto p-6 border border-slate-200 dark:border-slate-700 animate-in fade-in zoom-in-95 duration-150 focus:outline-none"
+          >
+            <h3 className="font-bold text-base text-slate-900 dark:text-slate-100 mb-1">
               {t('part_designations.add_title', 'Nouvelle Désignation de Part')}
             </h3>
-            <p className="text-xs text-slate-500 mb-4">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
               {t('part_designations.add_desc', 'Référence et description d’une pièce détachée stockée en entrepôt.')}
             </p>
             {formError && (
@@ -1320,16 +1364,25 @@ export default function PartDesignationView({
       {/* Edit Modal */}
       {toEdit && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto p-6 border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
-            <h3 className="font-bold text-base text-slate-900 mb-1">
+          <div
+            ref={editDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('part_designations.edit_title', 'Modifier Désignation de Part')}
+            tabIndex={-1}
+            className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto p-6 border border-slate-200 dark:border-slate-700 animate-in fade-in zoom-in-95 duration-150 focus:outline-none"
+          >
+            <h3 className="font-bold text-base text-slate-900 dark:text-slate-100 mb-1">
               {t('part_designations.edit_title', 'Modifier Désignation de Part')}
             </h3>
-            <p className="text-xs font-mono text-teal-700 mb-4">{toEdit.ref || toEdit.id_part}</p>
+            <p className="text-xs font-mono text-teal-700 dark:text-teal-400 mb-4">{toEdit.ref || toEdit.id_part}</p>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!canEditStock) return;
-                const matchedTypeObj = partTypes.find((tItem: IPartType) => tItem.id_type === toEdit.id_type);
+                const matchedTypeObj = toEdit.id_type
+                  ? designationIndex.typeById.get(toEdit.id_type)
+                  : undefined;
                 const effectiveGroup =
                   toEdit.id_group || matchedTypeObj?.id_group || matchedTypeObj?.id_groupe || undefined;
                 onUpdatePartDesignation(toEdit.id || toEdit.ref || toEdit.id_part || '', {
@@ -1511,32 +1564,31 @@ export default function PartDesignationView({
 
       {/* Delete Modal */}
       {toDelete && (() => {
-        const delKey = toDelete.ref || toDelete.id_part || toDelete.id_diag || toDelete.id;
-        const linkedWarehouseCount = warehouseItems.filter(
-          (w) =>
-            isWarehousePart(w) &&
-            (w.id_warehouse_item === delKey ||
-              w.ref === delKey ||
-              w.id_diag === delKey ||
-              w.id_part_designation === delKey ||
-              w.designation === toDelete.designation)
-        ).length;
+        const delKey = getPartDesignationRecordKey(toDelete);
+        const linkedWarehouseCount = designationIndex.warehouseCountByDesignationKey.get(delKey) || 0;
         return (
           <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-6 border border-slate-200">
-              <h3 className="font-bold text-base text-slate-900 mb-1">
+            <div
+              ref={deleteDialogRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label={t('part_designations.delete_title', 'Supprimer cette Désignation de Part ?')}
+              tabIndex={-1}
+              className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl w-full max-w-sm p-6 border border-slate-200 dark:border-slate-700 focus:outline-none"
+            >
+              <h3 className="font-bold text-base text-slate-900 dark:text-slate-100 mb-1">
                 {t('part_designations.delete_title', 'Supprimer cette Désignation de Part ?')}
               </h3>
-              <p className="text-xs text-slate-500 mb-3">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">
                 {t('part_designations.delete_confirm', 'Êtes-vous sûr de vouloir supprimer')}{' '}
-                <strong className="text-slate-900 font-mono">
+                <strong className="text-slate-900 dark:text-slate-100 font-mono">
                   {toDelete.ref || toDelete.id_part}
                 </strong>{' '}
                 ({toDelete.designation}) ?
               </p>
               {linkedWarehouseCount > 0 && (
-                <div className="mb-4 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800 flex items-start gap-2">
-                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <div className="mb-4 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-[11px] font-semibold text-amber-800 dark:text-amber-300 flex items-start gap-2 tabular-nums">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                   <span>
                     Suppression bloquée : {linkedWarehouseCount} pièce(s) active(s) dans l&apos;entrepôt utilisent cette désignation.
                   </span>
@@ -1544,22 +1596,24 @@ export default function PartDesignationView({
               )}
               <div className="flex justify-end gap-2">
                 <button
+                  type="button"
                   onClick={() => setToDelete(null)}
-                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+                  className="px-4 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer"
                 >
                   {t('common.cancel', 'Annuler')}
                 </button>
 
                 <button
+                  type="button"
                   disabled={linkedWarehouseCount > 0}
                   onClick={() => {
                     if (!canDeleteStock || linkedWarehouseCount > 0) return;
-                    onDeletePartDesignation(toDelete.id || toDelete.ref || toDelete.id_part);
+                    onDeletePartDesignation(toDelete.id || toDelete.ref || toDelete.id_part || '');
                     setToDelete(null);
                   }}
                   className={`px-4 py-2 text-xs font-bold text-white rounded-xl transition-all duration-300 ease-out ${
                     linkedWarehouseCount > 0
-                      ? 'bg-slate-300 cursor-not-allowed'
+                      ? 'bg-slate-300 dark:bg-slate-700 cursor-not-allowed'
                       : 'bg-rose-600 hover:bg-rose-700 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 cursor-pointer'
                   }`}
                 >
@@ -1574,65 +1628,75 @@ export default function PartDesignationView({
       {/* Excel Formulas Modal */}
       {showFormulasModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden p-5 md:p-6 space-y-5">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+          <div
+            ref={formulasDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('part_designations.formulas_title', 'Formules Excel — Désignations de Parts (Entrepôt)')}
+            tabIndex={-1}
+            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full max-w-2xl overflow-hidden p-5 md:p-6 space-y-5 focus:outline-none"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-teal-50 border border-teal-200 text-teal-700 flex items-center justify-center">
+                <div className="nexus-icon-box w-9 h-9 rounded-xl text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0">
                   <Calculator className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-black text-slate-900 text-base">{t('part_designations.formulas_title', 'Formules Excel — Désignations de Parts (Entrepôt)')}</h3>
-                  <p className="text-xs text-slate-500">{t('part_designations.formulas_subtitle', 'Formules miroir de l’onglet Part_Designations (GMAO)')}</p>
+                  <h3 className="font-black text-slate-900 dark:text-slate-100 text-base">{t('part_designations.formulas_title', 'Formules Excel — Désignations de Parts (Entrepôt)')}</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">{t('part_designations.formulas_subtitle', 'Formules miroir de l’onglet Part_Designations (GMAO)')}</p>
                 </div>
               </div>
               <button
+                type="button"
+                aria-label="Fermer"
                 onClick={() => setShowFormulasModal(false)}
-                className="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-400 hover:text-slate-600 transition"
+                className="w-8 h-8 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="space-y-3.5 max-h-[60vh] overflow-y-auto pr-1">
-              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200/90 space-y-1.5">
+              <div className="bg-slate-50 dark:bg-slate-800/70 p-4 rounded-xl border border-slate-200/90 dark:border-slate-700 space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">{t('part_designations.formula_ref_title', 'Formule B — Référence Pièce (ID Part)')}</span>
-                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-teal-100 text-teal-800">REF_UNIOUE</span>
+                  <span className="text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider">{t('part_designations.formula_ref_title', 'Formule B — Référence Pièce (ID Part)')}</span>
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-teal-100 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300">REF_UNIQUE</span>
                 </div>
-                <div className="font-mono text-xs text-teal-800 font-bold bg-white p-2 rounded-lg border border-teal-100">
+                <div className="font-mono text-xs text-teal-800 dark:text-teal-300 font-bold bg-white dark:bg-slate-900 p-2 rounded-lg border border-teal-100 dark:border-slate-700">
                   =[@id_part] (ex: PRT-01)
                 </div>
-                <p className="text-[11px] text-slate-500">{t('part_designations.formula_ref_desc', 'Identifiant et référence unique de la pièce dans l’entrepôt.')}</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">{t('part_designations.formula_ref_desc', 'Identifiant et référence unique de la pièce dans l’entrepôt.')}</p>
               </div>
 
-              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200/90 space-y-1.5">
+              <div className="bg-slate-50 dark:bg-slate-800/70 p-4 rounded-xl border border-slate-200/90 dark:border-slate-700 space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">{t('part_designations.formula_link_title', 'Formule D — Liaison Type de Part')}</span>
-                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-cyan-100 text-cyan-800">LIAISON</span>
+                  <span className="text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider">{t('part_designations.formula_link_title', 'Formule D — Liaison Type de Part')}</span>
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-cyan-100 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300">LIAISON</span>
                 </div>
-                <div className="font-mono text-xs text-cyan-800 font-bold bg-white p-2 rounded-lg border border-cyan-100">
+                <div className="font-mono text-xs text-cyan-800 dark:text-cyan-300 font-bold bg-white dark:bg-slate-900 p-2 rounded-lg border border-cyan-100 dark:border-slate-700">
                   =[@id_type] (Clé étrangère vers Part_Types)
                 </div>
-                <p className="text-[11px] text-slate-500">{t('part_designations.formula_link_desc', 'Rattache la désignation au type de part parent.')}</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">{t('part_designations.formula_link_desc', 'Rattache la désignation au type de part parent.')}</p>
               </div>
 
-              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200/90 space-y-1.5">
+              <div className="bg-slate-50 dark:bg-slate-800/70 p-4 rounded-xl border border-slate-200/90 dark:border-slate-700 space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">{t('part_designations.formula_stock_title', 'Formule G — Stock Entrepôt Associé')}</span>
-                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">COUNTIF</span>
+                  <span className="text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider">{t('part_designations.formula_stock_title', 'Formule G — Stock Entrepôt Associé')}</span>
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300">COUNTIF</span>
                 </div>
-                <div className="font-mono text-xs text-emerald-800 font-bold bg-white p-2 rounded-lg border border-emerald-100">
+                <div className="font-mono text-xs text-emerald-800 dark:text-emerald-300 font-bold bg-white dark:bg-slate-900 p-2 rounded-lg border border-emerald-100 dark:border-slate-700">
                   =COUNTIF(Entrepot_Items!C:C, [@ref])
                 </div>
-                <p className="text-[11px] text-slate-500">{t('part_designations.formula_stock_desc', 'Compte les occurrences de la référence dans les mouvements et lignes d’entrepôt.')}</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">{t('part_designations.formula_stock_desc', 'Compte les occurrences de la référence dans les mouvements et lignes d’entrepôt.')}</p>
               </div>
             </div>
 
-            <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
+            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
               <span className="text-xs text-slate-400 font-medium">Modèle GMAO_Light_Template_V2</span>
               <button
+                type="button"
                 onClick={() => setShowFormulasModal(false)}
-                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-bold transition shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-slate-900 dark:bg-slate-700 hover:bg-black dark:hover:bg-slate-600 text-white text-xs font-bold transition shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out cursor-pointer"
               >
                 {t('common.close', 'Fermer')}
               </button>

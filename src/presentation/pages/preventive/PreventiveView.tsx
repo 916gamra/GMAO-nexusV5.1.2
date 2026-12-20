@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useRef, useMemo, Suspense } from 'react';
+import { useModalDialogA11y } from '../../hooks/useModalDialogA11y';
 import {
   Calendar,
   CalendarPlus,
@@ -23,7 +24,6 @@ import ErrorBoundary from '../../components/common/ErrorBoundary';
 import PreventiveService from '../../../application/services/PreventiveService';
 import { useGmaoStore } from '../../../store/useGmaoStore';
 import TabMainView from './components/TabMainView';
-import TaskImportModal from './components/TaskImportModal';
 import PreventiveAnnualWorkloadCard from './components/PreventiveAnnualWorkloadCard';
 import { useI18n } from '../../../i18n/I18nContext';
 import { isComponentNature, isPartNature } from '../../../core/domain/EntrepotItem';
@@ -36,6 +36,95 @@ import {
 import { AuthorizationService } from '../../../core/security/AuthorizationService';
 import { useCurrency } from '../../../utils/currencyService';
 import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
+import { lazyWithRetry } from '../../../utils/lazyWithRetry';
+import {
+  buildMachineTaskComponentIndex,
+  buildPreventiveMachineMap,
+  computePreventiveHeaderCounters,
+  hasExistingRoutineForAnomaly,
+  resolvePreventiveMachine,
+} from '../../../domain/preventive/preventiveLookupIndex';
+import type {
+  IMachine,
+  IMouvement,
+  IStockItem,
+  ITechnician,
+  IWarehouseItem,
+  IZone,
+} from '../../../types/domain';
+import type { IMeterReading } from '../../../types/meter';
+import type { PreventiveExecutionRecord } from '../../../types/preventive';
+import type { MeterReadingRecordPayload, PreventiveTaskItem } from '../../../types/store';
+
+const TaskImportModal = lazyWithRetry(
+  () => import('./components/TaskImportModal'),
+  'TaskImportModal'
+);
+
+export type PreventiveViewMode =
+  | 'monthly_grid'
+  | 'matrix'
+  | 'grouped'
+  | 'calendar'
+  | 'list'
+  | 'executions'
+  | 'meters'
+  | 'analytics';
+
+export interface PreventiveActionItem {
+  code: string;
+  libelle?: string;
+  description?: string;
+  [key: string]: any;
+}
+
+export interface PreventiveRecommendationItem {
+  code_machine?: string;
+  machine?: string;
+  anomalie?: string;
+  titre?: string;
+  zone?: string;
+  recommendation?: string;
+  recommendedAction?: string;
+  suggestedIntervalDays?: number;
+  [key: string]: unknown;
+}
+
+export interface PreventiveViewProps {
+  tasks?: PreventiveTaskItem[];
+  actions?: PreventiveActionItem[];
+  guides?: Array<Record<string, any>>;
+  plans?: Array<Record<string, any>>;
+  executions?: PreventiveExecutionRecord[];
+  onUpdateTask?: ((id: string | number, updates: Record<string, any>) => void) | null;
+  onDeleteTask?: ((id: string | number) => void) | null;
+  onUpdateTaskCounter?: ((id: string | number, newCounterValue: number | string) => void) | null;
+  onMarkTaskDone?: ((id: string | number, validationData: Record<string, any>) => any) | null;
+  onReviewPreventiveExecution?: ((...args: any[]) => any) | null;
+  onDeleteExecution?: ((id: string | number) => void) | null;
+  onResetToBaseline?: (() => void) | null;
+  onClearPreventiveForRealFactory?: (() => void) | null;
+  meterReadings?: IMeterReading[];
+  onRecordReading?: ((payload: MeterReadingRecordPayload) => any) | null;
+  onBatchRecordReadings?: ((payloads: MeterReadingRecordPayload[]) => any) | null;
+  machines?: IMachine[];
+  blueprints?: Array<Record<string, any>>;
+  zones?: IZone[];
+  technicians?: ITechnician[];
+  stockItems?: IStockItem[];
+  warehouseItems?: IWarehouseItem[];
+  mouvements?: IMouvement[];
+  onAddMouvement?: ((mvt: Record<string, any>) => void) | null;
+  onDirectAdjustStock?: ((...args: any[]) => void) | null;
+  showToast?: ((message: string, type?: string) => void) | null;
+  onCreateCorrective?: ((task: any, btData: { description: string; priorite: string }) => void) | null;
+  onNavigateToMachine?: ((machineId: string) => void) | null;
+  onNavigateToReferentiel?: (() => void) | null;
+  preventiveRecommendations?: PreventiveRecommendationItem[];
+  onAddAction?: ((actionData: Record<string, any>) => void) | null;
+  onCreatePlanWithTasks?: ((planData: Record<string, any>, taskItems: Array<Record<string, any>>) => any) | null;
+  onAdoptRecommendation?: ((rec: PreventiveRecommendationItem) => void) | null;
+}
 
 export default function PreventiveView({
   tasks = [],
@@ -71,7 +160,7 @@ export default function PreventiveView({
   onAddAction = null,
   onCreatePlanWithTasks = null,
   onAdoptRecommendation = null,
-}) {
+}: PreventiveViewProps) {
   const { t } = useI18n();
   const { user } = useAuth();
   const { symbol, currencyCode } = useCurrency();
@@ -88,38 +177,33 @@ export default function PreventiveView({
   const [showFormulasModal, setShowFormulasModal] = useState(false);
   const [showGuideModal, setShowGuideModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
-  const [viewMode, setViewMode] = useState('matrix'); // 'monthly_grid' | 'matrix' | 'grouped' | 'calendar' | 'list' | 'executions' | 'meters' | 'analytics'
+  const [viewMode, setViewMode] = useState<PreventiveViewMode>('matrix');
+  const formulasDialogRef = useRef<HTMLDivElement>(null);
+  const guideDialogRef = useRef<HTMLDivElement>(null);
 
-  const pendingPreventiveValidationCount = (executions || []).filter(
-    (ex) => ex.validation_status === 'PENDING_VALIDATION'
-  ).length;
-  const needsClarificationPreventiveCount = (tasks || []).filter(
-    (tk) => tk.validation_status === 'NEEDS_CLARIFICATION' || tk.etat === 'À clarifier'
-  ).length;
+  useModalDialogA11y({
+    open: showFormulasModal,
+    onClose: () => setShowFormulasModal(false),
+    dialogRef: formulasDialogRef,
+  });
 
-  const overdueCounterTasksCount = (tasks || []).filter((t) => {
-    const isCounter =
-      t.type_declencheur === 'COMPTEUR' ||
-      t.type_declencheur === 'HYBRIDE' ||
-      Number(t.compteur_seuil_intervalle) > 0;
-    if (!isCounter || t.etat === 'En attente validation' || t.etat === 'À clarifier') return false;
-    const tMach = String(t.id_machine || '').trim().toUpperCase();
-    const machObj = (machines || []).find(
-      (m) => String(m?.id_machine_registered || m?.id || m?.code || '').trim().toUpperCase() === tMach
-    );
-    const curr = Number(
-      machObj?.compteur_heures ??
-        machObj?.dernier_releve_compteur ??
-        t.compteur_actuel ??
-        t.dernier_releve ??
-        0
-    );
-    const target = Number(
-      t.compteur_prochain_declenchement ||
-        Number(t.compteur_dernier_declenchement || 0) + Number(t.compteur_seuil_intervalle || 0)
-    );
-    return target > 0 && curr >= target;
-  }).length;
+  useModalDialogA11y({
+    open: showGuideModal,
+    onClose: () => setShowGuideModal(false),
+    dialogRef: guideDialogRef,
+  });
+
+  const machineMap = useMemo(() => buildPreventiveMachineMap(machines), [machines]);
+  const machineComponentIndex = useMemo(() => buildMachineTaskComponentIndex(tasks), [tasks]);
+
+  const {
+    pendingValidationCount: pendingPreventiveValidationCount,
+    needsClarificationCount: needsClarificationPreventiveCount,
+    overdueCounterTasksCount,
+  } = useMemo(
+    () => computePreventiveHeaderCounters({ tasks, executions, machineMap }),
+    [tasks, executions, machineMap]
+  );
 
   // ==========================================
   // MAIN VIEW HANDLERS (PRIMARY VIEW)
@@ -295,6 +379,14 @@ export default function PreventiveView({
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-indigo-50 text-indigo-800 border border-indigo-200 shadow-2xs">
                   {t('preventive.cycle')}
                 </span>
+                {workspaceProfile.preset === 'SOLO_EXPERT' && (
+                  <span
+                    data-testid="preventive-solo-expert-badge"
+                    className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 shadow-2xs"
+                  >
+                    Mode Solo Expert · Exécution Directe
+                  </span>
+                )}
                 {isTechUser && (
                   <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 shadow-2xs">
                     Mes Tâches · {getTechnicianBadgeLabel(user, technicians)}
@@ -304,13 +396,13 @@ export default function PreventiveView({
                   <button
                     type="button"
                     onClick={() => setViewMode('executions')}
-                    className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-black bg-purple-100 text-purple-900 border border-purple-300 shadow-2xs animate-pulse cursor-pointer"
+                    className="px-2.5 py-0.5 rounded-full text-[10px] font-mono tabular-nums font-black bg-purple-100 text-purple-900 border border-purple-300 shadow-2xs animate-pulse cursor-pointer"
                   >
                     À valider : {pendingPreventiveValidationCount} exéc.
                   </button>
                 )}
                 {isTechUser && needsClarificationPreventiveCount > 0 && (
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-black bg-rose-100 text-rose-900 border border-rose-300 shadow-2xs animate-pulse">
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono tabular-nums font-black bg-rose-100 text-rose-900 border border-rose-300 shadow-2xs animate-pulse">
                     À clarifier : {needsClarificationPreventiveCount}
                   </span>
                 )}
@@ -318,7 +410,7 @@ export default function PreventiveView({
                   <button
                     type="button"
                     onClick={() => setViewMode((prev) => (prev === 'meters' ? 'matrix' : 'meters'))}
-                    className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-black bg-rose-100 text-rose-900 border border-rose-300 shadow-2xs animate-pulse cursor-pointer flex items-center gap-1"
+                    className="px-2.5 py-0.5 rounded-full text-[10px] font-mono tabular-nums font-black bg-rose-100 text-rose-900 border border-rose-300 shadow-2xs animate-pulse cursor-pointer flex items-center gap-1"
                   >
                     <Gauge className="w-3 h-3 text-rose-700" />
                     <span>Compteurs : {overdueCounterTasksCount} échue(s)</span>
@@ -414,19 +506,14 @@ export default function PreventiveView({
                     .replace(/_/g, ' ')
                     .trim();
                   const composantName = `Contrôle ${anomClean}`;
-                  const alreadyExists = (tasks || []).some(
-                    (t) =>
-                      String(t.id_machine || '').trim().toUpperCase() === machineLabel.toUpperCase() &&
-                      (String(t.composant || '').trim().toLowerCase() === composantName.toLowerCase() ||
-                        String(t.composant || '').trim().toLowerCase().includes(anomClean.toLowerCase()))
+                  const alreadyExists = hasExistingRoutineForAnomaly(
+                    machineComponentIndex,
+                    machineLabel,
+                    composantName,
+                    anomClean
                   );
 
-                  const matchedMach = (machines || []).find(
-                    (m) =>
-                      String(m.id_machine_registered || m.id || m.code || '')
-                        .trim()
-                        .toUpperCase() === machineLabel.toUpperCase()
-                  );
+                  const matchedMach = resolvePreventiveMachine(machineMap, machineLabel);
                   const resolvedTech =
                     matchedMach?.technician ||
                     matchedMach?.technicien_responsable ||
@@ -556,7 +643,14 @@ export default function PreventiveView({
         {/* ========================================================================= */}
         {showFormulasModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full p-5 md:p-6 space-y-4 relative overflow-hidden">
+            <div
+              ref={formulasDialogRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Formules Excel et règles de calcul préventif"
+              tabIndex={-1}
+              className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full p-5 md:p-6 space-y-4 relative overflow-hidden focus:outline-none"
+            >
               {/* Header */}
               <div className="flex items-start justify-between pb-3 border-b border-slate-100">
                 <div className="flex items-center gap-3">
@@ -576,9 +670,11 @@ export default function PreventiveView({
                   </div>
                 </div>
                 <button
+                  type="button"
                   onClick={() => setShowFormulasModal(false)}
                   className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition cursor-pointer shrink-0"
                   title="Fermer"
+                  aria-label="Fermer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -685,7 +781,14 @@ export default function PreventiveView({
         {/* ========================================================================= */}
         {showGuideModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/65 backdrop-blur-xs animate-fade-in">
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-4xl w-full max-h-[85vh] flex flex-col relative overflow-hidden">
+            <div
+              ref={guideDialogRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Philosophie et manuel opérationnel de la maintenance préventive"
+              tabIndex={-1}
+              className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-4xl w-full max-h-[85vh] flex flex-col relative overflow-hidden focus:outline-none"
+            >
               {/* Header */}
               <div className="flex items-start justify-between p-5 md:p-6 border-b border-slate-100 bg-slate-50/50">
                 <div className="flex items-center gap-3">
@@ -702,9 +805,11 @@ export default function PreventiveView({
                   </div>
                 </div>
                 <button
+                  type="button"
                   onClick={() => setShowGuideModal(false)}
                   className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition cursor-pointer shrink-0"
                   title="Fermer"
+                  aria-label="Fermer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -815,19 +920,23 @@ export default function PreventiveView({
           </div>
         )}
 
-        {/* Task Import Modal */}
-        <TaskImportModal
-          isOpen={showImportModal}
-          onClose={() => setShowImportModal(false)}
-          onImportSuccess={(updated) => {
-            if (Array.isArray(updated)) {
-              useGmaoStore.getState().setPreventiveTasks(updated);
-            }
-            if (showToast) {
-              showToast(`Importation réussie : ${updated?.length || 0} tâches prêtes !`, 'success');
-            }
-          }}
-        />
+        {/* Task Import Modal (Lazy-loaded on demand) */}
+        {showImportModal && (
+          <Suspense fallback={null}>
+            <TaskImportModal
+              isOpen={showImportModal}
+              onClose={() => setShowImportModal(false)}
+              onImportSuccess={(updated) => {
+                if (Array.isArray(updated)) {
+                  useGmaoStore.getState().setPreventiveTasks(updated);
+                }
+                if (showToast) {
+                  showToast(`Importation réussie : ${updated?.length || 0} tâches prêtes !`, 'success');
+                }
+              }}
+            />
+          </Suspense>
+        )}
       </div>
     </AnimatedPage>
   );

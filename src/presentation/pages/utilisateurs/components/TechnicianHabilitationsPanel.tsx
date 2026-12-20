@@ -74,11 +74,14 @@ export default function TechnicianHabilitationsPanel({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canManage) return;
     if (!form.technicianId || !form.code.trim()) {
       showToast?.('Sélectionnez un technicien et saisissez le code d’habilitation.', 'warning');
       return;
     }
-    const tech = activeTechs.find((t) => String(t.id) === form.technicianId);
+    const tech = activeTechs.find(
+      (t) => String((t as any).id_technician || t.id || '') === form.technicianId
+    );
     const created = handleAddTechnicianHabilitation({
       technicianId: form.technicianId,
       technicianName: tech?.nom || form.technicianId,
@@ -103,7 +106,7 @@ export default function TechnicianHabilitationsPanel({
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-blue-500/10 border border-blue-200/80 dark:border-blue-800/60 flex items-center justify-center text-blue-700 dark:text-blue-400 shrink-0">
+          <div className="nexus-icon-box w-9 h-9 rounded-xl flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
             <Award className="w-5 h-5" />
           </div>
           <div>
@@ -111,21 +114,21 @@ export default function TechnicianHabilitationsPanel({
               <h2 className="text-sm font-black text-slate-900 dark:text-slate-100">
                 Habilitations Sécurité & Qualifications (Électrique · CACES · SST · ATEX)
               </h2>
-              <span className="px-2 py-0.5 rounded-full text-[10.5px] font-mono font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+              <span className="px-2 py-0.5 rounded-full text-[10.5px] font-mono tabular-nums font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
                 {summary.validCount} valide(s)
               </span>
               {summary.expiringSoonCount > 0 && (
-                <span className="px-2 py-0.5 rounded-full text-[10.5px] font-mono font-bold bg-amber-500/15 text-amber-800 dark:text-amber-300">
+                <span className="px-2 py-0.5 rounded-full text-[10.5px] font-mono tabular-nums font-bold bg-amber-500/15 text-amber-800 dark:text-amber-300">
                   {summary.expiringSoonCount} recyclage ≤30j
                 </span>
               )}
               {summary.expiredCount > 0 && (
-                <span className="px-2 py-0.5 rounded-full text-[10.5px] font-mono font-bold bg-rose-500/15 text-rose-700 dark:text-rose-300">
+                <span className="px-2 py-0.5 rounded-full text-[10.5px] font-mono tabular-nums font-bold bg-rose-500/15 text-rose-700 dark:text-rose-300">
                   {summary.expiredCount} expirée(s)
                 </span>
               )}
             </div>
-            <p className="text-[11.5px] text-slate-500 dark:text-slate-400">
+            <p className="text-[11.5px] text-slate-500 dark:text-slate-400 tabular-nums">
               Suivi réglementaire des titres de sécurité du personnel technique ({summary.coveredTechniciansCount}/
               {summary.activeTechniciansCount} techniciens actifs habilités).
             </p>
@@ -202,11 +205,14 @@ export default function TechnicianHabilitationsPanel({
                     className="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
                   >
                     <option value="">— Choisir un technicien —</option>
-                    {activeTechs.map((t) => (
-                      <option key={String(t.id)} value={String(t.id)}>
-                        {t.nom} ({t.id})
-                      </option>
-                    ))}
+                    {activeTechs.map((t, idx) => {
+                      const techId = String((t as any).id_technician || t.id || '');
+                      return (
+                        <option key={techId || `tech-${idx}`} value={techId}>
+                          {t.nom} ({techId})
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
 
@@ -357,6 +363,7 @@ export default function TechnicianHabilitationsPanel({
                       type="button"
                       aria-label={`Supprimer habilitation ${habilitation.code}`}
                       onClick={() => {
+                        if (!canManage) return;
                         handleDeleteTechnicianHabilitation(habilitation.id);
                         showToast?.('Habilitation supprimée.', 'info');
                       }}

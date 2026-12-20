@@ -1,4 +1,4 @@
-import {  useState, useRef, useMemo, useEffect  } from 'react';
+import { Suspense, useState, useRef, useMemo, useEffect, type FormEvent } from 'react';
 import AnimatedPage from '../../components/common/AnimatedPage';
 import SequentialCodePicker from '../../components/common/SequentialCodePicker';
 import FormulasModalButton from '../../components/common/FormulasModalButton';
@@ -7,19 +7,47 @@ import PageHeaderIcon from '../../components/common/PageHeaderIcon';
 import GmaoIndustrialDataGrid from '../../components/common/GmaoIndustrialDataGrid';
 import { GmaoKpiCard, GmaoKpiGrid } from '../../components/common/GmaoKpiCard';
 import { MapPin, Map as MapIcon, LayoutGrid, Search, ArrowRight, Users, Wrench, Trash2, Edit2, AlertTriangle, SlidersHorizontal, ArrowUpDown, ChevronDown, ArrowDown, ArrowUp, AlignLeft, Tag, Hash, Key, Shield, User, RotateCcw, X, FileSpreadsheet, Activity, ShieldAlert, CheckCircle2, Calculator } from 'lucide-react';
-import PlantLayout2D from '../../components/plant/PlantLayout2D';
 import { useTranslation } from '../../../i18n/I18nContext';
 import { usePermission } from '../../components/common/PermissionGate';
 import { exportTypeBWorkbook } from '../../../utils/safeExcelExport';
 import { useCurrency } from '../../../utils/currencyService';
 import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
+import { useModalDialogA11y } from '../../hooks/useModalDialogA11y';
+import { lazyWithRetry } from '../../../utils/lazyWithRetry';
+import { buildZoneDirectoryIndex } from '../../../domain/referentiel/zoneUsersEquipmentLookupIndex';
 import {
   computeZoneOperationalAnalytics,
   getCanonicalZoneKey,
-  isArchivedPersonnel,
-  matchesMemberZone,
   matchesZoneRef,
 } from '../../../application/services/ZoneOperationalAnalyticsService';
+
+const PlantLayout2D = lazyWithRetry(
+  () => import('../../components/plant/PlantLayout2D'),
+  'PlantLayout2D'
+);
+
+export interface ZonesViewProps {
+  zones?: any[];
+  technicians?: any[];
+  operations?: any[];
+  machines?: any[];
+  warehouseItems?: any[];
+  correctiveInterventions?: any[];
+  preventiveTasks?: any[];
+  preventiveExecutions?: any[];
+  sortiesExterne?: any[];
+  stockItems?: any[];
+  search?: string;
+  setSearch?: (val: string) => void;
+  onAddZone?: (zone: any) => boolean | void;
+  onUpdateZone?: (id: string, patch: any) => boolean | void;
+  onDeleteZone?: (id: string) => void;
+  onNavigateToTechs?: (zoneId: string) => void;
+  onNavigateToOps?: (zoneId: string) => void;
+  onNavigateToMachines?: (zoneId: string) => void;
+  onNavigateToEquipment?: (zoneId: string) => void;
+  showToast?: (msg: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
+}
 
 export default function ZonesView({
   zones = [],
@@ -42,10 +70,11 @@ export default function ZonesView({
   onNavigateToMachines,
   onNavigateToEquipment,
   showToast,
-}) {
+}: ZonesViewProps) {
   const { t } = useTranslation();
   const { formatCurrency, currencyCode } = useCurrency();
   const workspaceProfile = useWorkspaceProfile();
+  const isSoloExpert = workspaceProfile.preset === 'SOLO_EXPERT';
   const showFinance = workspaceProfile.moduleVisibility.showFinance;
   const canCreate = usePermission('zone.create');
   const canEdit = usePermission('zone.edit');
@@ -74,10 +103,39 @@ export default function ZonesView({
   const [form, setForm] = useState({ code_zone: '', id_zone: '', libelle: '', type: 'FINITION', description: '' });
   const [toEdit, setToEdit] = useState<any>(null);
   const [editOriginalId, setEditOriginalId] = useState<string>('');
-  const [toDelete, setToDelete] = useState(null);
+  const [toDelete, setToDelete] = useState<any>(null);
   const [healthFilter, setHealthFilter] = useState<'ALL' | 'ALERTS' | 'NO_TECH'>('ALL');
   const [typeFilter, setTypeFilter] = useState<string>('ALL');
   const [viewMode, setViewMode] = useState<'table' | 'plan2d'>('table');
+
+  const addDialogRef = useRef<HTMLDivElement>(null);
+  const editDialogRef = useRef<HTMLDivElement>(null);
+  const deleteDialogRef = useRef<HTMLDivElement>(null);
+  const formulasDialogRef = useRef<HTMLDivElement>(null);
+
+  useModalDialogA11y({
+    open: showAddModal,
+    onClose: () => setShowAddModal(false),
+    dialogRef: addDialogRef,
+  });
+  useModalDialogA11y({
+    open: Boolean(toEdit),
+    onClose: () => {
+      setToEdit(null);
+      setEditOriginalId('');
+    },
+    dialogRef: editDialogRef,
+  });
+  useModalDialogA11y({
+    open: Boolean(toDelete),
+    onClose: () => setToDelete(null),
+    dialogRef: deleteDialogRef,
+  });
+  useModalDialogA11y({
+    open: showFormulasModal,
+    onClose: () => setShowFormulasModal(false),
+    dialogRef: formulasDialogRef,
+  });
 
   const safeZones = Array.isArray(zones) ? zones : [];
   const safeTechs = Array.isArray(technicians) ? technicians : [];
@@ -88,8 +146,10 @@ export default function ZonesView({
   const matchesZoneValue = (val: unknown, z: any, includeLibelle = false) =>
     matchesZoneRef(val, z, includeLibelle);
 
-  const matchesOpZone = (op: any, z: any) =>
-    matchesMemberZone(op, z, { includeAll: false });
+  const zoneDirIndex = useMemo(
+    () => buildZoneDirectoryIndex(safeZones, safeTechs, safeOps, { includeAll: false }),
+    [safeZones, safeTechs, safeOps]
+  );
 
   const zoneAnalytics = useMemo(
     () =>
@@ -313,23 +373,17 @@ export default function ZonesView({
     });
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!canCreate) return;
     if (!form.code_zone || !form.id_zone || !form.libelle) return;
     const cleanId = form.id_zone.trim().toUpperCase();
     const cleanCode = form.code_zone.trim().toUpperCase();
-    if (
-      safeZones.some((z) => {
-        const zId = String(z.id_zone || '').trim().toUpperCase();
-        const zCode = String(z.code_zone || z.code || '').trim().toUpperCase();
-        return zId === cleanId || (cleanCode && zCode === cleanCode);
-      })
-    ) {
+    if (zoneDirIndex.isDuplicateZoneId(cleanId) || zoneDirIndex.isDuplicateZoneCode(cleanCode)) {
       showToast?.(`L'identifiant "${cleanId}" ou le code "${cleanCode}" existe déjà.`, 'warning');
       return;
     }
-    const created = onAddZone({
+    const created = onAddZone?.({
       code_zone: cleanCode,
       id_zone: cleanId,
       libelle: form.libelle.trim(),
@@ -349,20 +403,20 @@ export default function ZonesView({
         colLetter: 'b.1/b.2',
         icon: Hash,
         sortable: true,
-        render: (z, idx, rowNum) => {
+        render: (z: any, _idx: number, rowNum: number) => {
           const codeVal = z.code_zone || z.code || z.id_zone || `ZONE-${String(rowNum).padStart(2, '0')}`;
           const idVal = z.id_zone || z.code_zone || z.code;
           return (
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center gap-1.5">
-                <Hash className="w-3.5 h-3.5 text-cyan-600 shrink-0" />
-                <span className="font-mono text-[11px] font-bold text-cyan-800 bg-cyan-50 border border-cyan-200 px-1.5 py-0.5 rounded shadow-2xs leading-none">
+                <Hash className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
+                <span className="font-mono tabular-nums text-[11px] font-bold text-cyan-800 dark:text-cyan-300 bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-200 dark:border-cyan-800/70 px-1.5 py-0.5 rounded shadow-2xs leading-none">
                   {codeVal}
                 </span>
               </div>
               <div className="flex items-center gap-1.5">
-                <Key className="w-3.5 h-3.5 text-purple-600 shrink-0" />
-                <span className="font-mono text-[11px] font-bold text-purple-800 bg-purple-50 border border-purple-200 px-1.5 py-0.5 rounded shadow-2xs leading-none">
+                <Key className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400 shrink-0" />
+                <span className="font-mono tabular-nums text-[11px] font-bold text-purple-800 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/60 border border-purple-200 dark:border-purple-800/70 px-1.5 py-0.5 rounded shadow-2xs leading-none">
                   {idVal}
                 </span>
               </div>
@@ -376,24 +430,24 @@ export default function ZonesView({
         colLetter: 'C',
         icon: MapPin,
         sortable: true,
-        render: (z) => (
+        render: (z: any) => (
           <div className="flex flex-col gap-0.5">
             <div className="flex items-start gap-1.5">
-              <MapPin className="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5" />
-              <span className="text-[12px] font-bold text-slate-900 leading-snug break-words">
+              <MapPin className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0 mt-0.5" />
+              <span className="text-[12px] font-bold text-slate-900 dark:text-slate-100 leading-snug break-words">
                 {z.libelle}
               </span>
             </div>
             {z.description && (
               <div className="flex items-start gap-1.5">
-                <AlignLeft className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
-                <span className="text-[11px] text-slate-500 font-medium leading-snug line-clamp-2" title={z.description}>
+                <AlignLeft className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0 mt-0.5" />
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium leading-snug line-clamp-2" title={z.description}>
                   {z.description}
                 </span>
               </div>
             )}
             {z.type && (
-              <div className="flex items-center gap-1.5 mt-0.5 text-[10px] font-semibold tracking-wide uppercase text-indigo-600">
+              <div className="flex items-center gap-1.5 mt-0.5 text-[10px] font-semibold tracking-wide uppercase text-indigo-600 dark:text-indigo-400">
                 <Tag className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
                 <span className="truncate max-w-[180px]" title={z.type}>{z.type}</span>
               </div>
@@ -406,44 +460,33 @@ export default function ZonesView({
         label: t('zones.columns.team'),
         colLetter: 'D/E',
         icon: Users,
-        render: (z) => {
-          const zoneOpsAll = safeOps.filter((op) => matchesOpZone(op, z));
-          const zoneTechsAll = safeTechs.filter((tech) => matchesMemberZone(tech, z, { includeAll: false }));
-          const zoneOps = zoneOpsAll.filter((op) => !isArchivedPersonnel(op));
-          const zoneTechs = zoneTechsAll.filter((tech) => !isArchivedPersonnel(tech));
-          const archivedMembersCount =
-            zoneOpsAll.length - zoneOps.length + (zoneTechsAll.length - zoneTechs.length);
-
-          const responsables = zoneOps.filter(
-            (op) =>
-              op.type_profil === 'CHEF' ||
-              op.type_profil === 'SUPERVISEUR' ||
-              op.type_profil === 'RESPONSABLE' ||
-              String(op.id_operation || '').toUpperCase().startsWith('RESP') ||
-              String(op.id_operation || '').toUpperCase().startsWith('CHEF')
-          );
-          const operators = zoneOps.filter((op) => !responsables.includes(op));
+        render: (z: any) => {
+          const staff = zoneDirIndex.getZoneStaff(z.id_zone || z.code_zone || '');
+          const responsables = staff.activeResponsables;
+          const operators = staff.activeOperators;
+          const zoneTechs = staff.activeTechnicians;
+          const archivedMembersCount = staff.archivedMembersCount;
           const zoneTargetId = z.id_zone || z.code_zone;
 
           return (
             <div className="flex flex-col gap-2">
               {responsables.length > 0 && (
                 <div className="flex flex-col gap-1">
-                  {responsables.map((resp, i) => (
+                  {responsables.map((resp: any, i: number) => (
                     <button
                       key={`resp-${resp.id_operation || i}`}
                       type="button"
                       onClick={() => onNavigateToOps && onNavigateToOps(zoneTargetId)}
-                      className="flex flex-col gap-0.5 text-left hover:bg-purple-50/60 rounded-lg px-1.5 py-0.5 transition cursor-pointer"
+                      className="flex flex-col gap-0.5 text-left hover:bg-purple-50/60 dark:hover:bg-purple-950/40 rounded-lg px-1.5 py-0.5 transition cursor-pointer"
                       title="Voir les responsables dans Utilisateurs"
                     >
-                      <div className="flex items-center gap-1.5 text-[10px] font-semibold tracking-wide uppercase text-slate-400">
-                        <Shield className="w-3 h-3 text-purple-500 shrink-0" />
+                      <div className="flex items-center gap-1.5 text-[10px] font-semibold tracking-wide uppercase text-slate-400 dark:text-slate-500">
+                        <Shield className="w-3 h-3 text-purple-500 dark:text-purple-400 shrink-0" />
                         <span className="truncate">{resp.type_profil || 'RESPONSABLE'}</span>
                       </div>
                       <div className="flex items-start gap-1.5 pl-[1.125rem]">
-                        <User className="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5" />
-                        <span className="text-[11.5px] font-bold text-slate-900 leading-snug break-words">
+                        <User className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0 mt-0.5" />
+                        <span className="text-[11.5px] font-bold text-slate-900 dark:text-slate-100 leading-snug break-words">
                           {resp.nom}
                         </span>
                       </div>
@@ -457,18 +500,18 @@ export default function ZonesView({
                   <button
                     type="button"
                     onClick={() => onNavigateToTechs && onNavigateToTechs(zoneTargetId)}
-                    className="flex items-center gap-1.5 text-[10px] font-semibold tracking-wide uppercase text-slate-400 hover:text-blue-600 transition text-left cursor-pointer"
+                    className="flex items-center gap-1.5 text-[10px] font-semibold tracking-wide uppercase text-slate-400 dark:text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 transition text-left cursor-pointer tabular-nums"
                   >
                     <Wrench className="w-3 h-3 text-slate-400 shrink-0" />
                     <span>{t('zones.columns.technicians')} ({zoneTechs.length})</span>
                   </button>
                   <div className="flex flex-wrap items-center gap-1.5 pl-[1.125rem] mt-0.5">
-                    {zoneTechs.map((tech, i) => (
+                    {zoneTechs.map((tech: any, i: number) => (
                       <button
                         key={`tech-${tech.id_technician || i}`}
                         type="button"
                         onClick={() => onNavigateToTechs && onNavigateToTechs(zoneTargetId)}
-                        className="inline-flex items-center px-1.5 py-0.5 rounded bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[10px] font-bold text-blue-700 shadow-2xs cursor-pointer transition"
+                        className="inline-flex items-center px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800/70 text-[10px] font-bold text-blue-700 dark:text-blue-300 shadow-2xs cursor-pointer transition"
                         title={tech.nom ? `${tech.nom} — ${tech.specialite || 'Maintenance'}` : undefined}
                       >
                         {tech.id_technician || tech.code || 'TECH'}
@@ -483,25 +526,25 @@ export default function ZonesView({
                   <button
                     type="button"
                     onClick={() => onNavigateToOps && onNavigateToOps(zoneTargetId)}
-                    className="flex items-center gap-1.5 text-[10px] font-semibold tracking-wide uppercase text-slate-400 hover:text-indigo-600 transition text-left cursor-pointer"
+                    className="flex items-center gap-1.5 text-[10px] font-semibold tracking-wide uppercase text-slate-400 dark:text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 transition text-left cursor-pointer tabular-nums"
                   >
                     <Users className="w-3 h-3 text-indigo-400 shrink-0" />
                     <span>OPÉRATEURS ({operators.length})</span>
                   </button>
                   <div className="flex flex-wrap items-center gap-1.5 pl-[1.125rem] mt-0.5">
-                    {operators.slice(0, 4).map((op, i) => (
+                    {operators.slice(0, 4).map((op: any, i: number) => (
                       <button
                         key={`op-${op.id_operation || i}`}
                         type="button"
                         onClick={() => onNavigateToOps && onNavigateToOps(zoneTargetId)}
-                        className="inline-flex items-center px-1.5 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-[10px] font-bold text-indigo-700 shadow-2xs cursor-pointer transition"
+                        className="inline-flex items-center px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800/70 text-[10px] font-bold text-indigo-700 dark:text-indigo-300 shadow-2xs cursor-pointer transition"
                         title={op.nom || op.id_operation}
                       >
                         {op.id_operation || 'OP'}
                       </button>
                     ))}
                     {operators.length > 4 && (
-                      <span className="text-[10px] font-mono font-bold text-indigo-600">
+                      <span className="text-[10px] font-mono tabular-nums font-bold text-indigo-600 dark:text-indigo-400">
                         +{operators.length - 4}
                       </span>
                     )}
@@ -509,15 +552,15 @@ export default function ZonesView({
                 </div>
               )}
 
-              {zoneOps.length === 0 && zoneTechs.length === 0 && (
-                <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md inline-flex items-center gap-1 w-fit">
+              {responsables.length === 0 && operators.length === 0 && zoneTechs.length === 0 && (
+                <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/70 px-2 py-0.5 rounded-md inline-flex items-center gap-1 w-fit">
                   <AlertTriangle className="w-3 h-3 shrink-0" />
                   <span>Aucun actif affecté</span>
                 </span>
               )}
 
               {archivedMembersCount > 0 && (
-                <span className="text-[10px] font-mono text-slate-400">
+                <span className="text-[10px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
                   +{archivedMembersCount} archivé(s) masqué(s)
                 </span>
               )}
@@ -530,7 +573,7 @@ export default function ZonesView({
         label: t('zones.columns.machines'),
         colLetter: 'F',
         icon: Wrench,
-        render: (z) => {
+        render: (z: any) => {
           const summary = zoneAnalytics.byZoneKey[getCanonicalZoneKey(z)];
           const mCount = summary?.activeMachinesCount ?? 0;
           const prodCount = summary?.activeProductionCount ?? 0;
@@ -542,19 +585,19 @@ export default function ZonesView({
               <button
                 type="button"
                 onClick={() => onNavigateToMachines && onNavigateToMachines(z.id_zone || z.code_zone)}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold transition group cursor-pointer shadow-2xs"
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70 text-xs font-semibold tabular-nums transition group cursor-pointer shadow-2xs"
                 title={t('zones.columns.machines')}
               >
-                <Wrench className="w-3.5 h-3.5 text-emerald-600" />
+                <Wrench className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 <span>{mCount} {mCount > 1 ? t('zones.columns.machines_plural') : t('zones.columns.machine')}</span>
-                <ArrowRight className="w-3 h-3 text-emerald-600 group-hover:translate-x-0.5 transition-transform" />
+                <ArrowRight className="w-3 h-3 text-emerald-600 dark:text-emerald-400 group-hover:translate-x-0.5 transition-transform" />
               </button>
-              <div className="flex flex-wrap items-center gap-1 text-[10px] font-mono">
+              <div className="flex flex-wrap items-center gap-1 text-[10px] font-mono tabular-nums">
                 {prodCount > 0 && (
                   <button
                     type="button"
                     onClick={() => onNavigateToMachines?.(z.id_zone || z.code_zone)}
-                    className="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-bold transition cursor-pointer"
+                    className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-bold transition cursor-pointer"
                     title="Voir les machines de production de cette zone"
                   >
                     {prodCount} Prod
@@ -566,19 +609,19 @@ export default function ZonesView({
                     onClick={() =>
                       (onNavigateToEquipment || onNavigateToMachines)?.(z.id_zone || z.code_zone)
                     }
-                    className="px-1.5 py-0.5 rounded bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold transition cursor-pointer"
+                    className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70 font-bold transition cursor-pointer"
                     title="Voir les équipements Système Général (utilités) de cette zone"
                   >
                     {sysGenCount} Sys.Gén
                   </button>
                 )}
                 {stoppedCount > 0 && (
-                  <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 font-bold">
+                  <span className="px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/70 font-bold">
                     {stoppedCount} Arrêt
                   </span>
                 )}
                 {archivedCount > 0 && (
-                  <span className="text-slate-400">({archivedCount} arch.)</span>
+                  <span className="text-slate-400 dark:text-slate-500">({archivedCount} arch.)</span>
                 )}
               </div>
             </div>
@@ -589,7 +632,7 @@ export default function ZonesView({
         key: 'health',
         label: showFinance ? 'État & Coût 12m' : 'État & Arrêts 12m',
         icon: Activity,
-        render: (z) => {
+        render: (z: any) => {
           const summary = zoneAnalytics.byZoneKey[getCanonicalZoneKey(z)];
           if (!summary) return <span className="text-xs text-slate-400">—</span>;
           const totalImpact =
@@ -597,52 +640,52 @@ export default function ZonesView({
           return (
             <div className="flex flex-col items-start gap-1.5">
               {summary.zoneStatus === 'CRITIQUE' ? (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-rose-50 text-rose-800 border border-rose-200 shadow-2xs">
-                  <ShieldAlert className="w-3 h-3 text-rose-600 shrink-0" />
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800/70 shadow-2xs">
+                  <ShieldAlert className="w-3 h-3 text-rose-600 dark:text-rose-400 shrink-0" />
                   <span>CRITIQUE</span>
                 </span>
               ) : summary.zoneStatus === 'VIGILANCE' ? (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-50 text-amber-800 border border-amber-200 shadow-2xs">
-                  <AlertTriangle className="w-3 h-3 text-amber-600 shrink-0" />
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70 shadow-2xs">
+                  <AlertTriangle className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
                   <span>VIGILANCE</span>
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 shadow-2xs">
-                  <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70 shadow-2xs">
+                  <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <span>NOMINAL</span>
                 </span>
               )}
 
-              <div className="flex flex-wrap items-center gap-1 text-[10px] font-mono">
+              <div className="flex flex-wrap items-center gap-1 text-[10px] font-mono tabular-nums">
                 {summary.openCorrectiveCount > 0 && (
-                  <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 font-bold">
+                  <span className="px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/70 font-bold">
                     {summary.openCorrectiveCount} BT ouv.
                   </span>
                 )}
                 {summary.overduePreventiveCount > 0 && (
-                  <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 font-bold">
+                  <span className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70 font-bold">
                     {summary.overduePreventiveCount} PM ret.
                   </span>
                 )}
                 {summary.activeMachinesCount > 0 && summary.activeTechniciansCount === 0 && (
-                  <span className="px-1.5 py-0.5 rounded bg-orange-50 text-orange-800 border border-orange-200 font-bold">
+                  <span className="px-1.5 py-0.5 rounded bg-orange-50 dark:bg-orange-950/50 text-orange-800 dark:text-orange-300 border border-orange-200 dark:border-orange-800/70 font-bold">
                     Sans tech
                   </span>
                 )}
               </div>
 
               {showFinance && totalImpact > 0 ? (
-                <div className="text-[10px] font-mono text-slate-600 font-bold">
+                <div className="text-[10px] font-mono tabular-nums text-slate-600 dark:text-slate-300 font-bold">
                   {formatCurrency(totalImpact, { decimals: 0 })}
                   {summary.downtimeHours12m > 0 && (
-                    <span className="text-slate-400 font-normal">
+                    <span className="text-slate-400 dark:text-slate-500 font-normal">
                       {' '}• {summary.downtimeHours12m}h arrêt
                     </span>
                   )}
                 </div>
               ) : (
                 summary.downtimeHours12m > 0 && (
-                  <div className="text-[10px] font-mono text-slate-600 font-bold">
+                  <div className="text-[10px] font-mono tabular-nums text-slate-600 dark:text-slate-300 font-bold">
                     {summary.downtimeHours12m}h arrêt (12m)
                   </div>
                 )
@@ -656,7 +699,7 @@ export default function ZonesView({
         label: t('zones.columns.actions'),
         align: 'center',
         headerClassName: 'w-24 text-center font-bold text-slate-400 tracking-widest select-none',
-        render: (z) => (
+        render: (z: any) => (
           <div className="flex items-center justify-center gap-1.5">
             {canEdit && (
               <button
@@ -665,8 +708,9 @@ export default function ZonesView({
                   setEditOriginalId(String(z.id_zone || z.code_zone || ''));
                   setToEdit({ ...z });
                 }}
-                className="p-1.5 bg-white hover:bg-purple-50 text-slate-600 hover:text-purple-700 rounded-lg border border-slate-200 transition cursor-pointer shadow-2xs"
+                className="p-1.5 bg-white dark:bg-slate-800 hover:bg-purple-50 dark:hover:bg-purple-950/50 text-slate-600 dark:text-slate-300 hover:text-purple-700 dark:hover:text-purple-300 rounded-lg border border-slate-200 dark:border-slate-700 transition cursor-pointer shadow-2xs"
                 title={t('zones.buttons.edit')}
+                aria-label={t('zones.buttons.edit')}
               >
                 <Edit2 className="w-3.5 h-3.5" />
               </button>
@@ -675,8 +719,9 @@ export default function ZonesView({
               <button
                 type="button"
                 onClick={() => setToDelete(z)}
-                className="p-1.5 bg-white hover:bg-rose-50 text-slate-600 hover:text-rose-700 rounded-lg border border-slate-200 transition cursor-pointer shadow-2xs"
+                className="p-1.5 bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-slate-600 dark:text-slate-300 hover:text-rose-700 dark:hover:text-rose-300 rounded-lg border border-slate-200 dark:border-slate-700 transition cursor-pointer shadow-2xs"
                 title={t('zones.buttons.delete')}
+                aria-label={t('zones.buttons.delete')}
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
@@ -685,23 +730,33 @@ export default function ZonesView({
         ),
       },
     ],
-    [safeOps, safeTechs, zoneAnalytics, onNavigateToTechs, onNavigateToOps, onNavigateToMachines, onNavigateToEquipment, t, canEdit, canDelete, showFinance, formatCurrency]
+    [zoneDirIndex, zoneAnalytics, onNavigateToTechs, onNavigateToOps, onNavigateToMachines, onNavigateToEquipment, t, canEdit, canDelete, showFinance, formatCurrency]
   );
 
   return (
     <AnimatedPage className="space-y-4">
       {/* Top Banner */}
-      <div className="bg-white p-5 md:p-6 rounded-2xl border border-slate-200/90 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out flex items-center justify-between gap-3 sm:gap-4 w-full relative overflow-hidden group/header">
+      <div className="bg-white dark:bg-slate-900 p-5 md:p-6 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out flex items-center justify-between gap-3 sm:gap-4 w-full relative overflow-hidden group/header">
         {/* Subtle Ambient Gradient Background Highlight */}
-        <div className="absolute -top-12 -right-12 w-48 h-48 bg-purple-500/5 rounded-full blur-2xl pointer-events-none group-hover/header:bg-purple-500/10 transition-colors duration-500" />
+        <div className="absolute -top-12 -right-12 w-48 h-48 bg-purple-500/5 dark:bg-purple-500/10 rounded-full blur-2xl pointer-events-none group-hover/header:bg-purple-500/10 transition-colors duration-500" />
 
         <div className="flex items-center gap-3 min-w-0 relative">
-          <PageHeaderIcon icon={MapPin} colorClass="text-purple-700" />
-          <div>
-            <h2 className="text-lg font-bold text-slate-900 tracking-tight">
-              {t('zones.title')}
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+          <PageHeaderIcon icon={MapPin} colorClass="text-purple-700 dark:text-purple-400" />
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight">
+                {t('zones.title')}
+              </h2>
+              {isSoloExpert && (
+                <span
+                  data-testid="zones-solo-expert-badge"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/70"
+                >
+                  Mode Solo Expert · Exécution Directe
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               {t('zones.subtitle')}
             </p>
           </div>
@@ -802,20 +857,20 @@ export default function ZonesView({
       </GmaoKpiGrid>
 
       {/* Small-Factory Owner Live Cockpit Strip */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl px-4 py-3 shadow-2xs flex flex-wrap items-center justify-between gap-2.5">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl px-4 py-3 shadow-2xs flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-slate-700">
-            <Activity className="w-4 h-4 text-purple-600 shrink-0" />
+          <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
+            <Activity className="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0" />
             <span>Cockpit Ateliers</span>
           </div>
-          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200/80">
+          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700">
             <button
               type="button"
               onClick={() => setViewMode('table')}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
                 viewMode === 'table'
-                  ? 'bg-white text-slate-900 shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
               }`}
             >
               <LayoutGrid className="w-3.5 h-3.5" />
@@ -827,7 +882,7 @@ export default function ZonesView({
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
                 viewMode === 'plan2d'
                   ? 'bg-blue-600 text-white shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
               }`}
             >
               <MapIcon className="w-3.5 h-3.5" />
@@ -843,13 +898,13 @@ export default function ZonesView({
               healthFilter === 'ALERTS'
                 ? 'bg-rose-600 text-white border-rose-600'
                 : zoneAnalytics.totals.criticalZonesCount > 0
-                  ? 'bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100'
-                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                  ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800/70 hover:bg-rose-100 dark:hover:bg-rose-900/50'
+                  : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
             }`}
           >
             <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
             <span>Zones Critiques / Alerte :</span>
-            <span className="font-mono font-black">
+            <span className="font-mono tabular-nums font-black">
               {zoneAnalytics.totals.criticalZonesCount} crit. / {zoneAnalytics.totals.alertZonesCount} alerte
             </span>
           </button>
@@ -861,32 +916,32 @@ export default function ZonesView({
               healthFilter === 'NO_TECH'
                 ? 'bg-amber-600 text-white border-amber-600'
                 : zoneAnalytics.totals.zonesWithoutActiveTechCount > 0
-                  ? 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
-                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                  ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/70 hover:bg-amber-100 dark:hover:bg-amber-900/50'
+                  : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
             }`}
           >
             <Users className="w-3.5 h-3.5 shrink-0" />
             <span>Zones sans Tech. :</span>
-            <span className="font-mono font-black">{zoneAnalytics.totals.zonesWithoutActiveTechCount}</span>
+            <span className="font-mono tabular-nums font-black">{zoneAnalytics.totals.zonesWithoutActiveTechCount}</span>
           </button>
 
           {onNavigateToEquipment && (
             <button
               type="button"
               onClick={() => onNavigateToEquipment('ALL')}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-bold bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100 transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-bold bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition cursor-pointer"
               title="Ouvrir la vue Système Général (Utilités)"
             >
-              <Wrench className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+              <Wrench className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 shrink-0" />
               <span>Utilités Sys.Gén :</span>
-              <span className="font-mono font-black">{zoneAnalytics.totals.activeSystemGeneralCount}</span>
-              <ArrowRight className="w-3 h-3 text-amber-700" />
+              <span className="font-mono tabular-nums font-black">{zoneAnalytics.totals.activeSystemGeneralCount}</span>
+              <ArrowRight className="w-3 h-3 text-amber-700 dark:text-amber-400" />
             </button>
           )}
 
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-bold bg-slate-50 text-slate-800 border border-slate-200 font-mono">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-bold bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-mono tabular-nums">
             <span>{showFinance ? 'Impact 12m :' : 'Arrêts 12m :'}</span>
-            <span className="text-indigo-700 font-black">
+            <span className="text-indigo-700 dark:text-indigo-400 font-black">
               {showFinance
                 ? formatCurrency(
                     zoneAnalytics.totals.totalMaintenanceCost12m +
@@ -901,32 +956,40 @@ export default function ZonesView({
 
       {/* Interactive 2D Plant Layout View */}
       {viewMode === 'plan2d' && (
-        <PlantLayout2D
-          zones={safeZones}
-          machines={safeMachines}
-          correctiveInterventions={correctiveInterventions}
-          preventiveTasks={preventiveTasks}
-          showToast={showToast}
-        />
+        <Suspense
+          fallback={
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 text-center text-xs font-semibold text-slate-500 dark:text-slate-400">
+              Chargement du Plan 2D Usine...
+            </div>
+          }
+        >
+          <PlantLayout2D
+            zones={safeZones}
+            machines={safeMachines}
+            correctiveInterventions={correctiveInterventions}
+            preventiveTasks={preventiveTasks}
+            showToast={showToast}
+          />
+        </Suspense>
       )}
 
       {/* Filter Bar */}
-      <div className={`${viewMode === 'plan2d' ? 'hidden' : ''} bg-white border border-slate-200 rounded-2xl p-4 md:p-5 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out space-y-4`}>
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+      <div className={`${viewMode === 'plan2d' ? 'hidden' : ''} bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 md:p-5 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out space-y-4`}>
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-200/80 flex items-center justify-center text-amber-700 shadow-2xs shrink-0">
+            <div className="nexus-icon-box w-9 h-9 rounded-xl flex items-center justify-center text-purple-600 dark:text-purple-400 shrink-0">
               <SlidersHorizontal className="w-4 h-4" />
             </div>
             <div>
               <div className="flex items-center gap-2.5 flex-wrap">
-                <span className="text-xs font-black uppercase tracking-wider text-slate-800">
+                <span className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100">
                   {t('zones.filters.title')}
                 </span>
-                <span className="bg-amber-50 text-amber-800 px-2.5 py-0.5 rounded-lg text-[11px] font-bold border border-amber-200/70 shadow-2xs font-mono">
+                <span className="bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 px-2.5 py-0.5 rounded-lg text-[11px] font-bold border border-amber-200/70 dark:border-amber-800/70 shadow-2xs font-mono tabular-nums">
                   {filtered.length} / {safeZones.length}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400 font-medium">
+              <p className="text-[11px] text-slate-400 dark:text-slate-500 font-medium">
                 {t('zones.filters.subtitle')}
               </p>
             </div>
@@ -934,7 +997,7 @@ export default function ZonesView({
 
           <div className="flex items-center gap-2 flex-wrap shrink-0">
             {/* Operational Health Preset Pills */}
-            <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200/70">
+            <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700">
               {[
                 { id: 'ALL' as const, label: 'Toutes', count: safeZones.length },
                 { id: 'ALERTS' as const, label: 'En Alerte', count: zoneAnalytics.totals.alertZonesCount },
@@ -946,12 +1009,12 @@ export default function ZonesView({
                   onClick={() => setHealthFilter(pill.id)}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
                     healthFilter === pill.id
-                      ? 'bg-white text-slate-900 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                   }`}
                 >
                   <span>{pill.label}</span>
-                  <span className="text-[10px] font-mono px-1 rounded bg-slate-200/70 text-slate-700">
+                  <span className="text-[10px] font-mono tabular-nums px-1 rounded bg-slate-200/70 dark:bg-slate-700 text-slate-700 dark:text-slate-200">
                     {pill.count}
                   </span>
                 </button>
@@ -961,15 +1024,16 @@ export default function ZonesView({
             <button
               type="button"
               onClick={handleExportExcel}
-              className="h-8 px-3 rounded-xl border border-emerald-200/80 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-2xs active:scale-95"
-              title={`${t('common.filters.export_excel', 'Exporter le tableau vers Excel / CSV')} — Type B : Export externe (non réimportable)`}
+              className="h-8 px-3 rounded-xl border border-emerald-200/80 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-2xs active:scale-95"
+              title="Export Excel externe (Type B — lecture seule, non réimportable)"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-              <span>{t('common.filters.export_excel', 'Export Excel')}</span>
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span>Export Excel (Type B)</span>
             </button>
 
             {(localSearch || healthFilter !== 'ALL' || typeFilter !== 'ALL') && (
               <button
+                type="button"
                 onClick={() => {
                   setLocalSearch('');
                   setHealthFilter('ALL');
@@ -977,7 +1041,8 @@ export default function ZonesView({
                   if (setExternalSearch) setExternalSearch('');
                 }}
                 title={t('zones.filters.reset_tooltip')}
-                className="w-8 h-8 rounded-full border border-rose-200/80 bg-rose-50 hover:bg-rose-100 text-rose-700 transition flex items-center justify-center cursor-pointer shadow-2xs active:scale-95 animate-in fade-in shrink-0"
+                aria-label={t('zones.filters.reset_tooltip')}
+                className="w-8 h-8 rounded-full border border-rose-200/80 dark:border-rose-800/70 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 transition flex items-center justify-center cursor-pointer shadow-2xs active:scale-95 animate-in fade-in shrink-0"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>
@@ -989,15 +1054,15 @@ export default function ZonesView({
           {/* Search */}
           <div className="relative w-full">
             <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-800">
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                 {t('zones.filters.search_label')}
               </label>
-              <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 text-slate-700 border border-slate-200 shadow-2xs">
+              <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 shadow-2xs">
                 [Col. A + B + C]
               </span>
             </div>
             <div className="relative flex items-center">
-              <span className="absolute left-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-md bg-amber-100 border border-amber-300/80 flex items-center justify-center text-amber-700 shadow-2xs pointer-events-none z-10">
+              <span className="absolute left-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-md bg-amber-100 dark:bg-amber-950/60 border border-amber-300/80 dark:border-amber-800/70 flex items-center justify-center text-amber-700 dark:text-amber-400 shadow-2xs pointer-events-none z-10">
                 <Search className="w-3 h-3" />
               </span>
               <input
@@ -1005,12 +1070,14 @@ export default function ZonesView({
                 placeholder={t('zones.filters.search_placeholder')}
                 value={localSearch}
                 onChange={(e) => setLocalSearch(e.target.value)}
-                className="w-full h-10 pl-9 pr-8 rounded-xl border border-slate-200 bg-slate-50 text-xs font-medium text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition"
+                className="w-full h-10 pl-9 pr-8 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-medium text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition"
               />
               {localSearch && (
                 <button
+                  type="button"
+                  aria-label="Effacer la recherche"
                   onClick={() => setLocalSearch('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer z-10"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer z-10"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -1021,17 +1088,17 @@ export default function ZonesView({
           {/* Zone Type Filter */}
           <div className="w-full">
             <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-800">
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                 Type d&apos;Atelier
               </label>
-              <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 text-slate-700 border border-slate-200 shadow-2xs">
+              <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 shadow-2xs">
                 SECTEUR
               </span>
             </div>
             <select
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value)}
-              className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition"
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-semibold text-slate-700 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition"
             >
               <option value="ALL">Tous les types de zones</option>
               {zoneTypes.map((tp) => (
@@ -1045,27 +1112,28 @@ export default function ZonesView({
           {/* Sort Dropdown */}
           <div className="w-full relative" ref={sortMenuRef}>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-800">
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                 {t('zones.filters.sort_label')}
               </label>
-              <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 text-slate-700 border border-slate-200 shadow-2xs">
+              <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 shadow-2xs">
                 {sortOrder === 'asc' ? 'A→Z' : 'Z→A'}
               </span>
             </div>
             <button
+              type="button"
               onClick={() => setShowSortMenu(!showSortMenu)}
               className={`w-full h-10 px-3 rounded-xl border text-xs font-semibold transition flex items-center justify-between cursor-pointer ${
                 showSortMenu || sortField !== 'id_zone' || sortOrder !== 'asc'
-                  ? 'bg-amber-50 text-amber-800 border-amber-300 ring-1 ring-amber-200 shadow-2xs'
-                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700 ring-1 ring-amber-200 dark:ring-amber-800/60 shadow-2xs'
+                  : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
               <div className="flex items-center gap-2">
-                <span className="w-5 h-5 rounded-md bg-amber-100 border border-amber-300/80 flex items-center justify-center text-amber-700 shadow-2xs shrink-0">
+                <span className="w-5 h-5 rounded-md bg-amber-100 dark:bg-amber-950/60 border border-amber-300/80 dark:border-amber-800/70 flex items-center justify-center text-amber-700 dark:text-amber-400 shadow-2xs shrink-0">
                   <ArrowUpDown className="w-3 h-3" />
                 </span>
                 <span>
-                  {t('zones.filters.sort_label')} : <b className="font-mono text-slate-900">{sortField.toUpperCase()}</b> (
+                  {t('zones.filters.sort_label')} : <b className="font-mono text-slate-900 dark:text-slate-100">{sortField.toUpperCase()}</b> (
                   {sortOrder === 'asc' ? t('zones.filters.order_asc') : t('zones.filters.order_desc')})
                 </span>
               </div>
@@ -1075,15 +1143,16 @@ export default function ZonesView({
             </button>
 
             {showSortMenu && (
-              <div className="absolute left-0 right-0 mt-2 bg-white rounded-2xl border border-slate-200 shadow-xl z-50 p-3 space-y-2 animate-in fade-in slide-in-from-top-2 duration-150">
-                <div className="flex items-center justify-between pb-2 border-b border-slate-100 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                  <span className="flex items-center gap-1.5 text-slate-700 font-semibold">
-                    <SlidersHorizontal className="w-3.5 h-3.5 text-amber-600" />
+              <div className="absolute left-0 right-0 mt-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xl z-50 p-3 space-y-2 animate-in fade-in slide-in-from-top-2 duration-150">
+                <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                  <span className="flex items-center gap-1.5 text-slate-700 dark:text-slate-200 font-semibold">
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                     {t('zones.filters.sort_by')}
                   </span>
                 </div>
                 <div className="grid grid-cols-1 gap-1 text-xs">
                   <button
+                    type="button"
                     onClick={() => {
                       if (sortField === 'id_zone') {
                         setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
@@ -1094,20 +1163,21 @@ export default function ZonesView({
                     }}
                     className={`flex items-center justify-between px-3 py-2 rounded-lg font-medium transition cursor-pointer ${
                       sortField === 'id_zone'
-                        ? 'bg-amber-50 text-amber-800 font-bold'
-                        : 'hover:bg-slate-50 text-slate-600 hover:text-slate-900'
+                        ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 font-bold'
+                        : 'hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
                     }`}
                   >
                     <span>{t('zones.filters.code_col')}</span>
                     {sortField === 'id_zone' &&
                       (sortOrder === 'asc' ? (
-                        <ArrowUp className="w-3 h-3 text-amber-600 shrink-0" />
+                        <ArrowUp className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
                       ) : (
-                        <ArrowDown className="w-3 h-3 text-amber-600 shrink-0" />
+                        <ArrowDown className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
                       ))}
                   </button>
 
                   <button
+                    type="button"
                     onClick={() => {
                       if (sortField === 'libelle') {
                         setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
@@ -1118,16 +1188,16 @@ export default function ZonesView({
                     }}
                     className={`flex items-center justify-between px-3 py-2 rounded-lg font-medium transition cursor-pointer ${
                       sortField === 'libelle'
-                        ? 'bg-amber-50 text-amber-800 font-bold'
-                        : 'hover:bg-slate-50 text-slate-600 hover:text-slate-900'
+                        ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 font-bold'
+                        : 'hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
                     }`}
                   >
                     <span>{t('zones.filters.label_col')}</span>
                     {sortField === 'libelle' &&
                       (sortOrder === 'asc' ? (
-                        <ArrowUp className="w-3 h-3 text-amber-600 shrink-0" />
+                        <ArrowUp className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
                       ) : (
-                        <ArrowDown className="w-3 h-3 text-amber-600 shrink-0" />
+                        <ArrowDown className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
                       ))}
                   </button>
                 </div>
@@ -1138,14 +1208,16 @@ export default function ZonesView({
 
         {/* Active Filter Chips */}
         {localSearch && (
-          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 text-xs">
+          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
             <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">{t('zones.filters.active_filter')}</span>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-purple-50 border border-purple-200 text-purple-800 text-xs font-semibold">
-              <Search className="w-3 h-3 text-purple-600" />
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-purple-50 dark:bg-purple-950/60 border border-purple-200 dark:border-purple-800/70 text-purple-800 dark:text-purple-300 text-xs font-semibold">
+              <Search className="w-3 h-3 text-purple-600 dark:text-purple-400" />
               {t('zones.filters.filter_search')}: &quot;{localSearch}&quot;
               <button
+                type="button"
+                aria-label="Retirer le filtre de recherche"
                 onClick={() => setLocalSearch('')}
-                className="hover:bg-purple-200/60 p-0.5 rounded-full transition cursor-pointer"
+                className="hover:bg-purple-200/60 dark:hover:bg-purple-800/60 p-0.5 rounded-full transition cursor-pointer"
               >
                 <X className="w-3 h-3" />
               </button>
@@ -1158,7 +1230,7 @@ export default function ZonesView({
       {viewMode === 'table' && (
       <GmaoIndustrialDataGrid
         title={t('zones.table.title')}
-        icon={<MapPin className="w-4 h-4 text-purple-600" />}
+        icon={<MapPin className="w-4 h-4 text-purple-600 dark:text-purple-400" />}
         excelMapping="code_zone (B.1) | id_zone (B.2) | libelle (C) | nb_techniciens (D) | nb_operations (E) | nb_machines (F)"
         bannerColor="purple"
         columns={zoneColumns}
@@ -1169,19 +1241,19 @@ export default function ZonesView({
         renderSortIcon={renderSortIcon}
         startIndex={startIndex}
         showRowNumber={true}
-        emptyIcon={<MapPin className="w-8 h-8 text-slate-300" />}
+        emptyIcon={<MapPin className="w-8 h-8 text-slate-300 dark:text-slate-600" />}
         emptyMessage={t('zones.table.empty_msg')}
-        renderRow={(z, idx, rowNum) => {
+        renderRow={(z: any, idx: number, rowNum: number) => {
           return (
             <tr
               key={z.code_zone || z.id_zone || idx}
-              className="even:bg-slate-50/80 odd:bg-white hover:bg-slate-100/70 border-b border-slate-200/70 transition-colors"
+              className="even:bg-slate-50/80 odd:bg-white dark:even:bg-slate-900/60 dark:odd:bg-slate-950/40 hover:bg-slate-100/70 dark:hover:bg-slate-800/60 border-b border-slate-200/70 dark:border-slate-800 transition-colors"
             >
               {/* Row N° Column */}
-              <td className="py-3 px-3 text-center font-mono text-[11px] font-bold text-slate-400 bg-slate-100/40 border-r border-slate-200/80 shrink-0 select-none">
+              <td className="py-3 px-3 text-center font-mono tabular-nums text-[11px] font-bold text-slate-400 dark:text-slate-500 bg-slate-100/40 dark:bg-slate-900/50 border-r border-slate-200/80 dark:border-slate-800 shrink-0 select-none">
                 {rowNum}
               </td>
-              
+
               {/* Cells */}
               {zoneColumns.map((col: any) => (
                 <td
@@ -1216,12 +1288,33 @@ export default function ZonesView({
       )}
 
       {showAddModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 border border-slate-200 flex flex-col max-h-screen">
-            <h3 className="font-bold text-base text-slate-900 mb-1">{t('zones.modal.add_title')}</h3>
-            <p className="text-xs text-slate-500 mb-4">
-              {t('zones.modal.add_subtitle')}
-            </p>
+        <div className="fixed inset-0 z-50 bg-slate-900/55 dark:bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div
+            ref={addDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('zones.modal.add_title')}
+            tabIndex={-1}
+            className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl w-full max-w-md p-6 border border-slate-200 dark:border-slate-800 flex flex-col max-h-screen outline-none"
+          >
+            <div className="flex items-start justify-between gap-2 mb-4">
+              <div>
+                <h3 className="font-bold text-base text-slate-900 dark:text-slate-100 mb-1">
+                  {t('zones.modal.add_title')}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {t('zones.modal.add_subtitle')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddModal(false)}
+                aria-label={t('zones.buttons.close')}
+                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
             <div className="overflow-y-auto pr-1">
               <form onSubmit={handleSubmit} className="space-y-3">
                 {/* Code Zone (Automatic Picker) */}
@@ -1239,7 +1332,7 @@ export default function ZonesView({
 
                 {/* ID Zone (Manual Input) */}
                 <div>
-                  <label className="text-[11px] font-bold text-slate-700 block mb-1">
+                  <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 block mb-1">
                     {t('zones.modal.id_label')}
                   </label>
                   <input
@@ -1248,13 +1341,13 @@ export default function ZonesView({
                     placeholder="ex: POL, DET, AMBO..."
                     value={form.id_zone}
                     onChange={(e) => setForm({ ...form, id_zone: e.target.value.toUpperCase() })}
-                    className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-mono font-bold focus:outline-none focus:border-purple-500 focus:bg-white"
+                    className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-mono font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-purple-500 focus:bg-white dark:focus:bg-slate-900"
                   />
-                  <p className="text-[10px] text-slate-400 mt-1">{t('zones.modal.id_helper')}</p>
+                  <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1">{t('zones.modal.id_helper')}</p>
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     {t('zones.modal.libelle_label')}
                   </label>
                   <input
@@ -1262,17 +1355,17 @@ export default function ZonesView({
                     placeholder={t('zones.modal.libelle_placeholder')}
                     value={form.libelle}
                     onChange={(e) => setForm({ ...form, libelle: e.target.value })}
-                    className="mt-1 w-full h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs focus:outline-none"
+                    className="mt-1 w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-purple-500"
                     required
                   />
                 </div>
-                
+
                 <div>
-                  <label className="text-[11px] font-bold text-slate-500 block mb-1">{t('zones.modal.type_label')}</label>
+                  <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block mb-1">{t('zones.modal.type_label')}</label>
                   <select
                     value={form.type}
                     onChange={(e) => setForm({ ...form, type: e.target.value })}
-                    className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs focus:outline-none"
+                    className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-purple-500"
                   >
                     <option value="FINITION">FINITION</option>
                     <option value="DECOUPE">DECOUPE</option>
@@ -1285,13 +1378,13 @@ export default function ZonesView({
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-bold text-slate-500 block mb-1">{t('zones.modal.desc_label')}</label>
+                  <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block mb-1">{t('zones.modal.desc_label')}</label>
                   <textarea
                     rows={3}
                     placeholder={t('zones.modal.desc_placeholder')}
                     value={form.description}
                     onChange={(e) => setForm({ ...form, description: e.target.value })}
-                    className="w-full p-3 rounded-xl border border-slate-200 bg-slate-50 text-xs focus:outline-none resize-none"
+                    className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-purple-500 resize-none"
                   />
                 </div>
 
@@ -1299,7 +1392,7 @@ export default function ZonesView({
                   <button
                     type="button"
                     onClick={() => setShowAddModal(false)}
-                    className="flex-1 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-medium"
+                    className="flex-1 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium cursor-pointer"
                   >
                     {t('zones.buttons.cancel')}
                   </button>
@@ -1317,28 +1410,47 @@ export default function ZonesView({
       )}
 
       {toEdit && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 border border-slate-200 flex flex-col max-h-screen">
-            <h3 className="font-bold text-base text-slate-900 mb-1">{t('zones.modal.edit_title')}</h3>
+        <div className="fixed inset-0 z-50 bg-slate-900/55 dark:bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div
+            ref={editDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('zones.modal.edit_title')}
+            tabIndex={-1}
+            className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl w-full max-w-md p-6 border border-slate-200 dark:border-slate-800 flex flex-col max-h-screen outline-none"
+          >
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <h3 className="font-bold text-base text-slate-900 dark:text-slate-100">
+                {t('zones.modal.edit_title')}
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setToEdit(null);
+                  setEditOriginalId('');
+                }}
+                aria-label={t('zones.buttons.close')}
+                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
             <div className="overflow-y-auto pr-1">
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
+                  if (!canEdit) return;
                   const originalKey = editOriginalId || toEdit.id_zone;
                   const nextId = String(toEdit.id_zone || '').trim().toUpperCase();
                   const nextCode = String(toEdit.code_zone || toEdit.code || '').trim().toUpperCase();
-                  const origNorm = String(originalKey || '').trim().toUpperCase();
-                  const dup = safeZones.some((z) => {
-                    const zId = String(z.id_zone || '').trim().toUpperCase();
-                    const zCode = String(z.code_zone || z.code || '').trim().toUpperCase();
-                    if (zId === origNorm) return false;
-                    return zId === nextId || (nextCode && zCode === nextCode);
-                  });
-                  if (dup) {
+                  if (
+                    zoneDirIndex.isDuplicateZoneId(nextId, originalKey) ||
+                    zoneDirIndex.isDuplicateZoneCode(nextCode, originalKey)
+                  ) {
                     showToast?.(`Une zone utilise déjà l'identifiant "${nextId}".`, 'warning');
                     return;
                   }
-                  const ok = onUpdateZone(originalKey, { ...toEdit, id_zone: nextId });
+                  const ok = onUpdateZone?.(originalKey, { ...toEdit, id_zone: nextId });
                   if (ok !== false) {
                     setToEdit(null);
                     setEditOriginalId('');
@@ -1350,7 +1462,7 @@ export default function ZonesView({
                   <SequentialCodePicker
                     prefix="ZONE-"
                     currentCode={toEdit.code_zone || toEdit.code || toEdit.id_zone}
-                    onChangeCode={(newCode) => setToEdit((prev) => ({ ...prev, code_zone: newCode }))}
+                    onChangeCode={(newCode) => setToEdit((prev: any) => ({ ...prev, code_zone: newCode }))}
                     autoGeneratedCode={toEdit.code_zone || toEdit.code || toEdit.id_zone}
                     takenNumbers={takenZoneNumbers}
                     label={t('zones.modal.code_b1')}
@@ -1358,32 +1470,32 @@ export default function ZonesView({
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] font-bold text-slate-500 block mb-1">{t('zones.modal.id_b2')}</label>
+                  <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block mb-1">{t('zones.modal.id_b2')}</label>
                   <input
                     type="text"
                     value={toEdit.id_zone || ''}
                     onChange={(e) => setToEdit({ ...toEdit, id_zone: e.target.value.toUpperCase() })}
                     required
-                    className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-mono font-bold"
+                    className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-mono font-bold text-slate-900 dark:text-slate-100"
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] font-bold text-slate-500">{t('zones.modal.libelle_label')}</label>
+                  <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400">{t('zones.modal.libelle_label')}</label>
                   <input
                     type="text"
                     value={toEdit.libelle}
                     onChange={(e) => setToEdit({ ...toEdit, libelle: e.target.value })}
                     required
-                    className="mt-1 w-full h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs"
+                    className="mt-1 w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-slate-100"
                   />
                 </div>
-                
+
                 <div>
-                  <label className="text-[11px] font-bold text-slate-500 block mb-1">{t('zones.modal.type_label')}</label>
+                  <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block mb-1">{t('zones.modal.type_label')}</label>
                   <select
                     value={toEdit.type || 'FINITION'}
                     onChange={(e) => setToEdit({ ...toEdit, type: e.target.value })}
-                    className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs focus:outline-none"
+                    className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-slate-100 focus:outline-none"
                   >
                     <option value="FINITION">FINITION</option>
                     <option value="DECOUPE">DECOUPE</option>
@@ -1396,12 +1508,12 @@ export default function ZonesView({
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-bold text-slate-500 block mb-1">{t('zones.modal.desc_label')}</label>
+                  <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block mb-1">{t('zones.modal.desc_label')}</label>
                   <textarea
                     rows={3}
                     value={toEdit.description || ''}
                     onChange={(e) => setToEdit({ ...toEdit, description: e.target.value })}
-                    className="w-full p-3 rounded-xl border border-slate-200 bg-slate-50 text-xs focus:outline-none resize-none"
+                    className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-slate-100 focus:outline-none resize-none"
                   />
                 </div>
 
@@ -1412,13 +1524,13 @@ export default function ZonesView({
                       setToEdit(null);
                       setEditOriginalId('');
                     }}
-                    className="flex-1 h-10 rounded-xl bg-slate-100 text-xs font-medium"
+                    className="flex-1 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium cursor-pointer"
                   >
                     {t('zones.buttons.cancel')}
                   </button>
                   <button
                     type="submit"
-                    className="flex-1 h-10 rounded-xl bg-blue-600 text-white text-xs font-semibold"
+                    className="flex-1 h-10 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
                   >
                     {t('zones.buttons.save')}
                   </button>
@@ -1429,32 +1541,38 @@ export default function ZonesView({
         </div>
       )}
       {toDelete && (() => {
+        const staffSnap = zoneDirIndex.getZoneStaff(toDelete.id_zone || toDelete.code_zone || '');
         const linkedMachinesCount = safeMachines.filter(
           (m) => matchesZoneValue(m.id_zone_default, toDelete, true) || matchesZoneValue(m.id_zone, toDelete, true)
         ).length;
-        const linkedTechsCount = safeTechs.filter((t) =>
-          matchesMemberZone(t, toDelete, { includeAll: false })
-        ).length;
-        const linkedOpsCount = safeOps.filter((o) => matchesOpZone(o, toDelete)).length;
+        const linkedTechsCount = staffSnap.linkedTechsTotal;
+        const linkedOpsCount = staffSnap.linkedOpsTotal;
         const linkedWhCount = safeWarehouse.filter(
           (w) => matchesZoneValue(w.id_zone, toDelete) || matchesZoneValue(w.id_zone_default, toDelete)
         ).length;
         const totalLinked = linkedMachinesCount + linkedTechsCount + linkedOpsCount + linkedWhCount;
 
         return (
-          <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden p-5 space-y-4">
+          <div className="fixed inset-0 z-50 bg-slate-900/55 dark:bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+            <div
+              ref={deleteDialogRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label={t('zones.modal.delete_title')}
+              tabIndex={-1}
+              className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 w-full max-w-sm overflow-hidden p-5 space-y-4 outline-none"
+            >
               <div className="flex flex-col items-center text-center">
-                <AlertTriangle className="w-8 h-8 text-rose-600 mb-2" />
-                <h3 className="font-bold text-lg text-slate-900">{t('zones.modal.delete_title')}</h3>
+                <AlertTriangle className="w-8 h-8 text-rose-600 dark:text-rose-400 mb-2" />
+                <h3 className="font-bold text-lg text-slate-900 dark:text-slate-100">{t('zones.modal.delete_title')}</h3>
               </div>
-              <p className="text-sm text-center text-slate-600">
+              <p className="text-sm text-center text-slate-600 dark:text-slate-300">
                 {t('zones.modal.delete_confirm')}
               </p>
               {totalLinked > 0 && (
-                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-800 space-y-1">
+                <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/70 text-xs font-semibold text-amber-800 dark:text-amber-300 space-y-1">
                   <div className="font-bold">Suppression bloquée (éléments rattachés) :</div>
-                  <ul className="list-disc list-inside text-[11px] font-medium space-y-0.5">
+                  <ul className="list-disc list-inside text-[11px] font-medium space-y-0.5 tabular-nums">
                     {linkedMachinesCount > 0 && <li>{linkedMachinesCount} machine(s)</li>}
                     {linkedTechsCount > 0 && <li>{linkedTechsCount} technicien(s)</li>}
                     {linkedOpsCount > 0 && <li>{linkedOpsCount} opérateur(s) / responsable(s)</li>}
@@ -1464,21 +1582,23 @@ export default function ZonesView({
               )}
               <div className="flex gap-2">
                 <button
+                  type="button"
                   onClick={() => setToDelete(null)}
-                  className="flex-1 h-10 rounded-xl bg-slate-100 text-slate-700 text-xs font-medium cursor-pointer"
+                  className="flex-1 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium cursor-pointer"
                 >
                   {t('zones.buttons.cancel')}
                 </button>
                 <button
+                  type="button"
                   disabled={totalLinked > 0}
                   onClick={() => {
                     if (!canDelete || totalLinked > 0) return;
-                    onDeleteZone(toDelete.id_zone || toDelete.code_zone);
+                    onDeleteZone?.(toDelete.id_zone || toDelete.code_zone);
                     setToDelete(null);
                   }}
                   className={`flex-1 h-10 rounded-xl text-white text-xs font-semibold ${
                     totalLinked > 0
-                      ? 'bg-slate-300 cursor-not-allowed'
+                      ? 'bg-slate-300 dark:bg-slate-700 text-slate-500 dark:text-slate-400 cursor-not-allowed'
                       : 'bg-rose-600 hover:bg-rose-700 cursor-pointer'
                   }`}
                 >
@@ -1492,29 +1612,38 @@ export default function ZonesView({
 
       {/* Excel Formulas Preview Modal */}
       {showFormulasModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full p-5 space-y-4 animate-in zoom-in-95 duration-150">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/75 backdrop-blur-xs animate-in fade-in duration-150">
+          <div
+            ref={formulasDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('zones.formulas.title')}
+            tabIndex={-1}
+            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-2xl w-full p-5 space-y-4 animate-in zoom-in-95 duration-150 outline-none"
+          >
             {/* Modal Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-purple-50 border border-purple-200 flex items-center justify-center text-purple-700 shrink-0">
+                <div className="nexus-icon-box w-9 h-9 rounded-xl flex items-center justify-center text-purple-600 dark:text-purple-400 shrink-0">
                   <Calculator className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-black text-slate-900 tracking-tight flex items-center gap-2">
+                  <h3 className="text-base font-black text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
                     <span>{t('zones.formulas.title')}</span>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200">
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800/70">
                       {t('zones.formulas.sheet')}
                     </span>
                   </h3>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
                     {t('zones.formulas.subtitle')}
                   </p>
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => setShowFormulasModal(false)}
-                className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition cursor-pointer shrink-0"
+                aria-label={t('zones.buttons.close')}
+                className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 hover:text-slate-800 dark:hover:text-slate-100 flex items-center justify-center transition cursor-pointer shrink-0"
                 title={t('zones.buttons.close')}
               >
                 <X className="w-4 h-4" />
@@ -1524,71 +1653,72 @@ export default function ZonesView({
             {/* Modal Content: 3 Formula Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
               {/* Formule D: Techniciens */}
-              <div className="bg-slate-50/80 p-3.5 rounded-xl border border-slate-200/90 flex flex-col justify-between gap-2 hover:border-blue-300 transition">
+              <div className="bg-slate-50/80 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200/90 dark:border-slate-700 flex flex-col justify-between gap-2 hover:border-blue-300 dark:hover:border-blue-700 transition">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5 truncate">
-                    <Users className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                  <div className="text-[11px] font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider flex items-center gap-1.5 truncate">
+                    <Users className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
                     <span className="truncate">{t('zones.formulas.f_d_title')}</span>
                   </div>
-                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-blue-100/80 text-blue-800 border border-blue-200 shrink-0">
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-blue-100/80 dark:bg-blue-950/70 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800/70 shrink-0">
                     Col. D
                   </span>
                 </div>
-                <div className="font-mono text-xs text-blue-800 font-bold bg-white p-2 rounded-lg border border-blue-100">
+                <div className="font-mono text-xs text-blue-800 dark:text-blue-300 font-bold bg-white dark:bg-slate-900 p-2 rounded-lg border border-blue-100 dark:border-blue-900/60">
                   =COUNTIF(Tech!D:D, [@id_zone])
                 </div>
-                <p className="text-[10.5px] text-slate-500 leading-tight">
+                <p className="text-[10.5px] text-slate-500 dark:text-slate-400 leading-tight">
                   {t('zones.formulas.f_d_desc')}
                 </p>
               </div>
 
               {/* Formule E: Opérations */}
-              <div className="bg-slate-50/80 p-3.5 rounded-xl border border-slate-200/90 flex flex-col justify-between gap-2 hover:border-indigo-300 transition">
+              <div className="bg-slate-50/80 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200/90 dark:border-slate-700 flex flex-col justify-between gap-2 hover:border-indigo-300 dark:hover:border-indigo-700 transition">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5 truncate">
-                    <User className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                  <div className="text-[11px] font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider flex items-center gap-1.5 truncate">
+                    <User className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
                     <span className="truncate">{t('zones.formulas.f_e_title')}</span>
                   </div>
-                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-indigo-100/80 text-indigo-800 border border-indigo-200 shrink-0">
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-indigo-100/80 dark:bg-indigo-950/70 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/70 shrink-0">
                     Col. E
                   </span>
                 </div>
-                <div className="font-mono text-xs text-indigo-800 font-bold bg-white p-2 rounded-lg border border-indigo-100">
+                <div className="font-mono text-xs text-indigo-800 dark:text-indigo-300 font-bold bg-white dark:bg-slate-900 p-2 rounded-lg border border-indigo-100 dark:border-indigo-900/60">
                   =COUNTIF(Op!D:D, [@id_zone])
                 </div>
-                <p className="text-[10.5px] text-slate-500 leading-tight">
+                <p className="text-[10.5px] text-slate-500 dark:text-slate-400 leading-tight">
                   {t('zones.formulas.f_e_desc')}
                 </p>
               </div>
 
               {/* Formule F: Machines */}
-              <div className="bg-slate-50/80 p-3.5 rounded-xl border border-slate-200/90 flex flex-col justify-between gap-2 hover:border-emerald-300 transition">
+              <div className="bg-slate-50/80 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200/90 dark:border-slate-700 flex flex-col justify-between gap-2 hover:border-emerald-300 dark:hover:border-emerald-700 transition">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5 truncate">
-                    <Wrench className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <div className="text-[11px] font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider flex items-center gap-1.5 truncate">
+                    <Wrench className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                     <span className="truncate">{t('zones.formulas.f_f_title')}</span>
                   </div>
-                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-100/80 text-emerald-800 border border-emerald-200 shrink-0">
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-100/80 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70 shrink-0">
                     Col. F
                   </span>
                 </div>
-                <div className="font-mono text-xs text-emerald-800 font-bold bg-white p-2 rounded-lg border border-emerald-100">
+                <div className="font-mono text-xs text-emerald-800 dark:text-emerald-300 font-bold bg-white dark:bg-slate-900 p-2 rounded-lg border border-emerald-100 dark:border-emerald-900/60">
                   =COUNTIF(Mch!F:F, [@id_zone])
                 </div>
-                <p className="text-[10.5px] text-slate-500 leading-tight">
+                <p className="text-[10.5px] text-slate-500 dark:text-slate-400 leading-tight">
                   {t('zones.formulas.f_f_desc')}
                 </p>
               </div>
             </div>
 
             {/* Modal Footer */}
-            <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
-              <span className="text-[11px] text-slate-400 font-medium">
+            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <span className="text-[11px] text-slate-400 dark:text-slate-500 font-medium">
                 {t('zones.formulas.footer_note')}
               </span>
               <button
+                type="button"
                 onClick={() => setShowFormulasModal(false)}
-                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-bold transition shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-slate-900 dark:bg-blue-600 hover:bg-black dark:hover:bg-blue-700 text-white text-xs font-bold transition shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out cursor-pointer"
               >
                 {t('zones.buttons.close')}
               </button>

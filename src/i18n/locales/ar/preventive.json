@@ -148,7 +148,7 @@
   },
   "referentiel": {
     "title": "هندسة وسجل الصيانة الوقائية",
-    "subtitle_badge": "CONFIG MODULES",
+    "subtitle_badge": "وحدات الإعداد",
     "subtitle": "تهيئة مصمم خطط الصيانة، دليل العمليات لربط قطع الغيار بالمهام، وسجل رموز التدخلات القياسية AFNOR.",
     "tab_builder": "مصمم خطط الصيانة",
     "tab_guide": "دليل العمليات وPDR",

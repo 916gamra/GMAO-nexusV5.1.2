@@ -26,7 +26,41 @@ import { EntrepotItem } from '../../../../core/domain';
 import { useTranslation } from '../../../../i18n/I18nContext';
 import { getEffectivePolicyTags } from '../../../../domain/corrective/needRequestService';
 import { getGroupId, getGroupRecordId } from '../../../../domain/stock/pdrHierarchyService';
+import type { ReactNode } from 'react';
 import { useWorkspaceProfile } from '../../../../core/workspace/workspaceProfile';
+import { buildEntrepotCatalogMaps } from '../../../../domain/warehouse/entrepotLookupIndex';
+
+export interface PartsTableProps {
+  displayedData?: any[];
+  rawLength?: number;
+  isTableReady?: boolean;
+  startIndex?: number;
+  sortField?: string;
+  sortOrder?: 'asc' | 'desc';
+  handleSort?: (field: string) => void;
+  renderSortIcon?: (field: string) => ReactNode;
+  partGroups?: any[];
+  types?: any[];
+  diagnostics?: any[];
+  zones?: any[];
+  machines?: any[];
+  activeActionMenuId?: string | number | null;
+  setActiveActionMenuId?: (id: string | number | null) => void;
+  handleOpenQuickModal?: (item: any, flow: string, action: string) => void;
+  setSelectedDetails?: (item: any) => void;
+  handleOpenEditModal?: (item: any) => void;
+  setToDelete?: (item: any) => void;
+  canCreateMovement?: boolean;
+  canEditStock?: boolean;
+  canDeleteStock?: boolean;
+  onNavigateToPartGroups?: (groupId: string) => void;
+  onNavigateToType?: (typeId: string) => void;
+  onNavigateToPartTypes?: (typeId: string) => void;
+  onNavigateToDiag?: (typeId: string) => void;
+  onNavigateToMachine?: (machineId: string) => void;
+  onNavigateToZone?: (zoneId: string) => void;
+  handleOpenAddModal?: () => void;
+}
 
 export default function PartsTable({
   displayedData = [],
@@ -58,10 +92,15 @@ export default function PartsTable({
   onNavigateToMachine,
   onNavigateToZone,
   handleOpenAddModal,
-}: any) {
+}: PartsTableProps) {
   const { t } = useTranslation();
   const workspaceProfile = useWorkspaceProfile();
   const showTeamUi = workspaceProfile.moduleVisibility.showTeamManagement;
+  const showStockInventory = workspaceProfile.moduleVisibility.showStockInventory;
+  const catalogMaps = useMemo(
+    () => buildEntrepotCatalogMaps({ types, diagnostics, zones, machines }),
+    [types, diagnostics, zones, machines]
+  );
   const partGroupMap = useMemo(() => {
     const map: Record<string, any> = {};
     (partGroups || []).forEach((g: any) => {
@@ -181,27 +220,19 @@ export default function PartsTable({
       renderRow={(item, idx) => {
         const realIndex = startIndex + idx;
         const domainItem = new EntrepotItem(item);
-                const typeObj = types.find((t: any) => t.id_type === item.id_type);
+                const typeObj = item.id_type ? catalogMaps.typeById.get(item.id_type) : undefined;
                 const rawGroupKey = (getGroupId(item) || getGroupId(typeObj)).toUpperCase();
                 const grpObj = rawGroupKey ? partGroupMap[rawGroupKey] : null;
-                const diagObj = diagnostics.find((d: any) => {
-                  const dId = d.id_part || d.ref || d.id_diag || d.id;
-                  return (
-                    (item.id_diag && dId === item.id_diag) ||
-                    (item.ref && dId === item.ref) ||
-                    (item.id_part_designation && dId === item.id_part_designation) ||
-                    (item.designation && (d.designation === item.designation || d.libelle === item.designation))
-                  );
-                });
+                const diagObj = catalogMaps.resolveDiagnostic(item);
                 const isActionOpen = activeActionMenuId === item.id_warehouse_item;
 
                 return (
                   <tr
                     key={`part-row-${item.id || item.id_warehouse_item || 'p'}-${realIndex}`}
-                    className="even:bg-slate-50/70 odd:bg-white hover:bg-indigo-50/30 transition-colors border-b border-slate-100"
+                    className="even:bg-slate-50/70 dark:even:bg-slate-800/40 odd:bg-white dark:odd:bg-slate-900 hover:bg-indigo-50/30 dark:hover:bg-indigo-950/30 transition-colors border-b border-slate-100 dark:border-slate-800"
                   >
                     {/* Row N° Column */}
-                    <td className="py-2.5 px-3 text-center font-mono text-[10.5px] font-bold text-slate-400 bg-slate-100/30 border-r border-slate-200/60 shrink-0">
+                    <td className="py-2.5 px-3 text-center font-mono tabular-nums text-[10.5px] font-bold text-slate-400 dark:text-slate-500 bg-slate-100/30 dark:bg-slate-800/50 border-r border-slate-200/60 dark:border-slate-800 shrink-0">
                       {realIndex + 1}
                     </td>
 
@@ -298,7 +329,7 @@ export default function PartsTable({
                           <Package className="w-3.5 h-3.5" />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="font-bold text-slate-900 text-xs sm:text-[12.5px] leading-snug" title={item.designation}>
+                          <div className="font-bold text-slate-900 dark:text-slate-100 text-xs sm:text-[12.5px] leading-snug" title={item.designation}>
                             {item.designation}
                           </div>
 
@@ -388,8 +419,8 @@ export default function PartsTable({
                               <Factory className="w-3 h-3 text-purple-600 shrink-0" />
                               <span>{item.id_machine_registered || item.id_machine}</span>
                             </button>
-                            <span className="text-[10px] text-slate-400 block truncate max-w-[180px]">
-                              {machines.find((m) => m.id_machine_registered === (item.id_machine_registered || item.id_machine))?.designation || 'Dédié Machine'}
+                            <span className="text-[10px] text-slate-400 dark:text-slate-500 block truncate max-w-[180px]">
+                              {catalogMaps.machineById.get(item.id_machine_registered || item.id_machine)?.designation || 'Dédié Machine'}
                             </span>
                           </div>
                         ) : item.rattachement_type === 'ZONE' && item.id_zone ? (
@@ -397,13 +428,13 @@ export default function PartsTable({
                             <button
                               type="button"
                               onClick={() => onNavigateToZone && onNavigateToZone(item.id_zone)}
-                              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200/80 font-semibold text-[11px] transition cursor-pointer"
+                              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800 font-semibold text-[11px] transition cursor-pointer"
                             >
-                              <MapPin className="w-3 h-3 text-amber-600 shrink-0" />
+                              <MapPin className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
                               <span>{item.id_zone}</span>
                             </button>
-                            <span className="text-[10px] text-slate-400 block truncate max-w-[180px]">
-                              {zones.find((z) => z.id_zone === item.id_zone)?.libelle || 'Zone atelier'}
+                            <span className="text-[10px] text-slate-400 dark:text-slate-500 block truncate max-w-[180px]">
+                              {catalogMaps.zoneById.get(item.id_zone)?.libelle || 'Zone atelier'}
                             </span>
                           </div>
                         ) : (
@@ -497,17 +528,17 @@ export default function PartsTable({
                         return (
                           <div className="flex flex-col items-end">
                             <span
-                              className={`px-2.5 py-0.5 rounded-lg font-mono font-bold text-xs ${
+                              className={`px-2.5 py-0.5 rounded-lg font-mono tabular-nums font-bold text-xs ${
                                 stockVal <= 0
-                                  ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                  ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
                                   : seuilVal > 0 && stockVal <= seuilVal
-                                    ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                                    : 'bg-indigo-50 text-indigo-800 border border-indigo-200/80'
+                                    ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
+                                    : 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-800 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800'
                               }`}
                             >
                               {stockVal} u
                             </span>
-                            <span className="text-[9.5px] font-mono text-slate-400 mt-0.5">
+                            <span className="text-[9.5px] font-mono tabular-nums text-slate-400 dark:text-slate-500 mt-0.5">
                               Init: {initVal} • Seuil: {seuilVal}
                             </span>
                           </div>
@@ -518,16 +549,16 @@ export default function PartsTable({
                     {/* Col 8: Action & Dropdown (•••) */}
                     <td className="py-2.5 px-3 text-right whitespace-nowrap">
                       <div className="relative inline-flex items-center justify-end action-menu-container">
-                        <div className="inline-flex rounded-xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
+                        <div className="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xs overflow-hidden">
                           {/* Primary Action Button */}
                           {canCreateMovement && (
                             <button
                               type="button"
-                              onClick={() => handleOpenQuickModal(item, 'Sortie Interne', 'CORRECTIVE')}
-                              className="px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 text-xs font-bold transition flex items-center gap-1 cursor-pointer border-r border-slate-200"
+                              onClick={() => handleOpenQuickModal?.(item, 'Sortie Interne', 'CORRECTIVE')}
+                              className="px-2.5 py-1.5 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white text-xs font-bold transition flex items-center gap-1 cursor-pointer border-r border-slate-200 dark:border-slate-700"
                               title="Sortie directe PDR"
                             >
-                              <Wrench className="w-3.5 h-3.5 text-slate-500" />
+                              <Wrench className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
                               <span className="hidden sm:inline">Sortie</span>
                             </button>
                           )}
@@ -535,11 +566,15 @@ export default function PartsTable({
                           {/* Dropdown Toggle */}
                           <button
                             type="button"
+                            aria-expanded={isActionOpen}
+                            aria-label={`Options pour ${item.id_warehouse_item}`}
                             onClick={() =>
-                              setActiveActionMenuId(isActionOpen ? null : item.id_warehouse_item)
+                              setActiveActionMenuId?.(isActionOpen ? null : item.id_warehouse_item)
                             }
-                            className={`p-1.5 hover:bg-slate-100 transition cursor-pointer ${
-                              isActionOpen ? 'bg-slate-100 text-indigo-800' : 'text-slate-500'
+                            className={`p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer ${
+                              isActionOpen
+                                ? 'bg-slate-100 dark:bg-slate-800 text-indigo-800 dark:text-indigo-300'
+                                : 'text-slate-500 dark:text-slate-400'
                             }`}
                             title="Options et Flux PDR"
                           >
@@ -549,12 +584,12 @@ export default function PartsTable({
 
                         {/* Popover Action Menu */}
                         {isActionOpen && (
-                          <div className="absolute right-0 top-full mt-1.5 w-60 bg-white rounded-2xl shadow-xl border border-slate-200 p-1.5 z-40 text-left animate-fadeIn">
-                            <div className="px-3 py-1.5 border-b border-slate-100 mb-1">
-                              <div className="text-[10px] font-bold text-indigo-600 uppercase tracking-wider">
+                          <div className="absolute right-0 top-full mt-1.5 w-60 bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700 p-1.5 z-40 text-left animate-fadeIn">
+                            <div className="px-3 py-1.5 border-b border-slate-100 dark:border-slate-800 mb-1">
+                              <div className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">
                                 Actions Pièce PDR
                               </div>
-                              <div className="font-mono font-bold text-xs text-slate-800 truncate">
+                              <div className="font-mono font-bold text-xs text-slate-800 dark:text-slate-100 truncate">
                                 {item.id_warehouse_item}
                               </div>
                             </div>
@@ -564,8 +599,8 @@ export default function PartsTable({
                                 <div className="space-y-0.5">
                                   <button
                                     type="button"
-                                    onClick={() => handleOpenQuickModal(item, 'Sortie Interne', 'CORRECTIVE')}
-                                    className="w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 hover:text-rose-700 hover:bg-rose-50 flex items-center gap-2 transition cursor-pointer"
+                                    onClick={() => handleOpenQuickModal?.(item, 'Sortie Interne', 'CORRECTIVE')}
+                                    className="w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50 flex items-center gap-2 transition cursor-pointer"
                                   >
                                     <Wrench className="w-3.5 h-3.5 text-rose-500" />
                                     <span>Sortie PDR (Atelier / Machine)</span>
@@ -573,33 +608,37 @@ export default function PartsTable({
 
                                   <button
                                     type="button"
-                                    onClick={() => handleOpenQuickModal(item, 'Entrée Interne', 'RETOUR')}
-                                    className="w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 hover:text-blue-700 hover:bg-blue-50 flex items-center gap-2 transition cursor-pointer"
+                                    onClick={() => handleOpenQuickModal?.(item, 'Entrée Interne', 'RETOUR')}
+                                    className="w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-blue-700 dark:hover:text-sky-300 hover:bg-blue-50 dark:hover:bg-sky-950/50 flex items-center gap-2 transition cursor-pointer"
                                   >
                                     <CheckCircle2 className="w-3.5 h-3.5 text-blue-500" />
                                     <span>Retour Atelier (Surplus / Récupération)</span>
                                   </button>
 
-                                  <button
-                                    type="button"
-                                    onClick={() => handleOpenQuickModal(item, 'Entrée Externe', 'REAPPRO')}
-                                    className="w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 hover:text-emerald-700 hover:bg-emerald-50 flex items-center gap-2 transition cursor-pointer"
-                                  >
-                                    <Plus className="w-3.5 h-3.5 text-emerald-500" />
-                                    <span>Réapprovisionnement Fournisseur</span>
-                                  </button>
+                                  {showStockInventory && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleOpenQuickModal?.(item, 'Entrée Externe', 'REAPPRO')}
+                                        className="w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 flex items-center gap-2 transition cursor-pointer"
+                                      >
+                                        <Plus className="w-3.5 h-3.5 text-emerald-500" />
+                                        <span>Réapprovisionnement Fournisseur</span>
+                                      </button>
 
-                                  <button
-                                    type="button"
-                                    onClick={() => handleOpenQuickModal(item, 'Ajustement', 'INVENTAIRE')}
-                                    className="w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 hover:text-amber-700 hover:bg-amber-50 flex items-center gap-2 transition cursor-pointer"
-                                  >
-                                    <Scale className="w-3.5 h-3.5 text-amber-500" />
-                                    <span>Ajustement Inventaire / Solde</span>
-                                  </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleOpenQuickModal?.(item, 'Ajustement', 'INVENTAIRE')}
+                                        className="w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-amber-700 dark:hover:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/50 flex items-center gap-2 transition cursor-pointer"
+                                      >
+                                        <Scale className="w-3.5 h-3.5 text-amber-500" />
+                                        <span>Ajustement Inventaire / Solde</span>
+                                      </button>
+                                    </>
+                                  )}
                                 </div>
 
-                                <div className="my-1 border-t border-slate-100" />
+                                <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
                               </>
                             )}
 
@@ -607,22 +646,22 @@ export default function PartsTable({
                               <button
                                 type="button"
                                 onClick={() => {
-                                  setSelectedDetails(item);
-                                  setActiveActionMenuId(null);
+                                  setSelectedDetails?.(item);
+                                  setActiveActionMenuId?.(null);
                                 }}
-                                className="w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 hover:text-indigo-700 hover:bg-indigo-50 flex items-center gap-2 transition cursor-pointer"
+                                className="w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-indigo-700 dark:hover:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 flex items-center gap-2 transition cursor-pointer"
                               >
-                                <Info className="w-3.5 h-3.5 text-indigo-600" />
+                                <Info className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                                 <span>Fiche Technique & Détails</span>
                               </button>
 
                               {canEditStock && (
                                 <button
                                   type="button"
-                                  onClick={() => handleOpenEditModal(item)}
-                                  className="w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 hover:text-indigo-700 hover:bg-indigo-50 flex items-center gap-2 transition cursor-pointer"
+                                  onClick={() => handleOpenEditModal?.(item)}
+                                  className="w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-indigo-700 dark:hover:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 flex items-center gap-2 transition cursor-pointer"
                                 >
-                                  <Edit2 className="w-3.5 h-3.5 text-indigo-600" />
+                                  <Edit2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                                   <span>Modifier les Paramètres</span>
                                 </button>
                               )}
@@ -631,10 +670,10 @@ export default function PartsTable({
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    setToDelete(item);
-                                    setActiveActionMenuId(null);
+                                    setToDelete?.(item);
+                                    setActiveActionMenuId?.(null);
                                   }}
-                                  className="w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-600 hover:text-rose-800 hover:bg-rose-50 flex items-center gap-2 transition cursor-pointer"
+                                  className="w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-800 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50 flex items-center gap-2 transition cursor-pointer"
                                 >
                                   <Trash2 className="w-3.5 h-3.5 text-rose-500" />
                                   <span>Supprimer de l'entrepôt</span>

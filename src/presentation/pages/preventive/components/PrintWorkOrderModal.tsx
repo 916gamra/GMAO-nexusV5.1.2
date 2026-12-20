@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import {
   X,
   Printer,
@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useCurrency } from '../../../../utils/currencyService';
 import { useWorkspaceProfile } from '../../../../core/workspace/workspaceProfile';
+import { useModalDialogA11y } from '../../../hooks/useModalDialogA11y';
 
 export default function PrintWorkOrderModal({
   task,
@@ -66,6 +67,14 @@ export default function PrintWorkOrderModal({
     return `OT-PREV-${task.id_machine || 'MACH'}-${task.action_code || 'C'}-${cleanId || '0001'}`;
   }, [task]);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useModalDialogA11y({
+    open: Boolean(task),
+    onClose: () => onClose?.(),
+    dialogRef,
+  });
+
   if (!task) return null;
 
   const toggleSafety = (key: keyof typeof safetyLOTO) => {
@@ -78,7 +87,14 @@ export default function PrintWorkOrderModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/70 backdrop-blur-xs overflow-y-auto print:p-0 print:bg-white print:static print:inset-auto">
-      <div className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200 shadow-2xl w-full max-w-4xl overflow-hidden my-4 sm:my-8 print:border-none print:shadow-none print:m-0 print:max-w-none print:rounded-none">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Bon d'intervention préventive"
+        tabIndex={-1}
+        className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200 shadow-2xl w-full max-w-4xl overflow-hidden my-4 sm:my-8 print:border-none print:shadow-none print:m-0 print:max-w-none print:rounded-none focus:outline-none"
+      >
         {/* MODAL ACTION BAR (Hidden when printing) */}
         <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between print:hidden">
           <div className="flex items-center gap-3">

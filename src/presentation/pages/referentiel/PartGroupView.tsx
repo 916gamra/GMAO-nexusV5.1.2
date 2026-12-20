@@ -36,7 +36,11 @@ import {
 } from 'lucide-react';
 import type { IPartGroup, IPartType, IPartDesignation, IWarehouseItem, MaterialPolicyTag } from '../../../types/domain';
 import { getGroupId, getGroupRecordId } from '../../../domain/stock/pdrHierarchyService';
-import { isWarehousePart } from '../../../core/domain/EntrepotItem';
+import {
+  buildPartGroupStatsMap,
+  getPartGroupRecordId,
+} from '../../../domain/warehouse/entrepotLookupIndex';
+import { useModalDialogA11y } from '../../hooks/useModalDialogA11y';
 import { exportTypeBCsv } from '../../../utils/safeExcelExport';
 
 const POLICY_TAG_META: Record<
@@ -125,6 +129,31 @@ export default function PartGroupView({
   const [activeActionMenuId, setActiveActionMenuId] = useState<string | null>(null);
   const [showSortMenu, setShowSortMenu] = useState(false);
   const sortMenuRef = useRef<HTMLDivElement | null>(null);
+  const formDialogRef = useRef<HTMLDivElement | null>(null);
+  const deleteDialogRef = useRef<HTMLDivElement | null>(null);
+  const formulasDialogRef = useRef<HTMLDivElement | null>(null);
+
+  useModalDialogA11y({
+    open: Boolean(showAddModal || editingGroup),
+    onClose: () => {
+      setShowAddModal(false);
+      setEditingGroup(null);
+      setFormError(null);
+    },
+    dialogRef: formDialogRef,
+  });
+
+  useModalDialogA11y({
+    open: Boolean(deletingGroup),
+    onClose: () => setDeletingGroup(null),
+    dialogRef: deleteDialogRef,
+  });
+
+  useModalDialogA11y({
+    open: showFormulasModal,
+    onClose: () => setShowFormulasModal(false),
+    dialogRef: formulasDialogRef,
+  });
 
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
@@ -168,55 +197,11 @@ export default function PartGroupView({
     return Math.max(maxNum, (partGroups || []).length) + 1;
   };
 
-  // Group stats: linked PartTypes (Niv 2), PartDesignations (Niv 3), and Warehouse PART items
-  const groupStats = useMemo(() => {
-    const map: Record<
-      string,
-      { typesCount: number; designationsCount: number; itemsCount: number }
-    > = {};
-
-    const safeGroups = Array.isArray(partGroups) ? partGroups : [];
-    const safeTypes = Array.isArray(partTypes) ? partTypes : [];
-    const safeDesignations = Array.isArray(partDesignations) ? partDesignations : [];
-    const safeWh = Array.isArray(warehouseItems) ? warehouseItems : [];
-
-    safeGroups.forEach((g) => {
-      const gId = getGroupRecordId(g);
-      const gCode = String(g.code || '');
-      const linkedTypes = safeTypes.filter((pt) => {
-        const ptGrp = getGroupId(pt);
-        return Boolean(ptGrp && (ptGrp === gId || (gCode && ptGrp === gCode)));
-      });
-      const typeIds = new Set(linkedTypes.map((pt) => String(pt.id_type || pt.id || '')));
-
-      const linkedDesignations = safeDesignations.filter((pd) => {
-        const pdGrp = getGroupId(pd);
-        const pdType = String(pd.id_type || pd.type || '');
-        return (
-          (pdGrp && (pdGrp === gId || (gCode && pdGrp === gCode))) ||
-          (pdType && typeIds.has(pdType))
-        );
-      });
-
-      const linkedWhItems = safeWh.filter((w) => {
-        if (!isWarehousePart(w)) return false;
-        const wGrp = getGroupId(w);
-        const wType = String(w.id_type || w.id_part_type || '');
-        return (
-          (wGrp && (wGrp === gId || (gCode && wGrp === gCode))) ||
-          (wType && typeIds.has(wType))
-        );
-      });
-
-      map[gId] = {
-        typesCount: linkedTypes.length,
-        designationsCount: linkedDesignations.length,
-        itemsCount: linkedWhItems.length,
-      };
-    });
-
-    return map;
-  }, [partGroups, partTypes, partDesignations, warehouseItems]);
+  // Single-pass O(G + T + D + W) group stats: PartTypes (Niv 2), PartDesignations (Niv 3), Warehouse PART items
+  const groupStats = useMemo(
+    () => buildPartGroupStatsMap(partGroups, partTypes, partDesignations, warehouseItems),
+    [partGroups, partTypes, partDesignations, warehouseItems]
+  );
 
   const unassignedStats = useMemo(() => {
     const safeGroups = Array.isArray(partGroups) ? partGroups : [];
@@ -258,8 +243,8 @@ export default function PartGroupView({
   const sortedData = useMemo(() => {
     const data = [...filtered];
     data.sort((a, b) => {
-      const aId = String(a.id || a.id_group || a.id_groupe || '');
-      const bId = String(b.id || b.id_group || b.id_groupe || '');
+      const aId = getPartGroupRecordId(a);
+      const bId = getPartGroupRecordId(b);
 
       let aVal: any = a[sortField] ?? '';
       let bVal: any = b[sortField] ?? '';
@@ -443,7 +428,7 @@ export default function PartGroupView({
       'Nb Parts Entrepôt',
     ];
     const rows = filtered.map((g) => {
-      const gId = String(g.id || g.id_group || g.id_groupe || '');
+      const gId = getPartGroupRecordId(g);
       const stats = groupStats[gId] || { typesCount: 0, designationsCount: 0, itemsCount: 0 };
       return [
         gId,
@@ -555,18 +540,18 @@ export default function PartGroupView({
         sortable: true,
         align: 'center' as const,
         render: (group: IPartGroup) => {
-          const gId = String(group.id || group.id_group || group.id_groupe || '');
+          const gId = getPartGroupRecordId(group);
           const stats = groupStats[gId] || { typesCount: 0 };
           return (
             <button
               type="button"
               onClick={() => onNavigateToPartTypesByGroup?.(gId)}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-teal-50 text-teal-800 hover:bg-teal-100 border border-teal-200 text-xs font-semibold transition group/btn shadow-2xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-teal-50 dark:bg-teal-950/40 text-teal-800 dark:text-teal-300 hover:bg-teal-100 dark:hover:bg-teal-900/50 border border-teal-200 dark:border-teal-800/60 text-xs font-semibold tabular-nums transition group/btn shadow-2xs cursor-pointer"
               title="Voir les Types Parts rattachés à ce groupe"
             >
-              <Tags className="w-3.5 h-3.5 text-teal-700" />
+              <Tags className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
               <span>{stats.typesCount} type(s)</span>
-              <ArrowRight className="w-3 h-3 text-teal-700 group-hover/btn:translate-x-0.5 transition-transform" />
+              <ArrowRight className="w-3 h-3 text-teal-700 dark:text-teal-400 group-hover/btn:translate-x-0.5 transition-transform" />
             </button>
           );
         },
@@ -579,18 +564,18 @@ export default function PartGroupView({
         sortable: true,
         align: 'center' as const,
         render: (group: IPartGroup) => {
-          const gId = String(group.id || group.id_group || group.id_groupe || '');
+          const gId = getPartGroupRecordId(group);
           const stats = groupStats[gId] || { itemsCount: 0, designationsCount: 0 };
           return (
             <button
               type="button"
               onClick={() => onNavigateToEntrepotByPartGroup?.(gId)}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200 text-xs font-semibold transition group/btn shadow-2xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 border border-amber-200 dark:border-amber-800/60 text-xs font-semibold tabular-nums transition group/btn shadow-2xs cursor-pointer"
               title="Filtrer l'Entrepôt (Parts) sur ce groupe"
             >
-              <Layers className="w-3.5 h-3.5 text-amber-700" />
+              <Layers className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
               <span>{stats.itemsCount} part(s)</span>
-              <ArrowRight className="w-3 h-3 text-amber-700 group-hover/btn:translate-x-0.5 transition-transform" />
+              <ArrowRight className="w-3 h-3 text-amber-700 dark:text-amber-400 group-hover/btn:translate-x-0.5 transition-transform" />
             </button>
           );
         },
@@ -630,21 +615,21 @@ export default function PartGroupView({
         align: 'center' as const,
         headerClassName: 'w-24 text-center font-bold text-slate-400 tracking-widest select-none',
         render: (group: IPartGroup) => {
-          const gId = String(group.id || group.id_group || group.id_groupe || '');
+          const gId = getPartGroupRecordId(group);
           const stats = groupStats[gId] || { typesCount: 0, itemsCount: 0 };
           return (
             <div className="relative inline-flex items-center justify-center action-menu-container">
-              <div className="inline-flex rounded-xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
+              <div className="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-2xs overflow-hidden">
                 <button
                   type="button"
                   onClick={() => {
                     onNavigateToPartTypesByGroup?.(gId);
                     setActiveActionMenuId(null);
                   }}
-                  className="p-1.5 bg-white hover:bg-slate-100/80 text-slate-800 hover:text-black transition flex items-center justify-center cursor-pointer border-r border-slate-200"
+                  className="p-1.5 bg-white dark:bg-slate-800 hover:bg-slate-100/80 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 hover:text-black transition flex items-center justify-center cursor-pointer border-r border-slate-200 dark:border-slate-700"
                   title="Voir les Types Parts de ce groupe"
                 >
-                  <Tags className="w-3.5 h-3.5 text-teal-700" />
+                  <Tags className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
                 </button>
 
                 <button
@@ -652,10 +637,11 @@ export default function PartGroupView({
                   onClick={() => {
                     setActiveActionMenuId(activeActionMenuId === gId ? null : gId);
                   }}
-                  className={`p-1.5 hover:bg-slate-100 transition cursor-pointer ${
+                  aria-expanded={activeActionMenuId === gId}
+                  className={`p-1.5 hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer ${
                     activeActionMenuId === gId
-                      ? 'bg-slate-100 text-teal-700 font-bold'
-                      : 'text-slate-500 hover:text-slate-800'
+                      ? 'bg-slate-100 dark:bg-slate-700 text-teal-700 dark:text-teal-300 font-bold'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100'
                   }`}
                   title="Actions et options du groupe"
                 >
@@ -664,12 +650,12 @@ export default function PartGroupView({
               </div>
 
               {activeActionMenuId === gId && (
-                <div className="absolute right-0 top-full mt-1.5 w-64 bg-white rounded-2xl shadow-xl border border-slate-200 z-50 p-1.5 text-left animate-in fade-in slide-in-from-top-2 duration-150 space-y-0.5">
-                  <div className="px-3 py-2 border-b border-slate-100 mb-1 bg-slate-50/80 rounded-xl">
+                <div className="absolute right-0 top-full mt-1.5 w-64 bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700 z-50 p-1.5 text-left animate-in fade-in slide-in-from-top-2 duration-150 space-y-0.5">
+                  <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800 mb-1 bg-slate-50/80 dark:bg-slate-800/80 rounded-xl">
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
                       Actions Groupe Part (Entrepôt)
                     </span>
-                    <span className="text-xs font-mono font-bold text-teal-700 truncate block">
+                    <span className="text-xs font-mono font-bold text-teal-700 dark:text-teal-400 truncate block">
                       {group.code || gId} — {group.libelle}
                     </span>
                   </div>
@@ -787,30 +773,30 @@ export default function PartGroupView({
   return (
     <AnimatedPage className="space-y-4">
       {/* Top Banner */}
-      <div className="bg-white p-5 md:p-6 rounded-2xl border border-slate-200/90 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out flex flex-col md:flex-row items-start md:items-center justify-between gap-4 relative overflow-hidden group/header">
+      <div className="bg-white dark:bg-slate-900 p-5 md:p-6 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out flex flex-col md:flex-row items-start md:items-center justify-between gap-4 relative overflow-hidden group/header">
         <div className="absolute -top-12 -right-12 w-48 h-48 bg-teal-500/5 rounded-full blur-2xl pointer-events-none group-hover/header:bg-teal-500/10 transition-colors duration-500" />
 
         <div className="min-w-0 flex-1 flex items-start sm:items-center gap-3.5 relative">
           <PageHeaderIcon icon={Boxes} colorClass="text-teal-700" />
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-xl font-black text-slate-900 tracking-tight">
+              <h2 className="text-xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
                 {t('parts.group.title', "Groupes de Parts d'Entrepôt (Niveau 1)")}
               </h2>
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-teal-50 text-teal-700 border border-teal-200">
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800/70">
                 Hiérarchie Parts 3 Niveaux
               </span>
               {unassignedStats.unassignedTypes > 0 && (
                 <button
                   type="button"
                   onClick={() => onNavigateToPartTypesByGroup?.('UNASSIGNED')}
-                  className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition cursor-pointer"
+                  className="px-2.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 hover:bg-amber-100 transition cursor-pointer"
                 >
                   {unassignedStats.unassignedTypes} type(s) non classé(s)
                 </button>
               )}
             </div>
-            <p className="text-xs text-slate-500 mt-1 max-w-3xl leading-relaxed">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-3xl leading-relaxed">
               Structure parente dédiée aux Parts d'Entrepôt (Organes Mécaniques, Fixation, Hydraulique/Pneumatique, Électrique). Totalement indépendante des Groupes de Composants et des Groupes PDR.
             </p>
           </div>
@@ -850,22 +836,22 @@ export default function PartGroupView({
       </div>
 
       {/* Filter Bar */}
-      <div className="relative z-30 bg-white border border-slate-200 rounded-2xl p-4 md:p-5 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+      <div className="relative z-30 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 md:p-5 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl bg-teal-500/10 border border-teal-200/80 flex items-center justify-center text-teal-700 shadow-2xs shrink-0">
+            <div className="nexus-icon-box w-8 h-8 rounded-xl flex items-center justify-center text-teal-600 dark:text-teal-400 shrink-0">
               <SlidersHorizontal className="w-4 h-4" />
             </div>
             <div>
               <div className="flex items-center gap-2.5 flex-wrap">
-                <span className="text-xs font-black uppercase tracking-wider text-slate-800">
+                <span className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100">
                   Filtres & Recherche Avancée
                 </span>
-                <span className="bg-teal-50 text-teal-800 px-2.5 py-0.5 rounded-lg text-[11px] font-bold border border-teal-200/70 shadow-2xs font-mono">
+                <span className="bg-teal-50 dark:bg-teal-950/50 text-teal-800 dark:text-teal-300 px-2.5 py-0.5 rounded-lg text-[11px] font-bold border border-teal-200/70 dark:border-teal-800/70 shadow-2xs font-mono tabular-nums">
                   {filtered.length} / {(partGroups || []).length}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400 font-medium">
+              <p className="text-[11px] text-slate-400 dark:text-slate-500 font-medium">
                 Nomenclature Niveau 1 • Groupes Parts ➔ Types Parts ➔ Désignations Parts
               </p>
             </div>
@@ -982,18 +968,19 @@ export default function PartGroupView({
             <button
               type="button"
               onClick={() => setShowSortMenu(!showSortMenu)}
+              aria-expanded={showSortMenu}
               className={`w-full h-10 px-3 rounded-xl border text-xs font-semibold transition flex items-center justify-between cursor-pointer ${
                 showSortMenu || sortField !== 'code' || sortOrder !== 'asc'
-                  ? 'bg-teal-50 text-teal-800 border-teal-300 ring-1 ring-teal-200 shadow-2xs'
-                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  ? 'bg-teal-50 dark:bg-teal-950/40 text-teal-800 dark:text-teal-300 border-teal-300 dark:border-teal-700 ring-1 ring-teal-200 dark:ring-teal-800 shadow-2xs'
+                  : 'bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
               <div className="flex items-center gap-2">
-                <span className="w-5 h-5 rounded-md bg-teal-100 border border-teal-300/80 flex items-center justify-center text-teal-700 shadow-2xs shrink-0">
+                <span className="w-5 h-5 rounded-md bg-teal-100 dark:bg-teal-900/60 border border-teal-300/80 dark:border-teal-700 flex items-center justify-center text-teal-700 dark:text-teal-300 shadow-2xs shrink-0">
                   <ArrowUpDown className="w-3 h-3" />
                 </span>
                 <span>
-                  Tri : <b className="font-semibold text-slate-900">{getSortFieldLabel(sortField)}</b> (
+                  Tri : <b className="font-semibold text-slate-900 dark:text-slate-100">{getSortFieldLabel(sortField)}</b> (
                   {sortOrder === 'asc' ? 'A→Z' : 'Z→A'})
                 </span>
               </div>
@@ -1003,7 +990,7 @@ export default function PartGroupView({
             </button>
 
             {showSortMenu && (
-              <div className="absolute left-0 right-0 mt-2 bg-white rounded-2xl border border-slate-200 shadow-xl z-50 p-3 space-y-2 animate-in fade-in slide-in-from-top-2 duration-150">
+              <div className="absolute left-0 right-0 mt-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xl z-50 p-3 space-y-2 animate-in fade-in slide-in-from-top-2 duration-150">
                 <div className="grid grid-cols-1 gap-1 text-xs">
                   {[
                     { field: 'code', label: 'Code Groupe Part', icon: Boxes },
@@ -1081,14 +1068,21 @@ export default function PartGroupView({
       {/* Modal: Add / Edit Group */}
       {(showAddModal || editingGroup) && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-5 animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+          <div
+            ref={formDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={editingGroup ? 'Modifier le Groupe de Parts' : 'Nouveau Groupe de Parts'}
+            tabIndex={-1}
+            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-5 animate-in fade-in zoom-in-95 duration-200 focus:outline-none"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-700">
+                <div className="nexus-icon-box w-9 h-9 rounded-xl flex items-center justify-center text-teal-600 dark:text-teal-400 shrink-0">
                   {editingGroup ? <Edit2 className="w-5 h-5" /> : <Boxes className="w-5 h-5" />}
                 </div>
                 <div>
-                  <h3 className="text-base font-black text-slate-900">
+                  <h3 className="text-base font-black text-slate-900 dark:text-slate-100">
                     {editingGroup ? 'Modifier le Groupe de Parts' : 'Nouveau Groupe de Parts'}
                   </h3>
                   <p className="text-xs text-slate-400">
@@ -1098,12 +1092,13 @@ export default function PartGroupView({
               </div>
               <button
                 type="button"
+                aria-label="Fermer"
                 onClick={() => {
                   setShowAddModal(false);
                   setEditingGroup(null);
                   setFormError(null);
                 }}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer"
+                className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1249,50 +1244,56 @@ export default function PartGroupView({
       {/* Modal: Delete / Deactivate Confirmation */}
       {deletingGroup && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4 animate-in fade-in zoom-in-95 duration-200">
+          <div
+            ref={deleteDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirmation suppression ou désactivation groupe de parts"
+            tabIndex={-1}
+            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl max-w-md w-full p-6 space-y-4 animate-in fade-in zoom-in-95 duration-200 focus:outline-none"
+          >
             {(() => {
-              const gId = String(deletingGroup.id || deletingGroup.id_group || deletingGroup.id_groupe || '');
+              const gId = getPartGroupRecordId(deletingGroup);
               const stats = groupStats[gId] || { typesCount: 0, itemsCount: 0 };
               const hasLinks = stats.typesCount > 0 || stats.itemsCount > 0;
               return (
                 <>
                   <div className="flex items-center gap-3">
                     <div
-                      className={`w-10 h-10 rounded-xl flex items-center justify-center ${
-                        hasLinks
-                          ? 'bg-amber-50 border border-amber-200 text-amber-600'
-                          : 'bg-rose-50 border border-rose-200 text-rose-600'
+                      className={`nexus-icon-box w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                        hasLinks ? 'text-amber-600 dark:text-amber-400' : 'text-rose-600 dark:text-rose-400'
                       }`}
                     >
                       {hasLinks ? <Archive className="w-5 h-5" /> : <Trash2 className="w-5 h-5" />}
                     </div>
                     <div>
-                      <h3 className="text-base font-black text-slate-900">
+                      <h3 className="text-base font-black text-slate-900 dark:text-slate-100">
                         {hasLinks ? 'Désactiver ce Groupe de Parts ?' : 'Supprimer ce Groupe de Parts ?'}
                       </h3>
-                      <p className="text-xs font-mono text-slate-500">
+                      <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
                         {deletingGroup.code} — {deletingGroup.libelle}
                       </p>
                     </div>
                   </div>
 
-                  <p className="text-xs text-slate-600 leading-relaxed">
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed tabular-nums">
                     {hasLinks
                       ? `Ce groupe est rattaché à ${stats.typesCount} type(s) de parts et ${stats.itemsCount} part(s) en entrepôt. Pour préserver l'intégrité référentielle, il sera désactivé (archivé) au lieu d'être supprimé.`
                       : 'Aucun type ni part en entrepôt ne dépend de ce groupe. Il sera supprimé définitivement.'}
                   </p>
 
-                  <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                  <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
                     <button
                       type="button"
                       onClick={() => setDeletingGroup(null)}
-                      className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 transition cursor-pointer"
+                      className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer"
                     >
                       Annuler
                     </button>
                     <button
                       type="button"
                       onClick={() => {
+                        if (!canDeleteStock) return;
                         onDeletePartGroup?.(gId);
                         setDeletingGroup(null);
                       }}
@@ -1313,28 +1314,36 @@ export default function PartGroupView({
       {/* Formulas / Help Modal */}
       {showFormulasModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full p-6 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-base font-black text-slate-900">
+          <div
+            ref={formulasDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Architecture 3 Niveaux — Parts d'Entrepôt"
+            tabIndex={-1}
+            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl max-w-lg w-full p-6 space-y-4 focus:outline-none"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+              <h3 className="text-base font-black text-slate-900 dark:text-slate-100">
                 Architecture 3 Niveaux — Parts d'Entrepôt
               </h3>
               <button
                 type="button"
+                aria-label="Fermer"
                 onClick={() => setShowFormulasModal(false)}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer"
+                className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="space-y-3 text-xs text-slate-600 leading-relaxed">
+            <div className="space-y-3 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
               <p>
-                <b className="text-slate-900">Niveau 1 — Groupes Parts (cette page) :</b> Regroupe les grandes familles techniques de sous-ensembles et parts d'entrepôt (ex: Organes Mécaniques, Fixation, Hydraulique & Pneumatique).
+                <b className="text-slate-900 dark:text-slate-100">Niveau 1 — Groupes Parts (cette page) :</b> Regroupe les grandes familles techniques de sous-ensembles et parts d'entrepôt (ex: Organes Mécaniques, Fixation, Hydraulique & Pneumatique).
               </p>
               <p>
-                <b className="text-slate-900">Niveau 2 — Types Parts :</b> Chaque Type de Part (ex: TYPE-MEC, TYPE-HYD) est rattaché à un Groupe Part parent via <code className="font-mono bg-slate-100 px-1 rounded">id_group</code>.
+                <b className="text-slate-900 dark:text-slate-100">Niveau 2 — Types Parts :</b> Chaque Type de Part (ex: TYPE-MEC, TYPE-HYD) est rattaché à un Groupe Part parent via <code className="font-mono bg-slate-100 dark:bg-slate-800 px-1 rounded">id_group</code>.
               </p>
               <p>
-                <b className="text-slate-900">Niveau 3 — Désignations Parts & Entrepôt :</b> Les désignations catalogue et les parts physiques en entrepôt héritent automatiquement du Groupe Part de leur Type.
+                <b className="text-slate-900 dark:text-slate-100">Niveau 3 — Désignations Parts & Entrepôt :</b> Les désignations catalogue et les parts physiques en entrepôt héritent automatiquement du Groupe Part de leur Type.
               </p>
             </div>
           </div>

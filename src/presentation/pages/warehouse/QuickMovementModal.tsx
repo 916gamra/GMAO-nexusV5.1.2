@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import {
   X,
   Zap,
@@ -25,6 +25,22 @@ import { applyReplacementMovementToLedger } from '../../../core/domain';
 import { useGmaoStore } from '../../../store/useGmaoStore';
 import { resolveActiveActorContext } from '../../../store/slices/storeBootstrapSlice';
 import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
+import { useModalDialogA11y } from '../../hooks/useModalDialogA11y';
+
+export interface QuickMovementModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  article?: any;
+  initialFlow?: string;
+  initialAction?: string;
+  zones?: any[];
+  machines?: any[];
+  technicians?: any[];
+  operations?: any[];
+  mouvements?: any[];
+  onAddMouvement?: (mvt: any) => void;
+  onDirectAdjustStock?: (...args: any[]) => void;
+}
 
 export default function QuickMovementModal({
   isOpen,
@@ -37,7 +53,10 @@ export default function QuickMovementModal({
   technicians = [],
   mouvements = [],
   onAddMouvement,
-}: any) {
+}: QuickMovementModalProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalDialogA11y({ open: Boolean(isOpen && article), onClose, dialogRef });
+
   const workspaceProfile = useWorkspaceProfile();
   const showTeamUi = workspaceProfile.moduleVisibility.showTeamManagement;
   const hideStockBalances = !workspaceProfile.moduleVisibility.showStockInventory;
@@ -137,15 +156,6 @@ export default function QuickMovementModal({
       setTechnicien(showTeamUi ? activeTechnicians[0]?.nom || '' : '');
     }
   }, [isOpen, initialFlow, initialAction, article, autoBonCode, activeMachines, activeTechnicians, showTeamUi]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
 
   if (!isOpen || !article) return null;
 
@@ -386,28 +396,36 @@ export default function QuickMovementModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-150">
-      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-lg border border-slate-200 overflow-hidden flex flex-col">
+    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-150">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Action & Flux Rapide"
+        tabIndex={-1}
+        className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl w-full max-w-lg border border-slate-200 dark:border-slate-700/80 overflow-hidden flex flex-col outline-none"
+      >
         {/* Modal Header */}
-        <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-white">
+        <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-white dark:bg-slate-900">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-cyan-50 border border-cyan-200/80 flex items-center justify-center text-cyan-700 shadow-2xs font-bold">
+            <div className="nexus-icon-box w-10 h-10 rounded-2xl flex items-center justify-center text-cyan-700 dark:text-cyan-400 font-bold">
               <Zap className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="font-bold text-base text-slate-900">Action & Flux Rapide</h3>
-                <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-700">
+                <h3 className="font-bold text-base text-slate-900 dark:text-slate-100">Action & Flux Rapide</h3>
+                <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200">
                   {articleRef}
                 </span>
               </div>
-              <p className="text-xs text-slate-500 truncate max-w-xs">{article.designation}</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 truncate max-w-xs">{article.designation}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition cursor-pointer"
+            aria-label="Fermer"
+            className="w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -658,15 +676,15 @@ export default function QuickMovementModal({
           </div>
 
           {/* 3. Quantité & Calcul du Nouveau Stock */}
-          <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80 space-y-3">
+          <div className="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 space-y-3">
             {!hideStockBalances && (
               <div className="flex items-center justify-between">
                 <div>
-                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
+                  <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
                     Stock Actuel Avant Opération
                   </span>
-                  <span className="font-mono text-base font-black text-slate-900">
-                    {currentStock} <span className="text-xs font-normal text-slate-500">pcs</span>
+                  <span className="font-mono tabular-nums text-base font-black text-slate-900 dark:text-slate-100">
+                    {currentStock} <span className="text-xs font-normal text-slate-500 dark:text-slate-400">pcs</span>
                   </span>
                 </div>
 
@@ -675,17 +693,17 @@ export default function QuickMovementModal({
                 <div className="text-right">
                   <span
                     className={`text-[10px] font-bold uppercase tracking-wider block ${
-                      hasStockDeficit ? 'text-rose-600' : 'text-emerald-600'
+                      hasStockDeficit ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'
                     }`}
                   >
                     Nouveau Solde Estimé
                   </span>
                   <span
-                    className={`font-mono text-base font-black ${
-                      hasStockDeficit ? 'text-rose-700' : 'text-emerald-700'
+                    className={`font-mono tabular-nums text-base font-black ${
+                      hasStockDeficit ? 'text-rose-700 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400'
                     }`}
                   >
-                    {previewStock} <span className="text-xs font-normal text-slate-500">pcs</span>
+                    {previewStock} <span className="text-xs font-normal text-slate-500 dark:text-slate-400">pcs</span>
                   </span>
                 </div>
               </div>
@@ -842,11 +860,11 @@ export default function QuickMovementModal({
           </div>
 
           {/* Modal Actions */}
-          <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2.5">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition cursor-pointer text-xs"
+              className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold transition cursor-pointer text-xs"
             >
               Annuler
             </button>
@@ -855,8 +873,8 @@ export default function QuickMovementModal({
               disabled={hasStockDeficit}
               className={`px-5 py-2.5 rounded-xl font-bold transition shadow-xs text-xs flex items-center gap-1.5 ${
                 hasStockDeficit
-                  ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                  : 'bg-slate-900 hover:bg-black text-white cursor-pointer active:scale-[0.98]'
+                  ? 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed'
+                  : 'bg-slate-900 dark:bg-sky-600 hover:bg-black dark:hover:bg-sky-500 text-white cursor-pointer active:scale-[0.98]'
               }`}
             >
               <CheckCircle2 className={`w-4 h-4 ${hasStockDeficit ? 'text-slate-400' : 'text-emerald-400'}`} />

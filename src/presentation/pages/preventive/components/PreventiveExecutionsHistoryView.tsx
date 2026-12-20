@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import {
   Clock,
   Wrench,
@@ -14,7 +14,9 @@ import {
   FileSpreadsheet,
   User,
 } from 'lucide-react';
-import * as XLSX from 'xlsx';
+import { exportTypeBWorkbook } from '../../../../utils/safeExcelExport';
+import { Logger } from '../../../../core/logger/LoggerService';
+import { useModalDialogA11y } from '../../../hooks/useModalDialogA11y';
 import type { PreventiveExecutionRecord } from '../../../../types/preventive';
 import PeriodFilterBar from '../../../components/common/PeriodFilterBar';
 import { type PeriodFilterState, isDateInPeriod } from '../../../../utils/datePeriodUtils';
@@ -75,6 +77,13 @@ export default function PreventiveExecutionsHistoryView({
   const [skipStockDeduction, setSkipStockDeduction] = useState<boolean>(false);
   const [createFollowUpDi, setCreateFollowUpDi] = useState<boolean>(false);
   const [followUpDiAnomalie, setFollowUpDiAnomalie] = useState<string>('');
+  const reviewDialogRef = useRef<HTMLDivElement>(null);
+
+  useModalDialogA11y({
+    open: Boolean(reviewExecution),
+    onClose: () => setReviewExecution(null),
+    dialogRef: reviewDialogRef,
+  });
 
   const storeMouvements = useGmaoStore((s) => s.mouvements);
   const storeCorrectiveInterventions = useGmaoStore((s) => s.correctiveInterventions);
@@ -280,7 +289,7 @@ export default function PreventiveExecutionsHistoryView({
     }
   };
 
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     if (filteredExecutions.length === 0) {
       showToast?.("Aucun enregistrement d'exécution à exporter.", 'warning');
       return;
@@ -329,15 +338,21 @@ export default function PreventiveExecutionsHistoryView({
       return baseRow;
     });
 
-    const ws = XLSX.utils.json_to_sheet(rows);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Historique_Executions_PM');
-    const dateStamp = new Date().toISOString().split('T')[0];
-    XLSX.writeFile(wb, `GMAO_Historique_Executions_Preventives_${dateStamp}.xlsx`);
-    showToast?.(
-      `Export Excel réussi (${filteredExecutions.length} exécution(s) exportée(s)).`,
-      'success'
-    );
+    try {
+      const dateStamp = new Date().toISOString().split('T')[0];
+      await exportTypeBWorkbook({
+        filename: `GMAO_Historique_Executions_Preventives_${dateStamp}.xlsx`,
+        screenName: 'Historique des Exécutions Préventives',
+        sheets: [{ name: 'Historique_Executions_PM', jsonRows: rows }],
+      });
+      showToast?.(
+        `Export Excel réussi (${filteredExecutions.length} exécution(s) exportée(s)).`,
+        'success'
+      );
+    } catch (err) {
+      Logger.error('PreventiveExecutionsHistoryView Excel export failed', err);
+      showToast?.("Erreur lors de l'export Excel.", 'error');
+    }
   };
 
   return (
@@ -359,7 +374,7 @@ export default function PreventiveExecutionsHistoryView({
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
               <span>{language === 'ar' ? 'التنفيذات المنجزة' : 'Interventions Réalisées'}</span>
             </div>
-            <div className="text-xl font-extrabold text-slate-900 mt-1 font-mono">
+            <div className="text-xl font-extrabold text-slate-900 mt-1 font-mono tabular-nums">
               {metrics.totalExecs}
             </div>
           </div>
@@ -369,7 +384,7 @@ export default function PreventiveExecutionsHistoryView({
               <Clock className="w-3.5 h-3.5 text-indigo-600" />
               <span>{language === 'ar' ? 'ساعات العمل' : 'Temps Passé'}</span>
             </div>
-            <div className="text-xl font-extrabold text-indigo-600 mt-1 font-mono">
+            <div className="text-xl font-extrabold text-indigo-600 mt-1 font-mono tabular-nums">
               {metrics.hours} <span className="text-xs font-normal text-slate-500">h</span>
             </div>
           </div>
@@ -380,7 +395,7 @@ export default function PreventiveExecutionsHistoryView({
                 <Package className="w-3.5 h-3.5 text-amber-600" />
                 <span>{language === 'ar' ? 'تكلفة قطع الغيار المعتمدة' : 'Coût PDR Consommée'}</span>
               </div>
-              <div className="text-xl font-extrabold text-amber-600 mt-1 font-mono">
+              <div className="text-xl font-extrabold text-amber-600 mt-1 font-mono tabular-nums">
                 {metrics.totalSparesCost.toFixed(2)}{' '}
                 <span className="text-xs font-normal text-slate-500">{symbol}</span>
               </div>
@@ -393,7 +408,7 @@ export default function PreventiveExecutionsHistoryView({
                 <DollarSign className="w-3.5 h-3.5 text-emerald-600" />
                 <span>{language === 'ar' ? 'التكلفة الإجمالية' : 'Coût Total Préventif'}</span>
               </div>
-              <div className="text-xl font-extrabold text-slate-900 mt-1 font-mono">
+              <div className="text-xl font-extrabold text-slate-900 mt-1 font-mono tabular-nums">
                 {metrics.totalCost.toFixed(2)}{' '}
                 <span className="text-xs font-normal text-slate-500">{symbol}</span>
               </div>
@@ -431,9 +446,9 @@ export default function PreventiveExecutionsHistoryView({
                     key={pill.key}
                     type="button"
                     onClick={() => setValidationFilter(pill.key)}
-                    className={`px-3 py-1.5 rounded-xl text-xs border transition cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-xl text-xs border transition cursor-pointer tabular-nums ${
                       active
-                        ? 'bg-slate-900 text-white border-slate-900 font-bold shadow-2xs'
+                        ? 'bg-slate-900 dark:bg-accent-main text-white border-slate-900 dark:border-accent-main font-bold shadow-2xs'
                         : pill.badgeClass ||
                           'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 font-medium'
                     }`}
@@ -646,7 +661,7 @@ export default function PreventiveExecutionsHistoryView({
                           )}
                         </td>
                       )}
-                      <td className="py-3 px-4 text-center whitespace-nowrap font-mono font-medium text-slate-700">
+                      <td className="py-3 px-4 text-center whitespace-nowrap font-mono tabular-nums font-medium text-slate-700">
                         {exec.durationMinutes} min
                       </td>
                       <td className="py-3 px-4">
@@ -672,7 +687,7 @@ export default function PreventiveExecutionsHistoryView({
                         )}
                       </td>
                       {showFinance && (
-                        <td className="py-3 px-4 text-right whitespace-nowrap font-mono font-extrabold text-slate-900">
+                        <td className="py-3 px-4 text-right whitespace-nowrap font-mono tabular-nums font-extrabold text-slate-900">
                           {exec.totalCost.toFixed(2)} {symbol}
                         </td>
                       )}
@@ -716,7 +731,14 @@ export default function PreventiveExecutionsHistoryView({
           data-testid="preventive-maker-checker-modal"
           className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
         >
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-xl w-full p-6 space-y-4 my-8">
+          <div
+            ref={reviewDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Contrôle et validation d'exécution préventive"
+            tabIndex={-1}
+            className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-xl w-full p-6 space-y-4 my-8 focus:outline-none"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-purple-100 border border-purple-200 text-purple-700 flex items-center justify-center">
@@ -734,6 +756,7 @@ export default function PreventiveExecutionsHistoryView({
               <button
                 type="button"
                 onClick={() => setReviewExecution(null)}
+                aria-label="Fermer"
                 className="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-400 flex items-center justify-center"
               >
                 <X className="w-4 h-4" />

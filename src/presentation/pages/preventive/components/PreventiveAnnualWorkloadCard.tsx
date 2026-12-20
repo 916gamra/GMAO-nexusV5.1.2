@@ -26,20 +26,20 @@ export default function PreventiveAnnualWorkloadCard({
       className="bg-white dark:bg-slate-900/95 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4"
     >
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex items-start gap-3">
-          <div className="w-9 h-9 rounded-xl bg-indigo-500/10 border border-indigo-200/80 dark:border-indigo-800/60 flex items-center justify-center text-indigo-700 dark:text-indigo-400 shrink-0">
+        <div className="flex items-start gap-3 min-w-0">
+          <div className="nexus-icon-box w-9 h-9 rounded-xl flex items-center justify-center text-indigo-700 dark:text-indigo-400 shrink-0">
             <CalendarRange className="w-5 h-5" />
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-900 dark:text-slate-100">
                 Charge Préventive Annuelle & Dimensionnement ETP
               </h2>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-indigo-500/15 text-indigo-700 dark:text-indigo-300">
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums font-bold bg-indigo-500/15 text-indigo-700 dark:text-indigo-300">
                 Base 1 600 h/an = 1 ETP
               </span>
             </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
               Projection de capacité requise sur les {report.activeTasksCount} tâche(s) préventives actives
               {report.meterOnlyTasksCount > 0
                 ? ` (${report.meterOnlyTasksCount} déclenchée(s) uniquement au compteur)`
@@ -49,11 +49,11 @@ export default function PreventiveAnnualWorkloadCard({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
           <div className="flex items-center gap-4 px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 text-xs">
             <div>
               <div className="text-[10px] font-bold uppercase text-slate-400">Charge / An</div>
-              <div className="font-mono font-black text-slate-900 dark:text-white flex items-center gap-1">
+              <div className="font-mono tabular-nums font-black text-slate-900 dark:text-white flex items-center gap-1">
                 <Clock className="w-3.5 h-3.5 text-indigo-500" />
                 {report.annualHours.toLocaleString()} h
               </div>
@@ -61,14 +61,14 @@ export default function PreventiveAnnualWorkloadCard({
             <div className="h-7 w-px bg-slate-200 dark:bg-slate-700" />
             <div>
               <div className="text-[10px] font-bold uppercase text-slate-400">Charge / Semaine</div>
-              <div className="font-mono font-black text-slate-900 dark:text-white">
+              <div className="font-mono tabular-nums font-black text-slate-900 dark:text-white">
                 {report.weeklyHours.toLocaleString()} h/S
               </div>
             </div>
             <div className="h-7 w-px bg-slate-200 dark:bg-slate-700" />
             <div>
               <div className="text-[10px] font-bold uppercase text-slate-400">Effectif Requis</div>
-              <div className="font-mono font-black text-indigo-700 dark:text-indigo-400 flex items-center gap-1">
+              <div className="font-mono tabular-nums font-black text-indigo-700 dark:text-indigo-400 flex items-center gap-1">
                 <Users className="w-3.5 h-3.5" />
                 {report.estimatedFte.toFixed(2)} ETP
               </div>
@@ -92,7 +92,7 @@ export default function PreventiveAnnualWorkloadCard({
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 pt-3 border-t border-slate-100 dark:border-slate-800">
           {/* By Frequency */}
           <div className="space-y-2">
-            <h3 className="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <h3 className="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 tabular-nums">
               Par Fréquence ({report.annualExecutions.toLocaleString()} passages/an)
             </h3>
             {report.byFrequency.length === 0 ? (
@@ -105,7 +105,7 @@ export default function PreventiveAnnualWorkloadCard({
                       <span className="font-semibold text-slate-700 dark:text-slate-200 truncate">
                         {b.label}
                       </span>
-                      <span className="font-mono text-[11px] font-bold text-slate-900 dark:text-slate-100 shrink-0">
+                      <span className="font-mono tabular-nums text-[11px] font-bold text-slate-900 dark:text-slate-100 shrink-0">
                         {b.annualHours} h ({b.sharePct}%)
                       </span>
                     </div>
@@ -136,7 +136,7 @@ export default function PreventiveAnnualWorkloadCard({
                       <span className="font-semibold text-slate-700 dark:text-slate-200 truncate">
                         {z.zone}
                       </span>
-                      <span className="font-mono text-[11px] font-bold text-slate-900 dark:text-slate-100 shrink-0">
+                      <span className="font-mono tabular-nums text-[11px] font-bold text-slate-900 dark:text-slate-100 shrink-0">
                         {z.annualHours} h ({z.taskCount} tâches)
                       </span>
                     </div>
@@ -172,7 +172,7 @@ export default function PreventiveAnnualWorkloadCard({
                       </span>
                       <span className="text-slate-600 dark:text-slate-300 truncate">{m.machineName}</span>
                     </div>
-                    <span className="font-mono font-black text-slate-900 dark:text-slate-100 shrink-0">
+                    <span className="font-mono tabular-nums font-black text-slate-900 dark:text-slate-100 shrink-0">
                       {m.annualHours} h/an
                     </span>
                   </div>

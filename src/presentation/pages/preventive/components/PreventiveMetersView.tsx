@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
+import { useModalDialogA11y } from '../../../hooks/useModalDialogA11y';
 import {
   Gauge,
   AlertTriangle,
@@ -88,6 +89,28 @@ export const PreventiveMetersView: React.FC<PreventiveMetersViewProps> = ({
   const [showBatchTourModal, setShowBatchTourModal] = useState(false);
   const [batchReadingsState, setBatchReadingsState] = useState<Record<string, string>>({});
   const [batchTourTech, setBatchTourTech] = useState<string>('');
+
+  const singleReadingDialogRef = useRef<HTMLDivElement>(null);
+  const historyDialogRef = useRef<HTMLDivElement>(null);
+  const batchTourDialogRef = useRef<HTMLDivElement>(null);
+
+  useModalDialogA11y({
+    open: Boolean(singleReadingModalMachine),
+    onClose: () => setSingleReadingModalMachine(null),
+    dialogRef: singleReadingDialogRef,
+  });
+
+  useModalDialogA11y({
+    open: Boolean(historyModalMachine),
+    onClose: () => setHistoryModalMachine(null),
+    dialogRef: historyDialogRef,
+  });
+
+  useModalDialogA11y({
+    open: showBatchTourModal,
+    onClose: () => setShowBatchTourModal(false),
+    dialogRef: batchTourDialogRef,
+  });
 
   // Active machines
   const activeMachines = useMemo(() => filterActiveMachines(machines), [machines]);
@@ -404,15 +427,15 @@ export const PreventiveMetersView: React.FC<PreventiveMetersViewProps> = ({
             <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
               Parc sous Horomètres
             </span>
-            <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-700 flex items-center justify-center">
+            <div className="nexus-icon-box w-9 h-9 rounded-xl text-indigo-700 flex items-center justify-center shrink-0">
               <Gauge className="w-5 h-5" />
             </div>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-slate-900 font-mono tracking-tight">
+            <span className="text-2xl font-black text-slate-900 font-mono tabular-nums tracking-tight">
               {kpis.monitoredMachines}
             </span>
-            <span className="text-xs text-slate-500 font-medium">
+            <span className="text-xs text-slate-500 font-medium tabular-nums">
               / {activeMachines.length} machines
             </span>
           </div>
@@ -424,8 +447,17 @@ export const PreventiveMetersView: React.FC<PreventiveMetersViewProps> = ({
 
         {/* KPI 2: Overdue Tasks (Échues au Compteur) */}
         <div
+          role="button"
+          tabIndex={0}
+          aria-pressed={selectedStatusFilter === 'OVERDUE'}
           onClick={() => setSelectedStatusFilter(selectedStatusFilter === 'OVERDUE' ? 'ALL' : 'OVERDUE')}
-          className={`bg-white rounded-2xl border p-4 shadow-sm cursor-pointer transition-all relative overflow-hidden group ${
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setSelectedStatusFilter(selectedStatusFilter === 'OVERDUE' ? 'ALL' : 'OVERDUE');
+            }
+          }}
+          className={`bg-white rounded-2xl border p-4 shadow-sm cursor-pointer transition-all relative overflow-hidden group focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 ${
             selectedStatusFilter === 'OVERDUE'
               ? 'border-rose-400 ring-2 ring-rose-200'
               : 'border-slate-200/90 hover:border-rose-300'
@@ -438,12 +470,12 @@ export const PreventiveMetersView: React.FC<PreventiveMetersViewProps> = ({
                 <span className="w-2 h-2 rounded-full bg-rose-600 animate-ping" />
               )}
             </span>
-            <div className="w-9 h-9 rounded-xl bg-rose-50 text-rose-700 flex items-center justify-center">
+            <div className="nexus-icon-box w-9 h-9 rounded-xl text-rose-700 flex items-center justify-center shrink-0">
               <AlertTriangle className="w-5 h-5" />
             </div>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-rose-700 font-mono tracking-tight">
+            <span className="text-2xl font-black text-rose-700 font-mono tabular-nums tracking-tight">
               {kpis.overdueCount}
             </span>
             <span className="text-xs text-rose-600 font-medium">tâches à exécuter</span>
@@ -456,8 +488,17 @@ export const PreventiveMetersView: React.FC<PreventiveMetersViewProps> = ({
 
         {/* KPI 3: Threshold Warnings */}
         <div
+          role="button"
+          tabIndex={0}
+          aria-pressed={selectedStatusFilter === 'WARNING'}
           onClick={() => setSelectedStatusFilter(selectedStatusFilter === 'WARNING' ? 'ALL' : 'WARNING')}
-          className={`bg-white rounded-2xl border p-4 shadow-sm cursor-pointer transition-all relative overflow-hidden group ${
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setSelectedStatusFilter(selectedStatusFilter === 'WARNING' ? 'ALL' : 'WARNING');
+            }
+          }}
+          className={`bg-white rounded-2xl border p-4 shadow-sm cursor-pointer transition-all relative overflow-hidden group focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
             selectedStatusFilter === 'WARNING'
               ? 'border-amber-400 ring-2 ring-amber-200'
               : 'border-slate-200/90 hover:border-amber-300'
@@ -467,12 +508,12 @@ export const PreventiveMetersView: React.FC<PreventiveMetersViewProps> = ({
             <span className="text-xs font-bold text-amber-700 uppercase tracking-wider">
               Alerte Seuil Imminent
             </span>
-            <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center">
+            <div className="nexus-icon-box w-9 h-9 rounded-xl text-amber-700 flex items-center justify-center shrink-0">
               <Clock className="w-5 h-5" />
             </div>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-amber-700 font-mono tracking-tight">
+            <span className="text-2xl font-black text-amber-700 font-mono tabular-nums tracking-tight">
               {kpis.warningCount}
             </span>
             <span className="text-xs text-amber-600 font-medium">&lt; 10% avant seuil</span>
@@ -489,12 +530,12 @@ export const PreventiveMetersView: React.FC<PreventiveMetersViewProps> = ({
             <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
               Relevés Historisés
             </span>
-            <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
+            <div className="nexus-icon-box w-9 h-9 rounded-xl text-emerald-700 flex items-center justify-center shrink-0">
               <TrendingUp className="w-5 h-5" />
             </div>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-slate-900 font-mono tracking-tight">
+            <span className="text-2xl font-black text-slate-900 font-mono tabular-nums tracking-tight">
               {kpis.totalReadings}
             </span>
             <span className="text-xs text-emerald-700 font-medium">saisies enregistrées</span>
@@ -847,9 +888,18 @@ export const PreventiveMetersView: React.FC<PreventiveMetersViewProps> = ({
       {/* ========================================================================= */}
       {singleReadingModalMachine && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-md w-full p-5 relative animate-in fade-in zoom-in-95 duration-200">
+          <div
+            ref={singleReadingDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Nouveau relevé d'horomètre"
+            tabIndex={-1}
+            className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-md w-full p-5 relative animate-in fade-in zoom-in-95 duration-200 focus:outline-none"
+          >
             <button
+              type="button"
               onClick={() => setSingleReadingModalMachine(null)}
+              aria-label="Fermer"
               className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 p-1"
             >
               <X className="w-5 h-5" />
@@ -1000,9 +1050,18 @@ export const PreventiveMetersView: React.FC<PreventiveMetersViewProps> = ({
       {/* ========================================================================= */}
       {historyModalMachine && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-2xl w-full p-5 relative max-h-[85vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
+          <div
+            ref={historyDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Historique des relevés horomètres"
+            tabIndex={-1}
+            className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-2xl w-full p-5 relative max-h-[85vh] flex flex-col animate-in fade-in zoom-in-95 duration-200 focus:outline-none"
+          >
             <button
+              type="button"
               onClick={() => setHistoryModalMachine(null)}
+              aria-label="Fermer"
               className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 p-1"
             >
               <X className="w-5 h-5" />
@@ -1093,9 +1152,18 @@ export const PreventiveMetersView: React.FC<PreventiveMetersViewProps> = ({
       {/* ========================================================================= */}
       {showBatchTourModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-3xl w-full p-5 relative max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
+          <div
+            ref={batchTourDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Tournée d'atelier relevé rapide groupé"
+            tabIndex={-1}
+            className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-3xl w-full p-5 relative max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95 duration-200 focus:outline-none"
+          >
             <button
+              type="button"
               onClick={() => setShowBatchTourModal(false)}
+              aria-label="Fermer"
               className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 p-1"
             >
               <X className="w-5 h-5" />

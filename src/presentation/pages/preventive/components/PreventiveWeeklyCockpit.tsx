@@ -275,17 +275,17 @@ export default function PreventiveWeeklyCockpit({
       data-testid="preventive-weekly-cockpit"
       className={`rounded-2xl border transition-all overflow-hidden shadow-xs ${
         summary.overdueTasks.length > 0
-          ? 'bg-gradient-to-r from-rose-50/90 via-white to-amber-50/70 border-rose-200'
+          ? 'bg-gradient-to-r from-rose-50/90 via-white to-amber-50/70 dark:from-rose-950/35 dark:via-slate-900/95 dark:to-amber-950/25 border-rose-200 dark:border-rose-900/60'
           : hasUrgentWork
-          ? 'bg-gradient-to-r from-indigo-50/80 via-white to-emerald-50/60 border-indigo-200'
-          : 'bg-emerald-50/60 border-emerald-200'
+          ? 'bg-gradient-to-r from-indigo-50/80 via-white to-emerald-50/60 dark:from-indigo-950/35 dark:via-slate-900/95 dark:to-emerald-950/25 border-indigo-200 dark:border-indigo-900/60'
+          : 'bg-emerald-50/60 dark:bg-emerald-950/25 border-emerald-200 dark:border-emerald-900/50'
       }`}
     >
       {/* Top Cockpit Bar */}
       <div className="px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex items-center gap-3 flex-wrap">
           <div
-            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 font-black font-mono text-xs shadow-2xs ${
+            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 font-black font-mono tabular-nums text-xs shadow-2xs ${
               summary.overdueTasks.length > 0
                 ? 'bg-rose-600 text-white'
                 : hasUrgentWork
@@ -298,7 +298,7 @@ export default function PreventiveWeeklyCockpit({
 
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-black uppercase tracking-wider text-slate-900">
+              <span className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-slate-100">
                 Cockpit Aujourd&apos;hui & Semaine {summary.currentWeekKey}
               </span>
 
@@ -306,7 +306,7 @@ export default function PreventiveWeeklyCockpit({
               <button
                 type="button"
                 onClick={() => onFilterOverdue?.()}
-                className={`px-2.5 py-0.5 rounded-full text-[11px] font-mono font-black border flex items-center gap-1 cursor-pointer transition ${
+                className={`px-2.5 py-0.5 rounded-full text-[11px] font-mono tabular-nums font-black border flex items-center gap-1 cursor-pointer transition ${
                   summary.overdueTasks.length > 0
                     ? 'bg-rose-100 text-rose-900 border-rose-300 hover:bg-rose-200'
                     : 'bg-slate-100 text-slate-600 border-slate-200'
@@ -321,7 +321,7 @@ export default function PreventiveWeeklyCockpit({
               <button
                 type="button"
                 onClick={() => onFilterThisWeek?.()}
-                className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-indigo-100 text-indigo-900 border border-indigo-300 hover:bg-indigo-200 flex items-center gap-1 cursor-pointer transition"
+                className="px-2.5 py-0.5 rounded-full text-[11px] font-mono tabular-nums font-bold bg-indigo-100 text-indigo-900 border border-indigo-300 hover:bg-indigo-200 flex items-center gap-1 cursor-pointer transition"
                 title={`Filtrer les tâches de la semaine ${summary.currentWeekKey}`}
               >
                 <Clock className="w-3 h-3 text-indigo-700" />
@@ -331,7 +331,7 @@ export default function PreventiveWeeklyCockpit({
               </button>
 
               {/* Badge 3: Réalisées ce cycle */}
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-emerald-100 text-emerald-900 border border-emerald-300 flex items-center gap-1">
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono tabular-nums font-bold bg-emerald-100 text-emerald-900 border border-emerald-300 flex items-center gap-1">
                 <CheckCircle2 className="w-3 h-3 text-emerald-700" />
                 <span>
                   {summary.thisWeekDoneTasks.length} Fait ({summary.weeklyCompletionRate}%)
@@ -339,7 +339,7 @@ export default function PreventiveWeeklyCockpit({
               </span>
             </div>
 
-            <p className="text-[11px] text-slate-600 mt-0.5">
+            <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 tabular-nums">
               {summary.overdueTasks.length > 0
                 ? `Priorité atelier : ${summary.overdueTasks.length} retard(s) critique(s) et ${summary.thisWeekTodoTasks.length} tâche(s) prévues sur ${summary.currentWeekKey}.`
                 : summary.thisWeekTodoTasks.length > 0
@@ -353,7 +353,7 @@ export default function PreventiveWeeklyCockpit({
         <div className="flex items-center gap-2 flex-wrap self-end lg:self-center">
           {!isTechUser && summary.priorityQueue.length > 0 && queueTechnicianNames.length > 0 && (
             <div
-              className="flex items-center gap-1.5 bg-white/90 border border-slate-200 rounded-xl px-2.5 py-1 shadow-2xs"
+              className="flex items-center gap-1.5 bg-white/90 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1 shadow-2xs"
               title="Filtrer la file de la semaine par technicien assigné"
             >
               <User className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
@@ -361,7 +361,7 @@ export default function PreventiveWeeklyCockpit({
                 aria-label="Filtrer la file par technicien"
                 value={cockpitTechFilter}
                 onChange={(e) => setCockpitTechFilter(e.target.value)}
-                className="text-xs font-bold text-slate-800 bg-transparent outline-none cursor-pointer"
+                className="text-xs font-bold text-slate-800 dark:text-slate-100 bg-transparent outline-none cursor-pointer"
               >
                 <option value="ALL">Équipe : Tous ({summary.priorityQueue.length})</option>
                 {queueTechnicianNames.map((name) => (
@@ -376,17 +376,17 @@ export default function PreventiveWeeklyCockpit({
 
           {!isTechUser && canExecutePreventive && activeTechnicians.length > 0 && (
             <div
-              className="flex items-center gap-1.5 bg-white/90 border border-slate-200 rounded-xl px-2.5 py-1 shadow-2xs"
+              className="flex items-center gap-1.5 bg-white/90 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1 shadow-2xs"
               title="Choisissez le technicien exécutant pour la validation 1-clic"
             >
               <User className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-              <span className="text-[10.5px] font-bold text-slate-500 hidden sm:inline">
+              <span className="text-[10.5px] font-bold text-slate-500 dark:text-slate-400 hidden sm:inline">
                 {isSoloDirect ? 'Exécutant :' : 'Exécutant (PC Partagé) :'}
               </span>
               <select
                 value={selectedQuickTech}
                 onChange={(e) => setSelectedQuickTech(e.target.value)}
-                className="text-xs font-bold text-slate-800 bg-transparent outline-none cursor-pointer"
+                className="text-xs font-bold text-slate-800 dark:text-slate-100 bg-transparent outline-none cursor-pointer"
               >
                 <option value="">Responsable assigné (auto)</option>
                 {activeTechnicians.map((tech) => (

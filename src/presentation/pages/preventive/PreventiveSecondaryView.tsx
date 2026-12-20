@@ -1,5 +1,4 @@
-import { useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { useState, Suspense } from 'react';
 import {
   Sparkles,
   BookOpen,
@@ -14,12 +13,65 @@ import PageHeaderIcon from '../../components/common/PageHeaderIcon';
 import ErrorBoundary from '../../components/common/ErrorBoundary';
 import PreventiveService from '../../../application/services/PreventiveService';
 import TabPlanBuilder from './components/TabPlanBuilder';
-import TabGuide from './components/TabGuide';
-import TabActions from './components/TabActions';
 import { useI18n } from '../../../i18n/I18nContext';
 import { useAuth } from '../../../context/AuthContext';
 import { AuthorizationService } from '../../../core/security/AuthorizationService';
 import { isTechnicianRole } from '../../../core/security/technicianScope';
+import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
+import { lazyWithRetry } from '../../../utils/lazyWithRetry';
+import type {
+  IMachine,
+  IStockItem,
+  ITechnician,
+  IWarehouseItem,
+  IZone,
+} from '../../../types/domain';
+
+const TabGuide = lazyWithRetry(() => import('./components/TabGuide'), 'TabGuide');
+const TabActions = lazyWithRetry(() => import('./components/TabActions'), 'TabActions');
+
+export type PreventiveSecondarySubTab = 'BUILDER' | 'GUIDE' | 'ACTIONS';
+
+export interface PreventiveSecondaryViewProps {
+  actions?: Array<Record<string, any>>;
+  guides?: Array<Record<string, any>>;
+  plans?: Array<Record<string, any>>;
+  onAddAction?: ((actionData: Record<string, any>) => void) | null;
+  onUpdateAction?: ((id: string | number, actionData: Record<string, any>) => void) | null;
+  onDeleteAction?: ((id: string | number) => void) | null;
+  onAddGuide?: ((guideData: Record<string, any>) => void) | null;
+  onUpdateGuide?: ((id: string | number, guideData: Record<string, any>) => void) | null;
+  onDeleteGuide?: ((id: string | number) => void) | null;
+  onCreatePlanWithTasks?: ((planData: Record<string, any>, taskItems: Array<Record<string, any>>) => any) | null;
+  onResetToBaseline?: (() => void) | null;
+  onClearPreventiveForRealFactory?: (() => void) | null;
+  machines?: IMachine[];
+  zones?: IZone[];
+  technicians?: ITechnician[];
+  stockItems?: IStockItem[];
+  warehouseItems?: IWarehouseItem[];
+  blueprints?: Array<Record<string, any>>;
+  onNavigateToMainView?: (() => void) | null;
+  showToast?: ((message: string, type?: string) => void) | null;
+  initialSubTab?: PreventiveSecondarySubTab;
+}
+
+function SecondarySubTabFallback() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="bg-white dark:bg-slate-900/80 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-8 shadow-xs animate-pulse space-y-4"
+    >
+      <div className="h-5 w-56 rounded-lg bg-slate-200/80 dark:bg-slate-800" />
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="h-24 rounded-xl bg-slate-100 dark:bg-slate-800/70" />
+        <div className="h-24 rounded-xl bg-slate-100 dark:bg-slate-800/70" />
+        <div className="h-24 rounded-xl bg-slate-100 dark:bg-slate-800/70" />
+      </div>
+    </div>
+  );
+}
 
 export default function PreventiveSecondaryView({
   actions = [],
@@ -43,13 +95,14 @@ export default function PreventiveSecondaryView({
   onNavigateToMainView,
   showToast,
   initialSubTab = 'BUILDER',
-}) {
+}: PreventiveSecondaryViewProps) {
   const { t } = useI18n();
   const { user } = useAuth();
+  const workspaceProfile = useWorkspaceProfile();
   const canManagePreventive =
     Boolean(user) && !isTechnicianRole(user) && AuthorizationService.hasPermission(user, 'preventive.manage');
   // Active secondary sub-tab: 'BUILDER' | 'GUIDE' | 'ACTIONS'
-  const [activeSubTab, setActiveSubTab] = useState(initialSubTab);
+  const [activeSubTab, setActiveSubTab] = useState<PreventiveSecondarySubTab>(initialSubTab);
 
   // ==========================================
   // ACTIONS HANDLERS
@@ -187,11 +240,19 @@ export default function PreventiveSecondaryView({
             <div>
               <div className="flex items-center gap-2.5 flex-wrap">
                 <h2 className="text-xl font-black text-slate-900 tracking-tight">
-                  {t('preventive.referentiel.title', 'Ingénierie & Référentiel Préventif (Page Secondaire)')}
+                  {t('preventive.referentiel.title', 'Ingénierie & Référentiel Préventif')}
                 </h2>
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-indigo-50 text-indigo-800 border border-indigo-200 shadow-2xs">
                   {t('preventive.referentiel.subtitle_badge', 'MODULES DE CONFIGURATION')}
                 </span>
+                {workspaceProfile.preset === 'SOLO_EXPERT' && (
+                  <span
+                    data-testid="preventive-secondary-solo-badge"
+                    className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 shadow-2xs"
+                  >
+                    Mode Solo Expert · Exécution Directe
+                  </span>
+                )}
               </div>
               <p className="text-xs text-slate-500 mt-1 max-w-3xl leading-relaxed">
                 {t('preventive.referentiel.subtitle', 'Configurez le concepteur de plans récurrents, le guide organe-action avec liaison PDR stock, et le catalogue des actions normalisées AFNOR.')}
@@ -202,18 +263,18 @@ export default function PreventiveSecondaryView({
           {/* Right Side: Segmented Sub-Tabs Navigation & 3D Tactile Buttons */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0 relative w-full lg:w-auto">
             {/* Sub-tabs pills */}
-            <div className="inline-flex items-center p-1 bg-slate-100/90 rounded-2xl border border-slate-200/90 shadow-2xs select-none w-full sm:w-auto overflow-x-auto">
+            <div className="inline-flex items-center p-1 bg-slate-100/90 dark:bg-slate-800/80 rounded-2xl border border-slate-200/90 dark:border-slate-700/80 shadow-2xs select-none w-full sm:w-auto overflow-x-auto">
               {/* SUB-TAB 1: CONCEPTEUR DE PLANS */}
               <button
                 type="button"
                 onClick={() => setActiveSubTab('BUILDER')}
                 className={`py-2 px-3.5 rounded-xl text-xs font-bold transition-all duration-200 flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap flex-1 sm:flex-initial ${
                   activeSubTab === 'BUILDER'
-                    ? 'bg-white text-emerald-950 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-slate-200/60'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 border border-transparent'
+                    ? 'bg-white dark:bg-slate-900 text-emerald-950 dark:text-emerald-300 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-slate-200/60 dark:border-slate-700'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/50 dark:hover:bg-slate-700/50 border border-transparent'
                 }`}
               >
-                <Sparkles className={`w-3.5 h-3.5 shrink-0 ${activeSubTab === 'BUILDER' ? 'text-emerald-600' : 'text-slate-500'}`} />
+                <Sparkles className={`w-3.5 h-3.5 shrink-0 ${activeSubTab === 'BUILDER' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}`} />
                 <span>{t('preventive.referentiel.tab_builder', 'Concepteur de Plans')}</span>
               </button>
 
@@ -223,12 +284,12 @@ export default function PreventiveSecondaryView({
                 onClick={() => setActiveSubTab('GUIDE')}
                 className={`py-2 px-3.5 rounded-xl text-xs font-bold transition-all duration-200 flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap flex-1 sm:flex-initial ${
                   activeSubTab === 'GUIDE'
-                    ? 'bg-white text-purple-950 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-slate-200/60'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 border border-transparent'
+                    ? 'bg-white dark:bg-slate-900 text-purple-950 dark:text-purple-300 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-slate-200/60 dark:border-slate-700'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/50 dark:hover:bg-slate-700/50 border border-transparent'
                 }`}
               >
-                <BookOpen className={`w-3.5 h-3.5 shrink-0 ${activeSubTab === 'GUIDE' ? 'text-purple-600' : 'text-slate-500'}`} />
-                <span>{t('preventive.referentiel.tab_guide', 'Guide & PDR')} ({totalGuides})</span>
+                <BookOpen className={`w-3.5 h-3.5 shrink-0 ${activeSubTab === 'GUIDE' ? 'text-purple-600 dark:text-purple-400' : 'text-slate-500 dark:text-slate-400'}`} />
+                <span className="tabular-nums">{t('preventive.referentiel.tab_guide', 'Guide & PDR')} ({totalGuides})</span>
               </button>
 
               {/* SUB-TAB 3: CATALOGUE ACTIONS */}
@@ -237,12 +298,12 @@ export default function PreventiveSecondaryView({
                 onClick={() => setActiveSubTab('ACTIONS')}
                 className={`py-2 px-3.5 rounded-xl text-xs font-bold transition-all duration-200 flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap flex-1 sm:flex-initial ${
                   activeSubTab === 'ACTIONS'
-                    ? 'bg-white text-indigo-950 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-slate-200/60'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 border border-transparent'
+                    ? 'bg-white dark:bg-slate-900 text-indigo-950 dark:text-indigo-300 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-slate-200/60 dark:border-slate-700'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/50 dark:hover:bg-slate-700/50 border border-transparent'
                 }`}
               >
-                <Wrench className={`w-3.5 h-3.5 shrink-0 ${activeSubTab === 'ACTIONS' ? 'text-indigo-600' : 'text-slate-500'}`} />
-                <span>{t('preventive.referentiel.tab_actions', 'Catalogue Actions')} ({totalActions})</span>
+                <Wrench className={`w-3.5 h-3.5 shrink-0 ${activeSubTab === 'ACTIONS' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 dark:text-slate-400'}`} />
+                <span className="tabular-nums">{t('preventive.referentiel.tab_actions', 'Catalogue Actions')} ({totalActions})</span>
               </button>
             </div>
 
@@ -261,16 +322,10 @@ export default function PreventiveSecondaryView({
           </div>
         </div>
 
-        {/* SUB-VIEW TRANSITIONS */}
-        <AnimatePresence mode="wait">
+        {/* SUB-VIEW CONTENT (Suspense outside animated wrapper to avoid AnimatePresence deadlock on lazy chunks) */}
+        <Suspense fallback={<SecondarySubTabFallback />}>
           {activeSubTab === 'BUILDER' && (
-            <motion.div
-              key="sec-tab-builder"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2, ease: 'easeOut' }}
-            >
+            <div key="sec-tab-builder" className="neural-fade-in">
               <ErrorBoundary sectionName="Concepteur de Plans Récurrents">
                 <TabPlanBuilder
                   machines={machines}
@@ -285,17 +340,11 @@ export default function PreventiveSecondaryView({
                   onNavigateToMainView={onNavigateToMainView}
                 />
               </ErrorBoundary>
-            </motion.div>
+            </div>
           )}
 
           {activeSubTab === 'GUIDE' && (
-            <motion.div
-              key="sec-tab-guide"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2, ease: 'easeOut' }}
-            >
+            <div key="sec-tab-guide" className="neural-fade-in">
               <ErrorBoundary sectionName="Fiches Guides & PDR Métier">
                 <TabGuide
                   guides={guides}
@@ -308,17 +357,11 @@ export default function PreventiveSecondaryView({
                   showToast={showToast}
                 />
               </ErrorBoundary>
-            </motion.div>
+            </div>
           )}
 
           {activeSubTab === 'ACTIONS' && (
-            <motion.div
-              key="sec-tab-actions"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2, ease: 'easeOut' }}
-            >
+            <div key="sec-tab-actions" className="neural-fade-in">
               <ErrorBoundary sectionName="Catalogue des Actions AFNOR">
                 <TabActions
                   actions={actions}
@@ -327,9 +370,9 @@ export default function PreventiveSecondaryView({
                   onDeleteAction={handleDeleteAction}
                 />
               </ErrorBoundary>
-            </motion.div>
+            </div>
           )}
-        </AnimatePresence>
+        </Suspense>
       </div>
     </AnimatedPage>
   );

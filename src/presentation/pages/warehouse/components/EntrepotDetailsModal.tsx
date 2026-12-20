@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { AlertTriangle, Calendar, Copy, ExternalLink, Layers, Warehouse, Wrench, X } from 'lucide-react';
 import { CubeIcon } from '../../../components/common/icons/CubeIcon';
 import { isWarehouseComponent } from '../../../../core/domain/EntrepotItem';
@@ -5,6 +6,7 @@ import { useGmaoStore } from '../../../../store/useGmaoStore';
 import { evaluateComponentWearAndLifecycle } from '../../../../utils/componentHealthScore';
 import { useWorkspaceProfile } from '../../../../core/workspace/workspaceProfile';
 import { useCurrency } from '../../../../utils/currencyService';
+import { useModalDialogA11y } from '../../../hooks/useModalDialogA11y';
 
 export interface EntrepotDetailsItem {
   id?: string | number;
@@ -111,6 +113,9 @@ export interface EntrepotDetailsModalProps {
 }
 
 export function EntrepotDetailsModal({ selectedDetails, onClose, t }: EntrepotDetailsModalProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalDialogA11y({ open: Boolean(selectedDetails), onClose, dialogRef });
+
   const workspaceProfile = useWorkspaceProfile();
   const showFinance = workspaceProfile.moduleVisibility.showFinance;
   const { formatCurrency } = useCurrency();
@@ -208,29 +213,37 @@ export function EntrepotDetailsModal({ selectedDetails, onClose, t }: EntrepotDe
   });
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg border border-slate-200 p-5 space-y-4 max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Détails ${selectedDetails.code || selectedDetails.id_warehouse_item || ''}`}
+        tabIndex={-1}
+        className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-lg border border-slate-200 dark:border-slate-700/80 p-5 space-y-4 max-h-[90vh] overflow-y-auto outline-none"
+      >
+        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-teal-50 border border-teal-200 text-teal-700 flex items-center justify-center font-bold">
+            <div className="nexus-icon-box w-9 h-9 rounded-xl text-teal-700 dark:text-teal-400 flex items-center justify-center font-bold">
               <Warehouse className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+              <h3 className="font-extrabold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-2">
                 <span>{selectedDetails.code || selectedDetails.id_warehouse_item}</span>
                 {selectedDetails.ref && (
-                  <span className="text-xs font-mono font-normal text-slate-500 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                  <span className="text-xs font-mono font-normal text-slate-500 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700">
                     Réf: {selectedDetails.ref}
                   </span>
                 )}
               </h3>
-              <p className="text-xs text-slate-500">{t('entrepot.subtitle')}</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">{t('entrepot.subtitle')}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+            aria-label={t('entrepot.buttons.close')}
+            className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -238,27 +251,27 @@ export function EntrepotDetailsModal({ selectedDetails, onClose, t }: EntrepotDe
 
         <div className="space-y-3 text-xs">
           {/* Identifiers Card (Map Philosophy) */}
-          <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80 space-y-2">
+          <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200/80 dark:border-slate-700/80 space-y-2">
             <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
               {t('entrepot.modal.code_element')}
             </div>
             <div className="grid grid-cols-2 gap-2 text-xs">
-              <div className="bg-white p-2 rounded-lg border border-slate-200">
+              <div className="bg-white dark:bg-slate-900 p-2 rounded-lg border border-slate-200 dark:border-slate-700">
                 <span className="text-[10px] text-slate-400 block font-semibold">{t('entrepot.modal.code_element')}</span>
-                <span className="font-mono font-bold text-teal-800 text-sm">
+                <span className="font-mono font-bold text-teal-800 dark:text-teal-300 text-sm">
                   {selectedDetails.code || selectedDetails.id_warehouse_item}
                 </span>
               </div>
-              <div className="bg-white p-2 rounded-lg border border-slate-200">
+              <div className="bg-white dark:bg-slate-900 p-2 rounded-lg border border-slate-200 dark:border-slate-700">
                 <span className="text-[10px] text-slate-400 block font-semibold">{t('entrepot.columns.code_ref')}</span>
-                <span className="font-mono font-bold text-slate-800 text-sm">{selectedDetails.ref || 'N/A'}</span>
+                <span className="font-mono font-bold text-slate-800 dark:text-slate-100 text-sm">{selectedDetails.ref || 'N/A'}</span>
               </div>
             </div>
             {selectedDetails.id && (
-              <div className="bg-white p-2 rounded-lg border border-slate-200 flex items-center justify-between">
+              <div className="bg-white dark:bg-slate-900 p-2 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-between">
                 <div>
                   <span className="text-[10px] text-slate-400 block font-semibold">ID</span>
-                  <span className="font-mono text-[11px] font-bold text-slate-700 select-all">{selectedDetails.id}</span>
+                  <span className="font-mono text-[11px] font-bold text-slate-700 dark:text-slate-200 select-all">{selectedDetails.id}</span>
                 </div>
                 <button
                   type="button"
@@ -269,7 +282,7 @@ export function EntrepotDetailsModal({ selectedDetails, onClose, t }: EntrepotDe
                       // Ignore clipboard errors in restricted contexts
                     }
                   }}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold cursor-pointer border border-slate-300"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-200 text-xs font-semibold cursor-pointer border border-slate-300 dark:border-slate-600"
                 >
                   <Copy className="w-3 h-3" />
                   <span>Copier</span>
@@ -279,16 +292,16 @@ export function EntrepotDetailsModal({ selectedDetails, onClose, t }: EntrepotDe
           </div>
 
           {/* Designation */}
-          <div className="p-3 bg-slate-50 rounded-xl space-y-1">
+          <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl space-y-1">
             <div className="text-[10px] font-bold text-slate-400 uppercase">{t('entrepot.modal.designation')}</div>
-            <div className="font-semibold text-slate-900">{selectedDetails.designation}</div>
+            <div className="font-semibold text-slate-900 dark:text-slate-100">{selectedDetails.designation}</div>
           </div>
 
           {/* Nature and Status */}
           <div className="grid grid-cols-2 gap-2">
-            <div className="p-2.5 bg-slate-50 rounded-xl">
+            <div className="p-2.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl">
               <div className="text-[10px] font-bold text-slate-400 uppercase">{t('entrepot.modal.nature')}</div>
-              <div className="font-bold text-slate-800 flex items-center gap-1.5 mt-0.5">
+              <div className="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 mt-0.5">
                 {isWarehouseComponent(selectedDetails) ? (
                   <span className="inline-flex items-center gap-1 text-blue-700">
                     <Layers className="w-3.5 h-3.5 text-blue-600" />
@@ -444,19 +457,19 @@ export function EntrepotDetailsModal({ selectedDetails, onClose, t }: EntrepotDe
           )}
 
           {/* P1: Carnet de Vie & Historique d'Interventions (Correctif + Préventif + Externe) */}
-          <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
+          <div className="p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700/80 space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-[10.5px] font-extrabold text-slate-800 uppercase tracking-wider">
+              <span className="text-[10.5px] font-extrabold text-slate-800 dark:text-slate-100 uppercase tracking-wider tabular-nums">
                 Carnet de Vie &amp; Historique ({totalEvents})
               </span>
-              <div className="flex items-center gap-1.5 text-[10px] font-mono font-bold">
-                <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-800 border border-rose-200">
+              <div className="flex items-center gap-1.5 text-[10px] font-mono tabular-nums font-bold">
+                <span className="px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
                   BT: {linkedCorrective.length}
                 </span>
-                <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">
+                <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
                   PM: {linkedPreventive.length}
                 </span>
-                <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                <span className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
                   Ext: {linkedExterne.length}
                 </span>
               </div>
@@ -467,25 +480,25 @@ export function EntrepotDetailsModal({ selectedDetails, onClose, t }: EntrepotDe
               <div
                 className={`p-3 rounded-xl border space-y-2 ${
                   wearAnalysis.shouldReform
-                    ? 'bg-rose-50/90 border-rose-300'
+                    ? 'bg-rose-50/90 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800'
                     : wearAnalysis.statusLevel === 'WATCH'
-                      ? 'bg-amber-50/80 border-amber-300'
-                      : 'bg-white border-slate-200'
+                      ? 'bg-amber-50/80 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-700">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
                     {showFinance
                       ? "Score d'Usure & Coût Cumulé (Seuil BER 70%)"
                       : "Santé Technique & Cycle de Vie Composant"}
                   </span>
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-black border ${
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums font-black border ${
                       wearAnalysis.shouldReform
                         ? 'bg-rose-600 text-white border-rose-700'
                         : wearAnalysis.statusLevel === 'WATCH'
-                          ? 'bg-amber-100 text-amber-900 border-amber-300'
-                          : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                          ? 'bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-700'
+                          : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
                     }`}
                   >
                     Santé : {wearAnalysis.wearScore}/100
@@ -689,7 +702,7 @@ export function EntrepotDetailsModal({ selectedDetails, onClose, t }: EntrepotDe
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer"
+            className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs cursor-pointer"
           >
             {t('entrepot.buttons.close')}
           </button>

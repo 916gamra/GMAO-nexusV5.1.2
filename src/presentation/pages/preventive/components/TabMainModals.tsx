@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, Suspense } from 'react';
+import { useModalDialogA11y } from '../../../hooks/useModalDialogA11y';
 import {
   CheckCircle2,
   X,
@@ -18,14 +19,23 @@ import {
   MACHINE_CONDITION_META,
   normalizeEn13306StrategyType,
 } from '../../../../application/services/preventive/ComponentTemplateInheritanceService';
-import PrintWorkOrderModal from './PrintWorkOrderModal';
-import SystemGeneralRoundModal, {
-  type RoundStockEntry,
-  type RoundTaskCorrectivePayload,
-  type RoundTaskEntry,
-  type RoundTaskValidationPayload,
-  type RoundZoneEntry,
+import type {
+  RoundStockEntry,
+  RoundTaskCorrectivePayload,
+  RoundTaskEntry,
+  RoundTaskValidationPayload,
+  RoundZoneEntry,
 } from './SystemGeneralRoundModal';
+import { lazyWithRetry } from '../../../../utils/lazyWithRetry';
+
+const PrintWorkOrderModal = lazyWithRetry(
+  () => import('./PrintWorkOrderModal'),
+  'PrintWorkOrderModal'
+);
+const SystemGeneralRoundModal = lazyWithRetry(
+  () => import('./SystemGeneralRoundModal'),
+  'SystemGeneralRoundModal'
+);
 import { reconcileFieldClaim } from '../../../../core/security/validationReconciliation';
 import { hasPreventiveExecutionAnomaly } from '../../../../application/services/MachineHealthPassportService';
 import { resolvePreventiveLaborRate } from '../../../../domain/preventive/preventiveScheduleEngine';
@@ -123,7 +133,7 @@ export interface TabMainModalsProps {
   technicians: Array<ITechnician | string>;
   availableInventory: RoundStockEntry[];
   techDisplayName: string;
-  onMarkTaskDone?: (taskId: string, payload: RoundTaskValidationPayload) => void;
+  onMarkTaskDone?: (taskId: string | number, payload: RoundTaskValidationPayload) => void;
   onCreateCorrective?: (task: RoundTaskEntry, payload: RoundTaskCorrectivePayload) => void;
   showToast?: (message: string, type?: 'success' | 'error' | 'warning' | 'info' | string) => void;
 }
@@ -173,6 +183,28 @@ export default function TabMainModals({
   const { symbol } = useCurrency();
   const workspaceProfile = useWorkspaceProfile();
   const showFinance = workspaceProfile.moduleVisibility.showFinance;
+
+  const validationDialogRef = useRef<HTMLDivElement>(null);
+  const btDialogRef = useRef<HTMLDivElement>(null);
+  const editDialogRef = useRef<HTMLDivElement>(null);
+
+  useModalDialogA11y({
+    open: Boolean(selectedTaskForValidation),
+    onClose: () => setSelectedTaskForValidation(null),
+    dialogRef: validationDialogRef,
+  });
+
+  useModalDialogA11y({
+    open: Boolean(selectedTaskForBT),
+    onClose: () => setSelectedTaskForBT(null),
+    dialogRef: btDialogRef,
+  });
+
+  useModalDialogA11y({
+    open: Boolean(selectedTaskForEdit && setSelectedTaskForEdit && handleConfirmEditTask),
+    onClose: () => setSelectedTaskForEdit?.(null),
+    dialogRef: editDialogRef,
+  });
 
   const activeTechnicianNames = useMemo(() => {
     const seen = new Set<string>();
@@ -231,7 +263,18 @@ export default function TabMainModals({
       {/* ========================================================================= */}
       {selectedTaskForValidation && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-2xl w-full p-6 space-y-5 my-8">
+          <div
+            ref={validationDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={
+              isTechUser
+                ? "Déclaration d'exécution préventive"
+                : "Validation d'intervention préventive"
+            }
+            tabIndex={-1}
+            className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-2xl w-full p-6 space-y-5 my-8 focus:outline-none"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-emerald-500/10 border border-emerald-200 flex items-center justify-center text-emerald-700">
@@ -898,7 +941,14 @@ export default function TabMainModals({
       {/* ========================================================================= */}
       {selectedTaskForBT && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-lg w-full p-6 space-y-5">
+          <div
+            ref={btDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Déclencher un bon de travail correctif"
+            tabIndex={-1}
+            className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-lg w-full p-6 space-y-5 focus:outline-none"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-amber-500/10 border border-amber-200 flex items-center justify-center text-amber-700">
@@ -914,7 +964,9 @@ export default function TabMainModals({
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => setSelectedTaskForBT(null)}
+                aria-label="Fermer"
                 className="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-400 flex items-center justify-center"
               >
                 <X className="w-4 h-4" />
@@ -968,39 +1020,52 @@ export default function TabMainModals({
       )}
 
       {/* ========================================================================= */}
-      {/* MODAL 3: IMPRESSION BON D'ORDRE DE TRAVAIL (OT) */}
+      {/* MODAL 3: IMPRESSION BON D'ORDRE DE TRAVAIL (OT) (Lazy-loaded)             */}
       {/* ========================================================================= */}
       {selectedTaskForPrint && (
-        <PrintWorkOrderModal
-          task={selectedTaskForPrint}
-          onClose={() => setSelectedTaskForPrint(null)}
-        />
+        <Suspense fallback={null}>
+          <PrintWorkOrderModal
+            task={selectedTaskForPrint}
+            onClose={() => setSelectedTaskForPrint(null)}
+          />
+        </Suspense>
       )}
 
       {/* ========================================================================= */}
-      {/* MODAL 4: MODE RONDE — INSPECTION GROUPÉE SYSTÈME GÉNÉRAL */}
+      {/* MODAL 4: MODE RONDE — INSPECTION GROUPÉE SYSTÈME GÉNÉRAL (Lazy-loaded)    */}
       {/* ========================================================================= */}
-      <SystemGeneralRoundModal
-        isOpen={showSystemGeneralRoundModal}
-        onClose={() => setShowSystemGeneralRoundModal(false)}
-        tasks={scopedTasks}
-        machines={machines}
-        zones={zones}
-        technicians={technicians}
-        stockItems={availableInventory}
-        isTechUser={isTechUser}
-        defaultTechName={techDisplayName}
-        onMarkTaskDone={onMarkTaskDone}
-        onCreateCorrective={onCreateCorrective}
-        showToast={showToast}
-      />
+      {showSystemGeneralRoundModal && (
+        <Suspense fallback={null}>
+          <SystemGeneralRoundModal
+            isOpen={showSystemGeneralRoundModal}
+            onClose={() => setShowSystemGeneralRoundModal(false)}
+            tasks={scopedTasks}
+            machines={machines}
+            zones={zones}
+            technicians={technicians}
+            stockItems={availableInventory}
+            isTechUser={isTechUser}
+            defaultTechName={techDisplayName}
+            onMarkTaskDone={onMarkTaskDone}
+            onCreateCorrective={onCreateCorrective}
+            showToast={showToast}
+          />
+        </Suspense>
+      )}
 
       {/* ========================================================================= */}
       {/* MODAL 5: ÉDITION / RÉAFFECTATION D'UNE TÂCHE PRÉVENTIVE */}
       {/* ========================================================================= */}
       {selectedTaskForEdit && setSelectedTaskForEdit && handleConfirmEditTask && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-xl w-full p-6 space-y-5 my-8">
+          <div
+            ref={editDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Modifier ou réaffecter la tâche préventive"
+            tabIndex={-1}
+            className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-xl w-full p-6 space-y-5 my-8 focus:outline-none"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-700">
@@ -1018,6 +1083,7 @@ export default function TabMainModals({
               <button
                 type="button"
                 onClick={() => setSelectedTaskForEdit(null)}
+                aria-label="Fermer"
                 className="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-400 flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />

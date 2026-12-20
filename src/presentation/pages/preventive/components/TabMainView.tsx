@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useDeferredValue } from 'react';
+import { useState, useMemo, useCallback, useDeferredValue, Suspense } from 'react';
 import {
   Search,
   Calendar,
@@ -35,14 +35,7 @@ import {
 import CustomSelect from '../../../components/common/CustomSelect';
 import { GmaoKpiCard, GmaoKpiGrid } from '../../../components/common/GmaoKpiCard';
 import { useI18n } from '../../../../i18n/I18nContext';
-import MonthlyCalendarView from './MonthlyCalendarView';
-import GroupedMachinesView from './GroupedMachinesView';
 import MatrixWeeksView from './MatrixWeeksView';
-import DetailedTaskListView from './DetailedTaskListView';
-import PreventiveAnalyticsView from './PreventiveAnalyticsView';
-import MonthlyDayMatrixView from './MonthlyDayMatrixView';
-import PreventiveExecutionsHistoryView from './PreventiveExecutionsHistoryView';
-import PreventiveMetersView from './PreventiveMetersView';
 import PreventiveWeeklyCockpit from './PreventiveWeeklyCockpit';
 import TabMainModals from './TabMainModals';
 import PreventiveService from '../../../../application/services/PreventiveService';
@@ -52,6 +45,13 @@ import {
   resolvePreventiveLaborRate,
 } from '../../../../domain/preventive/preventiveScheduleEngine';
 import { computePreventiveAnalytics } from '../../../../domain/preventive/preventiveAnalyticsEngine';
+import {
+  buildPreventiveMachineMap,
+  buildStockByLowerRefMap,
+  buildTechnicianByDisplayNameMap,
+  buildZoneMachineCountMap,
+  resolvePreventiveMachine,
+} from '../../../../domain/preventive/preventiveLookupIndex';
 import { multiTokenSearch } from '../../../../utils/searchUtils';
 import { dataIntegrityService } from '../../../../services/dataIntegrityService';
 import {
@@ -77,9 +77,105 @@ import { STORAGE_KEYS } from '../../../../infrastructure/persistence/storageKeys
 import { useCurrency } from '../../../../utils/currencyService';
 import { useWorkspaceProfile } from '../../../../core/workspace/workspaceProfile';
 import { confirmAction } from '../../../../utils/confirmAction';
-import type { PreventiveTaskItem } from '../../../../types/store';
+import { lazyWithRetry } from '../../../../utils/lazyWithRetry';
+import type { PreventiveActionItem, PreventiveViewMode } from '../PreventiveView';
+import type {
+  IMachine,
+  IStockItem,
+  ITechnician,
+  IWarehouseItem,
+  IZone,
+} from '../../../../types/domain';
+import type { IMeterReading } from '../../../../types/meter';
+import type { PreventiveExecutionRecord } from '../../../../types/preventive';
+import type { MeterReadingRecordPayload, PreventiveTaskItem } from '../../../../types/store';
 
 export { buildConsumablePdrInventory };
+
+// Lazy-loaded non-default Preventive sub-views (MatrixWeeksView remains eager for instant first paint)
+const MonthlyCalendarView = lazyWithRetry(
+  () => import('./MonthlyCalendarView'),
+  'MonthlyCalendarView'
+);
+const GroupedMachinesView = lazyWithRetry(
+  () => import('./GroupedMachinesView'),
+  'GroupedMachinesView'
+);
+const DetailedTaskListView = lazyWithRetry(
+  () => import('./DetailedTaskListView'),
+  'DetailedTaskListView'
+);
+const PreventiveAnalyticsView = lazyWithRetry(
+  () => import('./PreventiveAnalyticsView'),
+  'PreventiveAnalyticsView'
+);
+const MonthlyDayMatrixView = lazyWithRetry(
+  () => import('./MonthlyDayMatrixView'),
+  'MonthlyDayMatrixView'
+);
+const PreventiveExecutionsHistoryView = lazyWithRetry(
+  () => import('./PreventiveExecutionsHistoryView'),
+  'PreventiveExecutionsHistoryView'
+);
+const PreventiveMetersView = lazyWithRetry(
+  () => import('./PreventiveMetersView'),
+  'PreventiveMetersView'
+);
+
+function PreventiveSubViewFallback() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="bg-white dark:bg-slate-900/80 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-8 shadow-xs animate-pulse space-y-4"
+    >
+      <div className="flex items-center justify-between gap-4">
+        <div className="h-5 w-52 rounded-lg bg-slate-200/80 dark:bg-slate-800" />
+        <div className="h-7 w-28 rounded-xl bg-slate-200/70 dark:bg-slate-800" />
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+        <div className="h-20 rounded-xl bg-slate-100 dark:bg-slate-800/70" />
+        <div className="h-20 rounded-xl bg-slate-100 dark:bg-slate-800/70" />
+        <div className="h-20 rounded-xl bg-slate-100 dark:bg-slate-800/70" />
+        <div className="h-20 rounded-xl bg-slate-100 dark:bg-slate-800/70" />
+      </div>
+      <div className="h-44 rounded-xl bg-slate-100/80 dark:bg-slate-800/50" />
+    </div>
+  );
+}
+
+export interface TabMainViewProps {
+  tasks?: PreventiveTaskItem[];
+  executions?: PreventiveExecutionRecord[];
+  machines?: IMachine[];
+  blueprints?: Array<Record<string, any>>;
+  zones?: IZone[];
+  technicians?: ITechnician[];
+  actions?: PreventiveActionItem[];
+  guides?: Array<Record<string, any>>;
+  _guides?: Array<Record<string, any>>;
+  stockItems?: IStockItem[];
+  warehouseItems?: IWarehouseItem[];
+  meterReadings?: IMeterReading[];
+  onRecordReading?: ((payload: MeterReadingRecordPayload) => any) | null;
+  onBatchRecordReadings?: ((payloads: MeterReadingRecordPayload[]) => any) | null;
+  overdueCounterTasksCount?: number;
+  viewMode?: PreventiveViewMode;
+  onViewModeChange?: ((mode: PreventiveViewMode) => void) | null;
+  onMarkTaskDone?: ((id: string | number, validationData: Record<string, any>) => any) | null;
+  onReviewPreventiveExecution?: ((...args: any[]) => any) | null;
+  showToast?: ((message: string, type?: string) => void) | null;
+  onDeleteExecution?: ((id: string | number) => void) | null;
+  onUpdateTask?: ((id: string | number, updates: Record<string, any>) => void) | null;
+  onDeleteTask?: ((id: string | number) => void) | null;
+  onUpdateTaskCounter?: ((id: string | number, newCounterValue: number | string) => void) | null;
+  onUpdateTaskStatus?: ((id: string | number, newStatus: string) => void) | null;
+  _onUpdateTaskCounter?: ((id: string | number, newCounterValue: number | string) => void) | null;
+  _onUpdateTaskStatus?: ((id: string | number, newStatus: string) => void) | null;
+  onNavigateToPlanBuilder?: (() => void) | null;
+  onCreateCorrective?: ((task: any, btData: { description: string; priorite: string }) => void) | null;
+  onNavigateToMachine?: ((machineId: string) => void) | null;
+}
 
 const ACTION_PILL_MAP = {
   C: { bg: 'bg-blue-500/10 text-blue-800 border-blue-200/80', dot: 'bg-blue-600', label: 'Contrôle' },
@@ -119,7 +215,7 @@ export default function TabMainView({
   onNavigateToPlanBuilder = null,
   onCreateCorrective,
   onNavigateToMachine = null,
-}: any) {
+}: TabMainViewProps) {
   const { t } = useI18n();
   const { user } = useAuth();
   const { symbol, currencyCode } = useCurrency();
@@ -175,10 +271,10 @@ export default function TabMainView({
   const storeMouvements = useGmaoStore((s) => s.mouvements);
   const storeCorrectiveInterventions = useGmaoStore((s) => s.correctiveInterventions);
   const storeSortieDemands = useGmaoStore((s) => s.sortieDemands);
-  const [internalViewMode, setInternalViewMode] = useState('matrix'); // 'matrix' | 'calendar' | 'list' | 'analytics'
+  const [internalViewMode, setInternalViewMode] = useState<PreventiveViewMode>('matrix');
   const viewMode = controlledViewMode !== undefined ? controlledViewMode : internalViewMode;
   const setViewMode = useCallback(
-    (mode) => {
+    (mode: PreventiveViewMode) => {
       if (onViewModeChange) {
         onViewModeChange(mode);
       }
@@ -190,19 +286,12 @@ export default function TabMainView({
   const deferredSearchQuery = useDeferredValue(searchQuery);
 
   // O(1) Lookup Maps for Master Data & Filters
-  const machineMap = useMemo(() => {
-    const map = new Map();
-    if (Array.isArray(machines)) {
-      machines.forEach((m) => {
-        const id = m?.id_machine_registered || m?.id || m?.code || m?.id_machine;
-        if (id) {
-          map.set(id, m);
-          map.set(String(id).trim().toUpperCase(), m);
-        }
-      });
-    }
-    return map;
-  }, [machines]);
+  const machineMap = useMemo(() => buildPreventiveMachineMap(machines), [machines]);
+  const zoneMachineCountMap = useMemo(() => buildZoneMachineCountMap(machines), [machines]);
+  const technicianByNameMap = useMemo(
+    () => buildTechnicianByDisplayNameMap(technicians),
+    [technicians]
+  );
 
   const taskMachineMap = useMemo(() => {
     const map = new Map();
@@ -330,7 +419,7 @@ export default function TabMainView({
 
   // Distinct Lists for Filters connected to full Master Data
   const machineList = useMemo(() => {
-    const set = new Set();
+    const set = new Set<string>();
     if (Array.isArray(machines)) {
       machines.forEach((m) => {
         if (selectedAssetClass !== 'ALL' && getMachineAssetClass(m) !== selectedAssetClass) return;
@@ -347,7 +436,7 @@ export default function TabMainView({
         set.add(id.trim());
       });
     }
-    const sorted = Array.from(set).sort((a: any, b: any) => a.localeCompare(b, undefined, { numeric: true }));
+    const sorted = Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
     return ['ALL', ...sorted];
   }, [machines, tasksWithOrphanFlag, selectedAssetClass, machineMap]);
 
@@ -536,9 +625,7 @@ export default function TabMainView({
       badgeColor: 'bg-slate-100 text-slate-700',
     },
     ...zoneList.filter((z) => z !== 'ALL').map((z) => {
-      const machCountInZone = Array.isArray(machines)
-        ? machines.filter((m) => (m.id_zone_default || m.id_zone || m.zone) === z).length
-        : 0;
+      const machCountInZone = zoneMachineCountMap.get(z) || 0;
       return {
         value: z,
         label: `${t('common.zone', 'Zone')} ${z}`,
@@ -547,7 +634,7 @@ export default function TabMainView({
         badgeColor: 'bg-emerald-50 text-emerald-800 border border-emerald-200/80',
       };
     }),
-  ], [zoneList, machines, t]);
+  ], [zoneList, zoneMachineCountMap, t]);
 
   const machineOptions = useMemo(() => [
     {
@@ -641,12 +728,7 @@ export default function TabMainView({
       badgeColor: 'bg-slate-100 text-slate-700',
     },
     ...techList.filter((tName) => tName !== 'ALL').map((tName) => {
-      const masterTech = Array.isArray(technicians)
-        ? technicians.find((tech) => {
-            const full = typeof tech === 'string' ? tech : (tech?.nom ? `${tech.nom} ${tech.prenom || ''}`.trim() : (tech?.nom_technicien || tech?.name || tech?.id_technician));
-            return full === tName;
-          })
-        : null;
+      const masterTech = technicianByNameMap.get(tName) ?? null;
       return {
         value: tName,
         label: tName,
@@ -655,10 +737,14 @@ export default function TabMainView({
         badgeColor: 'bg-purple-50 text-purple-800 border border-purple-200',
       };
     }),
-  ], [techList, technicians, t]);
+  ], [techList, technicianByNameMap, t]);
 
   // P7.1 ADR-09: Available consumable inventory comes exclusively from Stock PDR Magasin (`stockItems`)
   const availableInventory = useMemo(() => buildConsumablePdrInventory(stockItems), [stockItems]);
+  const stockByLowerRefMap = useMemo(
+    () => buildStockByLowerRefMap(availableInventory),
+    [availableInventory]
+  );
 
   // Machine components & structural parts from Entrepôt for the task being validated (P1)
   const validationMachineComponents = useMemo(() => {
@@ -724,9 +810,7 @@ export default function TabMainView({
 
     const enrichedRecommended = (rawRecommended || []).map((rec) => {
       const ref = String(rec.reference || rec.ref || '').trim();
-      const stockMatch = availableInventory.find(
-        (item) => item.ref.toLowerCase() === ref.toLowerCase()
-      );
+      const stockMatch = stockByLowerRefMap.get(ref.toLowerCase());
       return {
         id_article: stockMatch?.id_article || rec.id_article || `PDR-${ref || 'STD'}`,
         designation: stockMatch?.designation || rec.designation || rec.nom || ref || 'Pièce PDR',
@@ -795,9 +879,7 @@ export default function TabMainView({
       ? techDisplayName || task.responsable || ''
       : task.responsable || '';
     const resolvedLaborRate = resolvePreventiveLaborRate(technicians, resolvedTech);
-    const taskMach =
-      machineMap.get(task.id_machine) ||
-      machineMap.get(String(task.id_machine || '').trim().toUpperCase());
+    const taskMach = resolvePreventiveMachine(machineMap, task.id_machine);
     const liveMachineMeter =
       taskMach?.compteur_heures ??
       task.pending_compteur_releve ??
@@ -1019,16 +1101,16 @@ export default function TabMainView({
     <div className="space-y-5">
       {/* V3 MAKER-CHECKER ALERT BANNERS */}
       {canManagePreventive && pendingValidationExecutions.length > 0 && (
-        <div className="bg-purple-50/90 border border-purple-300 rounded-2xl p-4 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div className="bg-purple-50/90 dark:bg-purple-950/30 border border-purple-300 dark:border-purple-800/60 rounded-2xl p-4 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-purple-600 text-white flex items-center justify-center shrink-0 font-black font-mono text-sm">
+            <div className="w-10 h-10 rounded-xl bg-purple-600 text-white flex items-center justify-center shrink-0 font-black font-mono tabular-nums text-sm">
               {pendingValidationExecutions.length}
             </div>
             <div>
-              <div className="text-xs font-black text-purple-950 uppercase tracking-wider">
+              <div className="text-xs font-black text-purple-950 dark:text-purple-200 uppercase tracking-wider">
                 Exécutions préventives à valider (Maker-Checker)
               </div>
-              <p className="text-[11.5px] text-purple-800 mt-0.5">
+              <p className="text-[11.5px] text-purple-800 dark:text-purple-300 mt-0.5">
                 {pendingValidationExecutions.length} déclaration(s) terrain en attente de contrôle responsable avant validation finale et déstockage PDR.
               </p>
             </div>
@@ -1036,7 +1118,7 @@ export default function TabMainView({
           <button
             type="button"
             onClick={() => setViewMode('executions')}
-            className="px-3.5 py-2 rounded-xl bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold shadow-xs cursor-pointer shrink-0 transition"
+            className="px-3.5 py-2 rounded-xl bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold tabular-nums shadow-xs cursor-pointer shrink-0 transition"
           >
             Ouvrir la file À valider ({pendingValidationExecutions.length})
           </button>
@@ -1044,16 +1126,16 @@ export default function TabMainView({
       )}
 
       {isTechUser && needsClarificationTasks.length > 0 && (
-        <div className="bg-rose-50/90 border border-rose-300 rounded-2xl p-4 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div className="bg-rose-50/90 dark:bg-rose-950/30 border border-rose-300 dark:border-rose-800/60 rounded-2xl p-4 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0 font-black font-mono text-sm">
+            <div className="w-10 h-10 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0 font-black font-mono tabular-nums text-sm">
               {needsClarificationTasks.length}
             </div>
             <div>
-              <div className="text-xs font-black text-rose-950 uppercase tracking-wider">
+              <div className="text-xs font-black text-rose-950 dark:text-rose-200 uppercase tracking-wider tabular-nums">
                 Tâche(s) préventive(s) à clarifier ({needsClarificationTasks.length})
               </div>
-              <p className="text-[11.5px] text-rose-800 mt-0.5">
+              <p className="text-[11.5px] text-rose-800 dark:text-rose-300 mt-0.5">
                 Le responsable a demandé une clarification sur vos pièces ou observations ({needsClarificationTasks.map((tk) => tk.id_machine).join(', ')}). Aucun stock n&apos;a été déduit.
               </p>
             </div>
@@ -1185,7 +1267,7 @@ export default function TabMainView({
         {/* Top Header Row inside Filter Card: 4 Clear Primary Workspaces */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-200/80 flex items-center justify-center text-amber-700 shadow-2xs">
+            <div className="nexus-icon-box w-8 h-8 rounded-xl flex items-center justify-center text-amber-700 shrink-0">
               <SlidersHorizontal className="w-4 h-4 text-amber-700" />
             </div>
             <div>
@@ -1193,11 +1275,11 @@ export default function TabMainView({
                 <span className="text-xs font-black uppercase tracking-wider text-slate-900">
                   {t('common.filters.title')}
                 </span>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-50 text-amber-800 border border-amber-200/70">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums font-bold bg-amber-50 text-amber-800 border border-amber-200/70">
                   {filteredTasks.length} / {scopedTasks.length}
                 </span>
                 {activeFiltersCount > 0 && (
-                  <span className="px-1.5 py-0.2 rounded-md text-[9.5px] font-bold bg-amber-100 text-amber-800 border border-amber-300 animate-pulse">
+                  <span className="px-1.5 py-0.2 rounded-md text-[9.5px] font-bold tabular-nums bg-amber-100 text-amber-800 border border-amber-300 animate-pulse">
                     {activeFiltersCount}
                   </span>
                 )}
@@ -2028,21 +2110,23 @@ export default function TabMainView({
         )}
       </div>
 
-      {/* VIEW 0: MONTHLY DAY-BY-DAY MATRIX (Grille Planning Mensuel Jours J1→J31) */}
+      {/* VIEW 0: MONTHLY DAY-BY-DAY MATRIX (Lazy-loaded) */}
       {viewMode === 'monthly_grid' && (
-        <MonthlyDayMatrixView
-          tasks={filteredTasks}
-          executions={scopedExecutions}
-          machines={machines}
-          onOpenValidate={canExecutePreventive ? handleOpenValidate : null}
-          onOpenCorrective={canTriggerCorrective ? handleOpenCorrective : null}
-          onOpenPrint={(task) => setSelectedTaskForPrint(task)}
-          hasActiveFilters={activeFiltersCount > 0}
-          clearAllFilters={clearAllFilters}
-        />
+        <Suspense fallback={<PreventiveSubViewFallback />}>
+          <MonthlyDayMatrixView
+            tasks={filteredTasks}
+            executions={scopedExecutions}
+            machines={machines}
+            onOpenValidate={canExecutePreventive ? handleOpenValidate : null}
+            onOpenCorrective={canTriggerCorrective ? handleOpenCorrective : null}
+            onOpenPrint={(task) => setSelectedTaskForPrint(task)}
+            hasActiveFilters={activeFiltersCount > 0}
+            clearAllFilters={clearAllFilters}
+          />
+        </Suspense>
       )}
 
-      {/* VIEW 1: MATRIX S1-S52 (Dedicated Matrix Component) */}
+      {/* VIEW 1: MATRIX S1-S52 (Eager default view for instant first paint) */}
       {viewMode === 'matrix' && (
         <MatrixWeeksView
           tasks={filteredTasks}
@@ -2057,98 +2141,110 @@ export default function TabMainView({
         />
       )}
 
-      {/* VIEW 2: GROUPED BY MACHINE VIEW (Dedicated Component) */}
+      {/* VIEW 2: GROUPED BY MACHINE VIEW (Lazy-loaded) */}
       {viewMode === 'grouped' && (
-        <GroupedMachinesView
-          tasks={filteredTasks}
-          machines={machines}
-          onOpenValidate={canExecutePreventive ? handleOpenValidate : null}
-          onOpenCorrective={canTriggerCorrective ? handleOpenCorrective : null}
-          onOpenPrint={(task) => setSelectedTaskForPrint(task)}
-          onEditTask={canManagePreventive && onUpdateTask ? (task) => setSelectedTaskForEdit(task) : null}
-          onDeleteTask={canManagePreventive && onDeleteTask ? handleRequestDeleteTask : null}
-          onNavigateToMachine={onNavigateToMachine}
-        />
+        <Suspense fallback={<PreventiveSubViewFallback />}>
+          <GroupedMachinesView
+            tasks={filteredTasks}
+            machines={machines}
+            onOpenValidate={canExecutePreventive ? handleOpenValidate : null}
+            onOpenCorrective={canTriggerCorrective ? handleOpenCorrective : null}
+            onOpenPrint={(task) => setSelectedTaskForPrint(task)}
+            onEditTask={canManagePreventive && onUpdateTask ? (task) => setSelectedTaskForEdit(task) : null}
+            onDeleteTask={canManagePreventive && onDeleteTask ? handleRequestDeleteTask : null}
+            onNavigateToMachine={onNavigateToMachine}
+          />
+        </Suspense>
       )}
 
-      {/* VIEW 3: MONTHLY CALENDAR VIEW (Dedicated Component) */}
+      {/* VIEW 3: MONTHLY CALENDAR VIEW (Lazy-loaded) */}
       {viewMode === 'calendar' && (
-        <MonthlyCalendarView
-          tasks={filteredTasks}
-          machines={machines}
-          onOpenValidate={canExecutePreventive ? handleOpenValidate : null}
-          onOpenCorrective={canTriggerCorrective ? handleOpenCorrective : null}
-          onOpenPrint={(task) => setSelectedTaskForPrint(task)}
-        />
+        <Suspense fallback={<PreventiveSubViewFallback />}>
+          <MonthlyCalendarView
+            tasks={filteredTasks}
+            machines={machines}
+            onOpenValidate={canExecutePreventive ? handleOpenValidate : null}
+            onOpenCorrective={canTriggerCorrective ? handleOpenCorrective : null}
+            onOpenPrint={(task) => setSelectedTaskForPrint(task)}
+          />
+        </Suspense>
       )}
 
-      {/* VIEW 4: DETAILED OPERATIONAL LIST VIEW (Dedicated Component) */}
+      {/* VIEW 4: DETAILED OPERATIONAL LIST VIEW (Lazy-loaded) */}
       {viewMode === 'list' && (
-        <DetailedTaskListView
-          tasks={filteredTasks}
-          machines={machines}
-          onOpenValidate={canExecutePreventive ? handleOpenValidate : null}
-          onOpenCorrective={canTriggerCorrective ? handleOpenCorrective : null}
-          onOpenPrint={(task) => setSelectedTaskForPrint(task)}
-          onEditTask={canManagePreventive && onUpdateTask ? (task) => setSelectedTaskForEdit(task) : null}
-          onDeleteTask={canManagePreventive && onDeleteTask ? handleRequestDeleteTask : null}
-          hasActiveFilters={activeFiltersCount > 0}
-          clearAllFilters={clearAllFilters}
-        />
+        <Suspense fallback={<PreventiveSubViewFallback />}>
+          <DetailedTaskListView
+            tasks={filteredTasks}
+            machines={machines}
+            onOpenValidate={canExecutePreventive ? handleOpenValidate : null}
+            onOpenCorrective={canTriggerCorrective ? handleOpenCorrective : null}
+            onOpenPrint={(task) => setSelectedTaskForPrint(task)}
+            onEditTask={canManagePreventive && onUpdateTask ? (task) => setSelectedTaskForEdit(task) : null}
+            onDeleteTask={canManagePreventive && onDeleteTask ? handleRequestDeleteTask : null}
+            hasActiveFilters={activeFiltersCount > 0}
+            clearAllFilters={clearAllFilters}
+          />
+        </Suspense>
       )}
 
-      {/* VIEW 5: ANALYTICS & HEALTH (Dedicated Component) */}
+      {/* VIEW 5: ANALYTICS & HEALTH (Lazy-loaded) */}
       {viewMode === 'analytics' && (
-        <PreventiveAnalyticsView
-          tasks={filteredTasks}
-          executions={scopedExecutions}
-          machines={machines}
-          stockItems={stockItems}
-          mouvements={storeMouvements}
-          correctiveInterventions={storeCorrectiveInterventions}
-          onDeleteExecution={onDeleteExecution}
-          zones={zones}
-          actions={actions}
-        />
+        <Suspense fallback={<PreventiveSubViewFallback />}>
+          <PreventiveAnalyticsView
+            tasks={filteredTasks}
+            executions={scopedExecutions}
+            machines={machines}
+            stockItems={stockItems}
+            mouvements={storeMouvements}
+            correctiveInterventions={storeCorrectiveInterventions}
+            onDeleteExecution={onDeleteExecution}
+            zones={zones}
+            actions={actions}
+          />
+        </Suspense>
       )}
 
-      {/* VIEW 6: EXECUTIONS HISTORY (P1 Event-Sourced Factory Memory + V3 Maker-Checker Queue) */}
+      {/* VIEW 6: EXECUTIONS HISTORY (Lazy-loaded) */}
       {viewMode === 'executions' && (
-        <PreventiveExecutionsHistoryView
-          executions={scopedExecutions}
-          stockItems={stockItems}
-          isTechUser={isTechUser}
-          onReviewPreventiveExecution={onReviewPreventiveExecution}
-          showToast={showToast}
-          onDeleteExecution={onDeleteExecution}
-          onNavigateToMachine={onNavigateToMachine}
-        />
+        <Suspense fallback={<PreventiveSubViewFallback />}>
+          <PreventiveExecutionsHistoryView
+            executions={scopedExecutions}
+            stockItems={stockItems}
+            isTechUser={isTechUser}
+            onReviewPreventiveExecution={onReviewPreventiveExecution}
+            showToast={showToast}
+            onDeleteExecution={onDeleteExecution}
+            onNavigateToMachine={onNavigateToMachine}
+          />
+        </Suspense>
       )}
 
-      {/* VIEW 7: METERS & HOROMÈTRES (Integrated inside Unified Workspace Switcher, R4 scopedTasks) */}
+      {/* VIEW 7: METERS & HOROMÈTRES (Lazy-loaded) */}
       {viewMode === 'meters' && (
-        <PreventiveMetersView
-          machines={machines}
-          tasks={
-            selectedMachineCondition === 'ALL'
-              ? scopedTasks
-              : scopedTasks.filter((t) => t.machine_condition === selectedMachineCondition)
-          }
-          meterReadings={meterReadings}
-          technicians={technicians}
-          canExecutePreventive={canExecutePreventive}
-          canManagePreventive={canManagePreventive}
-          onRecordReading={
-            onRecordReading ||
-            ((payload) => useGmaoStore.getState().handleRecordMeterReading(payload))
-          }
-          onBatchRecordReadings={onBatchRecordReadings}
-          onMarkTaskDone={canExecutePreventive ? onMarkTaskDone : null}
-          onOpenValidate={canExecutePreventive ? handleOpenValidate : null}
-          onNavigateToPlanBuilder={canManagePreventive ? onNavigateToPlanBuilder : null}
-          user={user}
-          showToast={showToast}
-        />
+        <Suspense fallback={<PreventiveSubViewFallback />}>
+          <PreventiveMetersView
+            machines={machines}
+            tasks={
+              selectedMachineCondition === 'ALL'
+                ? scopedTasks
+                : scopedTasks.filter((t) => t.machine_condition === selectedMachineCondition)
+            }
+            meterReadings={meterReadings}
+            technicians={technicians}
+            canExecutePreventive={canExecutePreventive}
+            canManagePreventive={canManagePreventive}
+            onRecordReading={
+              onRecordReading ||
+              ((payload) => useGmaoStore.getState().handleRecordMeterReading(payload))
+            }
+            onBatchRecordReadings={onBatchRecordReadings}
+            onMarkTaskDone={canExecutePreventive ? onMarkTaskDone : null}
+            onOpenValidate={canExecutePreventive ? handleOpenValidate : null}
+            onNavigateToPlanBuilder={canManagePreventive ? onNavigateToPlanBuilder : null}
+            user={user}
+            showToast={showToast}
+          />
+        </Suspense>
       )}
 
       <TabMainModals

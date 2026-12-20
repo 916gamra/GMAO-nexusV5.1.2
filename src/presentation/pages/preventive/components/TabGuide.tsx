@@ -1,4 +1,5 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
+import { useModalDialogA11y } from '../../../hooks/useModalDialogA11y';
 import {
   Plus,
   Search,
@@ -53,6 +54,13 @@ export default function TabGuide({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingGuide, setEditingGuide] = useState<any>(null);
   const [formError, setFormError] = useState('');
+  const guideModalRef = useRef<HTMLDivElement>(null);
+
+  useModalDialogA11y({
+    open: isModalOpen,
+    onClose: () => setIsModalOpen(false),
+    dialogRef: guideModalRef,
+  });
 
   // Form State
   const [formData, setFormData] = useState<any>({
@@ -494,7 +502,14 @@ export default function TabGuide({
       {/* ========================================================================= */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-2xl w-full p-6 space-y-5 my-8">
+          <div
+            ref={guideModalRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={editingGuide ? 'Modifier la fiche guide' : 'Nouvelle fiche guide organe'}
+            tabIndex={-1}
+            className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-2xl w-full p-6 space-y-5 my-8 focus:outline-none"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-purple-500/10 border border-purple-200 flex items-center justify-center text-purple-700">
@@ -510,7 +525,9 @@ export default function TabGuide({
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => setIsModalOpen(false)}
+                aria-label="Fermer"
                 className="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-400 flex items-center justify-center"
               >
                 <X className="w-4 h-4" />
