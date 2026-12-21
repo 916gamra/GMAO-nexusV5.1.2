@@ -68,6 +68,7 @@ import { isStockItemArchived } from '../../../application/services/MonthlyReport
 import { FinancialExportService } from '../../../services/financialExportService';
 import { useAuth } from '../../../context/AuthContext';
 import { AuthorizationService } from '../../../core/security/AuthorizationService';
+import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
 import AnimatedPage from '../../components/common/AnimatedPage';
 import PageHeaderIcon from '../../components/common/PageHeaderIcon';
 import Action3DButton from '../../components/common/Action3DButton';
@@ -149,6 +150,8 @@ export default function FinanceView({
   showToast,
 }: FinanceViewProps) {
   const { user } = useAuth();
+  const workspaceProfile = useWorkspaceProfile();
+  const isSoloExpert = workspaceProfile.preset === 'SOLO_EXPERT';
   const { config: currencyConfig, formatCurrency, currencyCode, symbol, setCurrency } = useCurrency();
   const canViewFinance =
     Boolean(user) && AuthorizationService.hasPermission(user, 'finance.view');
@@ -491,7 +494,7 @@ export default function FinanceView({
       const vB = Number(b[pmpSortKey] || 0);
       return pmpSortDir === 'asc' ? vA - vB : vB - vA;
     });
-  }, [stockItems, stockSearch, pmpSortKey, pmpSortDir]);
+  }, [activeStockItems, stockSearch, pmpSortKey, pmpSortDir]);
 
   const paginatedPmpStock = useMemo(() => {
     if (pmpPageSize === 0) return topValuedStock;
@@ -587,14 +590,14 @@ export default function FinanceView({
             <button
               type="button"
               onClick={() => handleOpenMachineCard(m.code)}
-              className="font-mono font-bold text-slate-900 hover:text-emerald-700 flex items-center gap-1.5 cursor-pointer text-left group"
+              className="font-mono font-bold text-slate-900 dark:text-slate-100 hover:text-emerald-700 dark:hover:text-emerald-400 flex items-center gap-1.5 cursor-pointer text-left group"
             >
               <span>{m.code}</span>
-              <ExternalLink className="w-3 h-3 text-slate-400 group-hover:text-emerald-600 transition" />
+              <ExternalLink className="w-3 h-3 text-slate-400 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition" />
             </button>
-            <div className="text-[11px] font-semibold text-slate-700 truncate max-w-[180px]">{m.name}</div>
-            <div className="text-[10px] text-slate-400 flex items-center gap-1">
-              <MapPin className="w-2.5 h-2.5 text-slate-400" />
+            <div className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 truncate max-w-[180px]">{m.name}</div>
+            <div className="text-[10px] text-slate-400 dark:text-slate-500 flex items-center gap-1">
+              <MapPin className="w-2.5 h-2.5 text-slate-400 dark:text-slate-500" />
               <span>{m.zone}</span>
             </div>
           </div>
@@ -608,8 +611,8 @@ export default function FinanceView({
         sortable: true,
         align: 'right' as const,
         render: (m: MachineTCOCalculation) => (
-          <span className="font-mono font-bold text-slate-800">
-            {m.valeurANeuf !== null ? formatCurrency(m.valeurANeuf) : <span className="text-slate-400 font-normal italic">Non évalué</span>}
+          <span className="font-mono tabular-nums font-bold text-slate-800 dark:text-slate-200">
+            {m.valeurANeuf !== null ? formatCurrency(m.valeurANeuf) : <span className="text-slate-400 dark:text-slate-500 font-normal italic">Non évalué</span>}
           </span>
         ),
       },
@@ -622,8 +625,8 @@ export default function FinanceView({
         render: (m: MachineTCOCalculation & { ageAnnees?: number | null }) => {
           const age = m.ageAnnees ?? m.ageYears;
           return (
-            <span className="font-mono text-slate-700">
-              {age !== null && age !== undefined ? `${age} an(s)` : <span className="text-slate-400 italic">—</span>}
+            <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
+              {age !== null && age !== undefined ? `${age} an(s)` : <span className="text-slate-400 dark:text-slate-500 italic">—</span>}
             </span>
           );
         },
@@ -636,8 +639,8 @@ export default function FinanceView({
         sortable: true,
         align: 'right' as const,
         render: (m: MachineTCOCalculation) => (
-          <span className="font-mono font-bold text-slate-900">
-            {m.valeurNetteComptable !== null ? formatCurrency(m.valeurNetteComptable) : <span className="text-slate-400 font-normal italic">—</span>}
+          <span className="font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100">
+            {m.valeurNetteComptable !== null ? formatCurrency(m.valeurNetteComptable) : <span className="text-slate-400 dark:text-slate-500 font-normal italic">—</span>}
           </span>
         ),
       },
@@ -649,7 +652,7 @@ export default function FinanceView({
         sortable: true,
         align: 'right' as const,
         render: (m: MachineTCOCalculation) => (
-          <span className="font-mono text-indigo-700 font-bold">
+          <span className="font-mono tabular-nums text-indigo-700 dark:text-indigo-400 font-bold">
             {formatCurrency(m.preventiveCost)}
           </span>
         ),
@@ -662,7 +665,7 @@ export default function FinanceView({
         sortable: true,
         align: 'right' as const,
         render: (m: MachineTCOCalculation) => (
-          <span className="font-mono text-amber-800 font-bold">
+          <span className="font-mono tabular-nums text-amber-800 dark:text-amber-400 font-bold">
             {formatCurrency(m.correctiveCost + m.externalCost)}
           </span>
         ),
@@ -675,7 +678,7 @@ export default function FinanceView({
         sortable: true,
         align: 'right' as const,
         render: (m: MachineTCOCalculation) => (
-          <span className="font-mono font-black text-slate-900">
+          <span className="font-mono tabular-nums font-black text-slate-900 dark:text-slate-100">
             {formatCurrency(m.coutMaintenanceCumule)}
           </span>
         ),
@@ -688,21 +691,21 @@ export default function FinanceView({
         sortable: true,
         align: 'right' as const,
         render: (m: MachineTCOCalculation) => (
-          <span className="font-mono font-black">
+          <span className="font-mono tabular-nums font-black">
             {m.berIndexPercent !== null ? (
               <span
                 className={
                   m.berIndexPercent >= synthesis.budget.berThresholdPercent
-                    ? 'text-rose-600 font-black'
+                    ? 'text-rose-600 dark:text-rose-400 font-black'
                     : m.berIndexPercent >= synthesis.budget.berThresholdPercent * 0.7
-                      ? 'text-amber-600 font-bold'
-                      : 'text-emerald-600 font-bold'
+                      ? 'text-amber-600 dark:text-amber-400 font-bold'
+                      : 'text-emerald-600 dark:text-emerald-400 font-bold'
                 }
               >
                 {m.berIndexPercent}%
               </span>
             ) : (
-              <span className="text-slate-400 font-normal italic">Non évalué</span>
+              <span className="text-slate-400 dark:text-slate-500 font-normal italic">Non évalué</span>
             )}
           </span>
         ),
@@ -718,12 +721,12 @@ export default function FinanceView({
             <span
               className={`inline-flex items-center gap-1 rounded-md px-2.5 py-0.5 text-[10px] font-bold ${
                 m.berStatus === 'REPLACE_RECOMMENDED'
-                  ? 'bg-rose-100 text-rose-800 border border-rose-200'
+                  ? 'bg-rose-100 dark:bg-rose-900/40 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
                   : m.berStatus === 'ATTENTION'
-                    ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                    ? 'bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
                     : m.berStatus === 'NON_EVALUE'
-                      ? 'bg-slate-100 text-slate-600 border border-slate-200'
-                      : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                      ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700'
+                      : 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
               }`}
             >
               {m.berStatus === 'REPLACE_RECOMMENDED'
@@ -738,7 +741,8 @@ export default function FinanceView({
               type="button"
               onClick={() => handleOpenMachineCard(m.code)}
               title={`Ouvrir la fiche machine ${m.code}`}
-              className="w-7 h-7 rounded-lg border border-slate-200 bg-white flex items-center justify-center text-slate-500 hover:text-emerald-700 hover:border-emerald-300 transition cursor-pointer shadow-2xs"
+              aria-label={`Ouvrir la fiche machine ${m.code}`}
+              className="w-7 h-7 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-400 hover:border-emerald-300 dark:hover:border-emerald-700 transition cursor-pointer shadow-2xs"
             >
               <ExternalLink className="w-3.5 h-3.5" />
             </button>
@@ -759,7 +763,7 @@ export default function FinanceView({
         sortable: true,
         width: '150px',
         render: (item: FinanceValuedStockRow) => (
-          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 border border-slate-200 font-mono font-bold text-[11px]">
+          <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-mono font-bold text-[11px]">
             {item.ref}
           </span>
         ),
@@ -770,7 +774,7 @@ export default function FinanceView({
         colLetter: 'B',
         icon: Package,
         render: (item: FinanceValuedStockRow) => (
-          <span className="font-semibold text-slate-900">{item.name}</span>
+          <span className="font-semibold text-slate-900 dark:text-slate-100">{item.name}</span>
         ),
       },
       {
@@ -779,7 +783,7 @@ export default function FinanceView({
         colLetter: 'C',
         icon: Tag,
         render: (item: FinanceValuedStockRow) => (
-          <span className="text-slate-500 font-medium">{item.type}</span>
+          <span className="text-slate-500 dark:text-slate-400 font-medium">{item.type}</span>
         ),
       },
       {
@@ -790,7 +794,7 @@ export default function FinanceView({
         sortable: true,
         align: 'right' as const,
         render: (item: FinanceValuedStockRow) => (
-          <span className="font-mono font-bold text-slate-900">
+          <span className="font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100">
             {item.stockActuel} {item.unit}
           </span>
         ),
@@ -803,7 +807,7 @@ export default function FinanceView({
         sortable: true,
         align: 'right' as const,
         render: (item: FinanceValuedStockRow) => (
-          <span className="font-mono text-slate-700">
+          <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
             {formatCurrency(item.pmp)}
           </span>
         ),
@@ -816,7 +820,7 @@ export default function FinanceView({
         sortable: true,
         align: 'right' as const,
         render: (item: FinanceValuedStockRow) => (
-          <span className="font-mono font-bold text-slate-900">
+          <span className="font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100">
             {formatCurrency(item.totalHT)}
           </span>
         ),
@@ -828,7 +832,7 @@ export default function FinanceView({
         icon: Receipt,
         align: 'right' as const,
         render: (item: FinanceValuedStockRow) => (
-          <span className="font-mono font-black text-emerald-800">
+          <span className="font-mono tabular-nums font-black text-emerald-800 dark:text-emerald-400">
             {formatCurrency(item.totalHT * (1 + budget.defaultVatRate / 100))}
           </span>
         ),
@@ -846,8 +850,8 @@ export default function FinanceView({
         icon: Layers,
         render: (v: BudgetVarianceItem) => (
           <div>
-            <div className="font-bold text-slate-900">{v.labelFr}</div>
-            <div className="text-[11px] text-slate-500">{v.labelAr}</div>
+            <div className="font-bold text-slate-900 dark:text-slate-100">{v.labelFr}</div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">{v.labelAr}</div>
           </div>
         ),
       },
@@ -858,7 +862,7 @@ export default function FinanceView({
         icon: Wallet,
         align: 'right' as const,
         render: (v: BudgetVarianceItem) => (
-          <span className="font-mono font-medium text-slate-700">
+          <span className="font-mono tabular-nums font-medium text-slate-700 dark:text-slate-300">
             {formatCurrency(v.allocated)}
           </span>
         ),
@@ -870,7 +874,7 @@ export default function FinanceView({
         icon: Receipt,
         align: 'right' as const,
         render: (v: BudgetVarianceItem) => (
-          <span className="font-mono font-bold text-slate-900">
+          <span className="font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100">
             {formatCurrency(v.actual)}
           </span>
         ),
@@ -883,8 +887,10 @@ export default function FinanceView({
         align: 'right' as const,
         render: (v: BudgetVarianceItem) => (
           <span
-            className={`font-mono font-bold ${
-              v.variance >= 0 ? 'text-emerald-700' : 'text-rose-600'
+            className={`font-mono tabular-nums font-bold ${
+              v.variance >= 0
+                ? 'text-emerald-700 dark:text-emerald-400'
+                : 'text-rose-600 dark:text-rose-400'
             }`}
           >
             {v.variance >= 0 ? '+' : ''}
@@ -899,7 +905,7 @@ export default function FinanceView({
         icon: Activity,
         align: 'right' as const,
         render: (v: BudgetVarianceItem) => (
-          <span className="font-mono font-bold text-slate-800">
+          <span className="font-mono tabular-nums font-bold text-slate-800 dark:text-slate-200">
             {v.allocated > 0 ? `${v.burnRatePercent}%` : '—'}
           </span>
         ),
@@ -914,17 +920,17 @@ export default function FinanceView({
           <span
             className={`inline-flex items-center gap-1 rounded-md px-2.5 py-0.5 text-[11px] font-bold ${
               v.status === 'FAVORABLE'
-                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
                 : v.status === 'WARNING'
-                  ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                  ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
                   : v.status === 'UNCONFIGURED'
-                    ? 'bg-slate-100 text-slate-600 border border-slate-200'
-                    : 'bg-rose-50 text-rose-800 border border-rose-200'
+                    ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700'
+                    : 'bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
             }`}
           >
-            {v.status === 'FAVORABLE' && <CheckCircle2 className="w-3 h-3 text-emerald-600" />}
-            {v.status === 'WARNING' && <AlertTriangle className="w-3 h-3 text-amber-600" />}
-            {v.status === 'DEFICIT' && <AlertTriangle className="w-3 h-3 text-rose-600" />}
+            {v.status === 'FAVORABLE' && <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />}
+            {v.status === 'WARNING' && <AlertTriangle className="w-3 h-3 text-amber-600 dark:text-amber-400" />}
+            {v.status === 'DEFICIT' && <AlertTriangle className="w-3 h-3 text-rose-600 dark:text-rose-400" />}
             {v.status === 'FAVORABLE'
               ? 'Favorable'
               : v.status === 'WARNING'
@@ -947,8 +953,8 @@ export default function FinanceView({
         colLetter: 'A',
         icon: Calendar,
         render: (p: PeriodFinancialSummary) => (
-          <span className="font-mono text-slate-900 font-bold flex items-center gap-1.5">
-            <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-800">
+          <span className="font-mono text-slate-900 dark:text-slate-100 font-bold flex items-center gap-1.5">
+            <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200">
               {p.periodCode}
             </span>
             <span>{p.labelFr}</span>
@@ -962,7 +968,7 @@ export default function FinanceView({
         icon: Wallet,
         align: 'right' as const,
         render: (p: PeriodFinancialSummary) => (
-          <span className="font-mono text-slate-600">
+          <span className="font-mono tabular-nums text-slate-600 dark:text-slate-300">
             {formatCurrency(p.totalAllocated)}
           </span>
         ),
@@ -974,7 +980,7 @@ export default function FinanceView({
         icon: Clock,
         align: 'right' as const,
         render: (p: PeriodFinancialSummary) => (
-          <span className="font-mono text-indigo-700 font-medium">
+          <span className="font-mono tabular-nums text-indigo-700 dark:text-indigo-400 font-medium">
             {formatCurrency(p.variances.find((v) => v.key === 'preventive')?.actual || 0)}
           </span>
         ),
@@ -986,7 +992,7 @@ export default function FinanceView({
         icon: Wrench,
         align: 'right' as const,
         render: (p: PeriodFinancialSummary) => (
-          <span className="font-mono text-amber-800 font-medium">
+          <span className="font-mono tabular-nums text-amber-800 dark:text-amber-400 font-medium">
             {formatCurrency(p.variances.find((v) => v.key === 'corrective')?.actual || 0)}
           </span>
         ),
@@ -998,7 +1004,7 @@ export default function FinanceView({
         icon: ExternalLink,
         align: 'right' as const,
         render: (p: PeriodFinancialSummary) => (
-          <span className="font-mono text-slate-700 font-medium">
+          <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300 font-medium">
             {formatCurrency(p.variances.find((v) => v.key === 'external')?.actual || 0)}
           </span>
         ),
@@ -1010,7 +1016,7 @@ export default function FinanceView({
         icon: Boxes,
         align: 'right' as const,
         render: (p: PeriodFinancialSummary) => (
-          <span className="font-mono text-sky-700 font-medium">
+          <span className="font-mono tabular-nums text-sky-700 dark:text-sky-400 font-medium">
             {formatCurrency(p.variances.find((v) => v.key === 'spares')?.actual || 0)}
           </span>
         ),
@@ -1022,7 +1028,7 @@ export default function FinanceView({
         icon: Receipt,
         align: 'right' as const,
         render: (p: PeriodFinancialSummary) => (
-          <span className="font-mono font-black text-slate-900">
+          <span className="font-mono tabular-nums font-black text-slate-900 dark:text-slate-100">
             {formatCurrency(p.totalActual)}
           </span>
         ),
@@ -1034,7 +1040,7 @@ export default function FinanceView({
         icon: Activity,
         align: 'right' as const,
         render: (p: PeriodFinancialSummary) => (
-          <span className="font-mono font-bold text-slate-800">
+          <span className="font-mono tabular-nums font-bold text-slate-800 dark:text-slate-200">
             {p.totalAllocated > 0 ? `${p.totalBurnRate}%` : '—'}
           </span>
         ),
@@ -1049,12 +1055,12 @@ export default function FinanceView({
           <span
             className={`rounded-md px-2 py-0.5 text-[10px] font-mono font-black ${
               p.status === 'FAVORABLE'
-                ? 'bg-emerald-100 text-emerald-800'
+                ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300'
                 : p.status === 'WARNING'
-                  ? 'bg-amber-100 text-amber-800'
+                  ? 'bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300'
                   : p.status === 'UNCONFIGURED'
-                    ? 'bg-slate-100 text-slate-500'
-                    : 'bg-rose-100 text-rose-800'
+                    ? 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                    : 'bg-rose-100 dark:bg-rose-900/40 text-rose-800 dark:text-rose-300'
             }`}
           >
             {p.status}
@@ -1067,21 +1073,24 @@ export default function FinanceView({
 
   if (!canViewFinance) {
     return (
-      <div className="max-w-xl mx-auto my-12 p-8 rounded-3xl bg-white border border-amber-200 shadow-lg text-center space-y-4">
-        <div className="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto">
+      <div
+        data-testid="finance-access-denied"
+        className="max-w-xl mx-auto my-12 p-8 rounded-3xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800/70 shadow-lg text-center space-y-4"
+      >
+        <div className="nexus-icon-box w-14 h-14 rounded-2xl text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto">
           <ShieldAlert className="w-7 h-7" />
         </div>
-        <h2 className="text-lg font-black text-slate-900">
+        <h2 className="text-lg font-black text-slate-900 dark:text-slate-100">
           Accès réservé au Pilotage Financier
         </h2>
-        <p className="text-xs text-slate-600">
+        <p className="text-xs text-slate-600 dark:text-slate-400">
           Votre profil ne dispose pas des droits requis pour consulter les budgets et coûts de maintenance.
         </p>
         {onNavigateToTab && (
           <button
             type="button"
             onClick={() => onNavigateToTab('dashboard')}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-bold cursor-pointer hover:opacity-90 transition"
           >
             <span>Retour au Tableau de Bord</span>
           </button>
@@ -1091,9 +1100,10 @@ export default function FinanceView({
   }
 
   return (
+    <>
     <AnimatedPage className="w-full space-y-5 pb-16">
       {/* 1. Clean Single-Row Floating Header Card */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-5 md:p-6 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out flex items-center justify-between gap-3 sm:gap-4 w-full relative overflow-hidden group/header">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-5 md:p-6 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out flex items-center justify-between gap-3 sm:gap-4 w-full relative overflow-hidden group/header">
         <div className="absolute -top-12 -right-12 w-48 h-48 bg-emerald-500/5 rounded-full blur-2xl pointer-events-none group-hover/header:bg-emerald-500/10 transition-colors duration-500" />
 
         <div className="flex items-center gap-3.5 min-w-0 relative z-10">
@@ -1104,17 +1114,25 @@ export default function FinanceView({
           />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-lg md:text-xl font-black tracking-tight text-slate-900">
+              <h1 className="text-lg md:text-xl font-black tracking-tight text-slate-900 dark:text-slate-100">
                 Pilotage des Coûts & Budgets Maintenance
               </h1>
-              <span className="rounded-md bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-mono font-bold text-emerald-800">
+              <span className="rounded-md bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 px-2.5 py-0.5 text-xs font-mono font-bold text-emerald-800 dark:text-emerald-300">
                 ISO 4217 / {currencyCode}
               </span>
-              <span className="rounded-md bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-[11px] font-mono font-semibold text-slate-700">
+              <span className="rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2.5 py-0.5 text-[11px] font-mono font-semibold text-slate-700 dark:text-slate-300">
                 Exercice {synthesis.fiscalYear} · Mode {synthesis.periodMode}
               </span>
+              {isSoloExpert && (
+                <span
+                  data-testid="solo-expert-badge"
+                  className="rounded-md bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800 px-2.5 py-0.5 text-[11px] font-bold text-sky-800 dark:text-sky-300"
+                >
+                  Mode Solo Expert
+                </span>
+              )}
             </div>
-            <p className="text-xs text-slate-500 font-medium mt-0.5">
+            <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">
               Contrôle budgétaire périodique, coûts opérationnels validés (Maker-Checker), valorisation PMP et TCO réel par machine.
             </p>
           </div>
@@ -1132,6 +1150,7 @@ export default function FinanceView({
               variant="circle"
               color="indigo"
               icon={Sliders}
+              data-testid="finance-edit-budget-btn"
               title="Configurer les Plafonds Budgétaires"
               ariaLabel="Plafonds Budgétaires"
               onClick={() => {
@@ -1146,8 +1165,10 @@ export default function FinanceView({
               variant="circle"
               color="emerald"
               icon={FileSpreadsheet}
+              data-testid="finance-export-excel-btn"
+              data-export-type="type_b"
               title="Exporter la synthèse financière multi-feuilles vers Excel (.xlsx) — Type B : Export externe (non réimportable)"
-              ariaLabel="Exporter Synthèse (.xlsx)"
+              ariaLabel="Exporter Synthèse (.xlsx) — Type B"
               onClick={handleExportExcel}
             />
           )}
@@ -1227,29 +1248,29 @@ export default function FinanceView({
       </GmaoKpiGrid>
 
       {/* 2B. Dedicated Elevated Financial Settings & Period Card */}
-      <div className="relative z-30 bg-white border border-slate-200 rounded-2xl p-4 md:p-5 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out space-y-4">
+      <div className="relative z-30 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 md:p-5 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out space-y-4">
         {/* Header Toolbar: Icon + Title + Badges + Reset Button */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-200/80 flex items-center justify-center text-amber-700 shadow-2xs shrink-0">
+            <div className="nexus-icon-box w-8 h-8 rounded-xl flex items-center justify-center text-amber-700 dark:text-amber-400 shrink-0">
               <SlidersHorizontal className="w-4 h-4" />
             </div>
             <div>
               <div className="flex items-center gap-2.5 flex-wrap">
-                <span className="text-xs font-black uppercase tracking-wider text-slate-800">
+                <span className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100">
                   Paramètres d&apos;Exercice & Devise de Référence
                 </span>
-                <span className="bg-amber-50 text-amber-800 px-2.5 py-0.5 rounded-lg text-[11px] font-bold border border-amber-200/70 shadow-2xs font-mono">
+                <span className="bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 px-2.5 py-0.5 rounded-lg text-[11px] font-bold border border-amber-200/70 dark:border-amber-800 shadow-2xs font-mono tabular-nums">
                   Exercice : {synthesis.fiscalYear}
                 </span>
-                <span className="bg-emerald-50 text-emerald-800 px-2.5 py-0.5 rounded-lg text-[11px] font-bold border border-emerald-200/70 shadow-2xs font-mono">
+                <span className="bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 px-2.5 py-0.5 rounded-lg text-[11px] font-bold border border-emerald-200/70 dark:border-emerald-800 shadow-2xs font-mono">
                   Devise : {currencyCode}
                 </span>
-                <span className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded-lg text-[11px] font-bold border border-slate-200 font-mono">
+                <span className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-2 py-0.5 rounded-lg text-[11px] font-bold border border-slate-200 dark:border-slate-700 font-mono tabular-nums">
                   {synthesis.machinesValuedCount} / {synthesis.machinesTCO.length} machines évaluées
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400 font-medium">
+              <p className="text-[11px] text-slate-400 dark:text-slate-500 font-medium">
                 Sélection de l&apos;exercice fiscal budgétaire, conversion dynamique de devise (ISO 4217) et seuils d&apos;alerte
               </p>
             </div>
@@ -1257,12 +1278,12 @@ export default function FinanceView({
 
           <div className="flex items-center gap-2.5 flex-wrap shrink-0">
             {/* Live Burn Rate Badge */}
-            <div className="flex items-center gap-2 text-xs font-mono bg-slate-50 px-3 py-1 rounded-xl border border-slate-200">
-              <span className="text-slate-600 font-medium">Consommation Globale :</span>
-              <strong className="text-slate-900 font-black">
+            <div className="flex items-center gap-2 text-xs font-mono tabular-nums bg-slate-50 dark:bg-slate-800 px-3 py-1 rounded-xl border border-slate-200 dark:border-slate-700">
+              <span className="text-slate-600 dark:text-slate-400 font-medium">Consommation Globale :</span>
+              <strong className="text-slate-900 dark:text-slate-100 font-black">
                 {formatCurrency(synthesis.totalActual)}
               </strong>
-              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300">
                 {synthesis.totalAllocated > 0 ? `${synthesis.totalBurnRate}%` : 'Non alloué'}
               </span>
             </div>
@@ -1275,7 +1296,8 @@ export default function FinanceView({
                   setCurrency('MAD');
                   setBudget(DataGateway.getFinancialBudget(new Date().getFullYear()));
                 }}
-                className="w-8 h-8 rounded-full border border-rose-200/80 bg-rose-50 hover:bg-rose-100 text-rose-700 transition flex items-center justify-center cursor-pointer shadow-2xs active:scale-95 animate-in fade-in shrink-0"
+                aria-label="Rétablir la devise MAD et l'exercice en cours"
+                className="w-8 h-8 rounded-full border border-rose-200/80 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 transition flex items-center justify-center cursor-pointer shadow-2xs active:scale-95 animate-in fade-in shrink-0"
                 title="Rétablir la devise MAD et l'exercice en cours"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -1289,15 +1311,15 @@ export default function FinanceView({
           {/* 1. Fiscal Year Selector */}
           <div className="md:col-span-5">
             <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-800">
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                 Exercice Fiscal Budgétaire
               </label>
-              <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 text-slate-700 border border-slate-200 shadow-2xs font-mono">
+              <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 shadow-2xs font-mono">
                 Année Fiscale
               </span>
             </div>
-            <div className="flex items-center gap-2 h-10 px-3 bg-slate-50 rounded-xl border border-slate-200">
-              <Calendar className="w-4 h-4 text-emerald-600 shrink-0" />
+            <div className="flex items-center gap-2 h-10 px-3 bg-slate-50 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
+              <Calendar className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <select
                 value={budget.fiscalYear}
                 onChange={(e) => {
@@ -1305,7 +1327,7 @@ export default function FinanceView({
                   setBudget(DataGateway.getFinancialBudget(nextYr));
                 }}
                 aria-label="Exercice fiscal"
-                className="w-full bg-transparent text-xs font-mono font-bold text-slate-900 focus:outline-none cursor-pointer"
+                className="w-full bg-transparent text-xs font-mono font-bold text-slate-900 dark:text-slate-100 focus:outline-none cursor-pointer"
               >
                 {[...availableFiscalYears].map((yr) => (
                   <option key={yr} value={yr}>
@@ -1319,51 +1341,54 @@ export default function FinanceView({
           {/* 2. Quick Currency Selector (ISO 4217) */}
           <div className="md:col-span-7">
             <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-800">
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                 Devise d&apos;Affichage &amp; Taux de Change (ISO 4217)
               </label>
-              <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 text-slate-700 border border-slate-200 shadow-2xs font-mono">
+              <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 shadow-2xs font-mono">
                 MAD • EUR • USD
               </span>
             </div>
             <div
-              className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200/80 h-10"
+              className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 h-10"
               role="group"
               aria-label="Sélecteur de devise"
             >
-              <span className="px-2 font-bold text-slate-600 flex items-center gap-1 text-xs shrink-0">
-                <Coins className="w-3.5 h-3.5 text-emerald-600" />
+              <span className="px-2 font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1 text-xs shrink-0">
+                <Coins className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 <span>Devise :</span>
               </span>
               <button
                 type="button"
+                aria-pressed={currencyCode === 'MAD'}
                 onClick={() => setCurrency('MAD')}
                 className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-extrabold transition cursor-pointer ${
                   currencyCode === 'MAD'
-                    ? 'bg-white text-emerald-900 shadow-2xs border border-slate-200/60 font-black'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white dark:bg-slate-900 text-emerald-900 dark:text-emerald-400 shadow-2xs border border-slate-200/60 dark:border-slate-700 font-black'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 MAD (Dirham DH)
               </button>
               <button
                 type="button"
+                aria-pressed={currencyCode === 'EUR'}
                 onClick={() => setCurrency('EUR')}
                 className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-extrabold transition cursor-pointer ${
                   currencyCode === 'EUR'
-                    ? 'bg-white text-emerald-900 shadow-2xs border border-slate-200/60 font-black'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white dark:bg-slate-900 text-emerald-900 dark:text-emerald-400 shadow-2xs border border-slate-200/60 dark:border-slate-700 font-black'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 EUR (€ Euro)
               </button>
               <button
                 type="button"
+                aria-pressed={currencyCode === 'USD'}
                 onClick={() => setCurrency('USD')}
                 className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-extrabold transition cursor-pointer ${
                   currencyCode === 'USD'
-                    ? 'bg-white text-emerald-900 shadow-2xs border border-slate-200/60 font-black'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white dark:bg-slate-900 text-emerald-900 dark:text-emerald-400 shadow-2xs border border-slate-200/60 dark:border-slate-700 font-black'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 USD ($ Dollar)
@@ -1374,20 +1399,26 @@ export default function FinanceView({
       </div>
 
       {/* 3. Framed Segmented Navigation Tabs */}
-      <div className="bg-slate-200/80 p-1.5 rounded-2xl border border-slate-300/80 shadow-inner flex flex-wrap gap-1.5">
+      <div
+        role="tablist"
+        aria-label="Sections du pilotage financier"
+        className="bg-slate-200/80 dark:bg-slate-900/90 p-1.5 rounded-2xl border border-slate-300/80 dark:border-slate-800 shadow-inner flex flex-wrap gap-1.5"
+      >
         <button
           type="button"
+          role="tab"
+          aria-selected={activeTab === 'budgets'}
           onClick={() => setActiveTab('budgets')}
           className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-extrabold transition-all cursor-pointer ${
             activeTab === 'budgets'
-              ? 'bg-white text-emerald-900 shadow-[0_6px_16px_-3px_rgba(0,0,0,0.12)] border border-slate-200/80 -translate-y-0.5'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+              ? 'bg-white dark:bg-slate-800 text-emerald-900 dark:text-emerald-400 shadow-[0_6px_16px_-3px_rgba(0,0,0,0.12)] border border-slate-200/80 dark:border-slate-700 -translate-y-0.5'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/50 dark:hover:bg-slate-800/50'
           }`}
         >
-          <Receipt className={`w-4 h-4 ${activeTab === 'budgets' ? 'text-emerald-600' : 'text-slate-500'}`} />
+          <Receipt className={`w-4 h-4 ${activeTab === 'budgets' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}`} />
           <span>Budgets & Suivi Périodique</span>
           {synthesis.budgetAlerts.length > 0 && (
-            <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-black text-white">
+            <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-black text-white tabular-nums">
               {synthesis.budgetAlerts.length}
             </span>
           )}
@@ -1395,69 +1426,79 @@ export default function FinanceView({
 
         <button
           type="button"
+          role="tab"
+          aria-selected={activeTab === 'tco_assets'}
           onClick={() => setActiveTab('tco_assets')}
           className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-extrabold transition-all cursor-pointer ${
             activeTab === 'tco_assets'
-              ? 'bg-white text-emerald-900 shadow-[0_6px_16px_-3px_rgba(0,0,0,0.12)] border border-slate-200/80 -translate-y-0.5'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+              ? 'bg-white dark:bg-slate-800 text-emerald-900 dark:text-emerald-400 shadow-[0_6px_16px_-3px_rgba(0,0,0,0.12)] border border-slate-200/80 dark:border-slate-700 -translate-y-0.5'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/50 dark:hover:bg-slate-800/50'
           }`}
         >
-          <Layers className={`w-4 h-4 ${activeTab === 'tco_assets' ? 'text-emerald-600' : 'text-slate-500'}`} />
+          <Layers className={`w-4 h-4 ${activeTab === 'tco_assets' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}`} />
           <span>TCO & Coûts par Machine</span>
-          <span className="px-1.5 py-0.2 rounded bg-slate-100 text-[10px] font-mono text-slate-700 border border-slate-200">
+          <span className="px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-900 text-[10px] font-mono tabular-nums text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
             {synthesis.machinesTCO.length}
           </span>
         </button>
 
         <button
           type="button"
+          role="tab"
+          aria-selected={activeTab === 'inventory_procurement'}
           onClick={() => setActiveTab('inventory_procurement')}
           className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-extrabold transition-all cursor-pointer ${
             activeTab === 'inventory_procurement'
-              ? 'bg-white text-emerald-900 shadow-[0_6px_16px_-3px_rgba(0,0,0,0.12)] border border-slate-200/80 -translate-y-0.5'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+              ? 'bg-white dark:bg-slate-800 text-emerald-900 dark:text-emerald-400 shadow-[0_6px_16px_-3px_rgba(0,0,0,0.12)] border border-slate-200/80 dark:border-slate-700 -translate-y-0.5'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/50 dark:hover:bg-slate-800/50'
           }`}
         >
-          <ArrowRightLeft className={`w-4 h-4 ${activeTab === 'inventory_procurement' ? 'text-emerald-600' : 'text-slate-500'}`} />
+          <ArrowRightLeft className={`w-4 h-4 ${activeTab === 'inventory_procurement' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}`} />
           <span>Valorisation PDR & Multi-Devises</span>
         </button>
 
         <button
           type="button"
+          role="tab"
+          aria-selected={activeTab === 'labor_subcontracting'}
           onClick={() => setActiveTab('labor_subcontracting')}
           className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-extrabold transition-all cursor-pointer ${
             activeTab === 'labor_subcontracting'
-              ? 'bg-white text-emerald-900 shadow-[0_6px_16px_-3px_rgba(0,0,0,0.12)] border border-slate-200/80 -translate-y-0.5'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+              ? 'bg-white dark:bg-slate-800 text-emerald-900 dark:text-emerald-400 shadow-[0_6px_16px_-3px_rgba(0,0,0,0.12)] border border-slate-200/80 dark:border-slate-700 -translate-y-0.5'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/50 dark:hover:bg-slate-800/50'
           }`}
         >
-          <Clock className={`w-4 h-4 ${activeTab === 'labor_subcontracting' ? 'text-emerald-600' : 'text-slate-500'}`} />
+          <Clock className={`w-4 h-4 ${activeTab === 'labor_subcontracting' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}`} />
           <span>Main d'Œuvre & Sous-traitance</span>
         </button>
 
         <button
           type="button"
+          role="tab"
+          aria-selected={activeTab === 'downtime_roi'}
           onClick={() => setActiveTab('downtime_roi')}
           className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-extrabold transition-all cursor-pointer ${
             activeTab === 'downtime_roi'
-              ? 'bg-white text-emerald-900 shadow-[0_6px_16px_-3px_rgba(0,0,0,0.12)] border border-slate-200/80 -translate-y-0.5'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+              ? 'bg-white dark:bg-slate-800 text-emerald-900 dark:text-emerald-400 shadow-[0_6px_16px_-3px_rgba(0,0,0,0.12)] border border-slate-200/80 dark:border-slate-700 -translate-y-0.5'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/50 dark:hover:bg-slate-800/50'
           }`}
         >
-          <Calculator className={`w-4 h-4 ${activeTab === 'downtime_roi' ? 'text-emerald-600' : 'text-slate-500'}`} />
+          <Calculator className={`w-4 h-4 ${activeTab === 'downtime_roi' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}`} />
           <span>Pertes d'Arrêt & Coûts par Zone</span>
         </button>
 
         <button
           type="button"
+          role="tab"
+          aria-selected={activeTab === 'currency_matrix'}
           onClick={() => setActiveTab('currency_matrix')}
           className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-extrabold transition-all cursor-pointer ${
             activeTab === 'currency_matrix'
-              ? 'bg-white text-emerald-900 shadow-[0_6px_16px_-3px_rgba(0,0,0,0.12)] border border-slate-200/80 -translate-y-0.5'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+              ? 'bg-white dark:bg-slate-800 text-emerald-900 dark:text-emerald-400 shadow-[0_6px_16px_-3px_rgba(0,0,0,0.12)] border border-slate-200/80 dark:border-slate-700 -translate-y-0.5'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/50 dark:hover:bg-slate-800/50'
           }`}
         >
-          <Sliders className={`w-4 h-4 ${activeTab === 'currency_matrix' ? 'text-emerald-600' : 'text-slate-500'}`} />
+          <Sliders className={`w-4 h-4 ${activeTab === 'currency_matrix' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}`} />
           <span>Taux de Change & Paramètres</span>
         </button>
       </div>
@@ -1498,23 +1539,23 @@ export default function FinanceView({
       {activeTab === 'tco_assets' && (
         <div className="space-y-4">
           {/* Elevated Excel Filter Card for TCO */}
-          <div className="relative z-30 bg-white border border-slate-200 rounded-2xl p-4 md:p-5 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out space-y-4">
+          <div className="relative z-30 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 md:p-5 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out space-y-4">
             {/* Header Toolbar: Icon + Title + Count Badge + Status Pills + Reset Knob */}
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-200/80 flex items-center justify-center text-emerald-700 shadow-2xs shrink-0">
+                <div className="nexus-icon-box w-8 h-8 rounded-xl flex items-center justify-center text-emerald-700 dark:text-emerald-400 shrink-0">
                   <SlidersHorizontal className="w-4 h-4" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2.5 flex-wrap">
-                    <span className="text-xs font-black uppercase tracking-wider text-slate-800">
+                    <span className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100">
                       Filtres &amp; Analyse TCO par Machine
                     </span>
-                    <span className="bg-emerald-50 text-emerald-800 px-2.5 py-0.5 rounded-lg text-[11px] font-bold border border-emerald-200/70 shadow-2xs font-mono">
+                    <span className="bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 px-2.5 py-0.5 rounded-lg text-[11px] font-bold border border-emerald-200/70 dark:border-emerald-800 shadow-2xs font-mono tabular-nums">
                       {filteredTcoMachines.length} / {synthesis.machinesTCO.length}
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-400 font-medium">
+                  <p className="text-[11px] text-slate-400 dark:text-slate-500 font-medium">
                     Dépenses réelles ventilées sans hypothèses synthétiques · Surveillance des seuils BER
                   </p>
                 </div>
@@ -1522,21 +1563,26 @@ export default function FinanceView({
 
               <div className="flex items-center gap-2 flex-wrap">
                 {/* BER Status Filter Pills */}
-                <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200/70">
+                <div
+                  role="group"
+                  aria-label="Filtrer par statut BER"
+                  className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700"
+                >
                   {TCO_FILTER_PILLS.map((pill) => {
                     const isSelected = tcoStatusFilter === pill.id;
                     return (
                       <button
                         key={pill.id}
                         type="button"
+                        aria-pressed={isSelected}
                         onClick={() => {
                           setTcoStatusFilter(pill.id);
                           setTcoPage(1);
                         }}
                         className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
                           isSelected
-                            ? 'bg-white text-emerald-950 shadow-2xs border border-slate-200/60'
-                            : 'text-slate-600 hover:text-slate-900'
+                            ? 'bg-white dark:bg-slate-900 text-emerald-950 dark:text-emerald-400 shadow-2xs border border-slate-200/60 dark:border-slate-700'
+                            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                         }`}
                       >
                         <span>{pill.label}</span>
@@ -1549,6 +1595,7 @@ export default function FinanceView({
                 {(tcoSearch || tcoStatusFilter !== 'ALL' || tcoSortKey !== 'coutMaintenanceCumule' || tcoSortDir !== 'desc') && (
                   <button
                     type="button"
+                    aria-label="Réinitialiser tous les filtres TCO"
                     onClick={() => {
                       setTcoSearch('');
                       setTcoStatusFilter('ALL');
@@ -1557,7 +1604,7 @@ export default function FinanceView({
                       setTcoPage(1);
                     }}
                     title="Réinitialiser tous les filtres TCO"
-                    className="w-8 h-8 rounded-full border border-rose-200/80 bg-rose-50 hover:bg-rose-100 text-rose-700 transition flex items-center justify-center cursor-pointer shadow-2xs active:scale-95 animate-in fade-in shrink-0"
+                    className="w-8 h-8 rounded-full border border-rose-200/80 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 transition flex items-center justify-center cursor-pointer shadow-2xs active:scale-95 animate-in fade-in shrink-0"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                   </button>
@@ -1569,35 +1616,37 @@ export default function FinanceView({
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
               <div className="md:col-span-7">
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-800">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                     Recherche Machine ou Zone
                   </label>
-                  <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 text-slate-700 border border-slate-200 shadow-2xs font-mono">
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 shadow-2xs font-mono">
                     Col. A
                   </span>
                 </div>
                 <div className="relative flex items-center">
-                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-md bg-amber-100 border border-amber-300/80 flex items-center justify-center text-amber-700 shadow-2xs pointer-events-none z-10">
+                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-md bg-amber-100 dark:bg-amber-900/40 border border-amber-300/80 dark:border-amber-700 flex items-center justify-center text-amber-700 dark:text-amber-300 shadow-2xs pointer-events-none z-10">
                     <Search className="w-3 h-3" />
                   </span>
                   <input
                     type="text"
+                    aria-label="Rechercher une machine ou zone TCO"
                     placeholder="Rechercher par code machine, nom ou zone géographique..."
                     value={tcoSearch}
                     onChange={(e) => {
                       setTcoSearch(e.target.value);
                       setTcoPage(1);
                     }}
-                    className="w-full h-10 pl-10 pr-10 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 focus:outline-none transition-all shadow-2xs"
+                    className="w-full h-10 pl-10 pr-10 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:bg-white dark:focus:bg-slate-900 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 focus:outline-none transition-all shadow-2xs"
                   />
                   {tcoSearch && (
                     <button
                       type="button"
+                      aria-label="Effacer la recherche TCO"
                       onClick={() => {
                         setTcoSearch('');
                         setTcoPage(1);
                       }}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 rounded-full hover:bg-slate-200/60 transition"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5 rounded-full hover:bg-slate-200/60 dark:hover:bg-slate-700 transition cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -1607,14 +1656,14 @@ export default function FinanceView({
 
               <div className="md:col-span-5">
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-800">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                     Critère de Tri Financier
                   </label>
-                  <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 text-slate-700 border border-slate-200 shadow-2xs font-mono">
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 shadow-2xs font-mono">
                     {tcoSortDir === 'asc' ? 'Croissant ▲' : 'Décroissant ▼'}
                   </span>
                 </div>
-                <div className="flex items-center gap-1.5 h-10 p-1 bg-slate-100 rounded-xl border border-slate-200">
+                <div className="flex items-center gap-1.5 h-10 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
                   <select
                     value={tcoSortKey}
                     onChange={(e) => {
@@ -1622,7 +1671,7 @@ export default function FinanceView({
                       setTcoPage(1);
                     }}
                     aria-label="Trier le tableau TCO"
-                    className="w-full bg-white px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-800 border border-slate-200 focus:outline-none cursor-pointer"
+                    className="w-full bg-white dark:bg-slate-900 px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 focus:outline-none cursor-pointer"
                   >
                     <option value="coutMaintenanceCumule">Coût Maint. Cumulé (Col. G)</option>
                     <option value="berIndexPercent">Indice BER (%) (Col. H)</option>
@@ -1634,14 +1683,15 @@ export default function FinanceView({
                   </select>
                   <button
                     type="button"
+                    aria-label={tcoSortDir === 'asc' ? 'Inverser en tri décroissant' : 'Inverser en tri croissant'}
                     onClick={() => setTcoSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
-                    className="w-8 h-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0 shadow-2xs"
+                    className="w-8 h-8 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer shrink-0 shadow-2xs"
                     title={tcoSortDir === 'asc' ? 'Tri croissant' : 'Tri décroissant'}
                   >
                     {tcoSortDir === 'asc' ? (
-                      <ArrowUp className="w-3.5 h-3.5 text-emerald-700" />
+                      <ArrowUp className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                     ) : (
-                      <ArrowDown className="w-3.5 h-3.5 text-emerald-700" />
+                      <ArrowDown className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                     )}
                   </button>
                 </div>
@@ -1683,18 +1733,18 @@ export default function FinanceView({
       {activeTab === 'inventory_procurement' && (
         <div className="space-y-5">
           {/* Multi-Currency PO Calculator / Converter */}
-          <div className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-[0_10px_28px_-6px_rgba(0,0,0,0.08)]">
+          <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-[0_10px_28px_-6px_rgba(0,0,0,0.08)]">
             <div className="h-1 w-full bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500" />
             <div className="p-6">
               <div className="flex items-center gap-2.5 mb-4">
-                <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700">
+                <div className="nexus-icon-box w-9 h-9 rounded-xl flex items-center justify-center text-emerald-700 dark:text-emerald-400 shrink-0">
                   <Calculator className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-black text-slate-900">
+                  <h3 className="text-sm font-black text-slate-900 dark:text-slate-100">
                     Simulateur de Commande Fournisseur Multi-Devises (EUR / USD → {currencyCode})
                   </h3>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
                     Conversion selon le cours historique ou appliqué, avec calcul de TVA ({budget.defaultVatRate}%).
                   </p>
                 </div>
@@ -1702,11 +1752,12 @@ export default function FinanceView({
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Devise Fournisseur</label>
+                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Devise Fournisseur</label>
                   <select
+                    aria-label="Devise fournisseur du simulateur"
                     value={simCurrency}
                     onChange={(e) => setSimCurrency(e.target.value as 'EUR' | 'USD')}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 p-2 text-xs font-bold text-slate-900 focus:outline-hidden"
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-2 text-xs font-bold text-slate-900 dark:text-slate-100 focus:border-emerald-500 focus:outline-none"
                   >
                     <option value="EUR">Euro (€ - EUR)</option>
                     <option value="USD">Dollar ($ - USD)</option>
@@ -1714,39 +1765,42 @@ export default function FinanceView({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Prix Unitaire Devise</label>
+                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Prix Unitaire Devise</label>
                   <input
                     type="number"
+                    aria-label="Prix unitaire en devise étrangère"
                     min="0"
                     step="0.01"
                     value={simForeignPrice}
                     onChange={(e) => setSimForeignPrice(Math.max(0, Number(e.target.value) || 0))}
-                    className="w-full rounded-xl border border-slate-200 bg-white p-2 text-xs font-mono font-bold text-slate-900 focus:outline-hidden"
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-2 text-xs font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100 focus:border-emerald-500 focus:outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Quantité</label>
+                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Quantité</label>
                   <input
                     type="number"
+                    aria-label="Quantité commandée"
                     min="1"
                     value={simQuantity}
                     onChange={(e) => setSimQuantity(Math.max(1, Number(e.target.value) || 1))}
-                    className="w-full rounded-xl border border-slate-200 bg-white p-2 text-xs font-mono font-bold text-slate-900 focus:outline-hidden"
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-2 text-xs font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100 focus:border-emerald-500 focus:outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
                     Taux de Change (1 {simCurrency} = X MAD)
                   </label>
                   <input
                     type="number"
+                    aria-label="Taux de change appliqué"
                     min="0.001"
                     step="0.001"
                     value={simCustomRate}
                     onChange={(e) => setSimCustomRate(Math.max(0.001, Number(e.target.value) || 1))}
-                    className="w-full rounded-xl border border-slate-200 bg-white p-2 text-xs font-mono font-bold text-slate-900 focus:outline-hidden"
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-2 text-xs font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100 focus:border-emerald-500 focus:outline-none"
                   />
                 </div>
 
@@ -1761,14 +1815,14 @@ export default function FinanceView({
                     applyExchangeRateConversion: false,
                   };
                   return (
-                    <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 flex flex-col justify-center">
-                      <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider">
+                    <div className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/60 dark:bg-emerald-950/30 p-3 flex flex-col justify-center">
+                      <span className="text-[10px] font-bold text-emerald-800 dark:text-emerald-300 uppercase tracking-wider">
                         Total Converti TTC ({currencyCode})
                       </span>
-                      <span className="text-base font-black text-emerald-900 font-mono mt-0.5">
+                      <span className="text-base font-black text-emerald-900 dark:text-emerald-200 font-mono tabular-nums mt-0.5">
                         {formatCurrency(simBaseTTC)}
                       </span>
-                      <span className="text-[10px] text-emerald-700">
+                      <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-mono tabular-nums">
                         HT: {formatCurrency(simBaseHT)}
                         {currencyCode !== 'MAD'
                           ? ` · Base: ${formatCurrencyStatic(simBaseTTC, { config: madDisplayConfig, decimals: 2 })}`
@@ -1782,22 +1836,22 @@ export default function FinanceView({
           </div>
 
           {/* Elevated Filter Bar for PMP Stock Table */}
-          <div className="relative z-30 bg-white border border-slate-200 rounded-2xl p-4 md:p-5 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out space-y-4">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+          <div className="relative z-30 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 md:p-5 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out space-y-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-xl bg-blue-500/10 border border-blue-200/80 flex items-center justify-center text-blue-700 shadow-2xs shrink-0">
+                <div className="nexus-icon-box w-8 h-8 rounded-xl flex items-center justify-center text-blue-700 dark:text-blue-400 shrink-0">
                   <SlidersHorizontal className="w-4 h-4" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2.5 flex-wrap">
-                    <span className="text-xs font-black uppercase tracking-wider text-slate-800">
+                    <span className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100">
                       Filtres &amp; Valorisation PMP du Stock
                     </span>
-                    <span className="bg-blue-50 text-blue-800 px-2.5 py-0.5 rounded-lg text-[11px] font-bold border border-blue-200/70 shadow-2xs font-mono">
+                    <span className="bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-300 px-2.5 py-0.5 rounded-lg text-[11px] font-bold border border-blue-200/70 dark:border-blue-800 shadow-2xs font-mono tabular-nums">
                       {topValuedStock.length} / {activeStockItems.length}
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-400 font-medium">
+                  <p className="text-[11px] text-slate-400 dark:text-slate-500 font-medium">
                     Articles valorisés selon le cours d'achat réel unitaire enregistré en magasin
                   </p>
                 </div>
@@ -1807,6 +1861,7 @@ export default function FinanceView({
                 {(stockSearch || pmpSortKey !== 'totalHT' || pmpSortDir !== 'desc') && (
                   <button
                     type="button"
+                    aria-label="Réinitialiser les filtres stock PMP"
                     onClick={() => {
                       setStockSearch('');
                       setPmpSortKey('totalHT');
@@ -1814,7 +1869,7 @@ export default function FinanceView({
                       setPmpPage(1);
                     }}
                     title="Réinitialiser les filtres stock PMP"
-                    className="w-8 h-8 rounded-full border border-rose-200/80 bg-rose-50 hover:bg-rose-100 text-rose-700 transition flex items-center justify-center cursor-pointer shadow-2xs active:scale-95 animate-in fade-in shrink-0"
+                    className="w-8 h-8 rounded-full border border-rose-200/80 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 transition flex items-center justify-center cursor-pointer shadow-2xs active:scale-95 animate-in fade-in shrink-0"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                   </button>
@@ -1825,35 +1880,37 @@ export default function FinanceView({
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
               <div className="md:col-span-7">
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-800">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                     Recherche Article ou Référence
                   </label>
-                  <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 text-slate-700 border border-slate-200 shadow-2xs font-mono">
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 shadow-2xs font-mono">
                     Col. A+B
                   </span>
                 </div>
                 <div className="relative flex items-center">
-                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-md bg-amber-100 border border-amber-300/80 flex items-center justify-center text-amber-700 shadow-2xs pointer-events-none z-10">
+                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-md bg-amber-100 dark:bg-amber-900/40 border border-amber-300/80 dark:border-amber-700 flex items-center justify-center text-amber-700 dark:text-amber-300 shadow-2xs pointer-events-none z-10">
                     <Search className="w-3 h-3" />
                   </span>
                   <input
                     type="text"
+                    aria-label="Rechercher un article stock PMP"
                     placeholder="Rechercher par référence, désignation..."
                     value={stockSearch}
                     onChange={(e) => {
                       setStockSearch(e.target.value);
                       setPmpPage(1);
                     }}
-                    className="w-full h-10 pl-10 pr-10 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none transition-all shadow-2xs"
+                    className="w-full h-10 pl-10 pr-10 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:bg-white dark:focus:bg-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none transition-all shadow-2xs"
                   />
                   {stockSearch && (
                     <button
                       type="button"
+                      aria-label="Effacer la recherche PMP"
                       onClick={() => {
                         setStockSearch('');
                         setPmpPage(1);
                       }}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 rounded-full hover:bg-slate-200/60 transition"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5 rounded-full hover:bg-slate-200/60 dark:hover:bg-slate-700 transition cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -1863,14 +1920,14 @@ export default function FinanceView({
 
               <div className="md:col-span-5">
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-800">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                     Critère de Tri de Valorisation
                   </label>
-                  <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 text-slate-700 border border-slate-200 shadow-2xs font-mono">
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 shadow-2xs font-mono">
                     {pmpSortDir === 'asc' ? 'Croissant ▲' : 'Décroissant ▼'}
                   </span>
                 </div>
-                <div className="flex items-center gap-1.5 h-10 p-1 bg-slate-100 rounded-xl border border-slate-200">
+                <div className="flex items-center gap-1.5 h-10 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
                   <select
                     value={pmpSortKey}
                     onChange={(e) => {
@@ -1878,7 +1935,7 @@ export default function FinanceView({
                       setPmpPage(1);
                     }}
                     aria-label="Trier la valorisation stock PMP"
-                    className="w-full bg-white px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-800 border border-slate-200 focus:outline-none cursor-pointer"
+                    className="w-full bg-white dark:bg-slate-900 px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 focus:outline-none cursor-pointer"
                   >
                     <option value="totalHT">Valeur Stock HT (Col. F)</option>
                     <option value="pmp">PMP Unitaire (Col. E)</option>
@@ -1887,14 +1944,15 @@ export default function FinanceView({
                   </select>
                   <button
                     type="button"
+                    aria-label={pmpSortDir === 'asc' ? 'Inverser en tri décroissant PMP' : 'Inverser en tri croissant PMP'}
                     onClick={() => setPmpSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
-                    className="w-8 h-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0 shadow-2xs"
+                    className="w-8 h-8 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer shrink-0 shadow-2xs"
                     title={pmpSortDir === 'asc' ? 'Tri croissant' : 'Tri décroissant'}
                   >
                     {pmpSortDir === 'asc' ? (
-                      <ArrowUp className="w-3.5 h-3.5 text-blue-700" />
+                      <ArrowUp className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />
                     ) : (
-                      <ArrowDown className="w-3.5 h-3.5 text-blue-700" />
+                      <ArrowDown className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />
                     )}
                   </button>
                 </div>
@@ -1972,7 +2030,9 @@ export default function FinanceView({
         />
       )}
 
-      {/* 10. Edit Budget Allocations & Periodicity Modal (Strictly guarded by canManage) */}
+      </AnimatedPage>
+
+      {/* 10. Edit Budget Allocations & Periodicity Modal (Mounted outside AnimatedPage to preserve fixed positioning) */}
       <FinanceBudgetEditModal
         open={isEditingBudget}
         canManage={canManage}
@@ -1984,12 +2044,12 @@ export default function FinanceView({
         onSave={saveBudget}
       />
 
-      {/* Formulas Modal */}
+      {/* Formulas Modal (Mounted outside AnimatedPage to preserve fixed positioning) */}
       <FinanceFormulasModal
         open={showFormulasModal}
         onClose={() => setShowFormulasModal(false)}
         formulas={financeFormulas}
       />
-    </AnimatedPage>
+    </>
   );
 }
