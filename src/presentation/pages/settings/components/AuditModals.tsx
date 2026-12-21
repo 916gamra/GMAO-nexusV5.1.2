@@ -1,9 +1,10 @@
-import React, { useEffect } from 'react';
+import React, { useId, useRef } from 'react';
 import { MapPin, Users, Package, Link2, Layers, X } from 'lucide-react';
 import { StockCalculationService } from '../../../../domain/pdr/services/StockCalculationService';
 import { filterActiveMachines } from '../../../../utils/activeMachines';
 import type { IMachine } from '../../../../types/domain';
 import Action3DButton from '../../../components/common/Action3DButton';
+import { useModalDialogA11y } from '../../../hooks/useModalDialogA11y';
 import { SETTINGS_BUTTON_STYLES, SETTINGS_INPUT_CLASS } from './settingsUi';
 
 export interface AuditZoneFormState {
@@ -146,36 +147,38 @@ export function AuditZoneModal({
   setZones,
   showToast,
 }: AuditZoneModalProps) {
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose?.();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  const fieldId = useId();
+
+  useModalDialogA11y({ open: isOpen, onClose, dialogRef });
 
   if (!isOpen) return null;
 
   return (
     <div
-      className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center z-50 p-4"
+      className="fixed inset-0 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs flex items-center justify-center z-50 p-4"
       onClick={onClose}
-      role="dialog"
-      aria-modal="true"
     >
       <div
-        className="bg-white rounded-2xl border border-slate-200/90 shadow-2xl max-w-md w-full p-6 space-y-4"
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-700 shadow-2xl max-w-md w-full p-6 space-y-4 focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
-          <div className="flex items-center gap-3">
-            <MapPin className="w-5 h-5 text-sky-700 shrink-0" />
-            <div>
-              <h3 className="text-sm font-extrabold text-slate-900">
+        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3.5">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="nexus-icon-box w-9 h-9 rounded-xl flex items-center justify-center shrink-0">
+              <MapPin className="w-4 h-4 text-sky-700 dark:text-sky-400" />
+            </div>
+            <div className="min-w-0">
+              <h3 id={titleId} className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
                 Fiche d&apos;enregistrement de Zone
               </h3>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 Inscription au Référentiel des Emplacements Usine
               </p>
             </div>
@@ -192,10 +195,11 @@ export function AuditZoneModal({
         </div>
         <div className="space-y-3">
           <div>
-            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+            <label htmlFor={fieldId} className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
               Nom de la Zone / Atelier
             </label>
             <input
+              id={fieldId}
               type="text"
               value={auditZoneForm.libelle}
               onChange={(e) =>
@@ -207,7 +211,7 @@ export function AuditZoneModal({
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-3">
+        <div className="flex items-center justify-end gap-2 border-t border-slate-100 dark:border-slate-800 pt-3">
           <button
             type="button"
             onClick={onClose}
@@ -258,36 +262,38 @@ export function AuditUserModal({
   setOperations,
   showToast,
 }: AuditUserModalProps) {
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose?.();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  const idPrefix = useId();
+
+  useModalDialogA11y({ open: isOpen, onClose, dialogRef });
 
   if (!isOpen) return null;
 
   return (
     <div
-      className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center z-50 p-4"
+      className="fixed inset-0 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs flex items-center justify-center z-50 p-4"
       onClick={onClose}
-      role="dialog"
-      aria-modal="true"
     >
       <div
-        className="bg-white rounded-2xl border border-slate-200/90 shadow-2xl max-w-md w-full p-6 space-y-4"
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-700 shadow-2xl max-w-md w-full p-6 space-y-4 focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
-          <div className="flex items-center gap-3">
-            <Users className="w-5 h-5 text-sky-700 shrink-0" />
-            <div>
-              <h3 className="text-sm font-extrabold text-slate-900">
+        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3.5">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="nexus-icon-box w-9 h-9 rounded-xl flex items-center justify-center shrink-0">
+              <Users className="w-4 h-4 text-sky-700 dark:text-sky-400" />
+            </div>
+            <div className="min-w-0">
+              <h3 id={titleId} className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
                 Fiche d&apos;enregistrement d&apos;utilisateur
               </h3>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 Audit GMAO &amp; Sécurisation des Identifiants
               </p>
             </div>
@@ -303,31 +309,32 @@ export function AuditUserModal({
           />
         </div>
 
-        <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200 space-y-1.5">
+        <div className="p-3.5 bg-slate-50 dark:bg-slate-800/70 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-1.5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-600">
+            <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
               ID Sécurisé généré :
             </span>
-            <span className="font-mono font-extrabold text-xs bg-white text-sky-900 border border-slate-300 px-2.5 py-0.5 rounded-full">
+            <span className="font-mono font-extrabold text-xs bg-white dark:bg-slate-900 text-sky-900 dark:text-sky-300 border border-slate-300 dark:border-slate-600 px-2.5 py-0.5 rounded-full">
               {getNextUserId(auditUserForm.type)}
             </span>
           </div>
-          <p className="text-[10px] text-slate-500 leading-tight">
+          <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-tight">
             L&apos;ID est unique et séquentiel. Il garantit la traçabilité intégrale des mouvements d&apos;ateliers même si le nom est corrigé ultérieurement.
           </p>
         </div>
 
         <div className="space-y-3">
           <div>
-            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+            <label htmlFor={`${idPrefix}-type`} className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
               Profil / Type d&apos;utilisateur
             </label>
             <select
+              id={`${idPrefix}-type`}
               value={auditUserForm.type}
               onChange={(e) =>
                 setAuditUserForm((prev) => ({ ...prev, type: e.target.value }))
               }
-              className={`${SETTINGS_INPUT_CLASS} bg-white`}
+              className={`${SETTINGS_INPUT_CLASS} bg-white dark:bg-slate-800`}
             >
               <option value="TECHNICIEN">Technicien (Maintenance / GMAO)</option>
               <option value="OPERATEUR">Opérateur (Production)</option>
@@ -336,10 +343,11 @@ export function AuditUserModal({
           </div>
 
           <div>
-            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+            <label htmlFor={`${idPrefix}-nom`} className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
               Nom complet
             </label>
             <input
+              id={`${idPrefix}-nom`}
               type="text"
               value={auditUserForm.nom}
               onChange={(e) =>
@@ -352,10 +360,11 @@ export function AuditUserModal({
 
           {auditUserForm.type === 'TECHNICIEN' ? (
             <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+              <label htmlFor={`${idPrefix}-spec`} className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
                 Spécialité
               </label>
               <input
+                id={`${idPrefix}-spec`}
                 type="text"
                 value={auditUserForm.specialite}
                 onChange={(e) =>
@@ -367,15 +376,16 @@ export function AuditUserModal({
             </div>
           ) : (
             <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+              <label htmlFor={`${idPrefix}-zone`} className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
                 Zone d&apos;affectation
               </label>
               <select
+                id={`${idPrefix}-zone`}
                 value={auditUserForm.id_zone}
                 onChange={(e) =>
                   setAuditUserForm((prev) => ({ ...prev, id_zone: e.target.value }))
                 }
-                className={`${SETTINGS_INPUT_CLASS} bg-white`}
+                className={`${SETTINGS_INPUT_CLASS} bg-white dark:bg-slate-800`}
               >
                 <option value="">Sélectionner une zone</option>
                 {zones.map((z) => (
@@ -388,7 +398,7 @@ export function AuditUserModal({
           )}
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-3">
+        <div className="flex items-center justify-end gap-2 border-t border-slate-100 dark:border-slate-800 pt-3">
           <button
             type="button"
             onClick={onClose}
@@ -455,14 +465,11 @@ export function AuditArticleModal({
   storageService,
   showToast,
 }: AuditArticleModalProps) {
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose?.();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  const idPrefix = useId();
+
+  useModalDialogA11y({ open: isOpen, onClose, dialogRef });
 
   if (!isOpen) return null;
 
@@ -474,23 +481,28 @@ export function AuditArticleModal({
 
   return (
     <div
-      className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center z-50 p-4"
+      className="fixed inset-0 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs flex items-center justify-center z-50 p-4"
       onClick={onClose}
-      role="dialog"
-      aria-modal="true"
     >
       <div
-        className="bg-white rounded-2xl border border-slate-200/90 shadow-2xl max-w-md w-full p-6 space-y-4"
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-700 shadow-2xl max-w-md w-full p-6 space-y-4 focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
-          <div className="flex items-center gap-3">
-            <Package className="w-5 h-5 text-sky-700 shrink-0" />
-            <div>
-              <h3 className="text-sm font-extrabold text-slate-900">
+        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3.5">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="nexus-icon-box w-9 h-9 rounded-xl flex items-center justify-center shrink-0">
+              <Package className="w-4 h-4 text-sky-700 dark:text-sky-400" />
+            </div>
+            <div className="min-w-0">
+              <h3 id={titleId} className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
                 Fiche d&apos;enregistrement Pièce PDR
               </h3>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 Inscription officielle au Référentiel Stock Articles
               </p>
             </div>
@@ -508,10 +520,11 @@ export function AuditArticleModal({
 
         <div className="space-y-3">
           <div>
-            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+            <label htmlFor={`${idPrefix}-ref`} className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
               Référence PDR (Code Article)
             </label>
             <input
+              id={`${idPrefix}-ref`}
               type="text"
               value={auditArticleForm.ref}
               onChange={(e) =>
@@ -523,10 +536,11 @@ export function AuditArticleModal({
           </div>
 
           <div>
-            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+            <label htmlFor={`${idPrefix}-desig`} className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
               Désignation de la pièce
             </label>
             <input
+              id={`${idPrefix}-desig`}
               type="text"
               value={auditArticleForm.designation}
               onChange={(e) =>
@@ -539,15 +553,16 @@ export function AuditArticleModal({
 
           <div className="grid grid-cols-2 gap-2.5">
             <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+              <label htmlFor={`${idPrefix}-type`} className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
                 Famille / Type
               </label>
               <select
+                id={`${idPrefix}-type`}
                 value={auditArticleForm.type}
                 onChange={(e) =>
                   setAuditArticleForm((p) => ({ ...p, type: e.target.value }))
                 }
-                className={`${SETTINGS_INPUT_CLASS} bg-white`}
+                className={`${SETTINGS_INPUT_CLASS} bg-white dark:bg-slate-800`}
               >
                 {(types || []).map((t, idx) => {
                   const val = typeof t === 'string' ? t : t.id_type || String(idx);
@@ -563,10 +578,11 @@ export function AuditArticleModal({
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+              <label htmlFor={`${idPrefix}-emp`} className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
                 Emplacement
               </label>
               <input
+                id={`${idPrefix}-emp`}
                 type="text"
                 value={auditArticleForm.emplacement}
                 onChange={(e) =>
@@ -580,10 +596,11 @@ export function AuditArticleModal({
 
           <div className="grid grid-cols-2 gap-2.5">
             <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+              <label htmlFor={`${idPrefix}-init`} className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
                 Stock Initial
               </label>
               <input
+                id={`${idPrefix}-init`}
                 type="number"
                 min="0"
                 value={auditArticleForm.stockInitial}
@@ -593,15 +610,16 @@ export function AuditArticleModal({
                     stockInitial: Number(e.target.value) || 0,
                   }))
                 }
-                className={`${SETTINGS_INPUT_CLASS} font-mono`}
+                className={`${SETTINGS_INPUT_CLASS} font-mono tabular-nums`}
               />
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+              <label htmlFor={`${idPrefix}-seuil`} className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
                 Seuil d&apos;Alerte
               </label>
               <input
+                id={`${idPrefix}-seuil`}
                 type="number"
                 min="0"
                 value={auditArticleForm.seuil}
@@ -611,13 +629,13 @@ export function AuditArticleModal({
                     seuil: Number(e.target.value) || 0,
                   }))
                 }
-                className={`${SETTINGS_INPUT_CLASS} font-mono`}
+                className={`${SETTINGS_INPUT_CLASS} font-mono tabular-nums`}
               />
             </div>
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-3">
+        <div className="flex items-center justify-end gap-2 border-t border-slate-100 dark:border-slate-800 pt-3">
           <button
             type="button"
             onClick={onClose}
@@ -681,36 +699,38 @@ export function AuditRelinkModal({
   operations = [],
   handleExecuteRelink,
 }: AuditRelinkModalProps) {
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose?.();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  const selectId = useId();
+
+  useModalDialogA11y({ open: isOpen, onClose, dialogRef });
 
   if (!isOpen) return null;
 
   return (
     <div
-      className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center z-50 p-4"
+      className="fixed inset-0 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs flex items-center justify-center z-50 p-4"
       onClick={onClose}
-      role="dialog"
-      aria-modal="true"
     >
       <div
-        className="bg-white rounded-2xl border border-slate-200/90 shadow-2xl max-w-md w-full p-6 space-y-4"
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-700 shadow-2xl max-w-md w-full p-6 space-y-4 focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
-          <div className="flex items-center gap-3">
-            <Link2 className="w-5 h-5 text-sky-700 shrink-0" />
-            <div>
-              <h3 className="text-sm font-extrabold text-slate-900">
+        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3.5">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="nexus-icon-box w-9 h-9 rounded-xl flex items-center justify-center shrink-0">
+              <Link2 className="w-4 h-4 text-sky-700 dark:text-sky-400" />
+            </div>
+            <div className="min-w-0">
+              <h3 id={titleId} className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
                 Rattachement &amp; Correction de Clé
               </h3>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 Correction en cascade de la clé étrangère
               </p>
             </div>
@@ -726,28 +746,29 @@ export function AuditRelinkModal({
           />
         </div>
 
-        <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200 space-y-1.5 text-xs text-slate-900">
+        <div className="p-3.5 bg-slate-50 dark:bg-slate-800/70 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-1.5 text-xs text-slate-900 dark:text-slate-100">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-slate-600">Élément à corriger :</span>
-            <span className="font-mono font-bold px-2.5 py-0.5 bg-white text-sky-900 rounded-full border border-slate-300">
+            <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Élément à corriger :</span>
+            <span className="font-mono font-bold px-2.5 py-0.5 bg-white dark:bg-slate-900 text-sky-900 dark:text-sky-300 rounded-full border border-slate-300 dark:border-slate-600">
               {relinkData.oldKey}
             </span>
           </div>
-          <div className="text-[11px] text-slate-700 leading-relaxed">
-            Ce code apparaît dans <b>{relinkData.occurrencesCount}</b> écriture(s). Choisissez l&apos;élément officiel ci-dessous pour rediriger et corriger toutes ces références automatiquement.
+          <div className="text-[11px] text-slate-700 dark:text-slate-300 leading-relaxed">
+            Ce code apparaît dans <b className="tabular-nums">{relinkData.occurrencesCount}</b> écriture(s). Choisissez l&apos;élément officiel ci-dessous pour rediriger et corriger toutes ces références automatiquement.
           </div>
         </div>
 
         <div className="space-y-2">
-          <label className="block text-[11px] font-bold text-slate-700">
+          <label htmlFor={selectId} className="block text-[11px] font-bold text-slate-700 dark:text-slate-300">
             Rattacher vers l&apos;élément officiel :
           </label>
           <select
+            id={selectId}
             value={relinkData.targetKey}
             onChange={(e) =>
               setRelinkData((prev) => ({ ...prev, targetKey: e.target.value }))
             }
-            className={`${SETTINGS_INPUT_CLASS} bg-white`}
+            className={`${SETTINGS_INPUT_CLASS} bg-white dark:bg-slate-800`}
           >
             <option value="">Sélectionner un élément valide...</option>
             {relinkData.entityType === 'machine' &&
@@ -789,7 +810,7 @@ export function AuditRelinkModal({
           </select>
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-3">
+        <div className="flex items-center justify-end gap-2 border-t border-slate-100 dark:border-slate-800 pt-3">
           <button
             type="button"
             onClick={onClose}
@@ -830,33 +851,43 @@ export function BulkRelinkModal({
   machines,
   onConfirm,
 }: BulkRelinkModalProps) {
-  if (!modalState.isOpen) return null;
-
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  const selectId = useId();
   const closeModal = () => setModalState((prev) => ({ ...prev, isOpen: false }));
+
+  useModalDialogA11y({ open: modalState.isOpen, onClose: closeModal, dialogRef });
+
+  if (!modalState.isOpen) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
       onClick={closeModal}
-      role="dialog"
-      aria-modal="true"
     >
       <div
-        className="bg-white rounded-2xl border border-slate-200/90 shadow-2xl w-full max-w-md overflow-hidden"
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-700 shadow-2xl w-full max-w-md overflow-hidden focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-4 bg-white border-b border-slate-100 text-slate-900 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <Layers className="w-5 h-5 text-sky-700 shrink-0" />
-            <div>
-              <h4 className="text-sm font-extrabold text-slate-900">
+        <div className="px-5 py-4 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800 text-slate-900 dark:text-slate-100 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="nexus-icon-box w-9 h-9 rounded-xl flex items-center justify-center shrink-0">
+              <Layers className="w-4 h-4 text-sky-700 dark:text-sky-400" />
+            </div>
+            <div className="min-w-0">
+              <h4 id={titleId} className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
                 Réassigner en masse (
                 {modalState.entityType === 'preventive'
                   ? 'Tâches Préventives'
                   : 'Interventions Correctives'}
                 )
               </h4>
-              <p className="text-[11px] text-slate-500 mt-0.5">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                 Sélectionnez la machine active cible pour rattacher les éléments orphelins
               </p>
             </div>
@@ -873,16 +904,17 @@ export function BulkRelinkModal({
         </div>
         <form onSubmit={onConfirm} className="p-5 space-y-4">
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">
+            <label htmlFor={selectId} className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
               Machine Active Cible
             </label>
             <select
+              id={selectId}
               required
               value={modalState.targetMachineId}
               onChange={(e) =>
                 setModalState((prev) => ({ ...prev, targetMachineId: e.target.value }))
               }
-              className={`${SETTINGS_INPUT_CLASS} bg-white`}
+              className={`${SETTINGS_INPUT_CLASS} bg-white dark:bg-slate-800`}
             >
               {filterActiveMachines(machines).map((m: IMachine) => {
                 const mId = String(m.id_machine_registered || m.id || m.code || '');
@@ -894,7 +926,7 @@ export function BulkRelinkModal({
               })}
             </select>
           </div>
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
               onClick={closeModal}

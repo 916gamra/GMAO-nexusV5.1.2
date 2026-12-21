@@ -199,32 +199,34 @@ function getErrorMessage(err: unknown, fallback = 'Erreur inattendue'): string {
   return fallback;
 }
 
+const EMPTY_ARRAY: never[] = [];
+
 export default function SettingsView({
-  rawStock = [],
+  rawStock = EMPTY_ARRAY,
   setRawStock,
-  mouvements = [],
+  mouvements = EMPTY_ARRAY,
   setMouvements,
-  machines = [],
+  machines = EMPTY_ARRAY,
   setMachines,
-  families = [],
+  families = EMPTY_ARRAY,
   setFamilies,
-  templates = [],
+  templates = EMPTY_ARRAY,
   setTemplates,
-  zones = [],
+  zones = EMPTY_ARRAY,
   setZones,
-  technicians = [],
+  technicians = EMPTY_ARRAY,
   setTechnicians,
-  operations = [],
+  operations = EMPTY_ARRAY,
   setOperations,
-  types = [],
+  types = EMPTY_ARRAY,
   setTypes: _setTypes,
-  warehouseItems = [],
-  sortiesExterne = [],
-  preventiveTasks = [],
+  warehouseItems = EMPTY_ARRAY,
+  sortiesExterne = EMPTY_ARRAY,
+  preventiveTasks = EMPTY_ARRAY,
   setPreventiveTasks,
-  correctiveInterventions = [],
+  correctiveInterventions = EMPTY_ARRAY,
   setCorrectiveInterventions,
-  machineElementsLedger = [],
+  machineElementsLedger = EMPTY_ARRAY,
   setMachineElementsLedger,
   onResetCorrective: _onResetCorrective,
   onBulkImportCorrective: _onBulkImportCorrective,
@@ -1520,17 +1522,18 @@ export default function SettingsView({
   };
 
   return (
+    <>
     <AnimatedPage className="space-y-5 pb-10 settings-excel-ui">
-      {/* Executive Header Card (Shared BDR Light GMAO + Industrial Steel-Blue Theme) */}
-      <div className="bg-white px-5 py-4 md:px-6 md:py-5 rounded-2xl border border-slate-200/90 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out flex flex-col md:flex-row md:items-center justify-between gap-4 relative overflow-hidden group/header">
-        <div className="absolute -top-12 -right-12 w-48 h-48 bg-sky-600/5 rounded-full blur-2xl pointer-events-none group-hover/header:bg-sky-600/10 transition-colors duration-500" />
+      {/* Executive Header Card (Shared BDR Light GMAO + Obsidian Dark Mode + Industrial Steel-Blue Theme) */}
+      <div className="bg-white dark:bg-slate-900 px-5 py-4 md:px-6 md:py-5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out flex flex-col md:flex-row md:items-center justify-between gap-4 relative overflow-hidden group/header">
+        <div className="absolute -top-12 -right-12 w-48 h-48 bg-sky-600/5 dark:bg-sky-400/5 rounded-full blur-2xl pointer-events-none group-hover/header:bg-sky-600/10 transition-colors duration-500" />
         <div className="min-w-0 flex-1 flex items-start sm:items-center gap-3.5 relative">
           <PageHeaderIcon icon={SettingsIcon} colorClass="text-accent-main" />
           <div className="min-w-0">
-            <h1 className="text-lg md:text-xl font-black text-slate-900 tracking-tight truncate">
+            <h1 className="text-lg md:text-xl font-black text-slate-900 dark:text-slate-100 tracking-tight truncate">
               {headerCopy.title}
             </h1>
-            <p className="text-xs text-slate-500 mt-1 max-w-2xl leading-snug">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-2xl leading-snug">
               {headerCopy.desc}
             </p>
           </div>
@@ -1587,7 +1590,7 @@ export default function SettingsView({
       />
 
       {/* Modular Tab Panels */}
-      <div className="bg-white rounded-3xl border border-slate-200/90 shadow-[0_12px_32px_-8px_rgba(15,23,42,0.08),0_4px_12px_-2px_rgba(15,23,42,0.04)] p-5 sm:p-7 w-full max-w-full overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-[0_12px_32px_-8px_rgba(15,23,42,0.08),0_4px_12px_-2px_rgba(15,23,42,0.04)] p-5 sm:p-7 w-full max-w-full overflow-hidden">
         <SettingsPageHeader tabId={activeTab} />
         <AnimatePresence mode="wait">
           <motion.div
@@ -1821,7 +1824,9 @@ export default function SettingsView({
         </AnimatePresence>
       </div>
 
-      {/* Modular Audit & Relink Modals */}
+      </AnimatedPage>
+
+      {/* Modular Audit & Relink Modals (Mounted outside AnimatedPage to preserve fixed positioning) */}
       <AuditZoneModal
         isOpen={showAuditZoneModal}
         onClose={() => setShowAuditZoneModal(false)}
@@ -1890,6 +1895,6 @@ export default function SettingsView({
           }}
         />
       )}
-    </AnimatedPage>
+    </>
   );
 }

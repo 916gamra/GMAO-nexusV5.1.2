@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useId, useRef } from 'react';
 import {
   ShieldCheck,
   ShieldAlert,
@@ -19,6 +19,7 @@ import { SecurityService } from '../../../../core/security/SecurityService';
 import { LicenseGateService } from '../../../../core/security/LicenseGateService';
 import { useAuth } from '../../../../context/AuthContext';
 import Action3DButton from '../../../components/common/Action3DButton';
+import { useModalDialogA11y } from '../../../hooks/useModalDialogA11y';
 import { SettingsSectionCard, SETTINGS_BUTTON_STYLES, SETTINGS_INPUT_CLASS } from './settingsUi';
 import WorkspaceModeSelectorCard from './WorkspaceModeSelectorCard';
 
@@ -80,27 +81,26 @@ export default function SettingsAdminTab({
     submitting: false,
   });
 
+  const vaultDialogRef = useRef<HTMLDivElement>(null);
+  const vaultTitleId = useId();
+  const vaultIdPrefix = useId();
+
   useEffect(() => {
     if (licenseRecord?.organizationLabel) {
       setOrganizationLabel(licenseRecord.organizationLabel);
     }
   }, [licenseRecord?.organizationLabel]);
 
-  useEffect(() => {
-    if (!vaultModal.isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !vaultModal.submitting) {
-        setVaultModal((prev) => ({ ...prev, isOpen: false, newPassword: '', masterPin: '' }));
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [vaultModal.isOpen, vaultModal.submitting]);
-
   const closeVaultModal = () => {
     if (vaultModal.submitting) return;
     setVaultModal((prev) => ({ ...prev, isOpen: false, newPassword: '', masterPin: '' }));
   };
+
+  useModalDialogA11y({
+    open: vaultModal.isOpen,
+    onClose: closeVaultModal,
+    dialogRef: vaultDialogRef,
+  });
 
   const handleLoadLicenseFileForRotation = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -212,20 +212,20 @@ export default function SettingsAdminTab({
         description="Séparation stricte des secrets locaux : Code d'Activation Local (installSalt + PBKDF2-SHA256) ≠ Mot de passe opérationnel des comptes."
         icon={<ShieldCheck />}
         headerRight={
-          <div className="bg-slate-50/80 px-3.5 py-2 rounded-2xl border border-slate-200/90 flex items-center gap-3 shrink-0">
-            <div className="w-9 h-9 rounded-full bg-sky-800 text-white font-extrabold text-xs flex items-center justify-center font-mono shadow-xs">
+          <div className="bg-slate-50/80 dark:bg-slate-800/80 px-3.5 py-2 rounded-2xl border border-slate-200/90 dark:border-slate-700 flex items-center gap-3 shrink-0">
+            <div className="w-9 h-9 rounded-full bg-sky-800 dark:bg-sky-700 text-white font-extrabold text-xs flex items-center justify-center font-mono shadow-xs">
               {currentUser?.avatar || 'AD'}
             </div>
             <div>
-              <div className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">
+              <div className="text-[10px] uppercase tracking-wider text-slate-400 dark:text-slate-500 font-bold">
                 Session Active
               </div>
-              <div className="text-xs font-extrabold text-slate-900 font-mono">
+              <div className="text-xs font-extrabold text-slate-900 dark:text-slate-100 font-mono">
                 {currentUser?.name || 'Administrateur'}
               </div>
               <div
                 className={`text-[10px] font-mono font-bold ${
-                  isLicenseActive ? 'text-emerald-700' : 'text-amber-700'
+                  isLicenseActive ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'
                 }`}
               >
                 {licenseRecord?.licenseKeyId || 'Non activé'}
@@ -235,27 +235,27 @@ export default function SettingsAdminTab({
         }
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-          <div className="p-3 rounded-xl bg-slate-50/80 border border-slate-200/80">
-            <div className="text-[10px] uppercase font-bold text-slate-400 font-mono">
+          <div className="p-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700">
+            <div className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 font-mono">
               Empreinte d&apos;Activation (ID Public)
             </div>
-            <div className="font-mono font-extrabold text-emerald-800 mt-0.5 truncate">
+            <div className="font-mono font-extrabold text-emerald-800 dark:text-emerald-400 mt-0.5 truncate">
               {licenseRecord?.licenseKeyId || 'Aucun code actif'}
             </div>
           </div>
-          <div className="p-3 rounded-xl bg-slate-50/80 border border-slate-200/80">
-            <div className="text-[10px] uppercase font-bold text-slate-400 font-mono">
+          <div className="p-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700">
+            <div className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 font-mono">
               Atelier / Organisation
             </div>
-            <div className="font-bold text-slate-800 mt-0.5 truncate">
+            <div className="font-bold text-slate-800 dark:text-slate-100 mt-0.5 truncate">
               {licenseRecord?.organizationLabel || 'Non renseigné'}
             </div>
           </div>
-          <div className="p-3 rounded-xl bg-slate-50/80 border border-slate-200/80">
-            <div className="text-[10px] uppercase font-bold text-slate-400 font-mono">
+          <div className="p-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700">
+            <div className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 font-mono">
               Activée le / Dernier Accès
             </div>
-            <div className="font-mono text-[11px] text-slate-700 mt-0.5 truncate">
+            <div className="font-mono tabular-nums text-[11px] text-slate-700 dark:text-slate-200 mt-0.5 truncate">
               {licenseRecord?.activatedAt
                 ? new Date(licenseRecord.activatedAt).toLocaleDateString('fr-FR')
                 : '—'}{' '}
@@ -268,11 +268,11 @@ export default function SettingsAdminTab({
                 : '—'}
             </div>
           </div>
-          <div className="p-3 rounded-xl bg-slate-50/80 border border-slate-200/80">
-            <div className="text-[10px] uppercase font-bold text-slate-400 font-mono">
+          <div className="p-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700">
+            <div className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 font-mono">
               Dérivation Cryptographique
             </div>
-            <div className="font-mono text-[11px] text-sky-800 font-bold mt-0.5 truncate">
+            <div className="font-mono text-[11px] text-sky-800 dark:text-sky-400 font-bold mt-0.5 truncate">
               PBKDF2-SHA256 (600k) • {licenseRecord?.installSalt ? 'Sel unique isolé' : 'Non initialisé'}
             </div>
           </div>
@@ -445,33 +445,33 @@ export default function SettingsAdminTab({
             </div>
 
             {/* Live License & Vault Cryptographic Telemetry */}
-            <div className="p-3.5 bg-slate-50/70 border border-slate-200/80 rounded-2xl text-slate-600 font-mono text-[11px] space-y-2 overflow-hidden">
-              <div className="flex items-center justify-between text-slate-800 border-b border-slate-200/80 pb-2 font-bold">
+            <div className="p-3.5 bg-slate-50/70 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 rounded-2xl text-slate-600 dark:text-slate-300 font-mono text-[11px] space-y-2 overflow-hidden">
+              <div className="flex items-center justify-between text-slate-800 dark:text-slate-100 border-b border-slate-200/80 dark:border-slate-700 pb-2 font-bold">
                 <span className="flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-emerald-500" />
                   GATE DOUBLE CLÉ — CODE LOCAL AND COMPTE
                 </span>
-                <span className="text-[10px] bg-emerald-50 px-2.5 py-0.5 rounded-full text-emerald-700 border border-emerald-200">
+                <span className="text-[10px] bg-emerald-50 dark:bg-emerald-950/50 px-2.5 py-0.5 rounded-full text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
                   PBKDF2 600k + AES-256-GCM
                 </span>
               </div>
               <div className="grid grid-cols-3 gap-1">
-                <span className="text-slate-500">Empreinte Code Local:</span>
-                <span className="col-span-2 text-emerald-800 font-bold truncate select-all">
+                <span className="text-slate-500 dark:text-slate-400">Empreinte Code Local:</span>
+                <span className="col-span-2 text-emerald-800 dark:text-emerald-400 font-bold truncate select-all">
                   {licenseRecord?.licenseKeyId || 'Non configurée'}
                 </span>
               </div>
               <div className="grid grid-cols-3 gap-1">
-                <span className="text-slate-500">Sel Installation:</span>
-                <span className="col-span-2 text-sky-800 font-semibold truncate">
+                <span className="text-slate-500 dark:text-slate-400">Sel Installation:</span>
+                <span className="col-span-2 text-sky-800 dark:text-sky-400 font-semibold truncate">
                   {licenseRecord?.installSalt || SecurityService.getSecure('gmao_vault_salt_v2')
                     ? 'Sel cryptographique unique configuré (masqué)'
                     : 'Non généré'}
                 </span>
               </div>
               <div className="grid grid-cols-3 gap-1">
-                <span className="text-slate-500">Coffre-Fort AES-256:</span>
-                <span className="col-span-2 text-slate-700 font-semibold truncate">
+                <span className="text-slate-500 dark:text-slate-400">Coffre-Fort AES-256:</span>
+                <span className="col-span-2 text-slate-700 dark:text-slate-200 font-semibold truncate">
                   {isVaultExists || SecurityService.getSecure('gmao_vault_cipher_v2')
                     ? isVaultUnlocked
                       ? 'Chiffré & Déverrouillé en mémoire'
@@ -479,11 +479,11 @@ export default function SettingsAdminTab({
                     : 'Aucun — Vault non initialisé'}
                 </span>
               </div>
-              <div className="grid grid-cols-3 gap-1 pt-1.5 border-t border-slate-200/80">
-                <span className="text-slate-500 font-bold">Statut Activation:</span>
+              <div className="grid grid-cols-3 gap-1 pt-1.5 border-t border-slate-200/80 dark:border-slate-700">
+                <span className="text-slate-500 dark:text-slate-400 font-bold">Statut Activation:</span>
                 <span
                   className={`col-span-2 font-bold ${
-                    isLicenseActive && isVaultUnlocked ? 'text-emerald-700' : 'text-amber-700'
+                    isLicenseActive && isVaultUnlocked ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'
                   }`}
                 >
                   {isLicenseActive
@@ -584,21 +584,21 @@ export default function SettingsAdminTab({
               return (
                 <div
                   key={userAcc.id || accLogin}
-                  className="p-3.5 rounded-xl border border-slate-200/90 hover:border-slate-300 bg-slate-50/50 hover:bg-white transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  className="p-3.5 rounded-xl border border-slate-200/90 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 bg-slate-50/50 dark:bg-slate-800/60 hover:bg-white dark:hover:bg-slate-800 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-9 h-9 rounded-full bg-slate-100 text-sky-800 border border-slate-200 font-extrabold text-xs flex items-center justify-center font-mono shrink-0">
+                    <div className="w-9 h-9 rounded-full bg-slate-100 dark:bg-slate-900 text-sky-800 dark:text-sky-300 border border-slate-200 dark:border-slate-700 font-extrabold text-xs flex items-center justify-center font-mono shrink-0">
                       {String(accLogin || 'US').substring(0, 2).toUpperCase()}
                     </div>
                     <div className="min-w-0">
-                      <div className="text-xs font-bold text-slate-800 flex items-center gap-2 flex-wrap">
+                      <div className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2 flex-wrap">
                         <span className="truncate">{accLabel}</span>
-                        <span className="text-[10px] font-mono text-slate-500">@{accLogin}</span>
-                        <span className="text-[9px] px-2 py-0.5 rounded-full font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                        <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">@{accLogin}</span>
+                        <span className="text-[9px] px-2 py-0.5 rounded-full font-bold bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                           {userAcc.role}
                         </span>
                       </div>
-                      <div className="text-[10px] text-slate-400 font-mono mt-0.5 truncate">
+                      <div className="text-[10px] text-slate-400 dark:text-slate-500 font-mono mt-0.5 truncate">
                         Mot de passe : •••••••• (PBKDF2-SHA256 distinct du code local) — ID :{' '}
                         {(userAcc.id || 'ID-001').substring(0, 12)}
                       </div>
@@ -793,30 +793,42 @@ export default function SettingsAdminTab({
       {/* Vault Cryptographic Action Modal */}
       {vaultModal.isOpen && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
+          className="fixed inset-0 z-50 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
           onClick={closeVaultModal}
         >
           <div
-            className="bg-white rounded-2xl border border-slate-200/90 shadow-2xl w-full max-w-md overflow-hidden"
+            ref={vaultDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={vaultTitleId}
+            tabIndex={-1}
+            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-700 shadow-2xl w-full max-w-md overflow-hidden focus:outline-none"
             onClick={(e) => e.stopPropagation()}
           >
             <div
               className={`px-5 py-4 border-b flex items-center justify-between gap-3 ${
                 vaultModal.mode === 'reset_vault'
-                  ? 'bg-rose-50/50 border-rose-100'
-                  : 'bg-white border-slate-100 text-slate-900'
+                  ? 'bg-rose-50/50 dark:bg-rose-950/40 border-rose-100 dark:border-rose-900/60'
+                  : 'bg-white dark:bg-slate-900 border-slate-100 dark:border-slate-800 text-slate-900 dark:text-slate-100'
               }`}
             >
               <div className="flex items-center gap-3 min-w-0">
-                <Lock
-                  className={`w-5 h-5 shrink-0 ${
-                    vaultModal.mode === 'reset_vault' ? 'text-rose-600' : 'text-sky-700'
-                  }`}
-                />
+                <div className="nexus-icon-box w-9 h-9 rounded-xl flex items-center justify-center shrink-0">
+                  <Lock
+                    className={`w-4 h-4 shrink-0 ${
+                      vaultModal.mode === 'reset_vault'
+                        ? 'text-rose-600 dark:text-rose-400'
+                        : 'text-sky-700 dark:text-sky-400'
+                    }`}
+                  />
+                </div>
                 <div className="min-w-0">
                   <h4
+                    id={vaultTitleId}
                     className={`text-sm font-extrabold truncate ${
-                      vaultModal.mode === 'reset_vault' ? 'text-rose-950' : 'text-slate-900'
+                      vaultModal.mode === 'reset_vault'
+                        ? 'text-rose-950 dark:text-rose-100'
+                        : 'text-slate-900 dark:text-slate-100'
                     }`}
                   >
                     {vaultModal.mode === 'change_password' &&
@@ -828,7 +840,9 @@ export default function SettingsAdminTab({
                   </h4>
                   <p
                     className={`text-[11px] ${
-                      vaultModal.mode === 'reset_vault' ? 'text-rose-700' : 'text-slate-500'
+                      vaultModal.mode === 'reset_vault'
+                        ? 'text-rose-700 dark:text-rose-300'
+                        : 'text-slate-500 dark:text-slate-400'
                     }`}
                   >
                     Autorisation par Code d&apos;Activation Local (PBKDF2-SHA256)
@@ -848,14 +862,14 @@ export default function SettingsAdminTab({
 
             <form onSubmit={handleConfirmVaultModal} className="p-5 space-y-4">
               {vaultModal.mode === 'switch_session' && (
-                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900">
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100">
                   Vous allez basculer votre session active vers{' '}
-                  <b className="font-mono text-sky-800">{vaultModal.targetDisplayName}</b>.
+                  <b className="font-mono text-sky-800 dark:text-sky-400">{vaultModal.targetDisplayName}</b>.
                 </div>
               )}
 
               {vaultModal.mode === 'reset_vault' && (
-                <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900 leading-relaxed">
+                <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs text-rose-900 dark:text-rose-200 leading-relaxed">
                   <b>Attention :</b> Cette action réinitialise le coffre-fort chiffré, révoque la
                   licence locale et rétablit tous les comptes système aux valeurs d&apos;usine.
                 </div>
@@ -863,10 +877,11 @@ export default function SettingsAdminTab({
 
               {vaultModal.mode === 'change_password' && (
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                  <label htmlFor={`${vaultIdPrefix}-new-pass`} className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                     Nouveau mot de passe (min. 8 caractères, lettre + chiffre, distinct de la licence)
                   </label>
                   <input
+                    id={`${vaultIdPrefix}-new-pass`}
                     type="password"
                     required
                     minLength={8}
@@ -882,10 +897,11 @@ export default function SettingsAdminTab({
               )}
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
+                <label htmlFor={`${vaultIdPrefix}-master-pin`} className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Code d&apos;Activation Local requis pour autoriser l&apos;opération
                 </label>
                 <input
+                  id={`${vaultIdPrefix}-master-pin`}
                   type="password"
                   required
                   autoFocus={vaultModal.mode !== 'change_password'}
@@ -901,7 +917,7 @@ export default function SettingsAdminTab({
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={closeVaultModal}

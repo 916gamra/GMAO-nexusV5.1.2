@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import {
   Sun,
   Moon,
@@ -104,6 +104,43 @@ export function AppearanceLayoutSelector({
     return normalizeTabsCapsuleMode(storageService.getItem(STORAGE_KEYS.TABS_CAPSULE_MODE));
   });
 
+  // Synchronous snapshot prevents rapid back-to-back clicks in the same frame from
+  // persisting stale closure values and reverting earlier updates via the event listener.
+  const prefsRef = useRef({
+    deviceMode,
+    theme,
+    sidebarStyle,
+    sidebarBehavior,
+    density,
+    accentColor,
+    animationsEnabled,
+    headerClockEnabled,
+    tabsCapsuleMode,
+  });
+  useEffect(() => {
+    prefsRef.current = {
+      deviceMode,
+      theme,
+      sidebarStyle,
+      sidebarBehavior,
+      density,
+      accentColor,
+      animationsEnabled,
+      headerClockEnabled,
+      tabsCapsuleMode,
+    };
+  }, [
+    deviceMode,
+    theme,
+    sidebarStyle,
+    sidebarBehavior,
+    density,
+    accentColor,
+    animationsEnabled,
+    headerClockEnabled,
+    tabsCapsuleMode,
+  ]);
+
   // Mise à jour des attributs DOM (Thème global/barre latérale, Densité, Accentuation, Animations, Capsule onglets et Appareil)
   const applyDOMPreferences = useCallback(
     (
@@ -154,18 +191,46 @@ export function AppearanceLayoutSelector({
     const handleExternalAppearanceChange = (e) => {
       const detail = e?.detail;
       if (!detail) return;
-      if (detail.theme !== undefined) setTheme(normalizeThemeMode(detail.theme));
-    if (detail.deviceMode !== undefined && isValidShellMode(detail.deviceMode)) {
+      if (detail.theme !== undefined) {
+        const next = normalizeThemeMode(detail.theme);
+        prefsRef.current.theme = next;
+        setTheme(next);
+      }
+      if (detail.deviceMode !== undefined && isValidShellMode(detail.deviceMode)) {
+        prefsRef.current.deviceMode = detail.deviceMode;
         setDeviceMode(detail.deviceMode);
       }
-      if (detail.sidebarStyle !== undefined) setSidebarStyle(detail.sidebarStyle);
-      if (detail.sidebarBehavior !== undefined) setSidebarBehavior(detail.sidebarBehavior);
-      if (detail.density !== undefined) setDensity(detail.density);
-      if (detail.accentColor !== undefined) setAccentColor(normalizeAccentColor(detail.accentColor));
-      if (detail.animationsEnabled !== undefined) setAnimationsEnabled(Boolean(detail.animationsEnabled));
-      if (detail.headerClockEnabled !== undefined) setHeaderClockEnabled(Boolean(detail.headerClockEnabled));
+      if (detail.sidebarStyle !== undefined) {
+        prefsRef.current.sidebarStyle = detail.sidebarStyle;
+        setSidebarStyle(detail.sidebarStyle);
+      }
+      if (detail.sidebarBehavior !== undefined) {
+        prefsRef.current.sidebarBehavior = detail.sidebarBehavior;
+        setSidebarBehavior(detail.sidebarBehavior);
+      }
+      if (detail.density !== undefined) {
+        prefsRef.current.density = detail.density;
+        setDensity(detail.density);
+      }
+      if (detail.accentColor !== undefined) {
+        const next = normalizeAccentColor(detail.accentColor);
+        prefsRef.current.accentColor = next;
+        setAccentColor(next);
+      }
+      if (detail.animationsEnabled !== undefined) {
+        const next = Boolean(detail.animationsEnabled);
+        prefsRef.current.animationsEnabled = next;
+        setAnimationsEnabled(next);
+      }
+      if (detail.headerClockEnabled !== undefined) {
+        const next = Boolean(detail.headerClockEnabled);
+        prefsRef.current.headerClockEnabled = next;
+        setHeaderClockEnabled(next);
+      }
       if (detail.tabsCapsuleMode !== undefined) {
-        setTabsCapsuleMode(normalizeTabsCapsuleMode(detail.tabsCapsuleMode));
+        const next = normalizeTabsCapsuleMode(detail.tabsCapsuleMode);
+        prefsRef.current.tabsCapsuleMode = next;
+        setTabsCapsuleMode(next);
       }
     };
     window.addEventListener('gmao_appearance_changed', handleExternalAppearanceChange);
@@ -183,12 +248,23 @@ export function AppearanceLayoutSelector({
     newAnims: boolean,
     newClock: boolean,
     extraDetail: Record<string, unknown> = {},
-    newTabsMode: TabsCapsuleMode = tabsCapsuleMode
+    newTabsMode: TabsCapsuleMode = prefsRef.current.tabsCapsuleMode
   ) => {
     const normalizedTabsMode = normalizeTabsCapsuleMode(newTabsMode);
     const normalizedTheme = normalizeThemeMode(newTheme);
     const normalizedAccent = normalizeAccentColor(newAccent);
     const normalizedDeviceMode: ShellMode = isValidShellMode(newDeviceMode) ? newDeviceMode : 'auto';
+    prefsRef.current = {
+      deviceMode: normalizedDeviceMode,
+      theme: normalizedTheme,
+      sidebarStyle: newStyle,
+      sidebarBehavior: newBehavior,
+      density: newDensity,
+      accentColor: normalizedAccent,
+      animationsEnabled: newAnims,
+      headerClockEnabled: newClock,
+      tabsCapsuleMode: normalizedTabsMode,
+    };
     const sidebarThemeValue = isSidebarDarkForMode(normalizedTheme) ? 'dark' : 'light';
     const previousDeviceMode = storageService.getItem(STORAGE_KEYS.DEVICE_MODE) || 'auto';
     storageService.setItem(STORAGE_KEYS.DEVICE_MODE, normalizedDeviceMode);
@@ -209,7 +285,7 @@ export function AppearanceLayoutSelector({
     applyDOMPreferences(
       newDensity,
       normalizedAccent,
-      newDeviceMode,
+      normalizedDeviceMode,
       newStyle,
       normalizedTheme,
       newAnims,
@@ -219,7 +295,7 @@ export function AppearanceLayoutSelector({
     window.dispatchEvent(
       new CustomEvent('gmao_appearance_changed', {
         detail: {
-          deviceMode: newDeviceMode,
+          deviceMode: normalizedDeviceMode,
           theme: normalizedTheme,
           sidebarStyle: newStyle,
           sidebarBehavior: newBehavior,
@@ -235,7 +311,7 @@ export function AppearanceLayoutSelector({
 
     if (onChange) {
       onChange({
-        deviceMode: newDeviceMode,
+        deviceMode: normalizedDeviceMode,
         theme: normalizedTheme,
         sidebarStyle: newStyle,
         sidebarBehavior: newBehavior,
@@ -248,10 +324,29 @@ export function AppearanceLayoutSelector({
     }
   };
 
+  const commitPrefPatch = (
+    patch: Partial<typeof prefsRef.current>,
+    extraDetail: Record<string, unknown> = {}
+  ) => {
+    const next = { ...prefsRef.current, ...patch };
+    persistAndDispatch(
+      next.deviceMode,
+      next.theme,
+      next.sidebarStyle,
+      next.sidebarBehavior,
+      next.density,
+      next.accentColor,
+      next.animationsEnabled,
+      next.headerClockEnabled,
+      extraDetail,
+      next.tabsCapsuleMode
+    );
+  };
+
   const handleDeviceModeChange = (newMode: ShellMode) => {
     const normalized = isValidShellMode(newMode) ? newMode : 'auto';
     setDeviceMode(normalized);
-    persistAndDispatch(normalized, theme, sidebarStyle, sidebarBehavior, density, accentColor, animationsEnabled, headerClockEnabled);
+    commitPrefPatch({ deviceMode: normalized });
     if (showToast) {
       if (newMode === 'auto') {
         showToast('Mode Auto (Adaptation intelligente au navigateur) activé', 'success');
@@ -266,7 +361,7 @@ export function AppearanceLayoutSelector({
   const handleThemeChange = (newTheme: WorkspaceThemeMode) => {
     const normalized = normalizeThemeMode(newTheme);
     setTheme(normalized);
-    persistAndDispatch(deviceMode, normalized, sidebarStyle, sidebarBehavior, density, accentColor, animationsEnabled, headerClockEnabled);
+    commitPrefPatch({ theme: normalized });
     if (showToast) {
       if (normalized === 'dark') {
         showToast('Thème Sombre Intégral actif (Ardoise industrielle)', 'info');
@@ -280,7 +375,7 @@ export function AppearanceLayoutSelector({
 
   const handleSidebarStyleChange = (newStyle) => {
     setSidebarStyle(newStyle);
-    persistAndDispatch(deviceMode, theme, newStyle, sidebarBehavior, density, accentColor, animationsEnabled, headerClockEnabled);
+    commitPrefPatch({ sidebarStyle: newStyle });
     if (showToast) {
       showToast(newStyle === 'floating' ? 'Menu latéral flottant rétractable activé' : 'Barre latérale fixe déployée activée', 'info');
     }
@@ -288,7 +383,7 @@ export function AppearanceLayoutSelector({
 
   const handleSidebarBehaviorChange = (newBehavior) => {
     setSidebarBehavior(newBehavior);
-    persistAndDispatch(deviceMode, theme, sidebarStyle, newBehavior, density, accentColor, animationsEnabled, headerClockEnabled);
+    commitPrefPatch({ sidebarBehavior: newBehavior });
     if (showToast) {
       showToast(newBehavior === 'push' ? 'Mode décalage du contenu (Push) actif' : 'Mode superposition (Overlay) actif', 'info');
     }
@@ -296,7 +391,7 @@ export function AppearanceLayoutSelector({
 
   const handleDensityChange = (newDensity) => {
     setDensity(newDensity);
-    persistAndDispatch(deviceMode, theme, sidebarStyle, sidebarBehavior, newDensity, accentColor, animationsEnabled, headerClockEnabled);
+    commitPrefPatch({ density: newDensity });
     if (showToast) {
       showToast(newDensity === 'compact' ? 'Densité compacte (haute lisibilité tableur) activée' : 'Densité confortable activée', 'info');
     }
@@ -305,7 +400,7 @@ export function AppearanceLayoutSelector({
   const handleAccentChange = (newAccent: AccentThemeId) => {
     const normalized = normalizeAccentColor(newAccent);
     setAccentColor(normalized);
-    persistAndDispatch(deviceMode, theme, sidebarStyle, sidebarBehavior, density, normalized, animationsEnabled, headerClockEnabled);
+    commitPrefPatch({ accentColor: normalized });
     if (showToast) {
       const def = ACCENT_THEMES.find((item) => item.id === normalized);
       showToast(`Thème d'accentuation « ${def?.label || normalized} » appliqué`, 'info');
@@ -313,18 +408,18 @@ export function AppearanceLayoutSelector({
   };
 
   const handleToggleAnimations = () => {
-    const nextVal = !animationsEnabled;
+    const nextVal = !prefsRef.current.animationsEnabled;
     setAnimationsEnabled(nextVal);
-    persistAndDispatch(deviceMode, theme, sidebarStyle, sidebarBehavior, density, accentColor, nextVal, headerClockEnabled);
+    commitPrefPatch({ animationsEnabled: nextVal });
     if (showToast) {
       showToast(nextVal ? 'Animations d’interface activées' : 'Animations réduites', 'info');
     }
   };
 
   const handleToggleClock = () => {
-    const nextVal = !headerClockEnabled;
+    const nextVal = !prefsRef.current.headerClockEnabled;
     setHeaderClockEnabled(nextVal);
-    persistAndDispatch(deviceMode, theme, sidebarStyle, sidebarBehavior, density, accentColor, animationsEnabled, nextVal);
+    commitPrefPatch({ headerClockEnabled: nextVal });
     if (showToast) {
       showToast(nextVal ? 'Horloge industrielle activée dans la barre supérieure' : 'Horloge masquée', 'info');
     }
@@ -333,18 +428,7 @@ export function AppearanceLayoutSelector({
   const handleTabsCapsuleModeChange = (newMode: TabsCapsuleMode) => {
     const normalized = normalizeTabsCapsuleMode(newMode);
     setTabsCapsuleMode(normalized);
-    persistAndDispatch(
-      deviceMode,
-      theme,
-      sidebarStyle,
-      sidebarBehavior,
-      density,
-      accentColor,
-      animationsEnabled,
-      headerClockEnabled,
-      {},
-      normalized
-    );
+    commitPrefPatch({ tabsCapsuleMode: normalized });
     if (showToast) {
       if (normalized === 'floating_top') {
         showToast('Capsule d’onglets flottante supérieure activée (ancrée sous l’en-tête)', 'success');
@@ -393,12 +477,12 @@ export function AppearanceLayoutSelector({
   const previewFullDark = theme === 'dark';
 
   const activeOptionCardClass =
-    'border-accent-main bg-white ring-1 ring-accent-500/20 shadow-[0_2px_8px_-2px_rgba(15,23,42,0.08)]';
+    'border-accent-main bg-white dark:bg-slate-800 ring-1 ring-accent-500/20 shadow-[0_2px_8px_-2px_rgba(15,23,42,0.08)]';
   const inactiveOptionCardClass =
-    'border-slate-200/90 bg-slate-50/70 hover:bg-white hover:border-slate-300 shadow-[0_1px_2px_rgba(15,23,42,0.03)]';
+    'border-slate-200/90 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 hover:bg-white dark:hover:bg-slate-800/80 hover:border-slate-300 dark:hover:border-slate-600 shadow-[0_1px_2px_rgba(15,23,42,0.03)]';
 
   return (
-    <div className={`w-full space-y-6 text-slate-800 ${className}`}>
+    <div className={`w-full space-y-6 text-slate-800 dark:text-slate-100 ${className}`}>
       {/* 1. GRILLE RESPONSIVE 2 COLONNES SUR PC / 1 COLONNE SUR MOBILE */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
         {/* COLONNE GAUCHE */}
@@ -423,6 +507,7 @@ export function AppearanceLayoutSelector({
               {/* Mode Automatique */}
               <button
                 type="button"
+                aria-pressed={deviceMode === 'auto'}
                 onClick={() => handleDeviceModeChange('auto')}
                 className={`group relative rounded-xl border-2 p-3.5 text-left transition-all cursor-pointer flex flex-col justify-between ${
                   deviceMode === 'auto' ? activeOptionCardClass : inactiveOptionCardClass
@@ -436,12 +521,12 @@ export function AppearanceLayoutSelector({
                 <div>
                   <div className="flex items-center gap-1.5 mb-1.5">
                     <Laptop className="w-4 h-4 text-accent-main" />
-                    <span className="font-bold text-xs text-slate-900">
+                    <span className="font-bold text-xs text-slate-900 dark:text-slate-100">
                       Mode Auto
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-500 leading-normal">
-                    Détection intelligente de l'appareil.
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-normal">
+                    Détection intelligente de l&apos;appareil.
                   </p>
                 </div>
               </button>
@@ -449,6 +534,7 @@ export function AppearanceLayoutSelector({
               {/* Mode Desktop Forcé */}
               <button
                 type="button"
+                aria-pressed={deviceMode === 'desktop'}
                 onClick={() => handleDeviceModeChange('desktop')}
                 className={`group relative rounded-xl border-2 p-3.5 text-left transition-all cursor-pointer flex flex-col justify-between ${
                   deviceMode === 'desktop' ? activeOptionCardClass : inactiveOptionCardClass
@@ -461,12 +547,12 @@ export function AppearanceLayoutSelector({
                 )}
                 <div>
                   <div className="flex items-center gap-1.5 mb-1.5">
-                    <Monitor className="w-4 h-4 text-blue-600" />
-                    <span className="font-bold text-xs text-slate-900">
+                    <Monitor className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                    <span className="font-bold text-xs text-slate-900 dark:text-slate-100">
                       Poste Bureau
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-500 leading-normal">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-normal">
                     Suite complète 1440px sur tout écran.
                   </p>
                 </div>
@@ -475,6 +561,7 @@ export function AppearanceLayoutSelector({
               {/* Mode Mobile Forcé */}
               <button
                 type="button"
+                aria-pressed={deviceMode === 'mobile'}
                 onClick={() => handleDeviceModeChange('mobile')}
                 className={`group relative rounded-xl border-2 p-3.5 text-left transition-all cursor-pointer flex flex-col justify-between ${
                   deviceMode === 'mobile' ? activeOptionCardClass : inactiveOptionCardClass
@@ -487,12 +574,12 @@ export function AppearanceLayoutSelector({
                 )}
                 <div>
                   <div className="flex items-center gap-1.5 mb-1.5">
-                    <Smartphone className="w-4 h-4 text-sky-700" />
-                    <span className="font-bold text-xs text-slate-900">
+                    <Smartphone className="w-4 h-4 text-sky-700 dark:text-sky-400" />
+                    <span className="font-bold text-xs text-slate-900 dark:text-slate-100">
                       Compagnon
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-500 leading-normal">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-normal">
                     Interface tactile simplifiée de terrain.
                   </p>
                 </div>
@@ -512,6 +599,7 @@ export function AppearanceLayoutSelector({
                 {/* Style Flottant */}
                 <button
                   type="button"
+                  aria-pressed={sidebarStyle === 'floating'}
                   onClick={() => handleSidebarStyleChange('floating')}
                   className={`relative rounded-xl border-2 p-3.5 text-left transition-all cursor-pointer ${
                     sidebarStyle === 'floating' ? activeOptionCardClass : inactiveOptionCardClass
@@ -522,10 +610,10 @@ export function AppearanceLayoutSelector({
                       <CheckCircle2 className="h-3 w-3" />
                     </div>
                   )}
-                  <span className="block text-xs font-bold text-slate-900">
+                  <span className="block text-xs font-bold text-slate-900 dark:text-slate-100">
                     Menu Flottant
                   </span>
-                  <span className="block text-[11px] text-slate-500 mt-1 leading-normal">
+                  <span className="block text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-normal">
                     Dock rétractable (icône dans la page) + En-tête flottant capsule
                   </span>
                 </button>
@@ -533,6 +621,7 @@ export function AppearanceLayoutSelector({
                 {/* Style Standard Fixe */}
                 <button
                   type="button"
+                  aria-pressed={sidebarStyle === 'standard'}
                   onClick={() => handleSidebarStyleChange('standard')}
                   className={`relative rounded-xl border-2 p-3.5 text-left transition-all cursor-pointer ${
                     sidebarStyle === 'standard' ? activeOptionCardClass : inactiveOptionCardClass
@@ -543,10 +632,10 @@ export function AppearanceLayoutSelector({
                       <CheckCircle2 className="h-3 w-3" />
                     </div>
                   )}
-                  <span className="block text-xs font-bold text-slate-900">
+                  <span className="block text-xs font-bold text-slate-900 dark:text-slate-100">
                     Barre Fixe
                   </span>
-                  <span className="block text-[11px] text-slate-500 mt-1 leading-normal">
+                  <span className="block text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-normal">
                     Ancrée fixe (270px) + En-tête rectangulaire continue
                   </span>
                 </button>
@@ -554,16 +643,17 @@ export function AppearanceLayoutSelector({
 
               {/* Comportement Flottant (Overlay vs Push) */}
               {sidebarStyle !== 'standard' ? (
-                <div className="pt-2 border-t border-slate-100">
+                <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
                   <div className="flex items-center gap-1.5 mb-2">
-                    <Layers className="w-3.5 h-3.5 text-slate-500" />
-                    <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                    <Layers className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                    <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
                       Comportement en mode flottant
                     </span>
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <button
                       type="button"
+                      aria-pressed={sidebarBehavior === 'overlay'}
                       onClick={() => handleSidebarBehaviorChange('overlay')}
                       className={`relative rounded-xl border-2 p-3 text-left transition-all cursor-pointer ${
                         sidebarBehavior === 'overlay' ? activeOptionCardClass : inactiveOptionCardClass
@@ -574,16 +664,17 @@ export function AppearanceLayoutSelector({
                           <CheckCircle2 className="h-2.5 w-2.5" />
                         </div>
                       )}
-                      <span className="block text-xs font-bold text-slate-900">
+                      <span className="block text-xs font-bold text-slate-900 dark:text-slate-100">
                         Superposition (Overlay)
                       </span>
-                      <span className="block text-[10.5px] text-slate-500 mt-0.5">
-                        L'icône flotte sur la page
+                      <span className="block text-[10.5px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        L&apos;icône flotte sur la page
                       </span>
                     </button>
 
                     <button
                       type="button"
+                      aria-pressed={sidebarBehavior === 'push'}
                       onClick={() => handleSidebarBehaviorChange('push')}
                       className={`relative rounded-xl border-2 p-3 text-left transition-all cursor-pointer ${
                         sidebarBehavior === 'push' ? activeOptionCardClass : inactiveOptionCardClass
@@ -594,18 +685,18 @@ export function AppearanceLayoutSelector({
                           <CheckCircle2 className="h-2.5 w-2.5" />
                         </div>
                       )}
-                      <span className="block text-xs font-bold text-slate-900">
+                      <span className="block text-xs font-bold text-slate-900 dark:text-slate-100">
                         Décalage (Push)
                       </span>
-                      <span className="block text-[10.5px] text-slate-500 mt-0.5">
+                      <span className="block text-[10.5px] text-slate-500 dark:text-slate-400 mt-0.5">
                         Décale le contenu à droite
                       </span>
                     </button>
                   </div>
                 </div>
               ) : (
-                <div className="p-3 rounded-xl border border-dashed border-slate-200 bg-slate-50 text-[11px] text-slate-600">
-                  <span className="font-bold text-slate-800">Mode Fixe Déployé : </span>
+                <div className="p-3 rounded-xl border border-dashed border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 text-[11px] text-slate-600 dark:text-slate-300">
+                  <span className="font-bold text-slate-800 dark:text-slate-100">Mode Fixe Déployé : </span>
                   La barre latérale reste ancrée à 270px sans masquer le contenu principal.
                 </div>
               )}
@@ -622,6 +713,7 @@ export function AppearanceLayoutSelector({
               {/* Mode Intégré */}
               <button
                 type="button"
+                aria-pressed={tabsCapsuleMode === 'inline'}
                 data-testid="appearance-tabs-mode-inline"
                 onClick={() => handleTabsCapsuleModeChange('inline')}
                 className={`group relative rounded-xl border-2 p-3 text-left transition-all cursor-pointer flex flex-col justify-between ${
@@ -635,10 +727,10 @@ export function AppearanceLayoutSelector({
                 )}
                 <div>
                   <div className="flex items-center gap-1.5 mb-1">
-                    <PanelTop className="w-3.5 h-3.5 text-slate-700" />
-                    <span className="font-bold text-xs text-slate-900">Intégrée</span>
+                    <PanelTop className="w-3.5 h-3.5 text-slate-700 dark:text-slate-300" />
+                    <span className="font-bold text-xs text-slate-900 dark:text-slate-100">Intégrée</span>
                   </div>
-                  <p className="text-[10.5px] text-slate-500 leading-normal">
+                  <p className="text-[10.5px] text-slate-500 dark:text-slate-400 leading-normal">
                     Au centre de la barre supérieure, décongestionnée.
                   </p>
                 </div>
@@ -647,6 +739,7 @@ export function AppearanceLayoutSelector({
               {/* Mode Flottant Haut */}
               <button
                 type="button"
+                aria-pressed={tabsCapsuleMode === 'floating_top'}
                 data-testid="appearance-tabs-mode-floating-top"
                 onClick={() => handleTabsCapsuleModeChange('floating_top')}
                 className={`group relative rounded-xl border-2 p-3 text-left transition-all cursor-pointer flex flex-col justify-between ${
@@ -661,9 +754,9 @@ export function AppearanceLayoutSelector({
                 <div>
                   <div className="flex items-center gap-1.5 mb-1">
                     <Layers className="w-3.5 h-3.5 text-accent-main" />
-                    <span className="font-bold text-xs text-slate-900">Flottante Haut</span>
+                    <span className="font-bold text-xs text-slate-900 dark:text-slate-100">Flottante Haut</span>
                   </div>
-                  <p className="text-[10.5px] text-slate-500 leading-normal">
+                  <p className="text-[10.5px] text-slate-500 dark:text-slate-400 leading-normal">
                     Capsule verre flottante sous la barre supérieure (suit le défilement).
                   </p>
                 </div>
@@ -672,6 +765,7 @@ export function AppearanceLayoutSelector({
               {/* Mode Flottant Bas */}
               <button
                 type="button"
+                aria-pressed={tabsCapsuleMode === 'floating_bottom'}
                 data-testid="appearance-tabs-mode-floating-bottom"
                 onClick={() => handleTabsCapsuleModeChange('floating_bottom')}
                 className={`group relative rounded-xl border-2 p-3 text-left transition-all cursor-pointer flex flex-col justify-between ${
@@ -686,9 +780,9 @@ export function AppearanceLayoutSelector({
                 <div>
                   <div className="flex items-center gap-1.5 mb-1">
                     <PanelBottom className="w-3.5 h-3.5 text-accent-main" />
-                    <span className="font-bold text-xs text-slate-900">Flottante Bas</span>
+                    <span className="font-bold text-xs text-slate-900 dark:text-slate-100">Flottante Bas</span>
                   </div>
-                  <p className="text-[10.5px] text-slate-500 leading-normal">
+                  <p className="text-[10.5px] text-slate-500 dark:text-slate-400 leading-normal">
                     Dock capsule ancré en bas d&apos;écran avec bascule Haut ⇄ Bas directe.
                   </p>
                 </div>
@@ -705,6 +799,7 @@ export function AppearanceLayoutSelector({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <button
                 type="button"
+                aria-pressed={theme === 'light'}
                 data-testid="appearance-theme-light"
                 onClick={() => handleThemeChange('light')}
                 className={`relative rounded-xl border-2 p-3.5 text-left transition-all cursor-pointer flex flex-col justify-between ${
@@ -719,9 +814,9 @@ export function AppearanceLayoutSelector({
                 <div>
                   <div className="flex items-center gap-1.5 mb-1.5">
                     <Sun className="w-4 h-4 text-amber-500" />
-                    <span className="font-bold text-xs text-slate-900">Thème Clair</span>
+                    <span className="font-bold text-xs text-slate-900 dark:text-slate-100">Thème Clair</span>
                   </div>
-                  <p className="text-[10.5px] text-slate-500 leading-normal">
+                  <p className="text-[10.5px] text-slate-500 dark:text-slate-400 leading-normal">
                     Espace et navigation clairs, haute lisibilité en atelier.
                   </p>
                 </div>
@@ -729,6 +824,7 @@ export function AppearanceLayoutSelector({
 
               <button
                 type="button"
+                aria-pressed={theme === 'sidebar_dark'}
                 data-testid="appearance-theme-sidebar-dark"
                 onClick={() => handleThemeChange('sidebar_dark')}
                 className={`relative rounded-xl border-2 p-3.5 text-left transition-all cursor-pointer flex flex-col justify-between ${
@@ -743,9 +839,9 @@ export function AppearanceLayoutSelector({
                 <div>
                   <div className="flex items-center gap-1.5 mb-1.5">
                     <Contrast className="w-4 h-4 text-accent-main" />
-                    <span className="font-bold text-xs text-slate-900">Contraste</span>
+                    <span className="font-bold text-xs text-slate-900 dark:text-slate-100">Contraste</span>
                   </div>
-                  <p className="text-[10.5px] text-slate-500 leading-normal">
+                  <p className="text-[10.5px] text-slate-500 dark:text-slate-400 leading-normal">
                     Espace de travail clair avec barre latérale sombre.
                   </p>
                 </div>
@@ -753,6 +849,7 @@ export function AppearanceLayoutSelector({
 
               <button
                 type="button"
+                aria-pressed={theme === 'dark'}
                 data-testid="appearance-theme-dark"
                 onClick={() => handleThemeChange('dark')}
                 className={`relative rounded-xl border-2 p-3.5 text-left transition-all cursor-pointer flex flex-col justify-between ${
@@ -766,10 +863,10 @@ export function AppearanceLayoutSelector({
                 )}
                 <div>
                   <div className="flex items-center gap-1.5 mb-1.5">
-                    <Moon className="w-4 h-4 text-indigo-500" />
-                    <span className="font-bold text-xs text-slate-900">Sombre Intégral</span>
+                    <Moon className="w-4 h-4 text-indigo-500 dark:text-indigo-400" />
+                    <span className="font-bold text-xs text-slate-900 dark:text-slate-100">Sombre Intégral</span>
                   </div>
-                  <p className="text-[10.5px] text-slate-500 leading-normal">
+                  <p className="text-[10.5px] text-slate-500 dark:text-slate-400 leading-normal">
                     Interface ardoise profonde 100% adaptée aux postes de nuit.
                   </p>
                 </div>
@@ -1030,42 +1127,44 @@ export function AppearanceLayoutSelector({
               <div className="grid grid-cols-2 gap-3">
                 <button
                   type="button"
+                  aria-pressed={density === 'comfortable'}
                   onClick={() => handleDensityChange('comfortable')}
                   className={`rounded-xl border-2 p-3 text-left transition-all cursor-pointer ${
                     density === 'comfortable' ? activeOptionCardClass : inactiveOptionCardClass
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1">
-                    <span className="font-bold text-xs text-slate-900">Confortable</span>
+                    <span className="font-bold text-xs text-slate-900 dark:text-slate-100">Confortable</span>
                     {density === 'comfortable' && <CheckCircle2 className="w-3.5 h-3.5 text-accent-main" />}
                   </div>
-                  <p className="text-[10.5px] text-slate-500 leading-normal">
+                  <p className="text-[10.5px] text-slate-500 dark:text-slate-400 leading-normal">
                     Espacement aéré adapté au tactile.
                   </p>
                 </button>
 
                 <button
                   type="button"
+                  aria-pressed={density === 'compact'}
                   onClick={() => handleDensityChange('compact')}
                   className={`rounded-xl border-2 p-3 text-left transition-all cursor-pointer ${
                     density === 'compact' ? activeOptionCardClass : inactiveOptionCardClass
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1">
-                    <span className="font-bold text-xs text-slate-900">Compacte</span>
+                    <span className="font-bold text-xs text-slate-900 dark:text-slate-100">Compacte</span>
                     {density === 'compact' && <CheckCircle2 className="w-3.5 h-3.5 text-accent-main" />}
                   </div>
-                  <p className="text-[10.5px] text-slate-500 leading-normal">
+                  <p className="text-[10.5px] text-slate-500 dark:text-slate-400 leading-normal">
                     Haute densité de lignes par écran.
                   </p>
                 </button>
               </div>
 
               {/* Accents pilotés par le registre extensible ACCENT_THEMES */}
-              <div className="pt-2 border-t border-slate-100">
+              <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
                 <div className="flex items-center gap-1.5 mb-2">
-                  <Sliders className="w-3.5 h-3.5 text-slate-500" />
-                  <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                  <Sliders className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                  <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
                     Couleur d&apos;accentuation
                   </span>
                 </div>
@@ -1074,19 +1173,20 @@ export function AppearanceLayoutSelector({
                     <button
                       key={item.id}
                       type="button"
+                      aria-pressed={accentColor === item.id}
                       data-testid={`appearance-accent-${item.id}`}
                       onClick={() => handleAccentChange(item.id)}
                       className={`flex items-center gap-2 p-2.5 rounded-xl border-2 transition-all cursor-pointer ${
                         accentColor === item.id
-                          ? `${item.borderActiveClass} bg-white ring-2 ring-slate-400/20 shadow-xs`
-                          : 'border-slate-200 hover:border-slate-300 bg-white'
+                          ? `${item.borderActiveClass} bg-white dark:bg-slate-800 ring-2 ring-slate-400/20 shadow-xs`
+                          : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 bg-white dark:bg-slate-800/50'
                       }`}
                     >
                       <span
                         className={`w-3.5 h-3.5 rounded-full ${item.swatchClass} shrink-0 shadow-2xs`}
                         aria-hidden="true"
                       />
-                      <span className="text-xs font-semibold text-slate-800 truncate">
+                      <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
                         {item.label}
                       </span>
                     </button>
@@ -1102,17 +1202,17 @@ export function AppearanceLayoutSelector({
             description="Horloge industrielle en direct et transitions fluides."
             icon={<Zap className="w-4 h-4" />}
           >
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
               {/* Option Horloge en direct */}
               <div className="py-2.5 flex items-center justify-between gap-4">
                 <div className="flex items-start gap-3">
                   <Clock className="w-4 h-4 text-accent-main mt-0.5 shrink-0" />
                   <div>
-                    <span className="text-xs font-bold text-slate-900 block">
+                    <span className="text-xs font-bold text-slate-900 dark:text-slate-100 block">
                       Horloge industrielle en direct (Barre Supérieure)
                     </span>
-                    <span className="text-[11px] text-slate-500">
-                      Affiche l'heure exacte locale par seconde dans la barre supérieure.
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Affiche l&apos;heure exacte locale par seconde dans la barre supérieure.
                     </span>
                   </div>
                 </div>
@@ -1122,8 +1222,9 @@ export function AppearanceLayoutSelector({
                   onClick={handleToggleClock}
                   role="switch"
                   aria-checked={headerClockEnabled}
+                  aria-label="Afficher l'horloge industrielle en direct dans la barre supérieure"
                   className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors cursor-pointer shrink-0 ${
-                    headerClockEnabled ? 'bg-accent-main' : 'bg-slate-200'
+                    headerClockEnabled ? 'bg-accent-main' : 'bg-slate-200 dark:bg-slate-700'
                   }`}
                 >
                   <span
@@ -1139,10 +1240,10 @@ export function AppearanceLayoutSelector({
                 <div className="flex items-start gap-3">
                   <Sliders className="w-4 h-4 text-accent-main mt-0.5 shrink-0" />
                   <div>
-                    <span className="text-xs font-bold text-slate-900 block">
+                    <span className="text-xs font-bold text-slate-900 dark:text-slate-100 block">
                       Transitions et animations fluides (60fps)
                     </span>
-                    <span className="text-[11px] text-slate-500">
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
                       Active les transitions douces des volets et des fenêtres modales.
                     </span>
                   </div>
@@ -1153,8 +1254,9 @@ export function AppearanceLayoutSelector({
                   onClick={handleToggleAnimations}
                   role="switch"
                   aria-checked={animationsEnabled}
+                  aria-label="Activer les transitions et animations fluides"
                   className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors cursor-pointer shrink-0 ${
-                    animationsEnabled ? 'bg-accent-main' : 'bg-slate-200'
+                    animationsEnabled ? 'bg-accent-main' : 'bg-slate-200 dark:bg-slate-700'
                   }`}
                 >
                   <span

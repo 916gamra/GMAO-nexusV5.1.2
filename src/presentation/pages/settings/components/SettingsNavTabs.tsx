@@ -226,16 +226,21 @@ export default function SettingsNavTabs({
       <button
         key={tab.id}
         type="button"
+        role="tab"
+        aria-selected={isActive}
+        data-testid={`settings-tab-${tab.id}`}
         onClick={() => setActiveTab(tab.id)}
         className={`group relative flex items-center gap-3 px-3.5 py-2.5 min-h-[54px] rounded-xl border text-left transition-all duration-150 cursor-pointer select-none ${
           isActive
-            ? 'bg-white border-sky-700/70 ring-1 ring-sky-700/15 text-slate-950 shadow-[0_2px_8px_-2px_rgba(15,23,42,0.08),0_1px_2px_rgba(15,23,42,0.04)]'
-            : 'bg-slate-50/75 hover:bg-white border-slate-200/90 hover:border-slate-300 text-slate-600 shadow-[0_1px_2px_rgba(15,23,42,0.02)] hover:shadow-[0_2px_6px_-1px_rgba(15,23,42,0.06)]'
+            ? 'bg-white dark:bg-slate-800 border-sky-700/70 dark:border-sky-500/80 ring-1 ring-sky-700/15 dark:ring-sky-500/25 text-slate-950 dark:text-white shadow-[0_2px_8px_-2px_rgba(15,23,42,0.08),0_1px_2px_rgba(15,23,42,0.04)]'
+            : 'bg-slate-50/75 dark:bg-slate-900/70 hover:bg-white dark:hover:bg-slate-800/80 border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-600 dark:text-slate-300 shadow-[0_1px_2px_rgba(15,23,42,0.02)] hover:shadow-[0_2px_6px_-1px_rgba(15,23,42,0.06)]'
         } active:scale-[0.99]`}
       >
         <Icon
           className={`w-[18px] h-[18px] shrink-0 transition-colors duration-150 ${
-            isActive ? 'text-sky-700' : 'text-slate-400 group-hover:text-slate-700'
+            isActive
+              ? 'text-sky-700 dark:text-sky-400'
+              : 'text-slate-400 dark:text-slate-500 group-hover:text-slate-700 dark:group-hover:text-slate-200'
           }`}
         />
 
@@ -243,20 +248,24 @@ export default function SettingsNavTabs({
           <div className="flex items-center justify-between gap-1.5">
             <span
               className={`text-xs font-bold truncate transition-colors ${
-                isActive ? 'text-slate-950' : 'text-slate-700 group-hover:text-slate-950'
+                isActive
+                  ? 'text-slate-950 dark:text-white'
+                  : 'text-slate-700 dark:text-slate-200 group-hover:text-slate-950 dark:group-hover:text-white'
               }`}
             >
               {tab.title[langKey]}
             </span>
             {tab.id === 'matching' && discoveredItemsCount > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-sky-800 text-white shrink-0">
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono tabular-nums font-bold bg-sky-800 dark:bg-sky-600 text-white shrink-0">
                 {discoveredItemsCount}
               </span>
             )}
           </div>
           <div
             className={`text-[11px] truncate mt-0.5 transition-colors ${
-              isActive ? 'text-sky-800 font-medium' : 'text-slate-500'
+              isActive
+                ? 'text-sky-800 dark:text-sky-300 font-medium'
+                : 'text-slate-500 dark:text-slate-400'
             }`}
           >
             {tab.sub[langKey]}
@@ -267,19 +276,30 @@ export default function SettingsNavTabs({
   };
 
   return (
-    <div className="space-y-3.5" data-testid="settings-nav-tabs">
+    <div
+      className="space-y-3.5"
+      data-testid="settings-nav-tabs"
+      role="tablist"
+      aria-label={
+        language === 'ar'
+          ? 'أقسام الإعدادات'
+          : language === 'en'
+            ? 'Settings sections'
+            : 'Sections des paramètres'
+      }
+    >
       {factoryTabs.length > 0 && (
         <div className="space-y-2">
           <div className="flex items-center gap-2 px-1">
-            <Sliders className="w-3.5 h-3.5 text-sky-700 shrink-0" />
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            <Sliders className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400 shrink-0" />
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               {language === 'ar'
                 ? 'إعدادات تشغيل المصنع اليومية'
                 : language === 'en'
                   ? 'Daily Factory Operations'
                   : 'Exploitation Usine & Quotidien'}
             </span>
-            <div className="h-px flex-1 bg-slate-200/80" />
+            <div className="h-px flex-1 bg-slate-200/80 dark:bg-slate-800" />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-2.5">
             {factoryTabs.map(renderTabButton)}
@@ -290,15 +310,15 @@ export default function SettingsNavTabs({
       {advancedTabs.length > 0 && (
         <div className="space-y-2">
           <div className="flex items-center gap-2 px-1">
-            <Wrench className="w-3.5 h-3.5 text-sky-700 shrink-0" />
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            <Wrench className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400 shrink-0" />
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               {language === 'ar'
                 ? 'أدوات الصيانة المتقدمة والنظام'
                 : language === 'en'
                   ? 'Advanced System & Maintenance Tools'
                   : 'Maintenance Avancée & Diagnostic Système'}
             </span>
-            <div className="h-px flex-1 bg-slate-200/80" />
+            <div className="h-px flex-1 bg-slate-200/80 dark:bg-slate-800" />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2.5">
             {advancedTabs.map(renderTabButton)}

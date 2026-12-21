@@ -41,28 +41,28 @@ const TONE_STYLES: Record<
   }
 > = {
   default: {
-    card: 'bg-white border-slate-200/90 shadow-[0_1px_3px_rgba(15,23,42,0.05),0_6px_16px_-6px_rgba(15,23,42,0.06)] hover:shadow-[0_2px_6px_rgba(15,23,42,0.06),0_10px_22px_-8px_rgba(15,23,42,0.08)]',
-    header: 'border-slate-100 bg-white',
-    iconColor: 'text-accent-main',
-    title: 'text-slate-900',
-    description: 'text-slate-500',
-    footer: 'border-slate-100 bg-slate-50/60',
+    card: 'bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 shadow-[0_1px_3px_rgba(15,23,42,0.05),0_6px_16px_-6px_rgba(15,23,42,0.06)] hover:shadow-[0_2px_6px_rgba(15,23,42,0.06),0_10px_22px_-8px_rgba(15,23,42,0.08)]',
+    header: 'border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900',
+    iconColor: 'text-accent-main dark:text-sky-400',
+    title: 'text-slate-900 dark:text-slate-100',
+    description: 'text-slate-500 dark:text-slate-400',
+    footer: 'border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/50',
   },
   warning: {
-    card: 'bg-white border-amber-200/90 shadow-[0_8px_24px_-8px_rgba(245,158,11,0.14),0_2px_6px_-1px_rgba(15,23,42,0.04)]',
-    header: 'border-amber-100 bg-amber-50/35',
-    iconColor: 'text-amber-600',
-    title: 'text-slate-900',
-    description: 'text-amber-900/75',
-    footer: 'border-amber-100 bg-amber-50/30',
+    card: 'bg-white dark:bg-slate-900 border-amber-200/90 dark:border-amber-800/70 shadow-[0_8px_24px_-8px_rgba(245,158,11,0.14),0_2px_6px_-1px_rgba(15,23,42,0.04)]',
+    header: 'border-amber-100 dark:border-amber-900/60 bg-amber-50/35 dark:bg-amber-950/30',
+    iconColor: 'text-amber-600 dark:text-amber-400',
+    title: 'text-slate-900 dark:text-amber-100',
+    description: 'text-amber-900/75 dark:text-amber-200/80',
+    footer: 'border-amber-100 dark:border-amber-900/60 bg-amber-50/30 dark:bg-amber-950/20',
   },
   danger: {
-    card: 'bg-white border-rose-200/90 shadow-[0_8px_24px_-8px_rgba(244,63,94,0.14),0_2px_6px_-1px_rgba(15,23,42,0.04)]',
-    header: 'border-rose-100 bg-rose-50/35',
-    iconColor: 'text-rose-600',
-    title: 'text-rose-950',
-    description: 'text-rose-800/80',
-    footer: 'border-rose-100 bg-rose-50/30',
+    card: 'bg-white dark:bg-slate-900 border-rose-200/90 dark:border-rose-800/70 shadow-[0_8px_24px_-8px_rgba(244,63,94,0.14),0_2px_6px_-1px_rgba(15,23,42,0.04)]',
+    header: 'border-rose-100 dark:border-rose-900/60 bg-rose-50/35 dark:bg-rose-950/30',
+    iconColor: 'text-rose-600 dark:text-rose-400',
+    title: 'text-rose-950 dark:text-rose-100',
+    description: 'text-rose-800/80 dark:text-rose-200/80',
+    footer: 'border-rose-100 dark:border-rose-900/60 bg-rose-50/30 dark:bg-rose-950/20',
   },
 };
 
@@ -95,7 +95,7 @@ export function SettingsSectionCard({
       >
         <div className="flex items-start sm:items-center gap-3 min-w-0">
           {icon && (
-            <span className={`shrink-0 inline-flex items-center justify-center [&>svg]:w-5 [&>svg]:h-5 ${styles.iconColor}`}>
+            <span className={`nexus-icon-box w-9 h-9 rounded-xl shrink-0 inline-flex items-center justify-center [&>svg]:w-4 [&>svg]:h-4 ${styles.iconColor}`}>
               {icon}
             </span>
           )}
@@ -114,7 +114,7 @@ export function SettingsSectionCard({
       <div className={`p-5 ${bodyClassName}`}>{children}</div>
 
       {footer && (
-        <div className={`px-5 py-3.5 border-t text-xs text-slate-600 ${styles.footer}`}>
+        <div className={`px-5 py-3.5 border-t text-xs text-slate-600 dark:text-slate-300 ${styles.footer}`}>
           {footer}
         </div>
       )}
@@ -126,17 +126,17 @@ export const SETTINGS_BUTTON_STYLES = {
   primary:
     'inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-accent-main hover:bg-accent-hover text-white border border-accent-main text-xs font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.10),inset_0_1px_0_rgba(255,255,255,0.12)] hover:shadow-[0_3px_8px_-2px_rgba(15,23,42,0.14)] active:translate-y-px active:scale-[0.99] transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:pointer-events-none select-none whitespace-nowrap',
   secondary:
-    'inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-950 border border-slate-200/95 hover:border-slate-300 text-xs font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.05),inset_0_1px_0_rgba(255,255,255,0.9)] hover:shadow-[0_2px_6px_-1px_rgba(15,23,42,0.08)] active:bg-slate-100 active:scale-[0.99] transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:pointer-events-none select-none whitespace-nowrap',
+    'inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white border border-slate-200/95 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 text-xs font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.05),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-none hover:shadow-[0_2px_6px_-1px_rgba(15,23,42,0.08)] active:bg-slate-100 dark:active:bg-slate-700 active:scale-[0.99] transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:pointer-events-none select-none whitespace-nowrap',
   warning:
-    'inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-white hover:bg-amber-50/50 text-amber-800 border border-amber-300/80 hover:border-amber-400 text-xs font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:shadow-[0_2px_5px_-1px_rgba(15,23,42,0.07)] active:bg-amber-50 active:scale-[0.99] transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:pointer-events-none select-none whitespace-nowrap',
+    'inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-white dark:bg-amber-950/40 hover:bg-amber-50/50 dark:hover:bg-amber-900/50 text-amber-800 dark:text-amber-200 border border-amber-300/80 dark:border-amber-700/80 hover:border-amber-400 text-xs font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:shadow-[0_2px_5px_-1px_rgba(15,23,42,0.07)] active:bg-amber-50 active:scale-[0.99] transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:pointer-events-none select-none whitespace-nowrap',
   danger:
     'inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-rose-700 hover:bg-rose-800 text-white border border-rose-800 text-xs font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.10),inset_0_1px_0_rgba(255,255,255,0.12)] hover:shadow-[0_3px_8px_-2px_rgba(15,23,42,0.14)] active:translate-y-px active:scale-[0.99] transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:pointer-events-none select-none whitespace-nowrap',
   dangerSoft:
-    'inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-white hover:bg-rose-50/50 text-rose-700 border border-rose-200/90 hover:border-rose-300 text-xs font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:shadow-[0_2px_5px_-1px_rgba(15,23,42,0.07)] active:bg-rose-50 active:scale-[0.99] transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:pointer-events-none select-none whitespace-nowrap',
+    'inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-white dark:bg-rose-950/35 hover:bg-rose-50/50 dark:hover:bg-rose-900/45 text-rose-700 dark:text-rose-300 border border-rose-200/90 dark:border-rose-800/80 hover:border-rose-300 text-xs font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:shadow-[0_2px_5px_-1px_rgba(15,23,42,0.07)] active:bg-rose-50 active:scale-[0.99] transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:pointer-events-none select-none whitespace-nowrap',
 };
 
 export const SETTINGS_INPUT_CLASS =
-  'w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white text-xs font-semibold text-slate-900 focus:outline-none focus:border-accent-main focus:ring-2 focus:ring-accent-500/20 transition-all';
+  'w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/80 focus:bg-white dark:focus:bg-slate-800 text-xs font-semibold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-accent-main focus:ring-2 focus:ring-accent-500/20 transition-all';
 
 interface TabMetaEntry {
   category: 'factory' | 'advanced';
@@ -363,19 +363,21 @@ export function SettingsPageHeader({
           : 'Système & Avancé';
 
   return (
-    <div className="mb-6 pb-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="mb-6 pb-4 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-        <Icon className="w-6 h-6 text-accent-main shrink-0" />
+        <div className="nexus-icon-box w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
+          <Icon className="w-5 h-5 text-accent-main dark:text-sky-400" />
+        </div>
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-[10px] font-black uppercase tracking-wider text-accent-main">
+            <span className="text-[10px] font-black uppercase tracking-wider text-accent-main dark:text-sky-400">
               {categoryLabel}
             </span>
           </div>
-          <h2 className="text-base md:text-lg font-black text-slate-900 tracking-tight mt-0.5">
+          <h2 className="text-base md:text-lg font-black text-slate-900 dark:text-slate-100 tracking-tight mt-0.5">
             {copy.title}
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">{copy.subtitle}</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">{copy.subtitle}</p>
         </div>
       </div>
       {rightSlot && <div className="flex items-center gap-2 shrink-0">{rightSlot}</div>}
