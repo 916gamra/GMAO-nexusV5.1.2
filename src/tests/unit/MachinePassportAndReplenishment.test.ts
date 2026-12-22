@@ -69,6 +69,7 @@ describe('المحور 3 & المحور 4 — Machine Passport 360° & Smart Rep
         correctiveInterventions: mockCorrective,
         preventiveExecutions: mockPreventiveExecs,
         recurrenceThreshold: 3,
+        referenceDate: '2026-11-01',
       });
 
       expect(passport.machineCode).toBe('M-TEST-01');

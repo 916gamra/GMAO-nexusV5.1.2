@@ -99,7 +99,9 @@ describe('Step 2 — Topbar Decongestion, Floating Tabs Capsule (Top/Bottom), SO
     // Inline Tabs Capsule must remain rendered & protected against flex collapse in SOLO_EXPERT
     const inlineNav = container.querySelector('[data-testid="tabs-capsule-inline"]');
     expect(inlineNav).not.toBeNull();
-    expect(inlineNav?.className).toContain('min-w-[130px]');
+    expect(inlineNav?.className).toContain('min-w-[180px]');
+    expect(inlineNav?.className).toContain('sm:min-w-[215px]');
+    expect(inlineNav?.className).toContain('xl:min-w-[240px]');
     const tabs = Array.from(container.querySelectorAll('[role="tab"]')).map((el) => el.textContent);
     expect(tabs.length).toBe(3); // Machines, Familles, Templates (Blueprints hidden in SOLO_EXPERT)
     expect(tabs.some((txt) => txt?.includes('Machines'))).toBe(true);
