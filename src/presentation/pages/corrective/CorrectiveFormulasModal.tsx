@@ -30,12 +30,15 @@ export default function CorrectiveFormulasModal({ isOpen, onClose }) {
       aria-modal="true"
       aria-label={t('corrective.formulas.title')}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200"
-      onClick={onClose}
     >
-      <div
-        className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200"
-        onClick={(e) => e.stopPropagation()}
-      >
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label="Fermer la fenêtre"
+        onClick={onClose}
+        className="fixed inset-0 -z-10 bg-transparent border-0 p-0 m-0 cursor-default"
+      />
+      <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200">
         {/* Modal Header */}
         <div className="bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent p-5 border-b border-slate-200/90 flex items-center justify-between">
           <div className="flex items-center gap-3">

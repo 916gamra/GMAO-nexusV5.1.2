@@ -196,12 +196,15 @@ export default function BtValidationReviewModal({
       aria-label="Contrôle et Validation de Clôture BT"
       data-testid="maker-checker-review-modal"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200"
-      onClick={() => setReviewModalBt(null)}
     >
-      <div
-        className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-200"
-        onClick={(e) => e.stopPropagation()}
-      >
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label="Fermer la fenêtre"
+        onClick={() => setReviewModalBt(null)}
+        className="fixed inset-0 -z-10 bg-transparent border-0 p-0 m-0 cursor-default"
+      />
+      <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-200">
         {/* Header */}
         <div className="bg-gradient-to-r from-purple-600/10 via-purple-500/5 to-transparent p-5 border-b border-slate-200 flex items-center justify-between">
           <div className="flex items-center gap-3">

@@ -1,4 +1,4 @@
-import { useRef, type MouseEvent, type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { useModalDialogA11y } from '../../hooks/useModalDialogA11y';
 
 export interface AccessibleModalBackdropProps {
@@ -20,7 +20,7 @@ export interface AccessibleModalBackdropProps {
  * WCAG 2.1 AA Modal Dialog Backdrop & Focus Shell.
  * - Sets `role="dialog"|"alertdialog"` and `aria-modal="true"`
  * - Stack-safe `Escape` dismissal, Tab focus trapping, focus restoration, and ref-counted scroll lock
- * - Drag-safe backdrop click (closes only when both mousedown and click target the backdrop itself)
+ * - Drag-safe backdrop dismissal via a sibling native `<button>` behind modal content (no click handlers on non-interactive `<div>`)
  */
 export default function AccessibleModalBackdrop({
   open = true,
@@ -37,7 +37,6 @@ export default function AccessibleModalBackdrop({
   children,
 }: AccessibleModalBackdropProps) {
   const dialogRef = useRef<HTMLDivElement | null>(null);
-  const mouseDownOnBackdropRef = useRef(false);
 
   useModalDialogA11y({
     open,
@@ -50,21 +49,6 @@ export default function AccessibleModalBackdrop({
 
   if (!open) return null;
 
-  const handleMouseDown = (event: MouseEvent<HTMLDivElement>) => {
-    mouseDownOnBackdropRef.current = event.target === event.currentTarget;
-  };
-
-  const handleClick = (event: MouseEvent<HTMLDivElement>) => {
-    if (
-      closeOnBackdropClick &&
-      mouseDownOnBackdropRef.current &&
-      event.target === event.currentTarget
-    ) {
-      onClose();
-    }
-    mouseDownOnBackdropRef.current = false;
-  };
-
   return (
     <div
       ref={dialogRef}
@@ -75,9 +59,17 @@ export default function AccessibleModalBackdrop({
       data-testid={testId}
       tabIndex={-1}
       className={className}
-      onMouseDown={handleMouseDown}
-      onClick={handleClick}
     >
+      {closeOnBackdropClick && (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label="Fermer la fenêtre"
+          data-testid="modal-backdrop-dismiss"
+          onClick={onClose}
+          className="fixed inset-0 -z-10 bg-transparent border-0 p-0 m-0 cursor-default"
+        />
+      )}
       {children}
     </div>
   );

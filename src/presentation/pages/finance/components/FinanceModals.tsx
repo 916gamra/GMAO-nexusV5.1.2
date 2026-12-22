@@ -44,12 +44,15 @@ export function FinanceBudgetEditModal({
   const canonicalBase = (baseCurrencyCode || 'MAD').toUpperCase();
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 dark:bg-black/70 p-4 backdrop-blur-xs"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 dark:bg-black/70 p-4 backdrop-blur-xs">
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label="Fermer la fenêtre"
+        data-testid="modal-backdrop-dismiss"
+        onClick={onClose}
+        className="fixed inset-0 -z-10 bg-transparent border-0 p-0 m-0 cursor-default"
+      />
       <div
         ref={dialogRef}
         role="dialog"
@@ -287,12 +290,15 @@ export function FinanceFormulasModal({ open, onClose, formulas }: FinanceFormula
   if (!open) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/70 backdrop-blur-xs animate-in fade-in duration-150"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/70 backdrop-blur-xs animate-in fade-in duration-150">
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label="Fermer la fenêtre"
+        data-testid="modal-backdrop-dismiss"
+        onClick={onClose}
+        className="fixed inset-0 -z-10 bg-transparent border-0 p-0 m-0 cursor-default"
+      />
       <div
         ref={dialogRef}
         role="dialog"

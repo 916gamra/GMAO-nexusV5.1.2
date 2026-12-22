@@ -1565,12 +1565,15 @@ export default function ClotureRapportsTab({
           aria-modal="true"
           aria-label="Fiche Technique de Rapport d'Intervention"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200"
-          onClick={() => setPreviewItem(null)}
         >
-          <div
-            className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200"
-            onClick={(e) => e.stopPropagation()}
-          >
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Fermer la fenêtre"
+            onClick={() => setPreviewItem(null)}
+            className="fixed inset-0 -z-10 bg-transparent border-0 p-0 m-0 cursor-default"
+          />
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200">
             <div className="bg-gradient-to-r from-emerald-500/10 via-emerald-500/5 to-transparent p-5 border-b border-slate-200 flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-emerald-500/10 border border-emerald-300/80 flex items-center justify-center text-emerald-700 shadow-xs">

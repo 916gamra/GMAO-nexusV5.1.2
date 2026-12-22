@@ -1174,12 +1174,15 @@ export default function BesoinsMainCouranteTab({
           aria-modal="true"
           aria-label="Déclarer un Besoin Matière / Pièce"
           className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setShowCreateModal(false)}
         >
-          <div
-            className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-lg w-full p-6 space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Fermer la fenêtre"
+            onClick={() => setShowCreateModal(false)}
+            className="fixed inset-0 -z-10 bg-transparent border-0 p-0 m-0 cursor-default"
+          />
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-lg w-full p-6 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="text-base font-black text-slate-900">
@@ -1407,12 +1410,15 @@ export default function BesoinsMainCouranteTab({
           aria-modal="true"
           aria-label="Orientation du Canal d'Approvisionnement / Atelier"
           className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setReviewModalItem(null)}
         >
-          <div
-            className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-xl w-full p-6 space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Fermer la fenêtre"
+            onClick={() => setReviewModalItem(null)}
+            className="fixed inset-0 -z-10 bg-transparent border-0 p-0 m-0 cursor-default"
+          />
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-xl w-full p-6 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-purple-100 text-purple-900">

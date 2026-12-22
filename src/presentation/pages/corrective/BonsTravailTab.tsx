@@ -2049,10 +2049,14 @@ export default function BonsTravailTab({
           aria-label={`Codification ISO 14224 — ${isoModalBt.num_bt || isoModalBt.id}`}
           data-testid="bt-quick-iso-modal"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setIsoModalBt(null);
-          }}
         >
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Fermer la fenêtre"
+            onClick={() => setIsoModalBt(null)}
+            className="fixed inset-0 -z-10 bg-transparent border-0 p-0 m-0 cursor-default"
+          />
           <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col">
             <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/70">
               <div className="flex items-center gap-2.5">

@@ -209,12 +209,15 @@ export default function DemandesInterventionModals({
           aria-modal="true"
           aria-label="Nouvelle Demande d'Intervention (DI)"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200"
-          onClick={() => setShowCreateModal(false)}
         >
-          <div
-            className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-xl overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200"
-            onClick={(e) => e.stopPropagation()}
-          >
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Fermer la fenêtre"
+            onClick={() => setShowCreateModal(false)}
+            className="fixed inset-0 -z-10 bg-transparent border-0 p-0 m-0 cursor-default"
+          />
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-xl overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200">
             <div className="bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent p-5 border-b border-slate-200 flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-amber-500/10 border border-amber-300/80 flex items-center justify-center text-amber-700 shadow-xs">
@@ -755,12 +758,15 @@ export default function DemandesInterventionModals({
           aria-modal="true"
           aria-label="Générer le Bon de Travail (BT)"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200"
-          onClick={() => setShowConvertModal(null)}
         >
-          <div
-            className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200"
-            onClick={(e) => e.stopPropagation()}
-          >
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Fermer la fenêtre"
+            onClick={() => setShowConvertModal(null)}
+            className="fixed inset-0 -z-10 bg-transparent border-0 p-0 m-0 cursor-default"
+          />
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200">
             <div className="bg-gradient-to-r from-blue-500/10 via-blue-500/5 to-transparent p-5 border-b border-slate-200 flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-blue-500/10 border border-blue-300/80 flex items-center justify-center text-blue-700 shadow-xs">

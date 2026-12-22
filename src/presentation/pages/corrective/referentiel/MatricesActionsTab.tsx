@@ -540,11 +540,15 @@ export default function MatricesActionsTab({
           role="dialog"
           aria-modal="true"
           aria-label="Nouvelle Action Corrective"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setIsAddModalOpen(false);
-          }}
           className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
         >
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Fermer la fenêtre"
+            onClick={() => setIsAddModalOpen(false)}
+            className="fixed inset-0 -z-10 bg-transparent border-0 p-0 m-0 cursor-default"
+          />
           <div
             ref={addDialogRef}
             tabIndex={-1}
@@ -625,11 +629,15 @@ export default function MatricesActionsTab({
           role="dialog"
           aria-modal="true"
           aria-label="Modifier l'Action Corrective"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setEditingActionItem(null);
-          }}
           className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
         >
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Fermer la fenêtre"
+            onClick={() => setEditingActionItem(null)}
+            className="fixed inset-0 -z-10 bg-transparent border-0 p-0 m-0 cursor-default"
+          />
           <div
             ref={editDialogRef}
             tabIndex={-1}
@@ -694,11 +702,15 @@ export default function MatricesActionsTab({
           role="dialog"
           aria-modal="true"
           aria-label="Supprimer cette solution"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setActionToDelete(null);
-          }}
           className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
         >
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Fermer la fenêtre"
+            onClick={() => setActionToDelete(null)}
+            className="fixed inset-0 -z-10 bg-transparent border-0 p-0 m-0 cursor-default"
+          />
           <div
             ref={deleteDialogRef}
             tabIndex={-1}

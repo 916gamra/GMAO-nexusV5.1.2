@@ -446,11 +446,15 @@ export default function TravauxStandardTab({
           role="dialog"
           aria-modal="true"
           aria-label="Nouvelle Tâche Standard"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setIsAddModalOpen(false);
-          }}
           className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
         >
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Fermer la fenêtre"
+            onClick={() => setIsAddModalOpen(false)}
+            className="fixed inset-0 -z-10 bg-transparent border-0 p-0 m-0 cursor-default"
+          />
           <div
             ref={addDialogRef}
             tabIndex={-1}
@@ -516,11 +520,15 @@ export default function TravauxStandardTab({
           role="dialog"
           aria-modal="true"
           aria-label="Modifier la Tâche Standard"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setEditingTravail(null);
-          }}
           className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
         >
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Fermer la fenêtre"
+            onClick={() => setEditingTravail(null)}
+            className="fixed inset-0 -z-10 bg-transparent border-0 p-0 m-0 cursor-default"
+          />
           <div
             ref={editDialogRef}
             tabIndex={-1}
@@ -585,11 +593,15 @@ export default function TravauxStandardTab({
           role="dialog"
           aria-modal="true"
           aria-label="Supprimer la tâche"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setTravailToDelete(null);
-          }}
           className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
         >
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Fermer la fenêtre"
+            onClick={() => setTravailToDelete(null)}
+            className="fixed inset-0 -z-10 bg-transparent border-0 p-0 m-0 cursor-default"
+          />
           <div
             ref={deleteDialogRef}
             tabIndex={-1}

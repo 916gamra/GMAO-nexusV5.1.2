@@ -602,11 +602,15 @@ export default function EquipeIntervenantsTab({
           role="dialog"
           aria-modal="true"
           aria-label="Nouveau Technicien Habilité"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setIsAddModalOpen(false);
-          }}
           className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
         >
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Fermer la fenêtre"
+            onClick={() => setIsAddModalOpen(false)}
+            className="fixed inset-0 -z-10 bg-transparent border-0 p-0 m-0 cursor-default"
+          />
           <div
             ref={addDialogRef}
             tabIndex={-1}
@@ -762,11 +766,15 @@ export default function EquipeIntervenantsTab({
           role="dialog"
           aria-modal="true"
           aria-label="Modifier le Technicien"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setEditingTech(null);
-          }}
           className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
         >
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Fermer la fenêtre"
+            onClick={() => setEditingTech(null)}
+            className="fixed inset-0 -z-10 bg-transparent border-0 p-0 m-0 cursor-default"
+          />
           <div
             ref={editDialogRef}
             tabIndex={-1}
@@ -908,11 +916,15 @@ export default function EquipeIntervenantsTab({
           role="dialog"
           aria-modal="true"
           aria-label="Supprimer le technicien"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setTechToDelete(null);
-          }}
           className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
         >
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Fermer la fenêtre"
+            onClick={() => setTechToDelete(null)}
+            className="fixed inset-0 -z-10 bg-transparent border-0 p-0 m-0 cursor-default"
+          />
           <div
             ref={deleteDialogRef}
             tabIndex={-1}

@@ -221,12 +221,15 @@ export default function BackupManagerModal({ isOpen, onClose, onDataRestored }) 
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/70 dark:bg-black/75 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-200"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose?.();
-      }}
-    >
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/70 dark:bg-black/75 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-200">
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label="Fermer la fenêtre"
+        data-testid="modal-backdrop-dismiss"
+        onClick={() => onClose?.()}
+        className="fixed inset-0 -z-10 bg-transparent border-0 p-0 m-0 cursor-default"
+      />
       <div
         ref={dialogRef}
         role="dialog"

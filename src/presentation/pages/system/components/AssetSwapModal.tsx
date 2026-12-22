@@ -238,10 +238,15 @@ export function AssetSwapModal({
     <div
       data-testid="asset-swap-modal"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs overflow-y-auto"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
     >
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label="Fermer la fenêtre"
+        data-testid="modal-backdrop-dismiss"
+        onClick={onClose}
+        className="fixed inset-0 -z-10 bg-transparent border-0 p-0 m-0 cursor-default"
+      />
       <div
         ref={dialogRef}
         role="dialog"

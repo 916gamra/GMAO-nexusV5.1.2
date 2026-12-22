@@ -161,12 +161,15 @@ export function NexusModals({
     <>
       {/* 5. MODAL NEX-6 : ANALYSE D'ÉCARTS BLUEPRINT (AS-DESIGNED) VS NEXUS (AS-BUILT) */}
       {isGapVisible && blueprintConformity && activeMachine && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs overflow-y-auto"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setIsGapModalOpen(false);
-          }}
-        >
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs overflow-y-auto">
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Fermer la fenêtre"
+            data-testid="modal-backdrop-dismiss"
+            onClick={() => setIsGapModalOpen(false)}
+            className="fixed inset-0 -z-10 bg-transparent border-0 p-0 m-0 cursor-default"
+          />
           <div
             ref={gapDialogRef}
             role="dialog"
@@ -407,12 +410,15 @@ export function NexusModals({
 
       {/* 6. MODAL INTERACTIF D'AJOUT / MODIFICATION D'UN ÉLÉMENT */}
       {isAddVisible && activeMachine && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 dark:bg-black/70 backdrop-blur-xs overflow-y-auto"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setIsAddModalOpen(false);
-          }}
-        >
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 dark:bg-black/70 backdrop-blur-xs overflow-y-auto">
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Fermer la fenêtre"
+            data-testid="modal-backdrop-dismiss"
+            onClick={() => setIsAddModalOpen(false)}
+            className="fixed inset-0 -z-10 bg-transparent border-0 p-0 m-0 cursor-default"
+          />
           <div
             ref={addDialogRef}
             role="dialog"

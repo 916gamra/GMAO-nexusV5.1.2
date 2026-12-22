@@ -270,8 +270,9 @@ describe('Group Coûts & Budgets (Finance) Hardening — RBAC, WCAG 2.2 AA, Moda
     expect(onSave).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
 
-    // Backdrop click closes modal
-    const backdrop = dialog!.parentElement as HTMLDivElement;
+    // Backdrop click closes modal via semantic dismiss button
+    const backdrop = container.querySelector('[data-testid="modal-backdrop-dismiss"]') as HTMLButtonElement;
+    expect(backdrop).not.toBeNull();
     act(() => {
       backdrop.click();
     });
@@ -303,7 +304,8 @@ describe('Group Coûts & Budgets (Finance) Hardening — RBAC, WCAG 2.2 AA, Moda
     pressEscape();
     expect(onClose).toHaveBeenCalledTimes(1);
 
-    const backdrop = dialog!.parentElement as HTMLDivElement;
+    const backdrop = container.querySelector('[data-testid="modal-backdrop-dismiss"]') as HTMLButtonElement;
+    expect(backdrop).not.toBeNull();
     act(() => {
       backdrop.click();
     });
