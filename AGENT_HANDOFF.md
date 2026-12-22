@@ -146,5 +146,6 @@ When starting work in the migrated project, verify the new workspace in this ord
   - Fixed `src/presentation/pages/system/NexusView.tsx` header layout (`max-w-xl` subtitle, `xl:justify-end shrink-0`, `whitespace-nowrap` action buttons) so all toolbar actions sit cleanly on a single row at `1440×900`.
   - Confirmed `NexusView` empty-state card renders cleanly in Obsidian Dark Mode (`display: block`, `visibility: visible`, `opacity: 1`, `border-style: dashed`) with `.playwright-cli/b5-nexus-dark-check4.png` after confirming the earlier blank frame was captured mid-transition.
   - Extended `src/tests/unit/NexusGuideHardening.test.tsx` to assert nested inline code inside bold markdown renders properly.
-  - Targeted Vitest verification (`NexusGuideHardening`, `GuideAndCurrencyPhaseA`, `Phase7AssetBomNexus`, `FinanceGroupHardening`, `SettingsAppearanceHardening`): **58/58 passed**, `npm run typecheck`: **0 errors**.
+  - Fixed CI test drift in `src/tests/unit/LayoutTabsCapsuleAndSidebarStep2.test.tsx` (matched responsive `min-w-[180px] sm:min-w-[215px] xl:min-w-[240px]` on `TabsCapsuleBar`) and `src/tests/unit/MachinePassportAndReplenishment.test.ts` (pinned `referenceDate: '2026-11-01'` for deterministic 60-day BER recurrence).
+  - Full verified baseline: `npm run typecheck`, `npm run typecheck:server`, and `npm run typecheck:strict` (**0 errors**), `npm test` (**170/170 test files, 1,143/1,143 tests passed**), `npm run build` (**PASS**, main app + `solo-field-ledger`), and `npm run lint` (**0 errors**, 2 pre-existing warnings).
 
