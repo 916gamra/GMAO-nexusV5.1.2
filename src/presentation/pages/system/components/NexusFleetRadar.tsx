@@ -60,10 +60,10 @@ export function NexusFleetRadar({
 
   const scoreTone =
     radar.healthScore >= 85
-      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+      ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30'
       : radar.healthScore >= 60
-      ? 'bg-amber-50 text-amber-800 border-amber-200'
-      : 'bg-rose-50 text-rose-700 border-rose-200';
+      ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-500/30'
+      : 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-500/30';
 
   const openSpecificTab = (tab: RadarTab) => {
     setActiveTab(tab);
@@ -110,25 +110,25 @@ export function NexusFleetRadar({
   ];
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700/80 shadow-xs overflow-hidden">
       {/* Compact Executive Summary Bar */}
       <div className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex items-start sm:items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-slate-900 text-emerald-400 flex items-center justify-center shrink-0">
-            <Activity className="w-4 h-4" />
+          <div className="nexus-icon-box w-9 h-9 rounded-xl flex items-center justify-center shrink-0">
+            <Activity className="w-4 h-4 text-teal-600 dark:text-teal-400" />
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-100">
                 {t('nexus.radar.title')}
               </h3>
               <span
-                className={`px-2 py-0.5 rounded-md font-mono font-bold text-[10px] border ${scoreTone}`}
+                className={`px-2 py-0.5 rounded-md font-mono font-bold text-[10px] border tabular-nums ${scoreTone}`}
               >
                 {t('nexus.radar.healthScore', { score: radar.healthScore })}
               </span>
             </div>
-            <p className="text-[11px] text-slate-500 mt-0.5">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
               {radar.totalGapCount === 0
                 ? t('nexus.radar.allClean')
                 : t('nexus.radar.subtitle', { machines: radar.totalMachines })}
@@ -142,7 +142,7 @@ export function NexusFleetRadar({
             <button
               type="button"
               onClick={() => openSpecificTab('NO_BOM')}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 transition cursor-pointer tabular-nums"
             >
               <Cpu className="w-3 h-3" />
               <span>{t('nexus.radar.tabNoBom', { count: radar.machinesWithoutBom.length })}</span>
@@ -152,7 +152,7 @@ export function NexusFleetRadar({
             <button
               type="button"
               onClick={() => openSpecificTab('CRIT_NO_PM')}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 transition cursor-pointer tabular-nums"
             >
               <ShieldAlert className="w-3 h-3" />
               <span>
@@ -166,7 +166,7 @@ export function NexusFleetRadar({
             <button
               type="button"
               onClick={() => openSpecificTab('HISTORY')}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 transition cursor-pointer tabular-nums"
             >
               <History className="w-3 h-3" />
               <span>
@@ -180,7 +180,7 @@ export function NexusFleetRadar({
             <button
               type="button"
               onClick={() => openSpecificTab('ORPHAN')}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 transition cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-purple-50 dark:bg-purple-500/15 hover:bg-purple-100 dark:hover:bg-purple-500/25 text-purple-800 dark:text-purple-300 border border-purple-200 dark:border-purple-500/30 transition cursor-pointer tabular-nums"
             >
               <Link2Off className="w-3 h-3" />
               <span>{t('nexus.radar.tabOrphan', { count: radar.orphanParentLinks.length })}</span>
@@ -190,7 +190,7 @@ export function NexusFleetRadar({
             <button
               type="button"
               onClick={() => openSpecificTab('UNLISTED')}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition cursor-pointer tabular-nums"
             >
               <Package className="w-3 h-3" />
               <span>
@@ -202,8 +202,9 @@ export function NexusFleetRadar({
           {radar.totalGapCount > 0 ? (
             <button
               type="button"
+              aria-expanded={isExpanded}
               onClick={() => setIsExpanded((v) => !v)}
-              className="inline-flex items-center gap-1 px-3 py-1 rounded-lg text-[11px] font-bold bg-slate-900 hover:bg-slate-800 text-white transition cursor-pointer"
+              className="inline-flex items-center gap-1 px-3 py-1 rounded-lg text-[11px] font-bold bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-white text-white dark:text-slate-900 transition cursor-pointer tabular-nums"
             >
               <span>
                 {isExpanded
@@ -217,7 +218,7 @@ export function NexusFleetRadar({
               )}
             </button>
           ) : (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30 tabular-nums">
               <CheckCircle2 className="w-3.5 h-3.5" />
               <span>100%</span>
             </span>
@@ -227,17 +228,19 @@ export function NexusFleetRadar({
 
       {/* Expandable Actionable Gap Inspector */}
       {isExpanded && radar.totalGapCount > 0 && (
-        <div className="border-t border-slate-100 bg-slate-50/60 p-4 space-y-3">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+        <div className="border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 p-4 space-y-3">
+          <div role="tablist" aria-label={t('nexus.radar.title')} className="flex items-center gap-1.5 overflow-x-auto pb-1">
             {tabs.map((tab) => (
               <button
                 key={tab.id}
                 type="button"
+                role="tab"
+                aria-selected={effectiveTab === tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold shrink-0 transition cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold shrink-0 transition cursor-pointer tabular-nums ${
                   effectiveTab === tab.id
-                    ? 'bg-slate-900 text-white'
-                    : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+                    ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
+                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700'
                 }`}
               >
                 {tab.label}
@@ -245,24 +248,24 @@ export function NexusFleetRadar({
             ))}
           </div>
 
-          <div className="max-h-60 overflow-y-auto divide-y divide-slate-200/70 bg-white rounded-xl border border-slate-200">
+          <div className="max-h-60 overflow-y-auto divide-y divide-slate-200/70 dark:divide-slate-800 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700/80">
             {effectiveTab === 'NO_BOM' &&
               (radar.machinesWithoutBom.length === 0 ? (
-                <div className="p-4 text-center text-xs text-slate-400">
+                <div className="p-4 text-center text-xs text-slate-400 dark:text-slate-500">
                   {t('nexus.radar.emptyTab')}
                 </div>
               ) : (
                 radar.machinesWithoutBom.map((m) => (
                   <div
                     key={m.id_machine_registered}
-                    className="p-2.5 px-3 flex items-center justify-between gap-2 text-xs hover:bg-slate-50"
+                    className="p-2.5 px-3 flex items-center justify-between gap-2 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/60"
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <AlertTriangle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                      <span className="font-mono font-bold text-slate-900">
+                      <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
                         {m.id_machine_registered}
                       </span>
-                      <span className="text-slate-500 truncate">
+                      <span className="text-slate-500 dark:text-slate-400 truncate">
                         {m.designation || m.nom || '—'}
                       </span>
                     </div>
@@ -272,7 +275,7 @@ export function NexusFleetRadar({
                         onSelectMachine(m.id_machine_registered);
                         setIsExpanded(false);
                       }}
-                      className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 shrink-0 cursor-pointer"
+                      className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30 shrink-0 cursor-pointer"
                     >
                       {t('nexus.radar.actionOpenMachine')}
                     </button>
@@ -282,23 +285,23 @@ export function NexusFleetRadar({
 
             {effectiveTab === 'CRIT_NO_PM' &&
               (radar.criticalElementsWithoutPm.length === 0 ? (
-                <div className="p-4 text-center text-xs text-slate-400">
+                <div className="p-4 text-center text-xs text-slate-400 dark:text-slate-500">
                   {t('nexus.radar.emptyTab')}
                 </div>
               ) : (
                 radar.criticalElementsWithoutPm.map(({ machine, element }) => (
                   <div
                     key={`${machine.id_machine_registered}-${element.id}`}
-                    className="p-2.5 px-3 flex items-center justify-between gap-2 text-xs hover:bg-slate-50"
+                    className="p-2.5 px-3 flex items-center justify-between gap-2 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/60"
                   >
                     <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                      <span className="px-1.5 py-0.5 rounded bg-slate-100 font-mono font-bold text-[10px] text-slate-700">
+                      <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono font-bold text-[10px] text-slate-700 dark:text-slate-300">
                         {machine.id_machine_registered}
                       </span>
-                      <span className="font-mono font-bold text-slate-900">
+                      <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
                         {element.ref_element}
                       </span>
-                      <span className="text-slate-500 truncate">{element.designation}</span>
+                      <span className="text-slate-500 dark:text-slate-400 truncate">{element.designation}</span>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       {canManagePreventive && (
@@ -317,7 +320,7 @@ export function NexusFleetRadar({
                           onSelectMachine(machine.id_machine_registered);
                           setIsExpanded(false);
                         }}
-                        className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+                        className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 cursor-pointer"
                       >
                         {t('nexus.radar.actionOpenMachine')}
                       </button>
@@ -328,23 +331,23 @@ export function NexusFleetRadar({
 
             {effectiveTab === 'HISTORY' &&
               (radar.machinesWithUndiscoveredHistory.length === 0 ? (
-                <div className="p-4 text-center text-xs text-slate-400">
+                <div className="p-4 text-center text-xs text-slate-400 dark:text-slate-500">
                   {t('nexus.radar.emptyTab')}
                 </div>
               ) : (
                 radar.machinesWithUndiscoveredHistory.map(({ machine, discoveredCount, refs }) => (
                   <div
                     key={machine.id_machine_registered}
-                    className="p-2.5 px-3 flex items-center justify-between gap-2 text-xs hover:bg-slate-50"
+                    className="p-2.5 px-3 flex items-center justify-between gap-2 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/60"
                   >
                     <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                      <span className="font-mono font-bold text-slate-900">
+                      <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
                         {machine.id_machine_registered}
                       </span>
-                      <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-mono text-[10px] font-bold">
+                      <span className="px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 font-mono text-[10px] font-bold tabular-nums">
                         {t('nexus.radar.historyCountBadge', { count: discoveredCount })}
                       </span>
-                      <span className="text-slate-500 font-mono text-[11px] truncate">
+                      <span className="text-slate-500 dark:text-slate-400 font-mono text-[11px] truncate">
                         {refs.slice(0, 4).join(', ')}
                         {refs.length > 4 ? '…' : ''}
                       </span>
@@ -355,7 +358,7 @@ export function NexusFleetRadar({
                         onSelectMachine(machine.id_machine_registered);
                         setIsExpanded(false);
                       }}
-                      className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 shrink-0 cursor-pointer"
+                      className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 shrink-0 cursor-pointer"
                     >
                       {t('nexus.radar.actionOpenMachine')}
                     </button>
@@ -365,23 +368,23 @@ export function NexusFleetRadar({
 
             {effectiveTab === 'ORPHAN' &&
               (radar.orphanParentLinks.length === 0 ? (
-                <div className="p-4 text-center text-xs text-slate-400">
+                <div className="p-4 text-center text-xs text-slate-400 dark:text-slate-500">
                   {t('nexus.radar.emptyTab')}
                 </div>
               ) : (
                 radar.orphanParentLinks.map(({ machine, element, missingParentKey }) => (
                   <div
                     key={`${machine.id_machine_registered}-${element.id}`}
-                    className="p-2.5 px-3 flex items-center justify-between gap-2 text-xs hover:bg-slate-50"
+                    className="p-2.5 px-3 flex items-center justify-between gap-2 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/60"
                   >
                     <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                      <span className="px-1.5 py-0.5 rounded bg-slate-100 font-mono font-bold text-[10px] text-slate-700">
+                      <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono font-bold text-[10px] text-slate-700 dark:text-slate-300">
                         {machine.id_machine_registered}
                       </span>
-                      <span className="font-mono font-bold text-slate-900">
+                      <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
                         {element.ref_element}
                       </span>
-                      <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-800 border border-purple-200 font-mono text-[10px]">
+                      <span className="px-1.5 py-0.5 rounded bg-purple-50 dark:bg-purple-500/15 text-purple-800 dark:text-purple-300 border border-purple-200 dark:border-purple-500/30 font-mono text-[10px]">
                         {t('nexus.radar.missingParentBadge', { key: missingParentKey })}
                       </span>
                     </div>
@@ -405,7 +408,7 @@ export function NexusFleetRadar({
                           onSelectMachine(machine.id_machine_registered);
                           setIsExpanded(false);
                         }}
-                        className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+                        className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 cursor-pointer"
                       >
                         {t('nexus.radar.actionOpenMachine')}
                       </button>
@@ -417,23 +420,23 @@ export function NexusFleetRadar({
             {showStockInventory &&
               effectiveTab === 'UNLISTED' &&
               (radar.unlistedPdrElements.length === 0 ? (
-                <div className="p-4 text-center text-xs text-slate-400">
+                <div className="p-4 text-center text-xs text-slate-400 dark:text-slate-500">
                   {t('nexus.radar.emptyTab')}
                 </div>
               ) : (
                 radar.unlistedPdrElements.map(({ machine, element }) => (
                   <div
                     key={`${machine.id_machine_registered}-${element.id}`}
-                    className="p-2.5 px-3 flex items-center justify-between gap-2 text-xs hover:bg-slate-50"
+                    className="p-2.5 px-3 flex items-center justify-between gap-2 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/60"
                   >
                     <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                      <span className="px-1.5 py-0.5 rounded bg-slate-100 font-mono font-bold text-[10px] text-slate-700">
+                      <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono font-bold text-[10px] text-slate-700 dark:text-slate-300">
                         {machine.id_machine_registered}
                       </span>
-                      <span className="font-mono font-bold text-slate-900">
+                      <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
                         {element.ref_element}
                       </span>
-                      <span className="text-slate-500 truncate">{element.designation}</span>
+                      <span className="text-slate-500 dark:text-slate-400 truncate">{element.designation}</span>
                     </div>
                     <button
                       type="button"
@@ -441,7 +444,7 @@ export function NexusFleetRadar({
                         onSelectMachine(machine.id_machine_registered);
                         setIsExpanded(false);
                       }}
-                      className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 shrink-0 cursor-pointer"
+                      className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 shrink-0 cursor-pointer"
                     >
                       {t('nexus.radar.actionOpenMachine')}
                     </button>

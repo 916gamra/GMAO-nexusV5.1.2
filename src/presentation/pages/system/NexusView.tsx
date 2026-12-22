@@ -109,28 +109,30 @@ export interface NexusViewProps {
   showToast?: (message: string, type?: string) => void;
 }
 
+const EMPTY_ARRAY: never[] = [];
+
 /**
  * NexusView — Registre Central des Éléments & BOM Machines (As-Built SSOT)
  * Architecture Single Source of Truth (SSOT) pour la nomenclature réelle des machines de production.
  */
 export default function NexusView({
-  machines = [],
-  zones = [],
-  families = [],
-  _templates = [],
-  blueprints = [],
-  technicians = [],
-  stockItems = [],
-  warehouseItems = [],
-  partTypes = [],
-  partDesignations = [],
-  compTemplates = [],
-  mouvements = [],
-  machineElementsLedger = [],
-  preventiveTasks = [],
-  preventiveExecutions = [],
-  correctiveInterventions = [],
-  meterReadings = [],
+  machines = EMPTY_ARRAY,
+  zones = EMPTY_ARRAY,
+  families = EMPTY_ARRAY,
+  _templates = EMPTY_ARRAY,
+  blueprints = EMPTY_ARRAY,
+  technicians = EMPTY_ARRAY,
+  stockItems = EMPTY_ARRAY,
+  warehouseItems = EMPTY_ARRAY,
+  partTypes = EMPTY_ARRAY,
+  partDesignations = EMPTY_ARRAY,
+  compTemplates = EMPTY_ARRAY,
+  mouvements = EMPTY_ARRAY,
+  machineElementsLedger = EMPTY_ARRAY,
+  preventiveTasks = EMPTY_ARRAY,
+  preventiveExecutions = EMPTY_ARRAY,
+  correctiveInterventions = EMPTY_ARRAY,
+  meterReadings = EMPTY_ARRAY,
   onAddMachineElement,
   onUpdateMachineElement,
   onUpsertMachineElementsBatch,
@@ -1621,7 +1623,8 @@ export default function NexusView({
     });
 
   return (
-    <AnimatedPage className="space-y-6 max-w-7xl mx-auto p-1 sm:p-2 text-slate-800">
+    <>
+    <AnimatedPage className="space-y-6 max-w-7xl mx-auto p-1 sm:p-2 text-slate-800 dark:text-slate-100">
       {/* Input caché pour l'import Excel NEX-7 */}
       <input
         ref={fileInputRef}
@@ -1631,43 +1634,43 @@ export default function NexusView({
         className="hidden"
       />
 
-      {/* 1. EN-TÊTE PRINCIPAL (Format Light UI Excel) */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+      {/* 1. EN-TÊTE PRINCIPAL (Format Light/Dark UI Excel) */}
+      <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-700/80 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-start sm:items-center gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
-            <GitBranch className="w-5 h-5" />
+          <div className="nexus-icon-box w-11 h-11 rounded-xl flex items-center justify-center shrink-0">
+            <GitBranch className="w-5 h-5 text-teal-600 dark:text-teal-400" />
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-base font-bold text-slate-900">
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
                 {t('nexus.title')}
               </h2>
-              <span className="text-xs text-slate-400">·</span>
-              <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
+              <span className="text-xs text-slate-400 dark:text-slate-500">·</span>
+              <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-500/30">
                 {t('nexus.badgeAsBuilt')}
               </span>
               {workspace.isSoloExpert && (
-                <span className="text-[11px] font-semibold text-sky-700 bg-sky-50 px-2 py-0.5 rounded-md border border-sky-200">
+                <span className="text-[11px] font-semibold text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-500/15 px-2 py-0.5 rounded-md border border-sky-200 dark:border-sky-500/30">
                   {t('nexus.badgeSoloDirect')}
                 </span>
               )}
               {systemGeneralCount > 0 && (
                 <span
-                  className="text-[11px] font-medium text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-200"
+                  className="text-[11px] font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-500/15 px-2 py-0.5 rounded-md border border-indigo-200 dark:border-indigo-500/30 tabular-nums"
                   title={t('nexus.badgeProductionTooltip')}
                 >
                   {t('nexus.badgeProductionMachines', { count: activeMachines.length })}
                 </span>
               )}
             </div>
-            <p className="text-xs text-slate-500 mt-1 max-w-3xl leading-relaxed">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xl leading-relaxed">
               {t('nexus.subtitle')}
             </p>
           </div>
         </div>
 
         {/* Boutons d'action globaux */}
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap xl:justify-end shrink-0">
           {workspace.showBlueprints && canManageNexus && activeMachine && (
             <button
               type="button"
@@ -1679,13 +1682,13 @@ export default function NexusView({
                     })
                   : t('nexus.actions.noBlueprintTooltip')
               }
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border shadow-2xs transition active:scale-95 cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border shadow-2xs transition active:scale-95 cursor-pointer whitespace-nowrap ${
                 activeBlueprint
-                  ? 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200'
-                  : 'bg-slate-50 hover:bg-slate-100 text-slate-500 border-slate-200'
+                  ? 'bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/30'
+                  : 'bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
               }`}
             >
-              <Sparkles className="w-4 h-4 text-indigo-600" />
+              <Sparkles className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
               <span>{t('nexus.actions.initBlueprint')}</span>
             </button>
           )}
@@ -1695,9 +1698,9 @@ export default function NexusView({
               type="button"
               onClick={handleSyncWearHours}
               title={t('nexus.actions.syncWearTooltip')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 shadow-2xs transition active:scale-95 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 shadow-2xs transition active:scale-95 cursor-pointer whitespace-nowrap"
             >
-              <RefreshCw className="w-3.5 h-3.5 text-amber-700" />
+              <RefreshCw className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
               <span>{t('nexus.actions.syncWear')}</span>
             </button>
           )}
@@ -1709,9 +1712,9 @@ export default function NexusView({
                 type="button"
                 onClick={handleDownloadTemplateExcel}
                 title={t('nexus.actions.downloadTemplateTooltip')}
-                className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 shadow-2xs transition active:scale-95 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 shadow-2xs transition active:scale-95 cursor-pointer whitespace-nowrap"
               >
-                <Download className="w-3.5 h-3.5 text-slate-600" />
+                <Download className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" />
                 <span>{t('nexus.actions.downloadTemplate')}</span>
               </button>
 
@@ -1719,9 +1722,9 @@ export default function NexusView({
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 title={t('nexus.actions.importExcelTooltip')}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 shadow-2xs transition active:scale-95 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 shadow-2xs transition active:scale-95 cursor-pointer whitespace-nowrap"
               >
-                <Upload className="w-3.5 h-3.5 text-indigo-600" />
+                <Upload className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                 <span>{t('nexus.actions.importExcel')}</span>
               </button>
             </>
@@ -1729,11 +1732,12 @@ export default function NexusView({
 
           <button
             type="button"
+            data-export-type="type_b"
             onClick={handleExportBOMExcel}
             title={t('nexus.actions.exportExcelTooltip')}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 shadow-2xs transition active:scale-95 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 shadow-2xs transition active:scale-95 cursor-pointer whitespace-nowrap"
           >
-            <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+            <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
             <span>{t('nexus.actions.exportExcel') || 'Exporter BOM (.xlsx — Type B)'}</span>
           </button>
 
@@ -1752,96 +1756,101 @@ export default function NexusView({
 
       {/* 2. KPI CARDS BANNER */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3.5">
-        <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-2xs">
-          <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+        <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 shadow-2xs">
+          <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
             {t('nexus.kpi.mountedTitle')}
           </div>
-          <div className="text-xl font-bold font-mono text-slate-900 mt-1">
+          <div className="text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100 mt-1">
             {kpis.totalMounted}
           </div>
-          <div className="text-[10px] text-slate-400 mt-0.5 truncate">
+          <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5 truncate">
             {t('nexus.kpi.machinePrefix', {
               code: activeMachine?.id_machine_registered || t('nexus.kpi.none'),
             })}
           </div>
         </div>
 
-        <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-2xs">
-          <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+        <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 shadow-2xs">
+          <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
             {t('nexus.kpi.criticalTitle')}
           </div>
-          <div className="text-xl font-bold font-mono text-amber-600 mt-1">
+          <div className="text-xl font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400 mt-1">
             {kpis.criticalCount}
           </div>
-          <div className="text-[10px] text-slate-400 mt-0.5">
+          <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
             {t('nexus.kpi.criticalSub')}
           </div>
         </div>
 
-        <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-2xs">
-          <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+        <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 shadow-2xs">
+          <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
             {t('nexus.kpi.alertsTitle')}
           </div>
-          <div className="text-xl font-bold font-mono text-rose-600 mt-1">
+          <div className="text-xl font-bold font-mono tabular-nums text-rose-600 dark:text-rose-400 mt-1">
             {kpis.alertCount}
           </div>
-          <div className="text-[10px] text-slate-400 mt-0.5">
+          <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
             {t('nexus.kpi.alertsSub')}
           </div>
         </div>
 
         {workspace.showStockInventory ? (
-          <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-2xs">
-            <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+          <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 shadow-2xs">
+            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
               {t('nexus.kpi.outOfStockTitle')}
             </div>
             <div
-              className={`text-xl font-bold font-mono mt-1 ${
-                kpis.outOfStockPdrCount > 0 ? 'text-rose-600' : 'text-emerald-600'
+              className={`text-xl font-bold font-mono tabular-nums mt-1 ${
+                kpis.outOfStockPdrCount > 0
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : 'text-emerald-600 dark:text-emerald-400'
               }`}
             >
               {kpis.outOfStockPdrCount}
             </div>
-            <div className="text-[10px] text-slate-400 mt-0.5">
+            <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
               {t('nexus.kpi.outOfStockSub')}
             </div>
           </div>
         ) : (
           <button
             type="button"
+            aria-pressed={typeFilter === 'CRITICAL_NO_PM'}
             onClick={() =>
               setTypeFilter(typeFilter === 'CRITICAL_NO_PM' ? 'ALL' : 'CRITICAL_NO_PM')
             }
-            className={`p-4 rounded-xl bg-white border text-left shadow-2xs transition cursor-pointer ${
+            className={`p-4 rounded-xl bg-white dark:bg-slate-900 border text-left shadow-2xs transition cursor-pointer ${
               typeFilter === 'CRITICAL_NO_PM'
-                ? 'border-indigo-400 ring-2 ring-indigo-100'
-                : 'border-slate-200 hover:border-indigo-300'
+                ? 'border-indigo-400 dark:border-indigo-400 ring-2 ring-indigo-100 dark:ring-indigo-500/30'
+                : 'border-slate-200 dark:border-slate-700/80 hover:border-indigo-300 dark:hover:border-indigo-500/60'
             }`}
           >
-            <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
               {t('nexus.kpi.criticalNoPmTitle')}
             </div>
             <div
-              className={`text-xl font-bold font-mono mt-1 ${
-                kpis.criticalWithoutPmCount > 0 ? 'text-amber-600' : 'text-emerald-600'
+              className={`text-xl font-bold font-mono tabular-nums mt-1 ${
+                kpis.criticalWithoutPmCount > 0
+                  ? 'text-amber-600 dark:text-amber-400'
+                  : 'text-emerald-600 dark:text-emerald-400'
               }`}
             >
               {kpis.criticalWithoutPmCount}
             </div>
-            <div className="text-[10px] text-slate-400 mt-0.5">
+            <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
               {t('nexus.kpi.criticalNoPmSub')}
             </div>
           </button>
         )}
 
-        <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-2xs col-span-2 md:col-span-1">
-          <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+        <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 shadow-2xs col-span-2 md:col-span-1">
+          <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
             {t('nexus.kpi.workshopRegistryTitle')}
           </div>
-          <div className="text-xl font-bold font-mono text-emerald-700 mt-1">
+          <div className="text-xl font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400 mt-1">
             {kpis.totalWorkshopElements}
           </div>
-          <div className="text-[10px] text-slate-400 mt-0.5">
+          <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
             {t('nexus.kpi.workshopRegistrySub')}
           </div>
         </div>
@@ -1860,12 +1869,12 @@ export default function NexusView({
 
       {/* 3. BARRE DE SÉLECTION DE LA MACHINE ET FICHE TECHNIQUE */}
       {!activeMachine ? (
-        <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center space-y-3">
-          <Cpu className="w-10 h-10 text-slate-300 mx-auto" />
-          <div className="text-sm font-bold text-slate-800">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-10 text-center space-y-3">
+          <Cpu className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto" />
+          <div className="text-sm font-bold text-slate-800 dark:text-slate-100">
             {t('nexus.empty.noMachineTitle')}
           </div>
-          <p className="text-xs text-slate-500 max-w-md mx-auto">
+          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
             {t('nexus.empty.noMachineDesc')}
           </p>
           <button
@@ -1879,11 +1888,11 @@ export default function NexusView({
         </div>
       ) : (
         <>
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700/80 p-5 shadow-xs space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-2 flex-wrap">
-                <Cpu className="w-4 h-4 text-emerald-600" />
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                <Cpu className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
                   {t('nexus.machineCard.selectedTitle')}
                 </h3>
                 <div className="flex items-center gap-1.5 ml-2 flex-wrap">
@@ -1896,7 +1905,7 @@ export default function NexusView({
                         onNavigate?.('machines');
                       }
                     }}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer"
                     title={`${t('nexus.machineCard.parkLink')} — ${activeMachine.id_machine_registered}`}
                   >
                     <ExternalLink className="w-2.5 h-2.5" />
@@ -1919,7 +1928,7 @@ export default function NexusView({
                         onNavigate?.('preventive');
                       }
                     }}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30 transition cursor-pointer tabular-nums"
                     title={`${t('nexus.machineCard.preventiveLink', { count: activeMachinePreventiveCount })} — ${activeMachine.id_machine_registered}`}
                   >
                     <CalendarPlus className="w-2.5 h-2.5" />
@@ -1938,7 +1947,7 @@ export default function NexusView({
                         onNavigate?.('corrective');
                       }
                     }}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 transition cursor-pointer tabular-nums"
                     title={`${t('nexus.machineCard.correctiveLink', { count: activeMachineOpenCorrectiveCount })} — ${activeMachine.id_machine_registered}`}
                   >
                     <Wrench className="w-2.5 h-2.5" />
@@ -1952,7 +1961,7 @@ export default function NexusView({
                     <button
                       type="button"
                       onClick={() => onNavigate?.('blueprints')}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 transition cursor-pointer"
                       title={t('nexus.machineCard.blueprintLink', {
                         id: activeBlueprint.id_blueprint || activeBlueprint.id,
                       })}
@@ -1971,20 +1980,22 @@ export default function NexusView({
               {/* Recherche rapide dans la liste des machines */}
               <div className="flex items-center gap-2 w-full md:w-auto">
                 <div className="relative flex-1 md:w-72">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <Search className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
+                    aria-label={t('nexus.machineCard.searchPlaceholder')}
                     placeholder={t('nexus.machineCard.searchPlaceholder')}
                     value={machineSearch}
                     onChange={(e) => setMachineSearch(e.target.value)}
-                    className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 focus:outline-hidden focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+                    className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-hidden focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
                   />
                 </div>
 
                 <select
+                  aria-label={t('nexus.machineCard.selectedTitle')}
                   value={activeMachine.id_machine_registered}
                   onChange={(e) => setSelectedMachineId(e.target.value)}
-                  className="py-1.5 px-3 text-xs font-bold rounded-lg border border-slate-200 bg-slate-50 focus:outline-hidden focus:border-emerald-500"
+                  className="py-1.5 px-3 text-xs font-bold rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:border-emerald-500"
                 >
                   {filteredMachinesList.map((m) => (
                     <option key={m.id_machine_registered} value={m.id_machine_registered}>
@@ -1996,31 +2007,31 @@ export default function NexusView({
             </div>
 
             {/* Fiche synthétique de la machine */}
-            <div className="grid grid-cols-2 md:grid-cols-6 gap-3 p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/80 text-xs">
+            <div className="grid grid-cols-2 md:grid-cols-6 gap-3 p-3.5 rounded-xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80 text-xs">
               <div>
-                <span className="text-slate-400 block text-[10px] uppercase font-bold">
+                <span className="text-slate-400 dark:text-slate-500 block text-[10px] uppercase font-bold">
                   {t('nexus.machineCard.idLabel')}
                 </span>
-                <span className="font-mono font-bold text-slate-900">
+                <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
                   {activeMachine.id_machine_registered}
                 </span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[10px] uppercase font-bold">
+                <span className="text-slate-400 dark:text-slate-500 block text-[10px] uppercase font-bold">
                   {t('nexus.machineCard.designationLabel')}
                 </span>
-                <span className="font-semibold text-slate-800 truncate block">
+                <span className="font-semibold text-slate-800 dark:text-slate-100 truncate block">
                   {activeMachine.designation ||
                     activeMachine.nom ||
                     t('nexus.machineCard.defaultDesignation')}
                 </span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[10px] uppercase font-bold">
+                <span className="text-slate-400 dark:text-slate-500 block text-[10px] uppercase font-bold">
                   {t('nexus.machineCard.zoneLabel')}
                 </span>
-                <span className="font-medium text-slate-700 flex items-center gap-1">
-                  <MapPin className="w-3 h-3 text-slate-400" />
+                <span className="font-medium text-slate-700 dark:text-slate-300 flex items-center gap-1">
+                  <MapPin className="w-3 h-3 text-slate-400 dark:text-slate-500" />
                   {activeZone?.nom ||
                     activeZone?.code_zone ||
                     activeMachine.id_zone_default ||
@@ -2028,10 +2039,10 @@ export default function NexusView({
                 </span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[10px] uppercase font-bold">
+                <span className="text-slate-400 dark:text-slate-500 block text-[10px] uppercase font-bold">
                   {t('nexus.machineCard.modelFamilyLabel')}
                 </span>
-                <span className="font-medium text-slate-700 truncate block">
+                <span className="font-medium text-slate-700 dark:text-slate-300 truncate block">
                   {activeMachine.id_templates || t('nexus.machineCard.defaultModel')}{' '}
                   {activeFamily
                     ? `(${activeFamily.nom || activeFamily.libelle || activeFamily.name})`
@@ -2039,19 +2050,19 @@ export default function NexusView({
                 </span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[10px] uppercase font-bold">
+                <span className="text-slate-400 dark:text-slate-500 block text-[10px] uppercase font-bold">
                   {t('nexus.machineCard.technicianLabel')}
                 </span>
-                <span className="font-semibold text-slate-700 flex items-center gap-1 truncate">
-                  <UserCheck className="w-3 h-3 text-emerald-600 shrink-0" />
+                <span className="font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1 truncate">
+                  <UserCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   {defaultMachineTechnician || '—'}
                 </span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[10px] uppercase font-bold">
+                <span className="text-slate-400 dark:text-slate-500 block text-[10px] uppercase font-bold">
                   {t('nexus.machineCard.statusLabel')}
                 </span>
-                <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
+                <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-400">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                   {activeMachine.status || t('nexus.machineCard.defaultStatus')}
                 </span>
@@ -2060,21 +2071,21 @@ export default function NexusView({
 
             {/* NEX-5 & NEX-6: Barre de conformité As-Built vs Blueprint + Bouton Analyse d'Écarts */}
             {workspace.showBlueprints && blueprintConformity && (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl bg-indigo-50/60 border border-indigo-200/80 text-xs">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl bg-indigo-50/60 dark:bg-indigo-500/10 border border-indigo-200/80 dark:border-indigo-500/30 text-xs">
                 <div className="flex items-center gap-2.5 flex-wrap">
-                  <span className="px-2 py-0.5 rounded-md font-mono font-bold text-[10px] bg-indigo-600 text-white">
+                  <span className="px-2 py-0.5 rounded-md font-mono font-bold text-[10px] bg-indigo-600 text-white tabular-nums">
                     {t('nexus.banners.conformityBadge', {
                       rate: blueprintConformity.conformityRate,
                     })}
                   </span>
-                  <span className="text-slate-700">
+                  <span className="text-slate-700 dark:text-slate-200 tabular-nums">
                     {t('nexus.banners.conformitySummary', {
                       mounted: blueprintConformity.mountedCount,
                       total: blueprintConformity.totalTheoretical,
                       id: blueprintConformity.blueprintId,
                     })}
                     {blueprintConformity.extraEntries.length > 0 && (
-                      <span className="text-indigo-800 font-semibold">
+                      <span className="text-indigo-800 dark:text-indigo-300 font-semibold">
                         {' '}
                         {t('nexus.banners.extraCount', {
                           count: blueprintConformity.extraEntries.length,
@@ -2088,7 +2099,7 @@ export default function NexusView({
                   <button
                     type="button"
                     onClick={() => setIsGapModalOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 shadow-2xs transition cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-white dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 shadow-2xs transition cursor-pointer"
                   >
                     <GitCompare className="w-3.5 h-3.5" />
                     <span>{t('nexus.actions.analyzeGap')}</span>
@@ -2097,7 +2108,7 @@ export default function NexusView({
                     <button
                       type="button"
                       onClick={handleInitializeFromBlueprint}
-                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-2xs transition cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-2xs transition cursor-pointer tabular-nums"
                     >
                       <Sparkles className="w-3.5 h-3.5" />
                       <span>
@@ -2113,10 +2124,10 @@ export default function NexusView({
 
             {/* NEX-5: Découverte intelligente depuis l'historique des Mouvements (Sorties) */}
             {canManageNexus && unregisteredMovementPdrs.length > 0 && (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl bg-amber-50/70 border border-amber-200 text-xs">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl bg-amber-50/70 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-xs">
                 <div className="flex items-center gap-2">
-                  <History className="w-4 h-4 text-amber-700 shrink-0" />
-                  <span className="text-amber-950">
+                  <History className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
+                  <span className="text-amber-950 dark:text-amber-200 tabular-nums">
                     {t('nexus.banners.historyDiscovered', {
                       count: unregisteredMovementPdrs.length,
                       machine: activeMachine.id_machine_registered,
@@ -2135,7 +2146,7 @@ export default function NexusView({
                 <button
                   type="button"
                   onClick={handleSyncFromMovements}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-2xs transition cursor-pointer shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-2xs transition cursor-pointer shrink-0 tabular-nums"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>
@@ -2149,10 +2160,10 @@ export default function NexusView({
 
             {/* Alerte machines jumelles (Twin Machines) */}
             {twinMachines.length > 0 && (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl bg-blue-50/70 border border-blue-200 text-xs">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl bg-blue-50/70 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/30 text-xs">
                 <div className="flex items-center gap-2">
-                  <Boxes className="w-4 h-4 text-blue-600 shrink-0" />
-                  <span>
+                  <Boxes className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                  <span className="text-blue-950 dark:text-blue-200 tabular-nums">
                     {t('nexus.banners.twinsDetected', { count: twinMachines.length })} (
                     {twinMachines.map((tw) => tw.id_machine_registered).join(', ')}).
                   </span>
@@ -2173,10 +2184,10 @@ export default function NexusView({
           </div>
 
           {/* 4. TABLEAU DE LA NOMENCLATURE ET DES ÉLÉMENTS MONTÉS */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700/80 p-5 shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
               {/* Filtres par onglets */}
-              <div className="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0">
+              <div role="tablist" aria-label={t('nexus.title')} className="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0">
                 {[
                   { id: 'ALL', label: t('nexus.filters.all', { count: currentMachineElements.length }) },
                   {
@@ -2221,11 +2232,13 @@ export default function NexusView({
                   <button
                     key={tab.id}
                     type="button"
+                    role="tab"
+                    aria-selected={typeFilter === tab.id}
                     onClick={() => setTypeFilter(tab.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer shrink-0 ${
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer shrink-0 tabular-nums ${
                       typeFilter === tab.id
                         ? 'bg-emerald-600 text-white shadow-xs'
-                        : 'bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200/80'
+                        : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-slate-100 border border-slate-200/80 dark:border-slate-700'
                     }`}
                   >
                     {tab.label}
@@ -2235,14 +2248,15 @@ export default function NexusView({
 
               {/* Recherche & Bascule Tableau / Arbre Organes */}
               <div className="flex items-center gap-2 w-full sm:w-auto">
-                <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 border border-slate-200 shrink-0">
+                <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0">
                   <button
                     type="button"
+                    aria-pressed={viewMode === 'TABLE'}
                     onClick={() => setViewMode('TABLE')}
                     className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer ${
                       viewMode === 'TABLE'
-                        ? 'bg-white text-slate-900 shadow-2xs'
-                        : 'text-slate-500 hover:text-slate-800'
+                        ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                     }`}
                   >
                     <Table2 className="w-3.5 h-3.5" />
@@ -2251,11 +2265,12 @@ export default function NexusView({
                   <button
                     type="button"
                     data-testid="nexus-view-tree-btn"
+                    aria-pressed={viewMode === 'TREE'}
                     onClick={() => setViewMode('TREE')}
                     className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer ${
                       viewMode === 'TREE'
-                        ? 'bg-white text-slate-900 shadow-2xs'
-                        : 'text-slate-500 hover:text-slate-800'
+                        ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                     }`}
                   >
                     <FolderTree className="w-3.5 h-3.5" />
@@ -2267,12 +2282,13 @@ export default function NexusView({
                   <button
                     type="button"
                     data-testid="nexus-group-subsystem-btn"
+                    aria-pressed={groupBySubsystem}
                     onClick={() => setGroupBySubsystem((prev) => !prev)}
                     title="Grouper l'arborescence selon les sous-systèmes normalisés IEC 81346"
                     className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition cursor-pointer shrink-0 ${
                       groupBySubsystem
                         ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                        : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
                     }`}
                   >
                     <Layers className="w-3.5 h-3.5" />
@@ -2281,13 +2297,14 @@ export default function NexusView({
                 )}
 
                 <div className="relative flex-1 sm:w-56">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <Search className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
+                    aria-label={t('nexus.filters.searchPlaceholder')}
                     placeholder={t('nexus.filters.searchPlaceholder')}
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 focus:outline-hidden focus:border-emerald-500"
+                    className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-hidden focus:border-emerald-500"
                   />
                 </div>
               </div>
@@ -2295,18 +2312,18 @@ export default function NexusView({
 
             {/* Grille ou Arbre des éléments */}
             {displayedElements.length === 0 ? (
-              <div className="text-center py-12 px-4 border border-dashed border-slate-200 rounded-xl space-y-3">
-                <Boxes className="w-10 h-10 text-slate-300 mx-auto" />
-                <div className="text-xs font-bold text-slate-700">
+              <div className="text-center py-12 px-4 border border-dashed border-slate-200 dark:border-slate-700 rounded-xl space-y-3">
+                <Boxes className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto" />
+                <div className="text-xs font-bold text-slate-700 dark:text-slate-200">
                   {t('nexus.empty.noElementsTitle')}
                 </div>
-                <p className="text-[11px] text-slate-400 max-w-md mx-auto">
+                <p className="text-[11px] text-slate-400 dark:text-slate-500 max-w-md mx-auto">
                   {workspace.showBlueprints
                     ? t('nexus.empty.noElementsDesc')
                     : t('nexus.empty.noElementsDescSolo')}
                 </p>
                 {canManageNexus && (
-                  <div className="flex items-center justify-center gap-2 pt-1">
+                  <div className="flex items-center justify-center gap-2 pt-1 flex-wrap">
                     <button
                       type="button"
                       onClick={handleOpenAddModal}
@@ -2319,7 +2336,7 @@ export default function NexusView({
                       <button
                         type="button"
                         onClick={handleInitializeFromBlueprint}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 transition cursor-pointer"
                       >
                         <Sparkles className="w-3.5 h-3.5" />
                         <span>{t('nexus.actions.initBlueprint')}</span>
@@ -2350,9 +2367,9 @@ export default function NexusView({
                 onSwapComponent={(el) => setSwapTargetElement(el)}
               />
             ) : (
-              <div className="overflow-x-auto border border-slate-200 rounded-xl">
+              <div className="overflow-x-auto border border-slate-200 dark:border-slate-700/80 rounded-xl">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold uppercase text-[10px]">
+                  <thead className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700/80 text-slate-500 dark:text-slate-400 font-semibold uppercase text-[10px]">
                     <tr>
                       <th className="py-2.5 px-3">{t('nexus.table.type')}</th>
                       <th className="py-2.5 px-3">{t('nexus.table.refDesignation')}</th>
@@ -2367,7 +2384,7 @@ export default function NexusView({
                       <th className="py-2.5 px-3 text-right">{t('nexus.table.actionsBridges')}</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {displayedElements.map((item) => {
                       const { hours: effectiveHours, isEstimated, source: wearSource } =
                         computeEffectiveWearHours(item);
@@ -2384,8 +2401,8 @@ export default function NexusView({
                           key={item.id}
                           className={`transition ${
                             isHighWear
-                              ? 'bg-rose-50/40 hover:bg-rose-50/70'
-                              : 'hover:bg-slate-50/70'
+                              ? 'bg-rose-50/40 dark:bg-rose-500/10 hover:bg-rose-50/70 dark:hover:bg-rose-500/15'
+                              : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/50'
                           }`}
                         >
                           {/* Type Badge */}
@@ -2393,10 +2410,10 @@ export default function NexusView({
                             <span
                               className={`inline-block px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
                                 item.element_type === 'PDR'
-                                  ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                                  ? 'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30'
                                   : item.element_type === 'COMPONENT'
-                                  ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
-                                  : 'bg-purple-50 text-purple-700 border border-purple-200'
+                                  ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30'
+                                  : 'bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-500/30'
                               }`}
                             >
                               {item.element_type}
@@ -2406,52 +2423,52 @@ export default function NexusView({
                           {/* Réf & Désignation */}
                           <td className="py-3 px-3 max-w-xs">
                             <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="font-mono font-bold text-slate-900">
+                              <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
                                 {item.ref_element}
                               </span>
                               {item._source === 'ENTREPOT' && (
                                 <span
-                                  className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[9px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200"
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[9px] font-bold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30"
                                   title={t('nexus.table.actionWarehouse')}
                                 >
                                   {t('nexus.table.syncEntrepot')}
                                 </span>
                               )}
                             </div>
-                            <div className="text-[11px] text-slate-500 truncate">
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                               {item.designation}
                             </div>
                           </td>
 
                           {/* Organe Parent & Emplacement / IEC 81346 Tag */}
-                          <td className="py-3 px-3 text-slate-600 font-medium">
+                          <td className="py-3 px-3 text-slate-600 dark:text-slate-300 font-medium">
                             <div className="space-y-1">
                               <div className="flex items-center gap-1 flex-wrap">
                                 {item.subsystem_code && (
-                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-sky-50 text-sky-800 border border-sky-200">
+                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-sky-50 dark:bg-sky-500/15 text-sky-800 dark:text-sky-300 border border-sky-200 dark:border-sky-500/30">
                                     {item.subsystem_code}
                                   </span>
                                 )}
                                 {item.functional_tag && (
-                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-900 text-white">
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900">
                                     <Tag className="w-2.5 h-2.5" />
                                     {item.functional_tag}
                                   </span>
                                 )}
                                 {item.parent_component_key && (
-                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-50 text-purple-800 border border-purple-200">
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-50 dark:bg-purple-500/15 text-purple-800 dark:text-purple-300 border border-purple-200 dark:border-purple-500/30">
                                     {t('nexus.table.parentBadge', { key: item.parent_component_key })}
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[11px] text-slate-600">
+                              <div className="text-[11px] text-slate-600 dark:text-slate-400">
                                 {item.emplacement_machine || t('nexus.table.unspecifiedLocation')}
                               </div>
                             </div>
                           </td>
 
                           {/* Quantité */}
-                          <td className="py-3 px-3 text-center font-mono font-bold text-slate-800">
+                          <td className="py-3 px-3 text-center font-mono font-bold tabular-nums text-slate-800 dark:text-slate-200">
                             {item.qte_montee} {item.unite || 'U'}
                           </td>
 
@@ -2460,21 +2477,21 @@ export default function NexusView({
                             <td className="py-3 px-3">
                               {stockSt.isPdr ? (
                                 <span
-                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border ${
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border tabular-nums ${
                                     stockSt.status === 'OK'
-                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                      ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30'
                                       : stockSt.status === 'LOW'
-                                      ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                      ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-500/30'
                                       : stockSt.status === 'OUT'
-                                      ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                      : 'bg-slate-100 text-slate-600 border-slate-200'
+                                      ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-500/30'
+                                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700'
                                   }`}
                                 >
                                   <Package className="w-3 h-3" />
                                   <span>{stockSt.label}</span>
                                 </span>
                               ) : (
-                                <span className="text-[10px] font-mono text-slate-400">
+                                <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500">
                                   {stockSt.label}
                                 </span>
                               )}
@@ -2486,10 +2503,10 @@ export default function NexusView({
                             <span
                               className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
                                 item.criticalite === 'CRITIQUE'
-                                  ? 'text-rose-600'
+                                  ? 'text-rose-600 dark:text-rose-400'
                                   : item.criticalite === 'MAJEURE'
-                                  ? 'text-amber-600'
-                                  : 'text-slate-600'
+                                  ? 'text-amber-600 dark:text-amber-400'
+                                  : 'text-slate-600 dark:text-slate-400'
                               }`}
                             >
                               {item.criticalite === 'CRITIQUE' && (
@@ -2518,20 +2535,20 @@ export default function NexusView({
 
                               return (
                                 <div className="space-y-1">
-                                  <div className="flex items-center justify-between text-[10px] font-mono text-slate-600 font-semibold">
+                                  <div className="flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-600 dark:text-slate-300 font-semibold">
                                     <span
                                       className={
-                                        rulPercent <= 15 ? 'text-rose-600 font-bold' : ''
+                                        rulPercent <= 15 ? 'text-rose-600 dark:text-rose-400 font-bold' : ''
                                       }
                                     >
                                       RUL: {remainingH}h
                                     </span>
-                                    <span className="text-slate-400 font-normal">
+                                    <span className="text-slate-400 dark:text-slate-500 font-normal">
                                       ({effectiveHours}h{isEstimated ? '~' : ''})
                                     </span>
                                   </div>
                                   <div
-                                    className="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden"
+                                    className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden"
                                     title={`${effectiveHours}h / ${maxH}h (RUL: ${remainingH}h)${wearSourceHint}`}
                                   >
                                     <div
@@ -2556,10 +2573,10 @@ export default function NexusView({
                               <span
                                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold ${
                                   item.statut === 'A_REMPLACER' || isHighWear
-                                    ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                    ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30'
                                     : item.statut === 'EN_REVISION'
-                                    ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                                    : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                    ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30'
+                                    : 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30'
                                 }`}
                               >
                                 {(item.statut === 'A_REMPLACER' || isHighWear) && (
@@ -2578,7 +2595,7 @@ export default function NexusView({
                               <div className="flex items-center gap-1 flex-wrap">
                                 {hasPreventiveRoutine && (
                                   <span
-                                    className="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-emerald-50 text-emerald-800 border border-emerald-200"
+                                    className="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30"
                                     title={t('nexus.table.pmActive')}
                                   >
                                     {t('nexus.table.pmActive')}
@@ -2586,7 +2603,7 @@ export default function NexusView({
                                 )}
                                 {hasOpenCorrectiveDi && (
                                   <span
-                                    className="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-amber-50 text-amber-800 border border-amber-200"
+                                    className="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30"
                                     title={t('nexus.table.diOpen')}
                                   >
                                     {t('nexus.table.diOpen')}
@@ -2607,7 +2624,8 @@ export default function NexusView({
                                     type="button"
                                     onClick={() => handleReplaceElementViaMouvement(item)}
                                     title={t('nexus.table.actionReplace')}
-                                    className="p-1.5 rounded-lg text-emerald-700 hover:bg-emerald-50 border border-transparent hover:border-emerald-200 transition cursor-pointer"
+                                    aria-label={`${t('nexus.table.actionReplace')} — ${item.ref_element}`}
+                                    className="p-1.5 rounded-lg text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/15 border border-transparent hover:border-emerald-200 dark:hover:border-emerald-500/30 transition cursor-pointer"
                                   >
                                     <Zap className="w-3.5 h-3.5" />
                                   </button>
@@ -2619,7 +2637,8 @@ export default function NexusView({
                                   type="button"
                                   onClick={() => handleTriggerCorrectiveFromElement(item)}
                                   title={t('nexus.table.actionCorrective')}
-                                  className="p-1.5 rounded-lg text-amber-700 hover:bg-amber-50 border border-transparent hover:border-amber-200 transition cursor-pointer"
+                                  aria-label={`${t('nexus.table.actionCorrective')} — ${item.ref_element}`}
+                                  className="p-1.5 rounded-lg text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-500/15 border border-transparent hover:border-amber-200 dark:hover:border-amber-500/30 transition cursor-pointer"
                                 >
                                   <Wrench className="w-3.5 h-3.5" />
                                 </button>
@@ -2631,7 +2650,8 @@ export default function NexusView({
                                   type="button"
                                   onClick={() => handleTriggerPreventiveFromElement(item)}
                                   title={t('nexus.table.actionPreventive')}
-                                  className="p-1.5 rounded-lg text-indigo-700 hover:bg-indigo-50 border border-transparent hover:border-indigo-200 transition cursor-pointer"
+                                  aria-label={`${t('nexus.table.actionPreventive')} — ${item.ref_element}`}
+                                  className="p-1.5 rounded-lg text-indigo-700 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 border border-transparent hover:border-indigo-200 dark:hover:border-indigo-500/30 transition cursor-pointer"
                                 >
                                   <CalendarPlus className="w-3.5 h-3.5" />
                                 </button>
@@ -2646,7 +2666,8 @@ export default function NexusView({
                                     data-testid={`nexus-swap-btn-${item.ref_element}`}
                                     onClick={() => setSwapTargetElement(item)}
                                     title="Permuter cet organe (Atomic Asset Swap IEC 81346)"
-                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[10px] font-bold transition cursor-pointer"
+                                    aria-label={`Permuter ${item.ref_element}`}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 dark:bg-blue-500/15 hover:bg-blue-100 dark:hover:bg-blue-500/25 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30 text-[10px] font-bold transition cursor-pointer"
                                   >
                                     <ArrowLeftRight className="w-3 h-3" />
                                     <span>Swap</span>
@@ -2659,7 +2680,8 @@ export default function NexusView({
                                   type="button"
                                   onClick={() => handleOpenEditModal(item)}
                                   title={t('nexus.table.actionEdit')}
-                                  className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition cursor-pointer"
+                                  aria-label={`${t('nexus.table.actionEdit')} — ${item.ref_element}`}
+                                  className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
                                 >
                                   <Edit2 className="w-3.5 h-3.5" />
                                 </button>
@@ -2680,7 +2702,8 @@ export default function NexusView({
                                     );
                                   }}
                                   title={t('nexus.table.actionWarehouse')}
-                                  className="p-1.5 rounded-lg text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 transition cursor-pointer"
+                                  aria-label={`${t('nexus.table.actionWarehouse')} — ${item.ref_element}`}
+                                  className="p-1.5 rounded-lg text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-200 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 transition cursor-pointer"
                                 >
                                   <Boxes className="w-3.5 h-3.5" />
                                 </button>
@@ -2707,7 +2730,8 @@ export default function NexusView({
                                       }
                                     }}
                                     title={t('nexus.table.actionDetach')}
-                                    className="p-1.5 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition cursor-pointer"
+                                    aria-label={`${t('nexus.table.actionDetach')} — ${item.ref_element}`}
+                                    className="p-1.5 rounded-lg text-rose-500 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-500/15 transition cursor-pointer"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
                                   </button>
@@ -2725,52 +2749,53 @@ export default function NexusView({
           </div>
         </>
       )}
-
-      <NexusModals
-        isGapModalOpen={isGapModalOpen}
-        setIsGapModalOpen={setIsGapModalOpen}
-        blueprintConformity={blueprintConformity}
-        activeMachine={activeMachine}
-        canManageNexus={canManageNexus}
-        handleInitializeFromBlueprint={handleInitializeFromBlueprint}
-        getPdrLiveStockStatus={getPdrLiveStockStatus}
-        handleMountSingleMissingEntry={handleMountSingleMissingEntry}
-        handlePromoteElementsToBlueprint={
-          workspace.showBlueprints && typeof onUpdateBlueprint === 'function'
-            ? handlePromoteElementsToBlueprint
-            : undefined
-        }
-        isAddModalOpen={isAddModalOpen}
-        setIsAddModalOpen={setIsAddModalOpen}
-        editingElement={editingElement}
-        formData={formData}
-        setFormData={setFormData}
-        handleSaveElement={handleSaveElement}
-        referenceOptions={referenceOptions}
-        machineOrganes={machineOrganes}
-        existingFunctionalTags={existingFunctionalTags}
-        defaultMachineTechnician={defaultMachineTechnician}
-        activeTechnicians={activeTechnicians}
-        showStockInventory={workspace.showStockInventory}
-        showBlueprints={workspace.showBlueprints}
-        isSoloExpert={workspace.isSoloExpert}
-      />
-
-      <AssetSwapModal
-        isOpen={Boolean(swapTargetElement)}
-        onClose={() => setSwapTargetElement(null)}
-        activeMachine={activeMachine}
-        outgoingElement={swapTargetElement}
-        warehouseItems={warehouseItems}
-        allMachineElements={currentMachineElements}
-        meterReadings={meterReadings}
-        actorName={String(user?.name || user?.nom || user?.username || 'Responsable')}
-        actorId={String(user?.id || user?.personnelId || user?.code || 'system')}
-        actorRole={String(user?.role || '')}
-        isSoloExpert={workspace.isSoloExpert}
-        onConfirmSwap={executeAtomicSwap}
-        showToast={showToast}
-      />
     </AnimatedPage>
+
+    <NexusModals
+      isGapModalOpen={isGapModalOpen}
+      setIsGapModalOpen={setIsGapModalOpen}
+      blueprintConformity={blueprintConformity}
+      activeMachine={activeMachine}
+      canManageNexus={canManageNexus}
+      handleInitializeFromBlueprint={handleInitializeFromBlueprint}
+      getPdrLiveStockStatus={getPdrLiveStockStatus}
+      handleMountSingleMissingEntry={handleMountSingleMissingEntry}
+      handlePromoteElementsToBlueprint={
+        workspace.showBlueprints && typeof onUpdateBlueprint === 'function'
+          ? handlePromoteElementsToBlueprint
+          : undefined
+      }
+      isAddModalOpen={isAddModalOpen}
+      setIsAddModalOpen={setIsAddModalOpen}
+      editingElement={editingElement}
+      formData={formData}
+      setFormData={setFormData}
+      handleSaveElement={handleSaveElement}
+      referenceOptions={referenceOptions}
+      machineOrganes={machineOrganes}
+      existingFunctionalTags={existingFunctionalTags}
+      defaultMachineTechnician={defaultMachineTechnician}
+      activeTechnicians={activeTechnicians}
+      showStockInventory={workspace.showStockInventory}
+      showBlueprints={workspace.showBlueprints}
+      isSoloExpert={workspace.isSoloExpert}
+    />
+
+    <AssetSwapModal
+      isOpen={Boolean(swapTargetElement)}
+      onClose={() => setSwapTargetElement(null)}
+      activeMachine={activeMachine}
+      outgoingElement={swapTargetElement}
+      warehouseItems={warehouseItems}
+      allMachineElements={currentMachineElements}
+      meterReadings={meterReadings}
+      actorName={String(user?.name || user?.nom || user?.username || 'Responsable')}
+      actorId={String(user?.id || user?.personnelId || user?.code || 'system')}
+      actorRole={String(user?.role || '')}
+      isSoloExpert={workspace.isSoloExpert}
+      onConfirmSwap={executeAtomicSwap}
+      showToast={showToast}
+    />
+    </>
   );
 }

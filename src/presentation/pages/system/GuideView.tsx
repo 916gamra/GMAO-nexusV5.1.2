@@ -411,8 +411,12 @@ function parseFrontmatter(raw: string, filePath: string): ParsedMarkdownDoc {
 
 function renderInlineFormatting(
   text: string,
-  onOpenHref?: (href: string) => void
+  onOpenHref?: (href: string) => void,
+  depth = 0
 ): React.ReactNode[] {
+  if (depth > 3) {
+    return [<React.Fragment key={0}>{text}</React.Fragment>];
+  }
   // Handle inline code `...`, math $...$, bold **...**, markdown links [label](href), and italics *...*
   const tokens = text.split(/(`[^`]+`|\$[^$]+\$|\*\*[^*]+\*\*|\[[^\]]+\]\([^)]+\)|\*[^*\n]+\*)/g);
   return tokens.map((tok, idx) => {
@@ -420,7 +424,7 @@ function renderInlineFormatting(
       return (
         <code
           key={idx}
-          className="px-1.5 py-0.5 mx-0.5 rounded-md bg-slate-100 border border-slate-200 font-mono text-[11.5px] text-amber-800 font-semibold"
+          className="px-1.5 py-0.5 mx-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-[11.5px] text-amber-800 dark:text-amber-300 font-semibold"
         >
           {tok.slice(1, -1)}
         </code>
@@ -444,7 +448,7 @@ function renderInlineFormatting(
       return (
         <span
           key={idx}
-          className="px-2 py-0.5 mx-0.5 rounded bg-amber-50 border border-amber-200 font-mono text-xs font-bold text-amber-900"
+          className="px-2 py-0.5 mx-0.5 rounded bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/70 font-mono text-xs font-bold text-amber-900 dark:text-amber-200"
         >
           {cleanFormula}
         </span>
@@ -452,8 +456,8 @@ function renderInlineFormatting(
     }
     if (tok.startsWith('**') && tok.endsWith('**') && tok.length > 4) {
       return (
-        <strong key={idx} className="font-bold text-slate-900">
-          {tok.slice(2, -2)}
+        <strong key={idx} className="font-bold text-slate-900 dark:text-slate-100">
+          {renderInlineFormatting(tok.slice(2, -2), onOpenHref, depth + 1)}
         </strong>
       );
     }
@@ -469,7 +473,7 @@ function renderInlineFormatting(
               href={href}
               target="_blank"
               rel="noopener noreferrer"
-              className="font-semibold text-amber-700 underline decoration-amber-400/70 underline-offset-2 hover:text-amber-900"
+              className="font-semibold text-amber-700 dark:text-amber-400 underline decoration-amber-400/70 underline-offset-2 hover:text-amber-900 dark:hover:text-amber-200"
             >
               {label}
             </a>
@@ -481,7 +485,7 @@ function renderInlineFormatting(
               key={idx}
               type="button"
               onClick={() => onOpenHref(href)}
-              className="font-semibold text-amber-700 underline decoration-amber-400/70 underline-offset-2 hover:text-amber-900 cursor-pointer"
+              className="font-semibold text-amber-700 dark:text-amber-400 underline decoration-amber-400/70 underline-offset-2 hover:text-amber-900 dark:hover:text-amber-200 cursor-pointer"
             >
               {label}
             </button>
@@ -492,8 +496,8 @@ function renderInlineFormatting(
     }
     if (tok.startsWith('*') && tok.endsWith('*') && tok.length > 2) {
       return (
-        <em key={idx} className="italic text-slate-800">
-          {tok.slice(1, -1)}
+        <em key={idx} className="italic text-slate-800 dark:text-slate-200">
+          {renderInlineFormatting(tok.slice(1, -1), onOpenHref, depth + 1)}
         </em>
       );
     }
@@ -686,13 +690,13 @@ export function MarkdownBodyRenderer({
     <div className="space-y-4">
       {blocks.map((block, index) => {
         if (block.type === 'hr') {
-          return <hr key={index} className="border-slate-200 my-5" />;
+          return <hr key={index} className="border-slate-200 dark:border-slate-800 my-5" />;
         }
         if (block.type === 'blockquote') {
           return (
             <blockquote
               key={index}
-              className="border-l-4 border-amber-500 bg-amber-50/60 px-4 py-3 rounded-r-2xl text-xs sm:text-[13px] text-slate-700 space-y-1.5 leading-relaxed"
+              className="border-l-4 border-amber-500 bg-amber-50/60 dark:bg-amber-950/30 px-4 py-3 rounded-r-2xl text-xs sm:text-[13px] text-slate-700 dark:text-slate-300 space-y-1.5 leading-relaxed"
             >
               {block.lines.map((qLine, qi) => (
                 <p key={qi}>{renderInlineFormatting(qLine, onOpenHref)}</p>
@@ -702,9 +706,9 @@ export function MarkdownBodyRenderer({
         }
         if (block.type === 'h2') {
           return (
-            <div key={index} className="pt-3 pb-1 border-b border-slate-200/80 flex items-center gap-2.5">
+            <div key={index} className="pt-3 pb-1 border-b border-slate-200/80 dark:border-slate-800 flex items-center gap-2.5">
               <span className="w-1.5 h-5 rounded-full bg-amber-500 shrink-0" />
-              <h2 className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
+              <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-slate-100 tracking-tight">
                 {renderInlineFormatting(block.text, onOpenHref)}
               </h2>
             </div>
@@ -712,8 +716,8 @@ export function MarkdownBodyRenderer({
         }
         if (block.type === 'h3') {
           return (
-            <h3 key={index} className="text-sm font-extrabold text-slate-900 pt-2 flex items-center gap-2">
-              <ChevronRight className="w-4 h-4 text-amber-600 shrink-0" />
+            <h3 key={index} className="text-sm font-extrabold text-slate-900 dark:text-slate-100 pt-2 flex items-center gap-2">
+              <ChevronRight className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
               <span>{renderInlineFormatting(block.text, onOpenHref)}</span>
             </h3>
           );
@@ -722,7 +726,7 @@ export function MarkdownBodyRenderer({
           return (
             <div
               key={index}
-              className="p-3.5 rounded-2xl bg-gradient-to-r from-amber-50/90 to-orange-50/50 border border-amber-200/80 font-mono text-xs sm:text-sm font-bold text-slate-900 text-center shadow-2xs"
+              className="p-3.5 rounded-2xl bg-gradient-to-r from-amber-50/90 to-orange-50/50 dark:from-amber-950/40 dark:to-orange-950/20 border border-amber-200/80 dark:border-amber-800/60 font-mono text-xs sm:text-sm font-bold text-slate-900 dark:text-amber-200 text-center shadow-2xs"
             >
               {block.formula}
             </div>
@@ -732,7 +736,7 @@ export function MarkdownBodyRenderer({
           return (
             <pre
               key={index}
-              className="p-4 rounded-2xl bg-slate-900 text-amber-300 font-mono text-xs overflow-x-auto border border-slate-800 leading-relaxed"
+              className="p-4 rounded-2xl bg-slate-900 dark:bg-slate-950 text-amber-300 font-mono text-xs overflow-x-auto border border-slate-800 leading-relaxed"
             >
               <code>{block.code}</code>
             </pre>
@@ -740,10 +744,10 @@ export function MarkdownBodyRenderer({
         }
         if (block.type === 'table') {
           return (
-            <div key={index} className="overflow-x-auto rounded-2xl border border-slate-200 shadow-2xs">
+            <div key={index} className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="bg-slate-100/90 border-b border-slate-200 text-slate-700 font-black uppercase tracking-wider text-[10.5px]">
+                  <tr className="bg-slate-100/90 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-black uppercase tracking-wider text-[10.5px]">
                     {block.headers.map((h, hi) => (
                       <th key={hi} className="py-2.5 px-3.5">
                         {renderInlineFormatting(h, onOpenHref)}
@@ -751,11 +755,11 @@ export function MarkdownBodyRenderer({
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200/70 bg-white">
+                <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800 bg-white dark:bg-slate-900">
                   {block.rows.map((row, ri) => (
-                    <tr key={ri} className="hover:bg-amber-50/40 transition-colors">
+                    <tr key={ri} className="hover:bg-amber-50/40 dark:hover:bg-amber-950/20 transition-colors">
                       {row.map((cell, ci) => (
-                        <td key={ci} className="py-2.5 px-3.5 text-slate-700 leading-relaxed">
+                        <td key={ci} className="py-2.5 px-3.5 text-slate-700 dark:text-slate-300 leading-relaxed">
                           {renderInlineFormatting(cell, onOpenHref)}
                         </td>
                       ))}
@@ -770,7 +774,7 @@ export function MarkdownBodyRenderer({
           return (
             <ul key={index} className="space-y-2 pl-1">
               {block.items.map((item, ii) => (
-                <li key={ii} className="flex items-start gap-2.5 text-xs sm:text-[13px] text-slate-700 leading-relaxed">
+                <li key={ii} className="flex items-start gap-2.5 text-xs sm:text-[13px] text-slate-700 dark:text-slate-300 leading-relaxed">
                   <span className="w-1.5 h-1.5 rounded-full bg-amber-500 mt-2 shrink-0" />
                   <div className="flex-1">{renderInlineFormatting(item, onOpenHref)}</div>
                 </li>
@@ -782,8 +786,8 @@ export function MarkdownBodyRenderer({
           return (
             <ol key={index} className="space-y-2.5 pl-1">
               {block.items.map((item, ii) => (
-                <li key={ii} className="flex items-start gap-2.5 text-xs sm:text-[13px] text-slate-700 leading-relaxed">
-                  <span className="w-5 h-5 rounded-lg bg-amber-100 border border-amber-200 text-amber-900 font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5">
+                <li key={ii} className="flex items-start gap-2.5 text-xs sm:text-[13px] text-slate-700 dark:text-slate-300 leading-relaxed">
+                  <span className="w-5 h-5 rounded-lg bg-amber-100 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800/70 text-amber-900 dark:text-amber-300 font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
                     {ii + 1}
                   </span>
                   <div className="flex-1">{renderInlineFormatting(item, onOpenHref)}</div>
@@ -793,7 +797,7 @@ export function MarkdownBodyRenderer({
           );
         }
         return (
-          <p key={index} className="text-xs sm:text-[13px] text-slate-700 leading-relaxed">
+          <p key={index} className="text-xs sm:text-[13px] text-slate-700 dark:text-slate-300 leading-relaxed">
             {renderInlineFormatting(block.text, onOpenHref)}
           </p>
         );
@@ -1103,19 +1107,19 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
   return (
     <AnimatedPage className="space-y-5 pb-10 font-sans">
       {/* 1. En-tête Exécutif Partagé (BDR Light GMAO Header Card + Orange/Amber Sidebar Theme) */}
-      <div className="bg-white px-5 py-4 md:px-6 md:py-5 rounded-2xl border border-slate-200/90 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 relative overflow-hidden group/header">
+      <div className="bg-white dark:bg-slate-900 px-5 py-4 md:px-6 md:py-5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 relative overflow-hidden group/header">
         {/* Subtle Ambient Glow matching Sidebar Amber/Orange Color */}
-        <div className="absolute -top-12 -right-12 w-48 h-48 bg-amber-500/5 rounded-full blur-2xl pointer-events-none group-hover/header:bg-amber-500/10 transition-colors duration-500" />
+        <div className="absolute -top-12 -right-12 w-48 h-48 bg-amber-500/5 dark:bg-amber-400/10 rounded-full blur-2xl pointer-events-none group-hover/header:bg-amber-500/10 transition-colors duration-500" />
 
         <div className="min-w-0 flex-1 flex items-start sm:items-center gap-3.5 relative">
-          <PageHeaderIcon icon={BookOpen} colorClass="text-amber-600" />
+          <PageHeaderIcon icon={BookOpen} colorClass="text-amber-600 dark:text-amber-400" />
 
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-lg md:text-xl font-black text-slate-900 tracking-tight">
+              <h2 className="text-lg md:text-xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
                 {t('guide.header.title', 'Guide d’Utilisation & Architecture GMAO')}
               </h2>
-              <span className="px-2.5 py-0.5 text-[10px] font-mono font-bold bg-amber-50 text-amber-800 border border-amber-200 rounded-full">
+              <span className="px-2.5 py-0.5 text-[10px] font-mono font-bold bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70 rounded-full tabular-nums">
                 {t('guide.header.documentsCount', `${totalDocsCount} documents`, {
                   count: totalDocsCount,
                 })}
@@ -1124,14 +1128,14 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                 data-testid="guide-active-workspace-badge"
                 className={`px-2.5 py-0.5 text-[10px] font-mono font-black rounded-full border ${
                   isSoloExpertActive
-                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                    : 'bg-slate-100 text-slate-700 border-slate-200'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
                 }`}
               >
                 {isSoloExpertActive ? 'MODE ACTIF : SOLO_EXPERT' : 'MODE ACTIF : TEAM_FULL'}
               </span>
             </div>
-            <p className="text-xs text-slate-500 mt-1 max-w-2xl leading-snug">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-2xl leading-snug">
               {isReaderOpen
                 ? t(
                     'guide.header.subtitleReader',
@@ -1147,14 +1151,15 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
 
         {/* Sélecteur de profil de lecture + Retour Grille 3D Flottant */}
         <div className="flex flex-wrap items-center justify-end gap-2.5 shrink-0 relative">
-          <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100/90 rounded-2xl border border-slate-200/90 shadow-2xs">
+          <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100/90 dark:bg-slate-800/80 rounded-2xl border border-slate-200/90 dark:border-slate-700 shadow-2xs">
             <button
               type="button"
+              aria-pressed={audienceFilter === 'all'}
               onClick={() => setAudienceFilter('all')}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all duration-200 flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 audienceFilter === 'all'
-                  ? 'bg-white text-amber-700 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-amber-200/70'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 border border-transparent'
+                  ? 'bg-white dark:bg-slate-900 text-amber-700 dark:text-amber-300 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-amber-200/70 dark:border-amber-700/60'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/50 dark:hover:bg-slate-700/60 border border-transparent'
               }`}
             >
               <Layers className="w-3.5 h-3.5 shrink-0" />
@@ -1166,6 +1171,7 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
             </button>
             <button
               type="button"
+              aria-pressed={audienceFilter === 'user'}
               onClick={() => {
                 setAudienceFilter('user');
                 if (selectedGroupId) {
@@ -1177,8 +1183,8 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
               }}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all duration-200 flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 audienceFilter === 'user'
-                  ? 'bg-white text-amber-700 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-amber-200/70'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 border border-transparent'
+                  ? 'bg-white dark:bg-slate-900 text-amber-700 dark:text-amber-300 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-amber-200/70 dark:border-amber-700/60'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/50 dark:hover:bg-slate-700/60 border border-transparent'
               }`}
             >
               <UserCheck className="w-3.5 h-3.5 shrink-0" />
@@ -1186,6 +1192,7 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
             </button>
             <button
               type="button"
+              aria-pressed={audienceFilter === 'developer'}
               onClick={() => {
                 setAudienceFilter('developer');
                 if (selectedGroupId) {
@@ -1197,8 +1204,8 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
               }}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all duration-200 flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 audienceFilter === 'developer'
-                  ? 'bg-white text-amber-700 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-amber-200/70'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 border border-transparent'
+                  ? 'bg-white dark:bg-slate-900 text-amber-700 dark:text-amber-300 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-amber-200/70 dark:border-amber-700/60'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/50 dark:hover:bg-slate-700/60 border border-transparent'
               }`}
             >
               <Code2 className="w-3.5 h-3.5 shrink-0" />
@@ -1233,12 +1240,17 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
       {!isReaderOpen && (
         <div className="space-y-4">
           {/* Barre de recherche globale */}
-          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-3.5 space-y-3">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs p-3.5 space-y-3">
             <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 data-testid="guide-global-search-input"
+                aria-label={t(
+                  'guide.search.globalPlaceholder',
+                  `Recherche globale dans les ${totalDocsCount} guides (PO, Nexus, TVA, Type A, RUL, BT...)`,
+                  { count: totalDocsCount }
+                )}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t(
@@ -1246,14 +1258,14 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                   `Recherche globale dans les ${totalDocsCount} guides (PO, Nexus, TVA, Type A, RUL, BT...)`,
                   { count: totalDocsCount }
                 )}
-                className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-medium text-slate-900 focus:outline-none focus:border-amber-500 focus:bg-white transition"
+                className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-medium text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-amber-500 focus:bg-white dark:focus:bg-slate-900 transition"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label={t('guide.search.clear', 'Effacer la recherche')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 cursor-pointer"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -1261,9 +1273,9 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
             </div>
 
             {searchQuery.trim().length > 0 && (
-              <div data-testid="guide-global-search-results" className="space-y-2 pt-1 border-t border-slate-100">
+              <div data-testid="guide-global-search-results" className="space-y-2 pt-1 border-t border-slate-100 dark:border-slate-800">
                 <div className="flex items-center justify-between px-1">
-                  <span className="text-[10.5px] font-black uppercase tracking-wider text-slate-500">
+                  <span className="text-[10.5px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 tabular-nums">
                     {isLoadingDocs
                       ? t('guide.search.loading', 'Chargement des guides...')
                       : t(
@@ -1275,8 +1287,8 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                 </div>
 
                 {isLoadingDocs ? (
-                  <div className="flex items-center gap-2 px-3 py-3 text-xs text-slate-500">
-                    <Loader2 className="w-4 h-4 animate-spin text-amber-600" />
+                  <div className="flex items-center gap-2 px-3 py-3 text-xs text-slate-500 dark:text-slate-400">
+                    <Loader2 className="w-4 h-4 animate-spin text-amber-600 dark:text-amber-400" />
                     <span>{t('guide.search.loading', 'Chargement des guides...')}</span>
                   </div>
                 ) : landingSearchResults.length > 0 ? (
@@ -1292,18 +1304,20 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                             setSelectedDocId(doc.id);
                             scrollCardIntoStripCenter(doc.groupId);
                           }}
-                          className="text-left p-3 rounded-xl border border-slate-200/90 bg-slate-50/60 hover:bg-white hover:border-amber-400 transition flex items-start gap-2.5 cursor-pointer"
+                          className="text-left p-3 rounded-xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/50 hover:bg-white dark:hover:bg-slate-800 hover:border-amber-400 dark:hover:border-amber-500 transition flex items-start gap-2.5 cursor-pointer"
                         >
                           {isArch ? (
-                            <Code2 className="w-4 h-4 text-slate-600 shrink-0 mt-0.5" />
+                            <Code2 className="w-4 h-4 text-slate-600 dark:text-slate-300 shrink-0 mt-0.5" />
                           ) : (
-                            <FileText className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                            <FileText className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                           )}
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <span
                                 className={`text-[9.5px] font-black uppercase px-1.5 py-0.5 rounded ${
-                                  isArch ? 'bg-slate-200 text-slate-800' : 'bg-amber-100 text-amber-900'
+                                  isArch
+                                    ? 'bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200'
+                                    : 'bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300'
                                 }`}
                               >
                                 {isArch
@@ -1311,16 +1325,16 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                                   : t('guide.reader.badgeUser', 'Guide Écran')}
                               </span>
                               {doc.tabId && (
-                                <span className="text-[9.5px] font-mono text-slate-500">
+                                <span className="text-[9.5px] font-mono text-slate-500 dark:text-slate-400">
                                   #{doc.tabId}
                                 </span>
                               )}
                             </div>
-                            <p className="text-xs font-extrabold text-slate-900 mt-1 truncate">
+                            <p className="text-xs font-extrabold text-slate-900 dark:text-slate-100 mt-1 truncate">
                               {doc.title}
                             </p>
                             {doc.summary && (
-                              <p className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1 mt-0.5">
                                 {doc.summary}
                               </p>
                             )}
@@ -1330,7 +1344,7 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                     })}
                   </div>
                 ) : (
-                  <div className="p-4 text-center rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-500">
+                  <div className="p-4 text-center rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-xs text-slate-500 dark:text-slate-400">
                     {t('guide.search.noResults', `Aucun document ne correspond à « ${searchQuery} ».`, {
                       query: searchQuery,
                     })}
@@ -1343,18 +1357,18 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
           {/* Parcours Rapide selon le rôle utilisateur */}
           <div
             data-testid="guide-role-quick-track"
-            className="bg-gradient-to-r from-amber-50/80 via-white to-orange-50/40 rounded-2xl border border-amber-200/80 p-4 space-y-3"
+            className="bg-gradient-to-r from-amber-50/80 via-white to-orange-50/40 dark:from-amber-950/30 dark:via-slate-900 dark:to-orange-950/20 rounded-2xl border border-amber-200/80 dark:border-amber-800/60 p-4 space-y-3"
           >
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5">
               <div className="flex items-center gap-2">
-                <Compass className="w-4 h-4 text-amber-600 shrink-0" />
-                <h3 className="text-xs sm:text-sm font-black text-slate-900">
+                <Compass className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-slate-100">
                   {t('guide.quickTrack.title', `Parcours Rapide — ${roleLabel}`, {
                     role: roleLabel,
                   })}
                 </h3>
               </div>
-              <span className="text-[11px] text-slate-600">
+              <span className="text-[11px] text-slate-600 dark:text-slate-400">
                 {t(
                   'guide.quickTrack.subtitle',
                   'Accès direct aux guides essentiels pour votre profil opérationnel.'
@@ -1368,14 +1382,14 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                 return (
                   <div
                     key={`${quickTrack.role}-${step.tabId}`}
-                    className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1.5 rounded-xl bg-white border border-amber-200/90 shadow-2xs hover:border-amber-400 transition"
+                    className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-amber-200/90 dark:border-amber-800/60 shadow-2xs hover:border-amber-400 dark:hover:border-amber-500 transition"
                   >
                     <button
                       type="button"
                       onClick={() => void handleSelectDocByTab(step.tabId, step.groupId)}
-                      className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 hover:text-amber-700 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-200 hover:text-amber-700 dark:hover:text-amber-300 cursor-pointer"
                     >
-                      <span className="w-4 h-4 rounded-md bg-amber-100 text-amber-900 font-black text-[10px] flex items-center justify-center shrink-0">
+                      <span className="w-4 h-4 rounded-md bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-300 font-black text-[10px] flex items-center justify-center shrink-0 tabular-nums">
                         {idx + 1}
                       </span>
                       <span>{step.label[langKey]}</span>
@@ -1394,7 +1408,7 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                           `Aller directement à l'écran ${step.label[langKey]}`,
                           { label: step.label[langKey] }
                         )}
-                        className="p-1 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-600 hover:text-white transition cursor-pointer"
+                        className="p-1 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 hover:bg-amber-600 hover:text-white transition cursor-pointer"
                       >
                         <ExternalLink className="w-3 h-3" />
                       </button>
@@ -1402,7 +1416,7 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                   </div>
                 );
               })}
-              </div>
+            </div>
           </div>
 
           {/* Section dédiée Modes d'Exploitation : TEAM_FULL vs SOLO_EXPERT (Guide d'Utilisation Pratique) */}
@@ -1410,18 +1424,18 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
             data-testid="guide-solo-expert-section"
             className={`rounded-2xl border p-4 sm:p-5 space-y-3.5 ${
               isSoloExpertActive
-                ? 'bg-gradient-to-br from-emerald-50/85 via-white to-teal-50/40 border-emerald-200/90'
-                : 'bg-gradient-to-br from-slate-50/90 via-white to-emerald-50/40 border-slate-200/90'
+                ? 'bg-gradient-to-br from-emerald-50/85 via-white to-teal-50/40 dark:from-emerald-950/30 dark:via-slate-900 dark:to-teal-950/20 border-emerald-200/90 dark:border-emerald-800/60'
+                : 'bg-gradient-to-br from-slate-50/90 via-white to-emerald-50/40 dark:from-slate-900 dark:via-slate-900 dark:to-emerald-950/20 border-slate-200/90 dark:border-slate-800'
             }`}
           >
             <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
               <div className="flex items-start gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-emerald-100 border border-emerald-200 flex items-center justify-center text-emerald-700 shrink-0 mt-0.5">
+                <div className="nexus-icon-box w-9 h-9 rounded-xl flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5">
                   <Wrench className="w-4.5 h-4.5" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-xs sm:text-sm font-black text-slate-900">
+                    <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-slate-100">
                       {langKey === 'ar'
                         ? 'دليل الاستخدام العملي : وضع Solo Expert مقارنة بوضع Équipe Complète (TEAM_FULL)'
                         : langKey === 'en'
@@ -1432,13 +1446,13 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                       className={`px-2 py-0.5 rounded-full text-[9.5px] font-mono font-black border ${
                         isSoloExpertActive
                           ? 'bg-emerald-600 text-white border-emerald-600'
-                          : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                          : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70'
                       }`}
                     >
                       {isSoloExpertActive ? 'SOLO_EXPERT ACTIF' : 'BASCULE RÉVERSIBLE • ZÉRO PERTE'}
                     </span>
                   </div>
-                  <p className="text-[11.5px] text-slate-600 mt-0.5 leading-relaxed">
+                  <p className="text-[11.5px] text-slate-600 dark:text-slate-400 mt-0.5 leading-relaxed">
                     {langKey === 'ar'
                       ? 'وضع Solo Expert مصمم لمهندس الصيانة الميداني المستقل: تنفيذ مباشر (SOLO_DIRECT) بدون مصادقة مزدوجة، إخفاء المالية/المخزن/حسابات الدخول المتعددة وBlueprints مع إبقاء Parc Machines وEntrepôt (4 مستويات) وZones وفريق الميدان والتجهيزات العامة والصيانة الوقائية والعدادات وCBM نشطة بالكامل.'
                       : langKey === 'en'
@@ -1466,9 +1480,9 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-2.5 text-[11.5px]">
-              <div className="p-3 rounded-xl bg-white/90 border border-slate-200/80 space-y-1">
-                <div className="font-black text-slate-900 flex items-center gap-1.5">
-                  <Factory className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <div className="p-3 rounded-xl bg-white/90 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 space-y-1">
+                <div className="font-black text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                  <Factory className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <span>
                     {langKey === 'ar'
                       ? '1. حظيرة الآلات (Parc Machines)'
@@ -1477,7 +1491,7 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                       : '1. Parc Machines (Sans Blueprint)'}
                   </span>
                 </div>
-                <p className="text-slate-600 leading-relaxed">
+                <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
                   {langKey === 'ar'
                     ? 'نفس الترتيب الهرمي (Familles ➔ Templates ➔ Machines). تُخفى Blueprints والتكاليف المالية ويبقى تعيين التقني اختيارياً، مع ربط Components/Parts/PDR مباشرة في Passeport 360°.'
                     : langKey === 'en'
@@ -1486,9 +1500,9 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                 </p>
               </div>
 
-              <div className="p-3 rounded-xl bg-white/90 border border-slate-200/80 space-y-1">
-                <div className="font-black text-slate-900 flex items-center gap-1.5">
-                  <Cpu className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <div className="p-3 rounded-xl bg-white/90 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 space-y-1">
+                <div className="font-black text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                  <Cpu className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <span>
                     {langKey === 'ar'
                       ? '2. المستودع (Entrepôt — 4 مستويات)'
@@ -1497,7 +1511,7 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                       : '2. Entrepôt Organes & Parts (4 Niveaux)'}
                   </span>
                 </div>
-                <p className="text-slate-600 leading-relaxed">
+                <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
                   {langKey === 'ar'
                     ? 'نفس الشاشات الـ7 ونفس التسلسل المزدوج للـ Components والـ Parts. يُخفى عمود Responsable والمبالغ المالية مع الاحتفاظ بمؤشر الصحة التقنية (/100) والأرشفة الآمنة.'
                     : langKey === 'en'
@@ -1506,9 +1520,9 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                 </p>
               </div>
 
-              <div className="p-3 rounded-xl bg-white/90 border border-slate-200/80 space-y-1">
-                <div className="font-black text-slate-900 flex items-center gap-1.5">
-                  <UserCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <div className="p-3 rounded-xl bg-white/90 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 space-y-1">
+                <div className="font-black text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                  <UserCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <span>
                     {langKey === 'ar'
                       ? '3. المناطق وفريق الميدان والتجهيزات'
@@ -1517,7 +1531,7 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                       : '3. Zones, Équipe Terrain & Utilités'}
                   </span>
                 </div>
-                <p className="text-slate-600 leading-relaxed">
+                <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
                   {langKey === 'ar'
                     ? 'المناطق (#zones) تعرض ساعات التوقف 12m؛ #utilisateurs يبقى ظاهراً كدليل لفريق الميدان (الحمولة والتحويل بنقرة بدون حسابات دخول)؛ و#equipment يدير المرافق بالتوجيه السريع بدون تكاليف.'
                     : langKey === 'en'
@@ -1526,9 +1540,9 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                 </p>
               </div>
 
-              <div className="p-3 rounded-xl bg-white/90 border border-slate-200/80 space-y-1">
-                <div className="font-black text-slate-900 flex items-center gap-1.5">
-                  <CalendarClock className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <div className="p-3 rounded-xl bg-white/90 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 space-y-1">
+                <div className="font-black text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                  <CalendarClock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <span>
                     {langKey === 'ar'
                       ? '4. الوقائية والعدادات وCBM الميداني'
@@ -1537,7 +1551,7 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                       : '4. Préventif, Compteurs & CBM Terrain'}
                   </span>
                 </div>
-                <p className="text-slate-600 leading-relaxed">
+                <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
                   {langKey === 'ar'
                     ? 'تنفيذ مباشر (SOLO_DIRECT) بدون تكاليف أو تعقيد Maker-Checker، مع إبقاء توزيع وطباعة OT للفنيين، تعديل/إعادة إسناد المهام، قياسات العدادات وCBM اليدوية، وجدول أداء الفنيين.'
                     : langKey === 'en'
@@ -1546,9 +1560,9 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                 </p>
               </div>
 
-              <div className="p-3 rounded-xl bg-white/90 border border-slate-200/80 space-y-1">
-                <div className="font-black text-slate-900 flex items-center gap-1.5">
-                  <Settings className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <div className="p-3 rounded-xl bg-white/90 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 space-y-1">
+                <div className="font-black text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                  <Settings className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <span>
                     {langKey === 'ar'
                       ? '5. التبديل الآمن والتحكم الجزئي'
@@ -1557,7 +1571,7 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                       : '5. Bascule Réversible & Interrupteurs'}
                   </span>
                 </div>
-                <p className="text-slate-600 leading-relaxed">
+                <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
                   {langKey === 'ar'
                     ? 'من Paramètres ➔ Sécurité & Comptes يمكنك التبديل بين TEAM_FULL وSOLO_EXPERT دون فقدان أي بيانات، أو إعادة إظهار أي وحدة (Blueprints، Finance، Stock، Comptes Multi-Utilisateurs) بشكل فردي.'
                     : langKey === 'en'
@@ -1573,9 +1587,9 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                   key={`solo-card-${step.tabId}`}
                   type="button"
                   onClick={() => void handleSelectDocByTab(step.tabId, step.groupId)}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white border border-emerald-200/90 text-[11px] font-bold text-slate-800 hover:bg-emerald-600 hover:text-white hover:border-emerald-600 transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-emerald-200/90 dark:border-emerald-800/60 text-[11px] font-bold text-slate-800 dark:text-slate-200 hover:bg-emerald-600 hover:text-white hover:border-emerald-600 transition cursor-pointer"
                 >
-                  <span className="w-4 h-4 rounded-md bg-emerald-100 text-emerald-900 font-black text-[10px] flex items-center justify-center shrink-0">
+                  <span className="w-4 h-4 rounded-md bg-emerald-100 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-300 font-black text-[10px] flex items-center justify-center shrink-0 tabular-nums">
                     {idx + 1}
                   </span>
                   <span>{step.label[langKey]}</span>
@@ -1598,13 +1612,13 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
           >
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-              <span className="text-[11px] font-black uppercase tracking-wider text-slate-600">
+              <span className="text-[11px] font-black uppercase tracking-wider text-slate-600 dark:text-slate-300 tabular-nums">
                 {t('guide.ribbon.label', `Ruban Modules (${MODULE_ROADMAP.length})`, {
                   count: MODULE_ROADMAP.length,
                 })}
               </span>
               {selectedGroupId === 'all' && (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-200">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70">
                   {t('guide.ribbon.allModules', 'Tous les modules')}
                 </span>
               )}
@@ -1668,12 +1682,25 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
               }}
               layout
               transition={{ layout: { duration: 0.72, ease: [0.22, 1, 0.36, 1] } }}
+              role={isDocumented ? 'button' : undefined}
+              tabIndex={isDocumented ? 0 : undefined}
+              aria-pressed={isDocumented ? isSelected : undefined}
               onClick={() => {
                 if (isDocumented) {
                   void handleSelectGroup(group.groupId);
                 }
               }}
-              className={`group rounded-2xl border transition-shadow duration-300 flex flex-col justify-between ${
+              onKeyDown={(e) => {
+                if (
+                  isDocumented &&
+                  e.target === e.currentTarget &&
+                  (e.key === 'Enter' || e.key === ' ')
+                ) {
+                  e.preventDefault();
+                  void handleSelectGroup(group.groupId);
+                }
+              }}
+              className={`group rounded-2xl border transition-shadow duration-300 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
                 isReaderOpen
                   ? 'min-w-[235px] sm:min-w-[260px] max-w-[280px] shrink-0 snap-center p-3.5 gap-2'
                   : 'p-4.5 gap-3'
@@ -1681,10 +1708,10 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                 isDocumented ? 'cursor-pointer hover:-translate-y-0.5' : 'opacity-80'
               } ${
                 isSelected
-                  ? 'bg-gradient-to-br from-amber-50/95 via-white to-orange-50/70 border-amber-500 ring-2 ring-amber-500/20 shadow-[0_10px_25px_-5px_rgba(245,158,11,0.22),0_4px_10px_-3px_rgba(15,23,42,0.08)]'
+                  ? 'bg-gradient-to-br from-amber-50/95 via-white to-orange-50/70 dark:from-amber-950/40 dark:via-slate-900 dark:to-orange-950/25 border-amber-500 ring-2 ring-amber-500/20 shadow-[0_10px_25px_-5px_rgba(245,158,11,0.22),0_4px_10px_-3px_rgba(15,23,42,0.08)]'
                   : isDocumented
-                  ? 'bg-white border-slate-200/90 hover:border-amber-400 shadow-[0_4px_14px_-4px_rgba(15,23,42,0.07)] hover:shadow-[0_12px_26px_-6px_rgba(245,158,11,0.16)]'
-                  : 'bg-slate-50/80 border-slate-200/80'
+                  ? 'bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 hover:border-amber-400 dark:hover:border-amber-500 shadow-[0_4px_14px_-4px_rgba(15,23,42,0.07)] hover:shadow-[0_12px_26px_-6px_rgba(245,158,11,0.16)]'
+                  : 'bg-slate-50/80 dark:bg-slate-900/60 border-slate-200/80 dark:border-slate-800'
               }`}
             >
               <div className="space-y-2">
@@ -1693,16 +1720,16 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                     <IconComponent
                       className={`shrink-0 mt-0.5 transition-transform duration-300 group-hover:scale-110 ${
                         isReaderOpen ? 'w-5 h-5' : 'w-6 h-6'
-                      } ${isDocumented ? 'text-amber-600' : 'text-slate-400'}`}
+                      } ${isDocumented ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400 dark:text-slate-500'}`}
                     />
                     <div className="min-w-0">
-                      <span className="text-[10px] font-black uppercase tracking-wider text-amber-700 block">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-amber-700 dark:text-amber-400 block">
                         {t('guide.cards.groupPrefix', `Groupe ${group.number}`, {
                           number: group.number,
                         })}
                       </span>
                       <h3
-                        className={`font-black text-slate-900 leading-snug ${
+                        className={`font-black text-slate-900 dark:text-slate-100 leading-snug ${
                           isReaderOpen ? 'text-xs line-clamp-2' : 'text-xs sm:text-sm'
                         }`}
                       >
@@ -1712,12 +1739,12 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                   </div>
 
                   {isDocumented ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-black shrink-0">
-                      <CheckCircle2 className="w-3 h-3 text-amber-600" />
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800/70 text-amber-800 dark:text-amber-300 text-[10px] font-black shrink-0 tabular-nums">
+                      <CheckCircle2 className="w-3 h-3 text-amber-600 dark:text-amber-400" />
                       <span>{stats.total}</span>
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-200/80 text-slate-600 text-[10px] font-bold shrink-0">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-400 text-[10px] font-bold shrink-0">
                       <Clock className="w-3 h-3" />
                       <span>{t('guide.cards.soon', 'Bientôt')}</span>
                     </span>
@@ -1725,7 +1752,7 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                 </div>
 
                 {!isReaderOpen && (
-                  <p className="text-[11.5px] text-slate-600 leading-relaxed">
+                  <p className="text-[11.5px] text-slate-600 dark:text-slate-400 leading-relaxed">
                     {group.description[langKey]}
                   </p>
                 )}
@@ -1733,7 +1760,7 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
 
               {/* Liens rapides vers les écrans du groupe (affichés en vue grille complète) */}
               {!isReaderOpen && (
-                <div className="pt-2.5 border-t border-slate-200/70 flex flex-wrap items-center gap-1.5">
+                <div className="pt-2.5 border-t border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center gap-1.5">
                   {group.tabs.map((tab) => {
                     const canOpenScreen = canNavigateToGuideTab(currentUser, tab.tabId);
                     const isVisibleInCurrentMode = isTabVisibleInWorkspace(tab.tabId, workspaceProfile);
@@ -1749,12 +1776,12 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                         }}
                         className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10.5px] font-bold transition ${
                           !isClickable
-                            ? 'bg-slate-50 border border-slate-200 text-slate-400 cursor-not-allowed opacity-70'
+                            ? 'bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 cursor-not-allowed opacity-70'
                             : !isVisibleInCurrentMode
-                            ? 'bg-slate-50 border border-slate-200/90 text-slate-500 hover:bg-amber-600 hover:text-white hover:border-amber-600 cursor-pointer'
+                            ? 'bg-slate-50 dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-amber-600 hover:text-white hover:border-amber-600 cursor-pointer'
                             : isDocumented
-                            ? 'bg-white border border-amber-200/90 text-amber-900 hover:bg-amber-600 hover:text-white hover:border-amber-600 cursor-pointer'
-                            : 'bg-white border border-slate-200 text-slate-600 hover:border-slate-400 hover:text-slate-900 cursor-pointer'
+                            ? 'bg-white dark:bg-slate-800 border border-amber-200/90 dark:border-amber-800/60 text-amber-900 dark:text-amber-300 hover:bg-amber-600 hover:text-white hover:border-amber-600 cursor-pointer'
+                            : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer'
                         }`}
                         title={
                           !isVisibleInCurrentMode
@@ -1774,7 +1801,7 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                       >
                         <span>{tab.label}</span>
                         {!isVisibleInCurrentMode && (
-                          <span className="px-1 py-0.2 rounded bg-slate-200/80 text-slate-600 font-mono text-[8.5px] uppercase">
+                          <span className="px-1 py-0.2 rounded bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300 font-mono text-[8.5px] uppercase">
                             TEAM
                           </span>
                         )}
@@ -1801,23 +1828,24 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
             className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start"
           >
             {/* Colonne Gauche : Recherche & Arborescence des Fichiers du Groupe */}
-            <div className="lg:col-span-4 xl:col-span-3 bg-white rounded-3xl border border-slate-200 shadow-xs p-4 space-y-4 lg:sticky lg:top-4">
+            <div className="lg:col-span-4 xl:col-span-3 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xs p-4 space-y-4 lg:sticky lg:top-4">
               {/* Barre de recherche */}
               <div className="relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
+                  aria-label={t('guide.search.sidebarPlaceholder', 'Filtrer dans le sommaire...')}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder={t('guide.search.sidebarPlaceholder', 'Filtrer dans le sommaire...')}
-                  className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-900 focus:outline-none focus:border-amber-500 focus:bg-white transition"
+                  className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-amber-500 focus:bg-white dark:focus:bg-slate-900 transition"
                 />
               </div>
 
               {/* Liste structurée des documents */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between px-1">
-                  <span className="text-[10.5px] font-black uppercase tracking-wider text-slate-500">
+                  <span className="text-[10.5px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 tabular-nums">
                     {t('guide.reader.toc', `Sommaire (${filteredDocs.length})`, {
                       count: filteredDocs.length,
                     })}
@@ -1826,7 +1854,7 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                     <button
                       type="button"
                       onClick={() => void handleSelectGroup('all')}
-                      className="text-[10.5px] font-bold text-amber-700 hover:underline cursor-pointer"
+                      className="text-[10.5px] font-bold text-amber-700 dark:text-amber-400 hover:underline cursor-pointer"
                     >
                       {t('guide.reader.viewAll', 'Voir tout')}
                     </button>
@@ -1842,25 +1870,26 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                       <button
                         key={doc.id}
                         type="button"
+                        aria-pressed={isSelected}
                         onClick={() => setSelectedDocId(doc.id)}
                         className={`w-full text-left p-3 rounded-2xl border transition-all flex items-start gap-2.5 cursor-pointer ${
                           isSelected
                             ? isArch
-                              ? 'bg-slate-900 border-slate-800 text-white shadow-sm'
+                              ? 'bg-slate-900 dark:bg-slate-800 border-slate-800 dark:border-slate-600 text-white shadow-sm'
                               : 'bg-amber-600 border-amber-600 text-white shadow-sm'
-                            : 'bg-slate-50/70 border-slate-200/80 hover:bg-white hover:border-amber-300 text-slate-800'
+                            : 'bg-slate-50/70 dark:bg-slate-800/50 border-slate-200/80 dark:border-slate-800 hover:bg-white dark:hover:bg-slate-800 hover:border-amber-300 dark:hover:border-amber-500 text-slate-800 dark:text-slate-200'
                         }`}
                       >
                         {isArch ? (
                           <Code2
                             className={`w-4 h-4 shrink-0 mt-0.5 ${
-                              isSelected ? 'text-amber-300' : 'text-slate-600'
+                              isSelected ? 'text-amber-300' : 'text-slate-600 dark:text-slate-400'
                             }`}
                           />
                         ) : (
                           <FileText
                             className={`w-4 h-4 shrink-0 mt-0.5 ${
-                              isSelected ? 'text-white' : 'text-amber-600'
+                              isSelected ? 'text-white' : 'text-amber-600 dark:text-amber-400'
                             }`}
                           />
                         )}
@@ -1871,8 +1900,8 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                                 isSelected
                                   ? 'bg-white/20 text-white'
                                   : isArch
-                                  ? 'bg-slate-200/80 text-slate-800'
-                                  : 'bg-amber-100 text-amber-900'
+                                  ? 'bg-slate-200/80 dark:bg-slate-700 text-slate-800 dark:text-slate-200'
+                                  : 'bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300'
                               }`}
                             >
                               {isArch
@@ -1882,7 +1911,9 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                             {doc.tabId && (
                               <span
                                 className={`text-[9.5px] font-mono px-1.5 py-0.2 rounded ${
-                                  isSelected ? 'bg-black/25 text-amber-200' : 'bg-slate-200 text-slate-700'
+                                  isSelected
+                                    ? 'bg-black/25 text-amber-200'
+                                    : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
                                 }`}
                               >
                                 #{doc.tabId}
@@ -1893,7 +1924,7 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                           {doc.subtitle && (
                             <p
                               className={`text-[10.5px] mt-0.5 line-clamp-1 ${
-                                isSelected ? 'text-amber-100' : 'text-slate-500'
+                                isSelected ? 'text-amber-100' : 'text-slate-500 dark:text-slate-400'
                               }`}
                             >
                               {doc.subtitle}
@@ -1905,14 +1936,14 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                   })}
 
                   {isLoadingDocs && filteredDocs.length === 0 && (
-                    <div className="p-6 flex items-center justify-center gap-2 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-500">
-                      <Loader2 className="w-4 h-4 animate-spin text-amber-600" />
+                    <div className="p-6 flex items-center justify-center gap-2 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-xs text-slate-500 dark:text-slate-400">
+                      <Loader2 className="w-4 h-4 animate-spin text-amber-600 dark:text-amber-400" />
                       <span>{t('guide.reader.loadingDoc', 'Chargement du document...')}</span>
                     </div>
                   )}
 
                   {!isLoadingDocs && filteredDocs.length === 0 && (
-                    <div className="p-6 text-center rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-500">
+                    <div className="p-6 text-center rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-xs text-slate-500 dark:text-slate-400">
                       {t('guide.search.noResults', `Aucun document ne correspond à « ${searchQuery} ».`, {
                         query: searchQuery,
                       })}
@@ -1925,13 +1956,13 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
             {/* Colonne Droite : Contenu Détaillé du Document Sélectionné */}
             <div className="lg:col-span-8 xl:col-span-9">
               {activeDoc ? (
-                <div className="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden">
+                <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
                   {/* Bannière du Document */}
                   <div
                     className={`p-5 sm:p-6 border-b ${
                       activeDoc.docType === 'architecture'
                         ? 'bg-gradient-to-r from-slate-900 via-slate-800 to-amber-950/90 text-white border-slate-800'
-                        : 'bg-gradient-to-r from-amber-50/80 via-orange-50/40 to-white text-slate-900 border-slate-200'
+                        : 'bg-gradient-to-r from-amber-50/80 via-orange-50/40 to-white dark:from-amber-950/35 dark:via-orange-950/20 dark:to-slate-900 text-slate-900 dark:text-slate-100 border-slate-200 dark:border-slate-800'
                     }`}
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -1950,7 +1981,7 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                           </span>
                           <span
                             className={`text-xs font-bold ${
-                              activeDoc.docType === 'architecture' ? 'text-amber-300' : 'text-amber-800'
+                              activeDoc.docType === 'architecture' ? 'text-amber-300' : 'text-amber-800 dark:text-amber-300'
                             }`}
                           >
                             • {activeDoc.groupTitle}
@@ -1959,7 +1990,7 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                             className={`text-[11px] font-mono px-2 py-0.5 rounded ${
                               activeDoc.docType === 'architecture'
                                 ? 'bg-white/10 text-slate-300'
-                                : 'bg-slate-100 text-slate-600'
+                                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
                             }`}
                           >
                             {activeDoc.filePath}
@@ -1970,7 +2001,7 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                         {activeDoc.subtitle && (
                           <p
                             className={`text-xs sm:text-sm font-medium ${
-                              activeDoc.docType === 'architecture' ? 'text-slate-300' : 'text-slate-600'
+                              activeDoc.docType === 'architecture' ? 'text-slate-300' : 'text-slate-600 dark:text-slate-400'
                             }`}
                           >
                             {activeDoc.subtitle}
@@ -2006,7 +2037,7 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                         className={`mt-4 p-3.5 rounded-2xl text-xs leading-relaxed border ${
                           activeDoc.docType === 'architecture'
                             ? 'bg-white/5 border-white/10 text-amber-100'
-                            : 'bg-white border-amber-200/80 text-slate-700 shadow-2xs'
+                            : 'bg-white dark:bg-slate-800/80 border-amber-200/80 dark:border-amber-800/60 text-slate-700 dark:text-slate-300 shadow-2xs'
                         }`}
                       >
                         <strong className="font-black uppercase tracking-wider text-[10.5px] mr-1.5">
@@ -2027,8 +2058,8 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
 
                   {/* Pied de document : Navigation croisée avec bouton 3D flottant intégré dans chaque carte */}
                   {activeDoc.relatedTabs.length > 0 && (
-                    <div className="px-5 sm:px-7 py-4 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                      <span className="text-xs font-extrabold text-slate-700">
+                    <div className="px-5 sm:px-7 py-4 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                      <span className="text-xs font-extrabold text-slate-700 dark:text-slate-300">
                         {t('guide.reader.relatedTitle', 'Écrans & Guides Associés dans ce Groupe :')}
                       </span>
                       <div className="flex flex-wrap items-center gap-2.5">
@@ -2047,7 +2078,7 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                           return (
                             <div
                               key={relTab}
-                              className="inline-flex items-center gap-2.5 pl-3 pr-1.5 py-1.5 rounded-2xl border border-slate-200/90 bg-white shadow-[0_4px_12px_-3px_rgba(15,23,42,0.07)] hover:border-amber-300 hover:shadow-[0_8px_20px_-4px_rgba(245,158,11,0.16)] transition-all"
+                              className="inline-flex items-center gap-2.5 pl-3 pr-1.5 py-1.5 rounded-2xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-[0_4px_12px_-3px_rgba(15,23,42,0.07)] hover:border-amber-300 dark:hover:border-amber-500 hover:shadow-[0_8px_20px_-4px_rgba(245,158,11,0.16)] transition-all"
                             >
                               <button
                                 type="button"
@@ -2064,8 +2095,8 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                                 }}
                                 className={`inline-flex items-center gap-1.5 text-xs font-bold transition ${
                                   canClickLabel
-                                    ? 'text-slate-800 hover:text-amber-700 cursor-pointer'
-                                    : 'text-slate-400 cursor-not-allowed'
+                                    ? 'text-slate-800 dark:text-slate-200 hover:text-amber-700 dark:hover:text-amber-300 cursor-pointer'
+                                    : 'text-slate-400 dark:text-slate-500 cursor-not-allowed'
                                 }`}
                                 title={
                                   linkedDoc
@@ -2081,7 +2112,7 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                                       })
                                 }
                               >
-                                <BookOpen className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                <BookOpen className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
                                 <span>{label}</span>
                               </button>
                               {onNavigateToTab && canOpenRelTab && (
@@ -2107,12 +2138,12 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
                   )}
                 </div>
               ) : isLoadingDocs ? (
-                <div className="bg-white rounded-3xl border border-slate-200 p-8 flex items-center justify-center gap-2 text-xs text-slate-500">
-                  <Loader2 className="w-4 h-4 animate-spin text-amber-600" />
+                <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-8 flex items-center justify-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                  <Loader2 className="w-4 h-4 animate-spin text-amber-600 dark:text-amber-400" />
                   <span>{t('guide.reader.loadingDoc', 'Chargement du document...')}</span>
                 </div>
               ) : (
-                <div className="bg-white rounded-3xl border border-slate-200 p-8 text-center text-xs text-slate-500">
+                <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-8 text-center text-xs text-slate-500 dark:text-slate-400">
                   {t('guide.reader.emptyState', 'Aucun document disponible pour le filtre actif.')}
                 </div>
               )}

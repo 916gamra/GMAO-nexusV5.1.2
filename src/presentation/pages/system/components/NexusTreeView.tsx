@@ -47,11 +47,11 @@ export interface NexusTreeViewProps {
 }
 
 const SUBSYSTEM_BADGE_STYLES: Record<string, string> = {
-  'SYS-CTRL': 'bg-sky-50 text-sky-800 border-sky-200',
-  'SYS-PWR': 'bg-amber-50 text-amber-800 border-amber-200',
-  'SYS-MECH': 'bg-indigo-50 text-indigo-800 border-indigo-200',
-  'SYS-UTIL': 'bg-teal-50 text-teal-800 border-teal-200',
-  UNASSIGNED: 'bg-slate-100 text-slate-600 border-slate-200',
+  'SYS-CTRL': 'bg-sky-50 dark:bg-sky-500/15 text-sky-800 dark:text-sky-300 border-sky-200 dark:border-sky-500/30',
+  'SYS-PWR': 'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-500/30',
+  'SYS-MECH': 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-800 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/30',
+  'SYS-UTIL': 'bg-teal-50 dark:bg-teal-500/15 text-teal-800 dark:text-teal-300 border-teal-200 dark:border-teal-500/30',
+  UNASSIGNED: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700',
 };
 
 export function NexusTreeView({
@@ -96,18 +96,22 @@ export function NexusTreeView({
       <div
         key={item.id}
         className={`flex flex-col md:flex-row md:items-center justify-between gap-2 px-3 py-2.5 text-xs ${
-          isChild ? 'pl-8 border-t border-slate-100' : ''
-        } ${isHighWear ? 'bg-rose-50/40' : 'hover:bg-slate-50/70'}`}
+          isChild ? 'pl-8 border-t border-slate-100 dark:border-slate-800' : ''
+        } ${
+          isHighWear
+            ? 'bg-rose-50/40 dark:bg-rose-500/10'
+            : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/50'
+        }`}
       >
         <div className="flex items-center gap-2 min-w-0 flex-wrap">
-          {isChild && <GitBranch className="w-3.5 h-3.5 text-slate-300 shrink-0" />}
+          {isChild && <GitBranch className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 shrink-0" />}
           <span
             className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border ${
               item.element_type === 'PDR'
-                ? 'bg-blue-50 text-blue-700 border-blue-200'
+                ? 'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-500/30'
                 : item.element_type === 'COMPONENT'
-                ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                : 'bg-purple-50 text-purple-700 border-purple-200'
+                ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/30'
+                : 'bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-500/30'
             }`}
           >
             {item.element_type}
@@ -122,29 +126,29 @@ export function NexusTreeView({
             </span>
           )}
           {item.functional_tag && (
-            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-900 text-white">
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900">
               <Tag className="w-2.5 h-2.5" />
               {item.functional_tag}
             </span>
           )}
-          <span className="font-mono font-bold text-slate-900">{item.ref_element}</span>
-          <span className="text-slate-600 truncate max-w-xs">{item.designation}</span>
-          <span className="font-mono text-[11px] font-semibold text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded">
+          <span className="font-mono font-bold text-slate-900 dark:text-slate-100">{item.ref_element}</span>
+          <span className="text-slate-600 dark:text-slate-300 truncate max-w-xs">{item.designation}</span>
+          <span className="font-mono text-[11px] font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded tabular-nums">
             ×{item.qte_montee} {item.unite || 'U'}
           </span>
           {item.criticalite === 'CRITIQUE' && (
-            <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-rose-600">
+            <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-rose-600 dark:text-rose-400">
               <ShieldAlert className="w-3 h-3" />
               <span>CRITIQUE</span>
             </span>
           )}
           {hasPm && (
-            <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+            <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
               {t('nexus.table.pmActive')}
             </span>
           )}
           {hasDi && (
-            <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-amber-50 text-amber-800 border border-amber-200">
+            <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
               {t('nexus.table.diOpen')}
             </span>
           )}
@@ -153,14 +157,14 @@ export function NexusTreeView({
         <div className="flex items-center gap-3 shrink-0 flex-wrap">
           {showStockInventory && stockSt.isPdr && (
             <span
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border ${
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border tabular-nums ${
                 stockSt.status === 'OK'
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30'
                   : stockSt.status === 'LOW'
-                  ? 'bg-amber-50 text-amber-800 border-amber-200'
+                  ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-500/30'
                   : stockSt.status === 'OUT'
-                  ? 'bg-rose-50 text-rose-700 border-rose-200'
-                  : 'bg-slate-100 text-slate-600 border-slate-200'
+                  ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-500/30'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700'
               }`}
             >
               <Package className="w-3 h-3" />
@@ -169,8 +173,8 @@ export function NexusTreeView({
           )}
 
           <span
-            className={`font-mono text-[11px] font-semibold ${
-              isHighWear ? 'text-rose-600 font-bold' : 'text-slate-600'
+            className={`font-mono text-[11px] font-semibold tabular-nums ${
+              isHighWear ? 'text-rose-600 dark:text-rose-400 font-bold' : 'text-slate-600 dark:text-slate-300'
             }`}
           >
             RUL {remainingH}h ({effectiveHours}h{isEstimated ? '~' : ''})
@@ -184,7 +188,8 @@ export function NexusTreeView({
                   type="button"
                   onClick={() => onReplaceViaMouvement(item)}
                   title={t('nexus.table.actionReplace')}
-                  className="p-1.5 rounded-lg text-emerald-700 hover:bg-emerald-50 transition cursor-pointer"
+                  aria-label={`${t('nexus.table.actionReplace')} — ${item.ref_element}`}
+                  className="p-1.5 rounded-lg text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/15 transition cursor-pointer"
                 >
                   <Zap className="w-3.5 h-3.5" />
                 </button>
@@ -194,7 +199,8 @@ export function NexusTreeView({
                 type="button"
                 onClick={() => onTriggerCorrective(item)}
                 title={t('nexus.table.actionCorrective')}
-                className="p-1.5 rounded-lg text-amber-700 hover:bg-amber-50 transition cursor-pointer"
+                aria-label={`${t('nexus.table.actionCorrective')} — ${item.ref_element}`}
+                className="p-1.5 rounded-lg text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-500/15 transition cursor-pointer"
               >
                 <Wrench className="w-3.5 h-3.5" />
               </button>
@@ -204,7 +210,8 @@ export function NexusTreeView({
                 type="button"
                 onClick={() => onTriggerPreventive(item)}
                 title={t('nexus.table.actionPreventive')}
-                className="p-1.5 rounded-lg text-indigo-700 hover:bg-indigo-50 transition cursor-pointer"
+                aria-label={`${t('nexus.table.actionPreventive')} — ${item.ref_element}`}
+                className="p-1.5 rounded-lg text-indigo-700 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 transition cursor-pointer"
               >
                 <CalendarPlus className="w-3.5 h-3.5" />
               </button>
@@ -214,7 +221,8 @@ export function NexusTreeView({
                 type="button"
                 onClick={() => onEditElement(item)}
                 title={t('nexus.table.actionEdit')}
-                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition cursor-pointer"
+                aria-label={`${t('nexus.table.actionEdit')} — ${item.ref_element}`}
+                className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
               >
                 <Edit2 className="w-3.5 h-3.5" />
               </button>
@@ -241,24 +249,25 @@ export function NexusTreeView({
         return (
           <div
             key={groupId}
-            className="border border-slate-200 rounded-xl overflow-hidden bg-white"
+            className="border border-slate-200 dark:border-slate-700/80 rounded-xl overflow-hidden bg-white dark:bg-slate-900"
           >
-            <div className="bg-slate-50/90 px-3 py-2.5 flex items-center justify-between gap-2 border-b border-slate-200/80">
+            <div className="bg-slate-50/90 dark:bg-slate-800/70 px-3 py-2.5 flex items-center justify-between gap-2 border-b border-slate-200/80 dark:border-slate-700/80">
               <button
                 type="button"
+                aria-expanded={!isCollapsed}
                 onClick={() => toggleGroup(groupId)}
                 className="flex items-center gap-2 text-left min-w-0 flex-1 flex-wrap cursor-pointer"
               >
                 {isCollapsed ? (
                   <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
                 ) : (
-                  <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />
+                  <ChevronDown className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
                 )}
                 <span
                   className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold border shrink-0 ${
                     parent?.element_type === 'COMPONENT'
-                      ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                      : 'bg-purple-50 text-purple-700 border-purple-200'
+                      ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/30'
+                      : 'bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-500/30'
                   }`}
                 >
                   {parent?.element_type || 'ORGANE'}
@@ -274,26 +283,26 @@ export function NexusTreeView({
                   </span>
                 )}
                 {parent?.functional_tag && (
-                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-900 text-white shrink-0">
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shrink-0">
                     <Tag className="w-2.5 h-2.5" />
                     {parent.functional_tag}
                   </span>
                 )}
-                <span className="font-mono font-bold text-xs text-slate-900">
+                <span className="font-mono font-bold text-xs text-slate-900 dark:text-slate-100">
                   {parent?.ref_element || group.parentLabel}
                 </span>
                 {parent?.designation && (
-                  <span className="text-xs text-slate-600 truncate">{parent.designation}</span>
+                  <span className="text-xs text-slate-600 dark:text-slate-300 truncate">{parent.designation}</span>
                 )}
                 {parent?._source === 'ENTREPOT' && (
-                  <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">
+                  <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 shrink-0">
                     {t('nexus.table.syncEntrepot')}
                   </span>
                 )}
               </button>
 
               <div className="flex items-center gap-1.5 shrink-0">
-                <span className="text-[11px] font-semibold text-slate-500 bg-white px-2 py-0.5 rounded-md border border-slate-200">
+                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-300 bg-white dark:bg-slate-900 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 tabular-nums">
                   {t('nexus.tree.childrenCount', { count: group.children.length })}
                 </span>
                 {canSwapParent && parent && (
@@ -301,7 +310,8 @@ export function NexusTreeView({
                     type="button"
                     onClick={() => onSwapComponent?.(parent)}
                     title="Permuter cet organe (Atomic Asset Swap)"
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[10px] font-bold transition cursor-pointer"
+                    aria-label={`Permuter ${parent.ref_element}`}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 dark:bg-blue-500/15 hover:bg-blue-100 dark:hover:bg-blue-500/25 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30 text-[10px] font-bold transition cursor-pointer"
                   >
                     <ArrowLeftRight className="w-3 h-3" />
                     <span>Swap</span>
@@ -312,7 +322,8 @@ export function NexusTreeView({
                     type="button"
                     onClick={() => onEditElement(parent)}
                     title={t('nexus.table.actionEdit')}
-                    className="p-1 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 transition cursor-pointer"
+                    aria-label={`${t('nexus.table.actionEdit')} — ${parent.ref_element}`}
+                    className="p-1 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-200/70 dark:hover:bg-slate-700 transition cursor-pointer"
                   >
                     <Edit2 className="w-3.5 h-3.5" />
                   </button>
@@ -323,7 +334,7 @@ export function NexusTreeView({
             {!isCollapsed && (
               <div>
                 {group.children.length === 0 ? (
-                  <div className="px-8 py-3 text-[11px] text-slate-400 italic">
+                  <div className="px-8 py-3 text-[11px] text-slate-400 dark:text-slate-500 italic">
                     {t('nexus.tree.noChildren')}
                   </div>
                 ) : (
@@ -338,23 +349,23 @@ export function NexusTreeView({
       {/* 2. Orphan Parent Links */}
       {targetTree.orphanParentGroups.length > 0 && (
         <div className="space-y-2">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-purple-800">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-purple-800 dark:text-purple-300">
             <Link2Off className="w-3.5 h-3.5" />
             <span>{t('nexus.tree.orphanSectionTitle')}</span>
           </div>
           {targetTree.orphanParentGroups.map((group) => (
             <div
               key={`${keyPrefix}${group.groupKey}`}
-              className="border border-purple-200 rounded-xl overflow-hidden bg-white"
+              className="border border-purple-200 dark:border-purple-500/30 rounded-xl overflow-hidden bg-white dark:bg-slate-900"
             >
-              <div className="bg-purple-50/70 px-3 py-2 flex items-center justify-between gap-2 border-b border-purple-200/80 text-xs">
+              <div className="bg-purple-50/70 dark:bg-purple-500/15 px-3 py-2 flex items-center justify-between gap-2 border-b border-purple-200/80 dark:border-purple-500/30 text-xs">
                 <div className="flex items-center gap-2">
-                  <AlertTriangle className="w-3.5 h-3.5 text-purple-700" />
-                  <span className="font-mono font-bold text-purple-900">
+                  <AlertTriangle className="w-3.5 h-3.5 text-purple-700 dark:text-purple-400" />
+                  <span className="font-mono font-bold text-purple-900 dark:text-purple-200">
                     {t('nexus.tree.orphanParentLabel', { key: group.parentLabel })}
                   </span>
                 </div>
-                <span className="text-[11px] font-semibold text-purple-700">
+                <span className="text-[11px] font-semibold text-purple-700 dark:text-purple-300 tabular-nums">
                   {t('nexus.tree.childrenCount', { count: group.children.length })}
                 </span>
               </div>
@@ -366,17 +377,17 @@ export function NexusTreeView({
 
       {/* 3. Standalone PDRs */}
       {targetTree.standalonePdrs.length > 0 && (
-        <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
-          <div className="bg-slate-50 px-3 py-2 flex items-center justify-between gap-2 border-b border-slate-200 text-xs">
-            <div className="flex items-center gap-2 font-bold text-slate-700">
-              <Boxes className="w-3.5 h-3.5 text-slate-500" />
+        <div className="border border-slate-200 dark:border-slate-700/80 rounded-xl overflow-hidden bg-white dark:bg-slate-900">
+          <div className="bg-slate-50 dark:bg-slate-800/70 px-3 py-2 flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-700/80 text-xs">
+            <div className="flex items-center gap-2 font-bold text-slate-700 dark:text-slate-200">
+              <Boxes className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
               <span>{t('nexus.tree.standaloneSectionTitle')}</span>
             </div>
-            <span className="text-[11px] font-semibold text-slate-500">
+            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
               {t('nexus.tree.childrenCount', { count: targetTree.standalonePdrs.length })}
             </span>
           </div>
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
             {targetTree.standalonePdrs.map((item) => renderElementRow(item, false))}
           </div>
         </div>
@@ -397,31 +408,32 @@ export function NexusTreeView({
             <div
               key={bucket.code}
               data-testid={`subsystem-bucket-${bucket.code}`}
-              className="border border-slate-200 rounded-2xl overflow-hidden bg-slate-50/40"
+              className="border border-slate-200 dark:border-slate-700/80 rounded-2xl overflow-hidden bg-slate-50/40 dark:bg-slate-800/30"
             >
               <button
                 type="button"
+                aria-expanded={!isCollapsed}
                 onClick={() => toggleGroup(subKey)}
-                className="w-full px-4 py-3 bg-white hover:bg-slate-50/80 border-b border-slate-200/80 flex items-center justify-between gap-3 text-left transition cursor-pointer"
+                className="w-full px-4 py-3 bg-white dark:bg-slate-900 hover:bg-slate-50/80 dark:hover:bg-slate-800/80 border-b border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-3 text-left transition cursor-pointer"
               >
                 <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
                   {isCollapsed ? (
                     <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
                   ) : (
-                    <ChevronDown className="w-4 h-4 text-slate-600 shrink-0" />
+                    <ChevronDown className="w-4 h-4 text-slate-600 dark:text-slate-300 shrink-0" />
                   )}
-                  <Layers className="w-4 h-4 text-blue-600 shrink-0" />
+                  <Layers className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
                   <span
                     className={`px-2 py-0.5 rounded text-[10px] font-mono font-black border shrink-0 ${badgeStyle}`}
                   >
                     {bucket.code}
                   </span>
-                  <span className="text-xs font-bold text-slate-900">{bucket.label}</span>
-                  <span className="text-[11px] text-slate-500 hidden sm:inline truncate">
+                  <span className="text-xs font-bold text-slate-900 dark:text-slate-100">{bucket.label}</span>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:inline truncate">
                     — {bucket.description}
                   </span>
                 </div>
-                <span className="font-mono text-[11px] font-bold text-slate-700 bg-slate-100 px-2.5 py-0.5 rounded-md border border-slate-200 shrink-0">
+                <span className="font-mono text-[11px] font-bold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 px-2.5 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 shrink-0 tabular-nums">
                   {bucket.totalElements} élément{bucket.totalElements > 1 ? 's' : ''}
                 </span>
               </button>

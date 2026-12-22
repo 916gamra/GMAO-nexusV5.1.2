@@ -132,3 +132,19 @@ When starting work in the migrated project, verify the new workspace in this ord
 - **Language:** Explain clearly in Modern Standard Arabic (**فصحى واضحة**); keep code, identifiers, DB terms, and technical concepts in English.
 - **Style:** Direct, analytical, concise, zero filler/praise, zero patchwork/hacky fixes ("ممنوع الغش أو الحلول الترقيعية").
 - **Standard:** Principal Software Architect + Security Engineer discipline — read existing files first, enforce explicit state machines, strict types, fail-closed security, SSOT integrity, and clean minimal diffs.
+
+---
+
+## 9. Completed Module Hardening & Live Browser Verification (Batches 1–5 — ✅ VERIFIED)
+
+- **Batch 1 — `Coûts & Budgets` (`finance`):** Hardened RBAC, accessibility, performance, and `SOLO_EXPERT` / `TEAM_FULL` parity across `FinanceModals.tsx`, `FinanceSubTabs.tsx`, and `FinanceView.tsx`. Added `src/tests/unit/FinanceGroupHardening.test.tsx` (7 tests).
+- **Batch 2 — `Paramètres & Apparence` (`settings` & `appearance`):** Hardened security, accessibility, Obsidian Dark Mode, and `.nexus-icon-box` alignment across `settingsUi.tsx`, `SettingsNavTabs.tsx`, `AuditModals.tsx`, `BackupManagerModal.tsx`, `SettingsAdminTab.tsx`, `WorkspaceModeSelectorCard.tsx`, `AppearanceLayoutSelector.tsx`, and `SettingsView.tsx`. Added `src/tests/unit/SettingsAppearanceHardening.test.tsx` (6 tests).
+- **Batch 3 — Live Chromium Audit (Finance + Settings & Appearance):** Verified modal flows, layout, and Dark Mode persistence across reload (`appearance-theme-dark`). Fixed `src/styles/neural-loader.css` (`@keyframes neuralFadeIn` ending with `transform: none` and `animation-fill-mode: backwards`) so `position: fixed` modals stay properly centered.
+- **Batch 4 — `Nexus Matrix` (`nexus`) & `Guide & Manuel` (`guide`):** Upgraded `NexusModals.tsx`, `AssetSwapModal.tsx`, `NexusFleetRadar.tsx`, `NexusTreeView.tsx`, `NexusView.tsx`, and `GuideView.tsx` with Obsidian Dark Mode `dark:` styling, `.nexus-icon-box` frames, stack-safe `useModalDialogA11y` Escape/focus traps, ARIA roles/labels (`tablist`/`tab`, `aria-pressed`, `aria-expanded`, `htmlFor`/`id`), keyboard-accessible roadmap cards, `data-export-type="type_b"`, and `EMPTY_ARRAY` defaults. Added `src/tests/unit/NexusGuideHardening.test.tsx` (6 tests).
+- **Batch 5 — Live Chromium Verification & Polish (`Nexus Matrix` + `Guide & Manuel`):**
+  - Fixed `src/presentation/pages/system/GuideView.tsx` (`renderInlineFormatting`) to recurse up to `depth <= 3` inside bold/italic spans so nested inline code tokens (e.g., `` `As-Built` ``, `` `BOM Ledger` ``, `` `MONTE` ``) render as styled `<code>` pills instead of literal backticks (verified 21 nested `strong code` pills in live Dark Mode).
+  - Fixed `src/presentation/pages/system/NexusView.tsx` header layout (`max-w-xl` subtitle, `xl:justify-end shrink-0`, `whitespace-nowrap` action buttons) so all toolbar actions sit cleanly on a single row at `1440×900`.
+  - Confirmed `NexusView` empty-state card renders cleanly in Obsidian Dark Mode (`display: block`, `visibility: visible`, `opacity: 1`, `border-style: dashed`) with `.playwright-cli/b5-nexus-dark-check4.png` after confirming the earlier blank frame was captured mid-transition.
+  - Extended `src/tests/unit/NexusGuideHardening.test.tsx` to assert nested inline code inside bold markdown renders properly.
+  - Targeted Vitest verification (`NexusGuideHardening`, `GuideAndCurrencyPhaseA`, `Phase7AssetBomNexus`, `FinanceGroupHardening`, `SettingsAppearanceHardening`): **58/58 passed**, `npm run typecheck`: **0 errors**.
+

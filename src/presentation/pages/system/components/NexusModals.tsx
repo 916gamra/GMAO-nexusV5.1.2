@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId, useRef } from 'react';
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -13,6 +13,7 @@ import {
 import * as XLSX from 'xlsx';
 import { useTranslation } from '../../../../i18n/I18nContext';
 import { sanitizeSpreadsheetCell } from '../../../../utils/spreadsheetSanitize';
+import { useModalDialogA11y } from '../../../hooks/useModalDialogA11y';
 import type { IMachine, ITechnician, IZone } from '../../../../types/domain';
 import type { MachineElement } from '../../../../types/store';
 import type { BlueprintLedgerElement } from '../../../../core/domain/Blueprint';
@@ -25,6 +26,8 @@ import {
   inferElementTagPrefix,
   inferSubsystemCodeFromElement,
 } from '../../../../application/services/warehouse/AssetSwapService';
+
+const EMPTY_ARRAY: never[] = [];
 
 /**
  * Sanitizes every cell value inside an array of row objects before `XLSX.utils.json_to_sheet`,
@@ -122,7 +125,7 @@ export function NexusModals({
   handleSaveElement,
   referenceOptions,
   machineOrganes,
-  existingFunctionalTags = [],
+  existingFunctionalTags = EMPTY_ARRAY,
   defaultMachineTechnician,
   activeTechnicians,
   showStockInventory = true,
@@ -131,26 +134,60 @@ export function NexusModals({
 }: NexusModalsProps) {
   const { t } = useTranslation();
   const isEditingEntrepot = Boolean(editingElement && editingElement._source === 'ENTREPOT');
+  const formIdPrefix = useId();
+  const gapTitleId = `${formIdPrefix}-gap-title`;
+  const addTitleId = `${formIdPrefix}-add-title`;
+  const gapDialogRef = useRef<HTMLDivElement | null>(null);
+  const addDialogRef = useRef<HTMLDivElement | null>(null);
+
+  const isGapVisible = Boolean(showBlueprints && isGapModalOpen && blueprintConformity && activeMachine);
+  const isAddVisible = Boolean(isAddModalOpen && canManageNexus && activeMachine);
+
+  useModalDialogA11y({
+    open: isGapVisible,
+    onClose: () => setIsGapModalOpen(false),
+    dialogRef: gapDialogRef,
+  });
+
+  useModalDialogA11y({
+    open: isAddVisible,
+    onClose: () => setIsAddModalOpen(false),
+    dialogRef: addDialogRef,
+  });
+
+  const fieldId = (name: string) => `${formIdPrefix}-${name}`;
 
   return (
     <>
       {/* 5. MODAL NEX-6 : ANALYSE D'ÉCARTS BLUEPRINT (AS-DESIGNED) VS NEXUS (AS-BUILT) */}
-      {showBlueprints && isGapModalOpen && blueprintConformity && activeMachine && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs overflow-y-auto">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-4xl w-full p-6 space-y-5 my-8 max-h-[90vh] flex flex-col">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
+      {isGapVisible && blueprintConformity && activeMachine && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs overflow-y-auto"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsGapModalOpen(false);
+          }}
+        >
+          <div
+            ref={gapDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={gapTitleId}
+            tabIndex={-1}
+            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700/80 shadow-2xl max-w-4xl w-full p-6 space-y-5 my-8 max-h-[90vh] flex flex-col focus:outline-hidden"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 shrink-0">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center">
-                  <GitCompare className="w-5 h-5" />
+                <div className="nexus-icon-box w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
+                  <GitCompare className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900">
+                  <h3 id={gapTitleId} className="text-sm font-bold text-slate-900 dark:text-slate-100">
                     {t('nexus.modals.gapTitle', {
                       machine: activeMachine.id_machine_registered,
                       blueprint: blueprintConformity.blueprintId,
                     })}
                   </h3>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                     {t('nexus.modals.gapSubtitle', {
                       rate: blueprintConformity.conformityRate,
                       mounted: blueprintConformity.mountedCount,
@@ -161,8 +198,9 @@ export function NexusModals({
               </div>
               <button
                 type="button"
+                aria-label={t('nexus.actions.close')}
                 onClick={() => setIsGapModalOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -171,10 +209,10 @@ export function NexusModals({
             <div className="flex-1 overflow-y-auto space-y-5 pr-1 text-xs">
               {/* Section A: Éléments Manquants */}
               <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <h4 className="font-bold text-rose-700 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <h4 className="font-bold text-rose-700 dark:text-rose-400 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
                     <AlertTriangle className="w-3.5 h-3.5" />
-                    <span>
+                    <span className="tabular-nums">
                       {t('nexus.modals.gapMissingSection', {
                         machine: activeMachine.id_machine_registered,
                         count: blueprintConformity.missingEntries.length,
@@ -188,7 +226,7 @@ export function NexusModals({
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] transition cursor-pointer"
                     >
                       <Sparkles className="w-3 h-3" />
-                      <span>
+                      <span className="tabular-nums">
                         {t('nexus.actions.mountAll', {
                           count: blueprintConformity.missingEntries.length,
                         })}
@@ -198,14 +236,14 @@ export function NexusModals({
                 </div>
 
                 {blueprintConformity.missingEntries.length === 0 ? (
-                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-300 font-semibold flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                     <span>{t('nexus.modals.gapNoMissing')}</span>
                   </div>
                 ) : (
-                  <div className="border border-rose-200 rounded-xl overflow-hidden">
+                  <div className="border border-rose-200 dark:border-rose-500/30 rounded-xl overflow-x-auto">
                     <table className="w-full text-left text-xs">
-                      <thead className="bg-rose-50/70 border-b border-rose-200 text-rose-900 font-bold text-[10px] uppercase">
+                      <thead className="bg-rose-50/70 dark:bg-rose-500/10 border-b border-rose-200 dark:border-rose-500/30 text-rose-900 dark:text-rose-200 font-bold text-[10px] uppercase">
                         <tr>
                           <th className="py-2 px-3">{t('nexus.modals.colType')}</th>
                           <th className="py-2 px-3">{t('nexus.modals.colRef')}</th>
@@ -220,24 +258,24 @@ export function NexusModals({
                           )}
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-rose-100">
+                      <tbody className="divide-y divide-rose-100 dark:divide-rose-500/20">
                         {blueprintConformity.missingEntries.map((entry: BlueprintLedgerElement) => {
                           const st = getPdrLiveStockStatus(entry);
                           return (
-                            <tr key={entry.ref_element} className="hover:bg-rose-50/30">
-                              <td className="py-2 px-3 font-mono font-bold">{entry.element_type}</td>
-                              <td className="py-2 px-3 font-mono font-bold text-slate-900">
+                            <tr key={entry.ref_element} className="hover:bg-rose-50/30 dark:hover:bg-rose-500/10">
+                              <td className="py-2 px-3 font-mono font-bold text-slate-700 dark:text-slate-300">{entry.element_type}</td>
+                              <td className="py-2 px-3 font-mono font-bold text-slate-900 dark:text-slate-100">
                                 {entry.ref_element}
                               </td>
-                              <td className="py-2 px-3 text-slate-700">{entry.designation}</td>
-                              <td className="py-2 px-3 text-slate-500">
+                              <td className="py-2 px-3 text-slate-700 dark:text-slate-300">{entry.designation}</td>
+                              <td className="py-2 px-3 text-slate-500 dark:text-slate-400">
                                 {entry.emplacement_machine || entry.parent_component_key || '—'}
                               </td>
-                              <td className="py-2 px-3 text-center font-mono font-bold">
+                              <td className="py-2 px-3 text-center font-mono font-bold tabular-nums text-slate-800 dark:text-slate-200">
                                 {entry.qte_montee}
                               </td>
                               {showStockInventory && (
-                                <td className="py-2 px-3 font-mono text-[11px]">{st.label}</td>
+                                <td className="py-2 px-3 font-mono text-[11px] tabular-nums text-slate-700 dark:text-slate-300">{st.label}</td>
                               )}
                               {canManageNexus && (
                                 <td className="py-2 px-3 text-right">
@@ -262,16 +300,16 @@ export function NexusModals({
 
               {/* Section B: Éléments Conformes */}
               <div className="space-y-2">
-                <h4 className="font-bold text-emerald-700 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+                <h4 className="font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>
+                  <span className="tabular-nums">
                     {t('nexus.modals.gapMatchedSection', {
                       count: blueprintConformity.matchedEntries.length,
                     })}
                   </span>
                 </h4>
                 {blueprintConformity.matchedEntries.length === 0 ? (
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-500">
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400">
                     {t('nexus.modals.gapNoMatched')}
                   </div>
                 ) : (
@@ -279,9 +317,9 @@ export function NexusModals({
                     {blueprintConformity.matchedEntries.map((el: BlueprintLedgerElement) => (
                       <span
                         key={el.id}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono text-[11px] font-semibold"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30 font-mono text-[11px] font-semibold tabular-nums"
                       >
-                        <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                        <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                         <span>
                           {el.ref_element} ({el.designation}) ×{el.qte_montee}
                         </span>
@@ -294,9 +332,9 @@ export function NexusModals({
               {/* Section C: Éléments Hors-Blueprint (Ajouts Terrain As-Built + Promotion Inverse vers Blueprint) */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <h4 className="font-bold text-indigo-700 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+                  <h4 className="font-bold text-indigo-700 dark:text-indigo-400 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
                     <Layers className="w-3.5 h-3.5" />
-                    <span>
+                    <span className="tabular-nums">
                       {t('nexus.modals.gapExtraSection', {
                         count: blueprintConformity.extraEntries.length,
                       })}
@@ -313,7 +351,7 @@ export function NexusModals({
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] transition cursor-pointer"
                       >
                         <ArrowUpRight className="w-3 h-3" />
-                        <span>
+                        <span className="tabular-nums">
                           {t('nexus.actions.promoteAllToBlueprint', {
                             count: blueprintConformity.extraEntries.length,
                           })}
@@ -322,7 +360,7 @@ export function NexusModals({
                     )}
                 </div>
                 {blueprintConformity.extraEntries.length === 0 ? (
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-500">
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400">
                     {t('nexus.modals.gapNoExtra')}
                   </div>
                 ) : (
@@ -330,7 +368,7 @@ export function NexusModals({
                     {blueprintConformity.extraEntries.map((el: BlueprintLedgerElement) => (
                       <span
                         key={el.id}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-200 font-mono text-[11px] font-semibold"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-500/10 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 font-mono text-[11px] font-semibold"
                       >
                         <span>
                           [{el.element_type}] {el.ref_element} — {el.designation}
@@ -354,11 +392,11 @@ export function NexusModals({
               </div>
             </div>
 
-            <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2 shrink-0">
+            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setIsGapModalOpen(false)}
-                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer"
               >
                 {t('nexus.actions.close')}
               </button>
@@ -368,13 +406,27 @@ export function NexusModals({
       )}
 
       {/* 6. MODAL INTERACTIF D'AJOUT / MODIFICATION D'UN ÉLÉMENT */}
-      {isAddModalOpen && canManageNexus && activeMachine && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs overflow-y-auto">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-xl w-full p-6 space-y-4 my-8 max-h-[92vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div className="flex items-center gap-2">
-                <Wrench className="w-5 h-5 text-emerald-600" />
-                <h3 className="text-sm font-bold text-slate-900">
+      {isAddVisible && activeMachine && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 dark:bg-black/70 backdrop-blur-xs overflow-y-auto"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsAddModalOpen(false);
+          }}
+        >
+          <div
+            ref={addDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={addTitleId}
+            tabIndex={-1}
+            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700/80 shadow-xl max-w-xl w-full p-6 space-y-4 my-8 max-h-[92vh] overflow-y-auto focus:outline-hidden"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-2.5">
+                <div className="nexus-icon-box w-9 h-9 rounded-xl flex items-center justify-center shrink-0">
+                  <Wrench className="w-4.5 h-4.5 text-emerald-600 dark:text-emerald-400" />
+                </div>
+                <h3 id={addTitleId} className="text-sm font-bold text-slate-900 dark:text-slate-100">
                   {editingElement
                     ? t('nexus.modals.editTitle')
                     : t('nexus.modals.addTitle', {
@@ -384,15 +436,16 @@ export function NexusModals({
               </div>
               <button
                 type="button"
+                aria-label={t('nexus.actions.close')}
                 onClick={() => setIsAddModalOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {isEditingEntrepot && (
-              <div className="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200 text-[11px] text-indigo-800 font-medium">
+              <div className="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/30 text-[11px] text-indigo-800 dark:text-indigo-300 font-medium">
                 {t('nexus.modals.entrepotReadOnlyNotice')}
               </div>
             )}
@@ -401,10 +454,11 @@ export function NexusModals({
               <div className="grid grid-cols-2 gap-3">
                 {/* Type de pièce */}
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
+                  <label htmlFor={fieldId('type')} className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
                     {t('nexus.modals.fieldType')}
                   </label>
                   <select
+                    id={fieldId('type')}
                     value={formData.element_type}
                     disabled={isEditingEntrepot}
                     onChange={(e) =>
@@ -414,8 +468,10 @@ export function NexusModals({
                         ...(editingElement ? {} : { ref_element: '', designation: '' }),
                       })
                     }
-                    className={`w-full p-2 rounded-lg border border-slate-200 focus:outline-hidden focus:border-emerald-500 ${
-                      isEditingEntrepot ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : ''
+                    className={`w-full p-2 rounded-lg border border-slate-200 dark:border-slate-700 focus:outline-hidden focus:border-emerald-500 ${
+                      isEditingEntrepot
+                        ? 'bg-slate-100 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 cursor-not-allowed'
+                        : 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100'
                     }`}
                   >
                     <option value="PDR">{t('nexus.modals.typePdr')}</option>
@@ -426,13 +482,14 @@ export function NexusModals({
 
                 {/* Criticité */}
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
+                  <label htmlFor={fieldId('criticality')} className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
                     {t('nexus.modals.fieldCriticality')}
                   </label>
                   <select
+                    id={fieldId('criticality')}
                     value={formData.criticalite}
                     onChange={(e) => setFormData({ ...formData, criticalite: e.target.value })}
-                    className="w-full p-2 rounded-lg border border-slate-200 focus:outline-hidden focus:border-emerald-500"
+                    className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:border-emerald-500"
                   >
                     <option value="CRITIQUE">{t('nexus.modals.critCritical')}</option>
                     <option value="MAJEURE">{t('nexus.modals.critMajor')}</option>
@@ -443,12 +500,13 @@ export function NexusModals({
 
               {/* Sélection ou Saisie de la référence */}
               <div>
-                <label className="block font-bold text-slate-700 mb-1">
+                <label htmlFor={fieldId('ref-input')} className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
                   {t('nexus.modals.fieldRef')}
                 </label>
                 <div className="space-y-1.5">
                   {!isEditingEntrepot && (
                     <select
+                      aria-label={t('nexus.modals.fieldRef')}
                       value={formData.ref_element}
                       onChange={(e) => {
                         const selectedRef = e.target.value;
@@ -459,7 +517,7 @@ export function NexusModals({
                           designation: found?.designation || formData.designation,
                         });
                       }}
-                      className="w-full p-2 rounded-lg border border-slate-200 focus:outline-hidden focus:border-emerald-500 font-mono text-xs"
+                      className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:border-emerald-500 font-mono text-xs"
                     >
                       <option value="">
                         {t('nexus.modals.selectRefPlaceholder', {
@@ -477,13 +535,16 @@ export function NexusModals({
                   )}
 
                   <input
+                    id={fieldId('ref-input')}
                     type="text"
                     disabled={isEditingEntrepot}
                     placeholder={t('nexus.modals.freeRefPlaceholder')}
                     value={formData.ref_element}
                     onChange={(e) => setFormData({ ...formData, ref_element: e.target.value })}
-                    className={`w-full p-2 rounded-lg border border-slate-200 focus:outline-hidden focus:border-emerald-500 font-mono text-xs ${
-                      isEditingEntrepot ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : ''
+                    className={`w-full p-2 rounded-lg border border-slate-200 dark:border-slate-700 focus:outline-hidden focus:border-emerald-500 font-mono text-xs ${
+                      isEditingEntrepot
+                        ? 'bg-slate-100 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 cursor-not-allowed'
+                        : 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100'
                     }`}
                   />
                 </div>
@@ -491,27 +552,29 @@ export function NexusModals({
 
               {/* Désignation */}
               <div>
-                <label className="block font-bold text-slate-700 mb-1">
+                <label htmlFor={fieldId('designation')} className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
                   {t('nexus.modals.fieldDesignation')}
                 </label>
                 <input
+                  id={fieldId('designation')}
                   type="text"
                   placeholder={t('nexus.modals.designationPlaceholder')}
                   value={formData.designation}
                   onChange={(e) => setFormData({ ...formData, designation: e.target.value })}
-                  className="w-full p-2 rounded-lg border border-slate-200 focus:outline-hidden focus:border-emerald-500"
+                  className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:border-emerald-500"
                 />
               </div>
 
               {/* NEX-4: Rattachement hiérarchique à un Organe/Composant Parent sur la machine */}
               {formData.element_type === 'PDR' && machineOrganes.length > 0 && (
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
+                  <label htmlFor={fieldId('parent-organe')} className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
                     {t('nexus.modals.fieldParentOrgane', {
                       machine: activeMachine.id_machine_registered,
                     })}
                   </label>
                   <select
+                    id={fieldId('parent-organe')}
                     value={formData.parent_component_key}
                     onChange={(e) => {
                       const val = e.target.value;
@@ -521,7 +584,7 @@ export function NexusModals({
                         emplacement_machine: formData.emplacement_machine || val,
                       });
                     }}
-                    className="w-full p-2 rounded-lg border border-slate-200 bg-purple-50/40 focus:outline-hidden focus:border-emerald-500 font-mono text-xs"
+                    className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-purple-50/40 dark:bg-purple-500/10 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:border-emerald-500 font-mono text-xs"
                   >
                     <option value="">{t('nexus.modals.parentNone')}</option>
                     {machineOrganes.map((org) => (
@@ -536,31 +599,33 @@ export function NexusModals({
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {/* Quantité montée */}
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
+                  <label htmlFor={fieldId('qty')} className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
                     {t('nexus.modals.fieldQty')}
                   </label>
                   <input
+                    id={fieldId('qty')}
                     type="number"
                     min="1"
                     value={formData.qte_montee}
                     onChange={(e) =>
                       setFormData({ ...formData, qte_montee: Number(e.target.value) || 1 })
                     }
-                    className="w-full p-2 rounded-lg border border-slate-200 focus:outline-hidden focus:border-emerald-500 font-mono"
+                    className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:border-emerald-500 font-mono tabular-nums"
                   />
                 </div>
 
                 {/* Unité */}
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
+                  <label htmlFor={fieldId('unit')} className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
                     {t('nexus.modals.fieldUnit')}
                   </label>
                   <input
+                    id={fieldId('unit')}
                     type="text"
                     list="nexus-unit-options"
                     value={formData.unite}
                     onChange={(e) => setFormData({ ...formData, unite: e.target.value })}
-                    className="w-full p-2 rounded-lg border border-slate-200 focus:outline-hidden focus:border-emerald-500 font-mono"
+                    className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:border-emerald-500 font-mono"
                   />
                   <datalist id="nexus-unit-options">
                     <option value="U" />
@@ -575,10 +640,11 @@ export function NexusModals({
 
                 {/* Durée de vie estimée */}
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
+                  <label htmlFor={fieldId('life-hours')} className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
                     {t('nexus.modals.fieldLifeHours')}
                   </label>
                   <input
+                    id={fieldId('life-hours')}
                     type="number"
                     min="100"
                     step="500"
@@ -589,23 +655,24 @@ export function NexusModals({
                         duree_vie_estimee_heures: Number(e.target.value) || 5000,
                       })
                     }
-                    className="w-full p-2 rounded-lg border border-slate-200 focus:outline-hidden focus:border-emerald-500 font-mono"
+                    className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:border-emerald-500 font-mono tabular-nums"
                   />
                 </div>
 
                 {/* Heures actuelles */}
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
+                  <label htmlFor={fieldId('current-hours')} className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
                     {t('nexus.modals.fieldCurrentHours')}
                   </label>
                   <input
+                    id={fieldId('current-hours')}
                     type="number"
                     min="0"
                     value={formData.heures_actuelles}
                     onChange={(e) =>
                       setFormData({ ...formData, heures_actuelles: Number(e.target.value) || 0 })
                     }
-                    className="w-full p-2 rounded-lg border border-slate-200 focus:outline-hidden focus:border-emerald-500 font-mono"
+                    className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:border-emerald-500 font-mono tabular-nums"
                   />
                 </div>
               </div>
@@ -613,28 +680,30 @@ export function NexusModals({
               <div className="grid grid-cols-2 gap-3">
                 {/* Date d'installation */}
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
+                  <label htmlFor={fieldId('install-date')} className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
                     {t('nexus.modals.fieldInstallDate')}
                   </label>
                   <input
+                    id={fieldId('install-date')}
                     type="date"
                     value={formData.date_installation}
                     onChange={(e) =>
                       setFormData({ ...formData, date_installation: e.target.value })
                     }
-                    className="w-full p-2 rounded-lg border border-slate-200 focus:outline-hidden focus:border-emerald-500 font-mono"
+                    className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:border-emerald-500 font-mono"
                   />
                 </div>
 
                 {/* Technicien Responsable (SSOT Actif) */}
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
+                  <label htmlFor={fieldId('technician')} className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
                     {t('nexus.modals.fieldTechnician')}
                   </label>
                   <select
+                    id={fieldId('technician')}
                     value={formData.technicien}
                     onChange={(e) => setFormData({ ...formData, technicien: e.target.value })}
-                    className="w-full p-2 rounded-lg border border-slate-200 focus:outline-hidden focus:border-emerald-500"
+                    className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:border-emerald-500"
                   >
                     {isSoloExpert && (
                       <option value="">{t('nexus.modals.technicianOptional')}</option>
@@ -659,12 +728,13 @@ export function NexusModals({
               </div>
 
               {/* Wave 3 (IEC 81346): Sous-Système & Tag Fonctionnel */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-slate-50/90 border border-slate-200">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-slate-50/90 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/80">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
+                  <label htmlFor={fieldId('subsystem')} className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
                     Sous-Système IEC 81346 (Optionnel)
                   </label>
                   <select
+                    id={fieldId('subsystem')}
                     value={formData.subsystem_code}
                     onChange={(e) =>
                       setFormData({
@@ -672,7 +742,7 @@ export function NexusModals({
                         subsystem_code: e.target.value as Iso14224SubsystemCode | '',
                       })
                     }
-                    className="w-full p-2 rounded-lg border border-slate-200 bg-white focus:outline-hidden focus:border-emerald-500 font-mono text-xs"
+                    className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:border-emerald-500 font-mono text-xs"
                   >
                     <option value="">— Non classé (Hérité) —</option>
                     {ISO14224_SUBSYSTEMS.map((sub) => (
@@ -684,11 +754,12 @@ export function NexusModals({
                 </div>
 
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
+                  <label htmlFor={fieldId('functional-tag')} className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
                     Tag Fonctionnel IEC 81346 (Optionnel)
                   </label>
                   <div className="flex items-center gap-1.5">
                     <input
+                      id={fieldId('functional-tag')}
                       type="text"
                       placeholder="Ex: MAC01-PWR-M01"
                       value={formData.functional_tag}
@@ -698,7 +769,7 @@ export function NexusModals({
                           functional_tag: e.target.value.toUpperCase(),
                         })
                       }
-                      className="w-full p-2 rounded-lg border border-slate-200 bg-white focus:outline-hidden focus:border-emerald-500 font-mono text-xs"
+                      className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:border-emerald-500 font-mono text-xs"
                     />
                     <button
                       type="button"
@@ -727,9 +798,9 @@ export function NexusModals({
                         }));
                       }}
                       title="Générer un Tag Fonctionnel IEC 81346 unique"
-                      className="px-2.5 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 font-bold text-[11px] inline-flex items-center gap-1 shrink-0 transition cursor-pointer"
+                      className="px-2.5 py-2 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-bold text-[11px] inline-flex items-center gap-1 shrink-0 transition cursor-pointer"
                     >
-                      <Sparkles className="w-3 h-3 text-blue-600" />
+                      <Sparkles className="w-3 h-3 text-blue-600 dark:text-blue-400" />
                       <span>Auto</span>
                     </button>
                   </div>
@@ -739,29 +810,31 @@ export function NexusModals({
               <div className="grid grid-cols-2 gap-3">
                 {/* Emplacement machine */}
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
+                  <label htmlFor={fieldId('location')} className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
                     {t('nexus.modals.fieldLocation')}
                   </label>
                   <input
+                    id={fieldId('location')}
                     type="text"
                     placeholder={t('nexus.modals.locationPlaceholder')}
                     value={formData.emplacement_machine}
                     onChange={(e) =>
                       setFormData({ ...formData, emplacement_machine: e.target.value })
                     }
-                    className="w-full p-2 rounded-lg border border-slate-200 focus:outline-hidden focus:border-emerald-500"
+                    className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:border-emerald-500"
                   />
                 </div>
 
                 {/* Statut */}
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
+                  <label htmlFor={fieldId('status')} className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
                     {t('nexus.modals.fieldStatus')}
                   </label>
                   <select
+                    id={fieldId('status')}
                     value={formData.statut}
                     onChange={(e) => setFormData({ ...formData, statut: e.target.value })}
-                    className="w-full p-2 rounded-lg border border-slate-200 focus:outline-hidden focus:border-emerald-500"
+                    className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:border-emerald-500"
                   >
                     <option value="OPERATIONNEL">{t('nexus.modals.statusOperational')}</option>
                     <option value="A_REMPLACER">{t('nexus.modals.statusToReplace')}</option>
@@ -772,24 +845,25 @@ export function NexusModals({
 
               {/* Remarques & Observations */}
               <div>
-                <label className="block font-bold text-slate-700 mb-1">
+                <label htmlFor={fieldId('remarks')} className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
                   {t('nexus.modals.fieldRemarks')}
                 </label>
                 <textarea
+                  id={fieldId('remarks')}
                   rows={2}
                   placeholder={t('nexus.modals.remarksPlaceholder')}
                   value={formData.remarques}
                   onChange={(e) => setFormData({ ...formData, remarques: e.target.value })}
-                  className="w-full p-2 rounded-lg border border-slate-200 focus:outline-hidden focus:border-emerald-500 resize-y"
+                  className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:border-emerald-500 resize-y"
                 />
               </div>
 
               {/* Boutons d'action du formulaire */}
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
-                  className="px-3.5 py-2 rounded-xl font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 transition cursor-pointer"
+                  className="px-3.5 py-2 rounded-xl font-semibold bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition cursor-pointer"
                 >
                   {t('nexus.actions.cancel')}
                 </button>
