@@ -150,8 +150,10 @@ export default function AddMachineModal({
     useWizardFeature('machines_onboarding');
   const { currencySymbol } = useCurrency();
   const workspaceProfile = useWorkspaceProfile();
+  const isSoloExpert = workspaceProfile.preset === 'SOLO_EXPERT';
   const { showFinance, showBlueprintsInPrimaryNav, showFieldRoster } =
     workspaceProfile.moduleVisibility;
+  const shouldPreselectTechnician = showFieldRoster && !isSoloExpert;
 
   const activeTechnicians = useMemo(
     () =>
@@ -179,7 +181,7 @@ export default function AddMachineModal({
     id_templates: templates[0]?.id_templates || '',
     id_blueprint: '',
     id_zone_default: zones[0]?.id_zone || zones[0]?.code_zone || '',
-    technician: showFieldRoster ? activeTechnicians[0]?.id_technician || '' : '',
+    technician: shouldPreselectTechnician ? activeTechnicians[0]?.id_technician || '' : '',
     status: 'En Service',
     cout_arret_horaire: '',
     valeur_acquisition: '',
@@ -209,14 +211,14 @@ export default function AddMachineModal({
         id_templates: initialTpl,
         id_blueprint: '',
         id_zone_default: zones[0]?.id_zone || zones[0]?.code_zone || '',
-        technician: showFieldRoster ? activeTechnicians[0]?.id_technician || '' : '',
+        technician: shouldPreselectTechnician ? activeTechnicians[0]?.id_technician || '' : '',
         status: 'En Service',
         cout_arret_horaire: '',
         valeur_acquisition: '',
         regime_travail: '2x8',
       });
     }
-  }, [isOpen, showFieldRoster]);
+  }, [isOpen, shouldPreselectTechnician]);
 
   // Cascading templates according to selected family
   const availableTemplates = form.id_family
@@ -411,7 +413,7 @@ export default function AddMachineModal({
         id_templates: form.id_templates || '',
         id_blueprint: form.id_blueprint || '',
         id_zone_default: form.id_zone_default,
-        technician: form.technician || '',
+        technician: showFieldRoster ? form.technician || '' : '',
         status: form.status,
         cout_arret_horaire: showFinance ? parsedHourlyCost : 0,
         ...(showFinance && parsedAcquisitionVal > 0
@@ -765,31 +767,33 @@ export default function AddMachineModal({
           />
         </div>
 
-        {/* Technician with '+' Button (Optional in SOLO_EXPERT) */}
-        <div>
-          <div className="flex items-center justify-between mb-1.5">
-            <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1">
-              <Users className="w-3 h-3 text-blue-600" />
-              <span>Technicien (G)</span>
-            </label>
-            {onOpenAddTechModal && (
-              <button
-                type="button"
-                onClick={onOpenAddTechModal}
-                className="text-[11px] text-emerald-700 hover:text-emerald-900 font-bold inline-flex items-center gap-0.5 cursor-pointer bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200/60"
-              >
-                <Plus className="w-3 h-3" />
-                <span>Nouveau</span>
-              </button>
-            )}
+        {/* Technician with '+' Button (Optional in SOLO_EXPERT; hidden only when showFieldRoster=false) */}
+        {showFieldRoster && (
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1">
+                <Users className="w-3 h-3 text-blue-600" />
+                <span>Technicien (G)</span>
+              </label>
+              {onOpenAddTechModal && (
+                <button
+                  type="button"
+                  onClick={onOpenAddTechModal}
+                  className="text-[11px] text-emerald-700 hover:text-emerald-900 font-bold inline-flex items-center gap-0.5 cursor-pointer bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200/60"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Nouveau</span>
+                </button>
+              )}
+            </div>
+            <CustomSelect
+              value={form.technician}
+              onChange={(val) => setForm({ ...form, technician: val })}
+              options={technicianOptions}
+              placeholder="— Non assigné / Moi-même —"
+            />
           </div>
-          <CustomSelect
-            value={form.technician}
-            onChange={(val) => setForm({ ...form, technician: val })}
-            options={technicianOptions}
-            placeholder="— Non assigné / Moi-même —"
-          />
-        </div>
+        )}
       </div>
 
       <div>
