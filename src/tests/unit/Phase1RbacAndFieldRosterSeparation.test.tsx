@@ -240,7 +240,29 @@ describe('Phase 1 — RBAC Drift Closure & Field Roster vs Auth Accounts Separat
           onAddMachine={vi.fn()}
         />
       );
-      expect(container.textContent).toContain('Youssef Terrain');
+      // Switch to Classic mode if Wizard is enabled so Step 3 (Technicien) is mounted
+      const classicBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Mode Classique')
+      );
+      if (classicBtn) {
+        act(() => {
+          classicBtn.click();
+        });
+      }
+      const techField = container.querySelector('[data-testid="add-machine-technician-field"]');
+      expect(techField).not.toBeNull();
+      // Never silently pre-assigns the first technician on modal open
+      expect(techField?.textContent).toContain('Non assigné');
+      const techSelectTrigger = techField?.querySelector('button[aria-haspopup], button:not([title])') as HTMLButtonElement | null;
+      const dropdownTriggers = Array.from(techField?.querySelectorAll('button') || []).filter(
+        (b) => !b.textContent?.includes('Nouveau')
+      );
+      const triggerBtn = (dropdownTriggers[0] || techSelectTrigger) as HTMLButtonElement | null;
+      expect(triggerBtn).not.toBeNull();
+      act(() => {
+        triggerBtn?.click();
+      });
+      expect(document.body.textContent).toContain('Youssef Terrain');
     });
   });
 
@@ -298,12 +320,18 @@ describe('Phase 1 — RBAC Drift Closure & Field Roster vs Auth Accounts Separat
 
       await act(async () => {
         archiveBtn!.click();
-        await new Promise((r) => setTimeout(r, 40));
       });
 
-      const confirmArchiveBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-        /Archiver le technicien/i.test(b.textContent || '')
-      );
+      let confirmArchiveBtn: HTMLButtonElement | undefined;
+      for (let attempt = 0; attempt < 40; attempt += 1) {
+        confirmArchiveBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+          /Archiver le technicien/i.test(b.textContent || '')
+        );
+        if (confirmArchiveBtn) break;
+        await act(async () => {
+          await new Promise((r) => setTimeout(r, 25));
+        });
+      }
       expect(confirmArchiveBtn).toBeDefined();
 
       act(() => {

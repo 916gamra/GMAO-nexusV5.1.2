@@ -150,10 +150,8 @@ export default function AddMachineModal({
     useWizardFeature('machines_onboarding');
   const { currencySymbol } = useCurrency();
   const workspaceProfile = useWorkspaceProfile();
-  const isSoloExpert = workspaceProfile.preset === 'SOLO_EXPERT';
   const { showFinance, showBlueprintsInPrimaryNav, showFieldRoster } =
     workspaceProfile.moduleVisibility;
-  const shouldPreselectTechnician = showFieldRoster && !isSoloExpert;
 
   const activeTechnicians = useMemo(
     () =>
@@ -181,7 +179,7 @@ export default function AddMachineModal({
     id_templates: templates[0]?.id_templates || '',
     id_blueprint: '',
     id_zone_default: zones[0]?.id_zone || zones[0]?.code_zone || '',
-    technician: shouldPreselectTechnician ? activeTechnicians[0]?.id_technician || '' : '',
+    technician: '',
     status: 'En Service',
     cout_arret_horaire: '',
     valeur_acquisition: '',
@@ -211,14 +209,14 @@ export default function AddMachineModal({
         id_templates: initialTpl,
         id_blueprint: '',
         id_zone_default: zones[0]?.id_zone || zones[0]?.code_zone || '',
-        technician: shouldPreselectTechnician ? activeTechnicians[0]?.id_technician || '' : '',
+        technician: '',
         status: 'En Service',
         cout_arret_horaire: '',
         valeur_acquisition: '',
         regime_travail: '2x8',
       });
     }
-  }, [isOpen, shouldPreselectTechnician]);
+  }, [isOpen]);
 
   // Cascading templates according to selected family
   const availableTemplates = form.id_family
@@ -767,9 +765,9 @@ export default function AddMachineModal({
           />
         </div>
 
-        {/* Technician with '+' Button (Optional in SOLO_EXPERT; hidden only when showFieldRoster=false) */}
+        {/* Technician with '+' Button (Explicit selection — never auto-assigned; hidden only when showFieldRoster=false) */}
         {showFieldRoster && (
-          <div>
+          <div data-testid="add-machine-technician-field">
             <div className="flex items-center justify-between mb-1.5">
               <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1">
                 <Users className="w-3 h-3 text-blue-600" />
