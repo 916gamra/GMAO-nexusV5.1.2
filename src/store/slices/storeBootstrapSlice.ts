@@ -14,7 +14,7 @@ import type { IWorkshopOrder } from '../../domain/corrective/workshopOrderServic
 import type { INeedRequest } from '../../domain/corrective/needRequestService';
 import { getEntityRecordId } from '../../services/lanStateMergeService';
 import { SecurityService } from '../../core/security/SecurityService';
-import { isSoloDirectAllowedForActor } from '../../core/workspace/workspaceProfile';
+import { isDirectExecutionAllowedForActor } from '../../core/workspace/workspaceProfile';
 import type {
   IMachine,
   IMouvement,
@@ -120,7 +120,7 @@ export function isMakerCheckerSelfApproval(params: {
   actorRole?: unknown;
 }): boolean {
   const effectiveRole = params.actorRole !== undefined ? params.actorRole : resolveActiveSessionRole();
-  if (isSoloDirectAllowedForActor(effectiveRole)) {
+  if (isDirectExecutionAllowedForActor(effectiveRole)) {
     return false;
   }
 

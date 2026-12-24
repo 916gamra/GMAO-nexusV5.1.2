@@ -54,7 +54,7 @@ import type {
 } from '../../types/store';
 import type { IMouvement } from '../../types/domain';
 import { Logger } from '../../core/logger/LoggerService';
-import { isSoloDirectAllowedForActor } from '../../core/workspace/workspaceProfile';
+import { resolveDirectExecutionModeForActor } from '../../core/workspace/workspaceProfile';
 import {
   ACTIVE_LIVE_KEY,
   resolveUpdate,
@@ -1376,10 +1376,11 @@ export function createCorrectiveSlice(set: StoreSet, get: StoreGet): CorrectiveS
         (prev || []).map((i) => (matchesIntervention(i, id) ? closedBt : i))
       );
 
+      const reviewDirectExecMode = resolveDirectExecutionModeForActor(resolvedValidatorRole);
       get().appendAuditEvent({
         actorId: validatorId,
         actorName: validatorName,
-        actorRole: actor.actorRole,
+        actorRole: String(resolvedValidatorRole || actor.actorRole || ''),
         actionType: 'VALIDATION_APPROVED',
         entityType: 'CORRECTIVE_BT',
         entityId: String(existing.id || id),
@@ -1394,11 +1395,26 @@ export function createCorrectiveSlice(set: StoreSet, get: StoreGet): CorrectiveS
           validated_with_edits: editedByAdmin,
           skip_stock_deduction: skipDeduction,
           emitted_movement_ids: emittedIds,
-          ...(isSoloDirectAllowedForActor(resolvedValidatorRole)
-            ? { executionMode: 'SOLO_DIRECT' }
-            : {}),
+          ...(reviewDirectExecMode ? { executionMode: reviewDirectExecMode } : {}),
         },
       });
+      if (reviewDirectExecMode === 'COORDINATOR_DIRECT') {
+        get().appendAuditEvent({
+          actorId: validatorId,
+          actorName: validatorName,
+          actorRole: String(resolvedValidatorRole || actor.actorRole || ''),
+          actionType: 'COORDINATOR_DIRECT_EXECUTION',
+          entityType: 'CORRECTIVE_BT',
+          entityId: String(existing.id || id),
+          before: { validation_status: existing.validation_status, statut: existing.statut },
+          after: {
+            executionMode: 'COORDINATOR_DIRECT',
+            sourceAction: 'VALIDATION_APPROVED',
+            statut: 'CLOTURE',
+            emitted_movement_ids: emittedIds,
+          },
+        });
+      }
 
       return closedBt;
     },
@@ -1735,6 +1751,7 @@ export function createCorrectiveSlice(set: StoreSet, get: StoreGet): CorrectiveS
       );
 
       const resolvedAuditRole = effectiveRole || actor.actorRole;
+      const closureDirectExecMode = resolveDirectExecutionModeForActor(resolvedAuditRole);
       get().appendAuditEvent?.({
         actorId: String(clotureData?.validated_by_id || actor.actorId),
         actorName: String(clotureData?.validated_by_name || actor.actorName),
@@ -1752,11 +1769,26 @@ export function createCorrectiveSlice(set: StoreSet, get: StoreGet): CorrectiveS
           temps_intervention_mins: resolvedRepairMins,
           temps_arret_minutes: resolvedDowntimeMins,
           emitted_movement_ids: emittedIds,
-          ...(isSoloDirectAllowedForActor(resolvedAuditRole)
-            ? { executionMode: 'SOLO_DIRECT' }
-            : {}),
+          ...(closureDirectExecMode ? { executionMode: closureDirectExecMode } : {}),
         },
       });
+      if (closureDirectExecMode === 'COORDINATOR_DIRECT') {
+        get().appendAuditEvent?.({
+          actorId: String(clotureData?.validated_by_id || actor.actorId),
+          actorName: String(clotureData?.validated_by_name || actor.actorName),
+          actorRole: resolvedAuditRole,
+          actionType: 'COORDINATOR_DIRECT_EXECUTION',
+          entityType: 'CORRECTIVE_BT',
+          entityId: String(existing.id || id),
+          before: { statut: existing.statut, action_fermee: existing.action_fermee },
+          after: {
+            executionMode: 'COORDINATOR_DIRECT',
+            sourceAction: 'CORRECTIVE_BT_CLOSED',
+            statut: 'CLOTURE',
+            emitted_movement_ids: emittedIds,
+          },
+        });
+      }
 
       // Sync linked warehouse component status if requested at BT closure
       const compId = String(clotureData?.id_composant || existing.id_composant || '').trim();

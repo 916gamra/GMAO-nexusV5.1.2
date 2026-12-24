@@ -51,7 +51,7 @@ import {
   isMakerCheckerSelfApproval,
   isPartAlreadyDeductedByStoreBon,
 } from './storeBootstrapSlice';
-import { isSoloDirectAllowedForActor } from '../../core/workspace/workspaceProfile';
+import { resolveDirectExecutionModeForActor } from '../../core/workspace/workspaceProfile';
 
 const PREVENTIVE_MANAGER_ROLES = new Set(['ADMIN', 'RESPONSABLE', 'RESPONSABLE_MAINTENANCE']);
 const PREVENTIVE_EXECUTOR_ROLES = new Set([
@@ -781,10 +781,13 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
       }
 
       if (latestExec && latestExec.validation_status === 'APPROVED') {
+        const resolvedExecRole =
+          validationData?.actorRole !== undefined ? validationData.actorRole : actor.actorRole;
+        const execDirectMode = resolveDirectExecutionModeForActor(resolvedExecRole);
         get().appendAuditEvent({
-          actorId: actor.actorId,
-          actorName: actor.actorName,
-          actorRole: actor.actorRole,
+          actorId: String(validationData?.validated_by_id || actor.actorId),
+          actorName: String(validationData?.validated_by_name || actor.actorName),
+          actorRole: String(resolvedExecRole || actor.actorRole || ''),
           actionType: 'PREVENTIVE_EXECUTION_APPROVED',
           entityType: 'PREVENTIVE_EXECUTION',
           entityId: latestExec.id,
@@ -795,8 +798,26 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
             stock_deducted: latestExec.stock_deducted,
             emitted_movement_ids: latestExec.emitted_movement_ids || [],
             ...(latestExec.generated_di_id ? { generated_di_id: latestExec.generated_di_id } : {}),
+            ...(execDirectMode ? { executionMode: execDirectMode } : {}),
           },
         });
+        if (execDirectMode === 'COORDINATOR_DIRECT') {
+          get().appendAuditEvent({
+            actorId: String(validationData?.validated_by_id || actor.actorId),
+            actorName: String(validationData?.validated_by_name || actor.actorName),
+            actorRole: String(resolvedExecRole || actor.actorRole || ''),
+            actionType: 'COORDINATOR_DIRECT_EXECUTION',
+            entityType: 'PREVENTIVE_EXECUTION',
+            entityId: latestExec.id,
+            before: { taskId: String(id), etat: targetTaskBefore?.etat },
+            after: {
+              executionMode: 'COORDINATOR_DIRECT',
+              sourceAction: 'PREVENTIVE_EXECUTION_APPROVED',
+              validation_status: 'APPROVED',
+              emitted_movement_ids: latestExec.emitted_movement_ids || [],
+            },
+          });
+        }
       }
 
       return latestExec || undefined;
@@ -1185,10 +1206,11 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
         }
       }
 
+      const reviewDirectExecMode = resolveDirectExecutionModeForActor(resolvedValidatorRole);
       get().appendAuditEvent({
         actorId: validatorId,
         actorName: validatorName,
-        actorRole: actor.actorRole,
+        actorRole: String(resolvedValidatorRole || actor.actorRole || ''),
         actionType: 'VALIDATION_APPROVED',
         entityType: 'PREVENTIVE_EXECUTION',
         entityId: existing.id,
@@ -1200,11 +1222,26 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
           emitted_movement_ids: emittedIds,
           ...(approvedMeterReading > 0 ? { compteur_releve: approvedMeterReading } : {}),
           ...(generatedDiId ? { generated_di_id: generatedDiId } : {}),
-          ...(isSoloDirectAllowedForActor(resolvedValidatorRole)
-            ? { executionMode: 'SOLO_DIRECT' }
-            : {}),
+          ...(reviewDirectExecMode ? { executionMode: reviewDirectExecMode } : {}),
         },
       });
+      if (reviewDirectExecMode === 'COORDINATOR_DIRECT') {
+        get().appendAuditEvent({
+          actorId: validatorId,
+          actorName: validatorName,
+          actorRole: String(resolvedValidatorRole || actor.actorRole || ''),
+          actionType: 'COORDINATOR_DIRECT_EXECUTION',
+          entityType: 'PREVENTIVE_EXECUTION',
+          entityId: existing.id,
+          before: { validation_status: existing.validation_status },
+          after: {
+            executionMode: 'COORDINATOR_DIRECT',
+            sourceAction: 'VALIDATION_APPROVED',
+            validation_status: 'APPROVED',
+            emitted_movement_ids: emittedIds,
+          },
+        });
+      }
 
       return updatedExec;
     },

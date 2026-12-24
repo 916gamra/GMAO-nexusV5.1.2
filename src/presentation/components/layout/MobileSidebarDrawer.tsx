@@ -671,13 +671,26 @@ export default function MobileSidebarDrawer({
                     SOLO
                   </span>
                 )}
+                {workspaceProfile.preset === 'CENTRAL_COORDINATOR' && (
+                  <span
+                    data-testid="sidebar-central-coordinator-badge"
+                    className={`${
+                      isFixedDesktop ? 'inline-flex lg:hidden' : 'inline-flex'
+                    } text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-md bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-500/30`}
+                    title="Mode Coordinateur Central actif (COORDINATOR_DIRECT)"
+                  >
+                    COORD
+                  </span>
+                )}
               </div>
               <div
                 className="text-[11px] font-semibold tracking-tight text-accent-main"
               >
                 {workspaceProfile.preset === 'SOLO_EXPERT'
                   ? 'Solo Expert • Maintenance Terrain'
-                  : t('app.subtitle', 'Maintenance Industrielle & PDR')}
+                  : workspaceProfile.preset === 'CENTRAL_COORDINATOR'
+                    ? 'Coordinateur Central • GMAO Pilotée'
+                    : t('app.subtitle', 'Maintenance Industrielle & PDR')}
               </div>
             </div>
           </div>

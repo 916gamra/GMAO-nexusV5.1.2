@@ -3,10 +3,13 @@ import { STORAGE_KEYS } from '../../infrastructure/persistence/storageKeys';
 import { storageService } from '../../utils/storageService';
 
 /**
- * Workspace Operating Modes (Phase SOLO-EXPERT-P1)
+ * Workspace Operating Modes (Phase SOLO-EXPERT-P1 + Phase 2 CENTRAL_COORDINATOR)
  *
  * Orthogonal 2-axis model + modular UI projection:
  * - `TEAM_FULL` (Default): Full enterprise multi-role GMAO with Maker-Checker governance.
+ * - `CENTRAL_COORDINATOR` (Active): Single office coordinator (`RESPONSABLE_MAINTENANCE` / `ADMIN`)
+ *   running day-to-day GMAO (Corrective, Preventive, Stock, PO, Finance, Blueprints, Field Roster)
+ *   with controlled direct execution (`COORDINATOR_DIRECT`) and multi-login account UI hidden.
  * - `SOLO_EXPERT` (Active): Field Maintenance Engineer mode with direct ADMIN execution (`SOLO_DIRECT`),
  *   focused navigation (Machines, Components/Parts, Preventive, Corrective, PDR Sortie, Reports),
  *   optional Blueprint layer, and zero data loss when toggling back to `TEAM_FULL`.
@@ -14,8 +17,8 @@ import { storageService } from '../../utils/storageService';
  *   but strictly blocked from activation until its dedicated design phase is approved.
  */
 
-export type WorkspacePreset = 'TEAM_FULL' | 'SOLO_EXPERT' | 'SOLO_LIGHT';
-export type WorkspaceGovernanceMode = 'TEAM_MAKER_CHECKER' | 'SOLO_DIRECT';
+export type WorkspacePreset = 'TEAM_FULL' | 'CENTRAL_COORDINATOR' | 'SOLO_EXPERT' | 'SOLO_LIGHT';
+export type WorkspaceGovernanceMode = 'TEAM_MAKER_CHECKER' | 'COORDINATOR_DIRECT' | 'SOLO_DIRECT';
 export type WorkspaceUiComplexity = 'FULL' | 'LIGHT';
 
 export interface WorkspaceModuleVisibility {
@@ -69,6 +72,24 @@ export const WORKSPACE_PRESET_DEFINITIONS: Readonly<Record<WorkspacePreset, Work
       },
     },
   },
+  CENTRAL_COORDINATOR: {
+    preset: 'CENTRAL_COORDINATOR',
+    enabled: true,
+    status: 'ACTIVE',
+    defaultProfile: {
+      preset: 'CENTRAL_COORDINATOR',
+      governanceMode: 'COORDINATOR_DIRECT',
+      uiComplexity: 'FULL',
+      moduleVisibility: {
+        showFinance: true,
+        showStockInventory: true,
+        showBlueprintsInPrimaryNav: true,
+        showTeamManagement: false,
+        showAccountControls: false,
+        showFieldRoster: true,
+      },
+    },
+  },
   SOLO_EXPERT: {
     preset: 'SOLO_EXPERT',
     enabled: true,
@@ -114,9 +135,11 @@ export const DEFAULT_WORKSPACE_PROFILE: WorkspaceProfile = Object.freeze({
   }),
 });
 
-export function isWorkspacePresetEnabled(preset: unknown): preset is 'TEAM_FULL' | 'SOLO_EXPERT' {
+export function isWorkspacePresetEnabled(
+  preset: unknown
+): preset is 'TEAM_FULL' | 'CENTRAL_COORDINATOR' | 'SOLO_EXPERT' {
   const clean = String(preset || '').trim().toUpperCase();
-  if (clean === 'TEAM_FULL' || clean === 'SOLO_EXPERT') {
+  if (clean === 'TEAM_FULL' || clean === 'CENTRAL_COORDINATOR' || clean === 'SOLO_EXPERT') {
     return WORKSPACE_PRESET_DEFINITIONS[clean].enabled;
   }
   return false;
@@ -140,7 +163,9 @@ export function normalizeWorkspaceProfile(raw: unknown): WorkspaceProfile {
   const base = WORKSPACE_PRESET_DEFINITIONS[rawPreset].defaultProfile;
   const rawGov = String(obj.governanceMode || '').trim().toUpperCase();
   const governanceMode: WorkspaceGovernanceMode =
-    rawGov === 'SOLO_DIRECT' || rawGov === 'TEAM_MAKER_CHECKER'
+    rawGov === 'SOLO_DIRECT' ||
+    rawGov === 'COORDINATOR_DIRECT' ||
+    rawGov === 'TEAM_MAKER_CHECKER'
       ? (rawGov as WorkspaceGovernanceMode)
       : base.governanceMode;
 
@@ -325,7 +350,7 @@ export function refreshWorkspaceProfileCache(): WorkspaceProfile {
 }
 
 /**
- * Fail-closed governance check:
+ * Fail-closed governance check (backward-compatible):
  * `SOLO_DIRECT` self-execution/validation is authorized ONLY when:
  * 1) Active workspace governanceMode is explicitly `'SOLO_DIRECT'`, AND
  * 2) Authenticated actor's verified role is strictly `'ADMIN'`.
@@ -337,8 +362,53 @@ export function isSoloDirectAllowedForActor(
   profile: WorkspaceProfile = loadWorkspaceProfile()
 ): boolean {
   if (profile.governanceMode !== 'SOLO_DIRECT') return false;
-  const cleanRole = String(actorRole || '').trim().toUpperCase();
+  if (typeof actorRole !== 'string') return false;
+  const cleanRole = actorRole.trim().toUpperCase();
   return cleanRole === 'ADMIN';
+}
+
+export type DirectExecutionMode = 'SOLO_DIRECT' | 'COORDINATOR_DIRECT';
+
+/**
+ * Fail-closed unified direct-execution governance check:
+ * - `SOLO_DIRECT` -> strictly `'ADMIN'` only.
+ * - `COORDINATOR_DIRECT` -> strictly `'ADMIN'` or `'RESPONSABLE_MAINTENANCE'` (including legacy alias `'RESPONSABLE'`).
+ * - `TEAM_MAKER_CHECKER` (or any unknown mode) -> `false` (full Maker-Checker applies).
+ *
+ * Never grants direct execution to TECHNICIEN, OPERATEUR, RESPONSABLE_MAGASIN, MAGASINIER, VIEWER, '', or null.
+ */
+export function isDirectExecutionAllowedForActor(
+  actorRole?: unknown,
+  profile: WorkspaceProfile = loadWorkspaceProfile()
+): boolean {
+  if (typeof actorRole !== 'string') return false;
+  const cleanRole = actorRole.trim().toUpperCase();
+  if (!cleanRole) return false;
+
+  if (profile.governanceMode === 'SOLO_DIRECT') {
+    return cleanRole === 'ADMIN';
+  }
+  if (profile.governanceMode === 'COORDINATOR_DIRECT') {
+    return (
+      cleanRole === 'ADMIN' ||
+      cleanRole === 'RESPONSABLE_MAINTENANCE' ||
+      cleanRole === 'RESPONSABLE'
+    );
+  }
+  return false;
+}
+
+/**
+ * Resolves the active direct-execution mode tag for audit attribution (`'SOLO_DIRECT' | 'COORDINATOR_DIRECT' | null`).
+ */
+export function resolveDirectExecutionModeForActor(
+  actorRole?: unknown,
+  profile: WorkspaceProfile = loadWorkspaceProfile()
+): DirectExecutionMode | null {
+  if (!isDirectExecutionAllowedForActor(actorRole, profile)) return null;
+  if (profile.governanceMode === 'COORDINATOR_DIRECT') return 'COORDINATOR_DIRECT';
+  if (profile.governanceMode === 'SOLO_DIRECT') return 'SOLO_DIRECT';
+  return null;
 }
 
 /**

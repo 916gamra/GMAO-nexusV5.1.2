@@ -33,7 +33,7 @@ import {
   isMakerCheckerSelfApproval,
   isPartAlreadyDeductedByStoreBon,
 } from './storeBootstrapSlice';
-import { isSoloDirectAllowedForActor } from '../../core/workspace/workspaceProfile';
+import { resolveDirectExecutionModeForActor } from '../../core/workspace/workspaceProfile';
 
 const STOCK_MANAGER_ROLES = new Set([
   'ADMIN',
@@ -516,10 +516,11 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
           }
         }
 
+        const mergedDirectExecMode = resolveDirectExecutionModeForActor(resolvedValidatorRole);
         get().appendAuditEvent({
           actorId: validatorId,
           actorName: validatorName,
-          actorRole: actor.actorRole,
+          actorRole: String(resolvedValidatorRole || actor.actorRole || ''),
           actionType: 'VALIDATION_APPROVED',
           entityType: 'SORTIE_DEMAND',
           entityId: existing.id,
@@ -532,11 +533,28 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
                   merged_with_movement_id: mergeWithMovementId,
                 }
               : { skipStockDeduction: true }),
-            ...(isSoloDirectAllowedForActor(resolvedValidatorRole)
-              ? { executionMode: 'SOLO_DIRECT' }
-              : {}),
+            ...(mergedDirectExecMode ? { executionMode: mergedDirectExecMode } : {}),
           },
         });
+        if (mergedDirectExecMode === 'COORDINATOR_DIRECT') {
+          get().appendAuditEvent({
+            actorId: validatorId,
+            actorName: validatorName,
+            actorRole: String(resolvedValidatorRole || actor.actorRole || ''),
+            actionType: 'COORDINATOR_DIRECT_EXECUTION',
+            entityType: 'SORTIE_DEMAND',
+            entityId: existing.id,
+            before: { validation_status: existing.validation_status },
+            after: {
+              executionMode: 'COORDINATOR_DIRECT',
+              sourceAction: 'VALIDATION_APPROVED',
+              validation_status: 'APPROVED',
+              ...(mergeWithMovementId
+                ? { merged_with_movement_id: mergeWithMovementId }
+                : { skipStockDeduction: true }),
+            },
+          });
+        }
         return updatedDemand;
       }
 
@@ -661,10 +679,11 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
       get().setSortieDemands((prev) =>
         (prev || []).map((d) => (String(d.id) === String(demandId) ? updatedDemand : d))
       );
+      const directExecMode = resolveDirectExecutionModeForActor(resolvedValidatorRole);
       get().appendAuditEvent({
         actorId: validatorId,
         actorName: validatorName,
-        actorRole: actor.actorRole,
+        actorRole: String(resolvedValidatorRole || actor.actorRole || ''),
         actionType: 'VALIDATION_APPROVED',
         entityType: 'SORTIE_DEMAND',
         entityId: existing.id,
@@ -673,11 +692,27 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
           validation_status: 'APPROVED',
           code_bon_magasin: officialBonCode,
           emitted_movement_ids: emittedIds,
-          ...(isSoloDirectAllowedForActor(resolvedValidatorRole)
-            ? { executionMode: 'SOLO_DIRECT' }
-            : {}),
+          ...(directExecMode ? { executionMode: directExecMode } : {}),
         },
       });
+      if (directExecMode === 'COORDINATOR_DIRECT') {
+        get().appendAuditEvent({
+          actorId: validatorId,
+          actorName: validatorName,
+          actorRole: String(resolvedValidatorRole || actor.actorRole || ''),
+          actionType: 'COORDINATOR_DIRECT_EXECUTION',
+          entityType: 'SORTIE_DEMAND',
+          entityId: existing.id,
+          before: { validation_status: existing.validation_status },
+          after: {
+            executionMode: 'COORDINATOR_DIRECT',
+            sourceAction: 'VALIDATION_APPROVED',
+            validation_status: 'APPROVED',
+            code_bon_magasin: officialBonCode,
+            emitted_movement_ids: emittedIds,
+          },
+        });
+      }
       return updatedDemand;
     },
 

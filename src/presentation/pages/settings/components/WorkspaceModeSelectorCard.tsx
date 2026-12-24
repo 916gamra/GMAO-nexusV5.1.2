@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   Users,
+  UserCog,
   Wrench,
   Sparkles,
   Lock,
@@ -29,10 +30,16 @@ interface WorkspaceModeSelectorCardProps {
   showToast?: (message: string, type?: 'success' | 'error' | 'info' | 'warning') => void;
 }
 
-const PRESET_ORDER: WorkspacePreset[] = ['TEAM_FULL', 'SOLO_EXPERT', 'SOLO_LIGHT'];
+const PRESET_ORDER: WorkspacePreset[] = [
+  'TEAM_FULL',
+  'CENTRAL_COORDINATOR',
+  'SOLO_EXPERT',
+  'SOLO_LIGHT',
+];
 
 const PRESET_ICON: Record<WorkspacePreset, React.ComponentType<{ className?: string }>> = {
   TEAM_FULL: Users,
+  CENTRAL_COORDINATOR: UserCog,
   SOLO_EXPERT: Wrench,
   SOLO_LIGHT: Sparkles,
 };
@@ -54,6 +61,17 @@ const PRESET_UI_COPY: Record<WorkspacePreset, PresetUiCopy> = {
       'Centre de Validation & séparation des pouvoirs (VAL-1..VAL-5)',
       'Finance & Budgets ISO 4217 + Inventaire Magasin complet',
       'Architecture 3-Tiers complète (Familles, Modèles, Blueprints)',
+    ],
+  },
+  CENTRAL_COORDINATOR: {
+    label: 'Coordinateur Central',
+    tagline: '1 coordinateur bureau + annuaire terrain',
+    description:
+      'Conçu pour un Responsable Maintenance qui pilote et saisit seul toute la GMAO (Correctif, Préventif, Stock, Achats, Finance, Blueprints) avec son annuaire techniciens terrain, sans gestion de comptes multi-login.',
+    highlights: [
+      'Exécution directe contrôlée (COORDINATOR_DIRECT tracé dans AUDIT_EVENTS)',
+      'Stock Magasin, Finance & Blueprints actifs + Annuaire Techniciens terrain',
+      'Comptes multi-login masqués ; privilèges ADMIN strictement réservés',
     ],
   },
   SOLO_EXPERT: {
@@ -124,6 +142,13 @@ export default function WorkspaceModeSelectorCard({
   const isAdmin = String(currentUser?.role || '').trim().toUpperCase() === 'ADMIN';
   const activeCopy = PRESET_UI_COPY[profile.preset] || PRESET_UI_COPY.TEAM_FULL;
 
+  const activeGovernanceBadgeLabel =
+    profile.governanceMode === 'SOLO_DIRECT'
+      ? 'SOLO_DIRECT'
+      : profile.governanceMode === 'COORDINATOR_DIRECT'
+        ? 'COORDINATOR_DIRECT'
+        : 'MAKER-CHECKER';
+
   const handleSelectPreset = (targetPreset: WorkspacePreset) => {
     const def = WORKSPACE_PRESET_DEFINITIONS[targetPreset];
     if (!def || !def.enabled) {
@@ -168,7 +193,9 @@ export default function WorkspaceModeSelectorCard({
     showToast?.(
       targetPreset === 'SOLO_EXPERT'
         ? 'Mode Solo Expert activé : exécution directe terrain active, aucune donnée supprimée.'
-        : 'Mode Équipe Complète restauré : gouvernance Maker-Checker et tous les modules réactivés.',
+        : targetPreset === 'CENTRAL_COORDINATOR'
+          ? 'Mode Coordinateur Central activé : exécution directe contrôlée (COORDINATOR_DIRECT), Stock/Finance/Blueprints & Annuaire terrain actifs.'
+          : 'Mode Équipe Complète restauré : gouvernance Maker-Checker et tous les modules réactivés.',
       'success'
     );
   };
@@ -209,33 +236,34 @@ export default function WorkspaceModeSelectorCard({
             data-testid="workspace-active-mode-badge"
             className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
               profile.preset === 'SOLO_EXPERT'
-                ? 'bg-amber-50 text-amber-800 border-amber-200'
-                : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-200 dark:border-amber-800'
+                : profile.preset === 'CENTRAL_COORDINATOR'
+                  ? 'bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-950/50 dark:text-sky-200 dark:border-sky-800'
+                  : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-200 dark:border-emerald-800'
             }`}
           >
-            {activeCopy.label} •{' '}
-            {profile.governanceMode === 'SOLO_DIRECT' ? 'SOLO_DIRECT' : 'MAKER-CHECKER'}
+            {activeCopy.label} • {activeGovernanceBadgeLabel}
           </span>
         </span>
       }
-      description="Adapte la projection des écrans et le mode de gouvernance selon votre organisation (Usine Multi-Rôles ou Ingénieur Terrain Autonome) sans jamais supprimer ni altérer vos données SSOT."
+      description="Adapte la projection des écrans et le mode de gouvernance selon votre organisation (Usine Multi-Rôles, Coordinateur Central ou Ingénieur Terrain Autonome) sans jamais supprimer ni altérer vos données SSOT."
       icon={<SlidersHorizontal />}
       footer={
         <div className="flex items-start gap-2 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
           <Info className="w-4 h-4 text-sky-700 dark:text-sky-400 shrink-0 mt-0.5" />
           <span>
-            <strong>Garantie Zéro Perte :</strong> Basculer entre <strong>Équipe Complète</strong> et{' '}
-            <strong>Solo Expert</strong> est instantané et 100 % réversible. Les données Finance, Stock,
-            Blueprints et Comptes restent intactes dans le SSOT. Les garde-fous de sécurité{' '}
-            <strong>LOTO</strong>, <strong>SYSTEM_GENERAL</strong> et le journal d&apos;audit immuable
-            restent toujours actifs.
+            <strong>Garantie Zéro Perte :</strong> Basculer entre <strong>Équipe Complète</strong>,{' '}
+            <strong>Coordinateur Central</strong> et <strong>Solo Expert</strong> est instantané et
+            100 % réversible. Les données Finance, Stock, Blueprints et Comptes restent intactes dans
+            le SSOT. Les garde-fous de sécurité <strong>LOTO</strong>,{' '}
+            <strong>SYSTEM_GENERAL</strong> et le journal d&apos;audit immuable restent toujours actifs.
           </span>
         </div>
       }
     >
       <div className="space-y-5">
-        {/* 3 Mode Cards */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        {/* 4 Mode Cards (Balanced 2x2 Grid) */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {PRESET_ORDER.map((presetId) => {
             const def = WORKSPACE_PRESET_DEFINITIONS[presetId];
             const copy = PRESET_UI_COPY[presetId];
@@ -254,7 +282,9 @@ export default function WorkspaceModeSelectorCard({
                     : isSelected
                       ? presetId === 'SOLO_EXPERT'
                         ? 'bg-amber-50/40 dark:bg-amber-950/30 border-amber-400 dark:border-amber-600 ring-2 ring-amber-200/70 dark:ring-amber-700/40 shadow-sm'
-                        : 'bg-emerald-50/35 dark:bg-emerald-950/30 border-emerald-400 dark:border-emerald-600 ring-2 ring-emerald-200/70 dark:ring-emerald-700/40 shadow-sm'
+                        : presetId === 'CENTRAL_COORDINATOR'
+                          ? 'bg-sky-50/45 dark:bg-sky-950/30 border-sky-400 dark:border-sky-600 ring-2 ring-sky-200/70 dark:ring-sky-700/40 shadow-sm'
+                          : 'bg-emerald-50/35 dark:bg-emerald-950/30 border-emerald-400 dark:border-emerald-600 ring-2 ring-emerald-200/70 dark:ring-emerald-700/40 shadow-sm'
                       : 'bg-white dark:bg-slate-800/60 border-slate-200/90 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
                 }`}
               >
@@ -268,7 +298,9 @@ export default function WorkspaceModeSelectorCard({
                             : isSelected
                               ? presetId === 'SOLO_EXPERT'
                                 ? 'text-amber-700 dark:text-amber-400'
-                                : 'text-emerald-700 dark:text-emerald-400'
+                                : presetId === 'CENTRAL_COORDINATOR'
+                                  ? 'text-sky-700 dark:text-sky-400'
+                                  : 'text-emerald-700 dark:text-emerald-400'
                               : 'text-slate-700 dark:text-slate-300'
                         }`}
                       >
@@ -298,7 +330,9 @@ export default function WorkspaceModeSelectorCard({
                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border shrink-0 ${
                           presetId === 'SOLO_EXPERT'
                             ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-700'
-                            : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700'
+                            : presetId === 'CENTRAL_COORDINATOR'
+                              ? 'bg-sky-100 dark:bg-sky-950/60 text-sky-900 dark:text-sky-200 border-sky-300 dark:border-sky-700'
+                              : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700'
                         }`}
                       >
                         <CheckCircle2 className="w-3 h-3" />
@@ -324,7 +358,9 @@ export default function WorkspaceModeSelectorCard({
                               ? 'bg-slate-400'
                               : presetId === 'SOLO_EXPERT'
                                 ? 'bg-amber-500'
-                                : 'bg-emerald-500'
+                                : presetId === 'CENTRAL_COORDINATOR'
+                                  ? 'bg-sky-500'
+                                  : 'bg-emerald-500'
                           }`}
                         />
                         <span className="leading-snug">{item}</span>
@@ -334,10 +370,12 @@ export default function WorkspaceModeSelectorCard({
                 </div>
 
                 <div className="pt-2 border-t border-slate-100 dark:border-slate-700/70 flex items-center justify-between gap-2 flex-wrap">
-                  <span className="text-[10px] font-mono font-bold text-slate-500 uppercase">
+                  <span className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400 uppercase">
                     {def.defaultProfile.governanceMode === 'SOLO_DIRECT'
                       ? 'SOLO_DIRECT (ADMIN)'
-                      : 'TEAM_MAKER_CHECKER'}
+                      : def.defaultProfile.governanceMode === 'COORDINATOR_DIRECT'
+                        ? 'COORDINATOR_DIRECT (ADMIN / RESP.)'
+                        : 'TEAM_MAKER_CHECKER'}
                   </span>
                   <button
                     type="button"

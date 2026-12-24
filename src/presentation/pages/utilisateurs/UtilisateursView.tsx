@@ -1406,14 +1406,22 @@ export default function UtilisateursView({
                 <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight">
                   {showAccountControls ? t('utilisateurs.title') : 'Équipe Terrain & Techniciens'}
                 </h2>
-                {!showAccountControls && (
-                  <span
-                    data-testid="utilisateurs-solo-expert-badge"
-                    className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/70"
-                  >
-                    SOLO EXPERT
-                  </span>
-                )}
+                {!showAccountControls &&
+                  (workspaceProfile.preset === 'CENTRAL_COORDINATOR' ? (
+                    <span
+                      data-testid="utilisateurs-central-coordinator-badge"
+                      className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800/70"
+                    >
+                      COORDINATEUR CENTRAL
+                    </span>
+                  ) : (
+                    <span
+                      data-testid="utilisateurs-solo-expert-badge"
+                      className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/70"
+                    >
+                      SOLO EXPERT
+                    </span>
+                  ))}
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 {showAccountControls

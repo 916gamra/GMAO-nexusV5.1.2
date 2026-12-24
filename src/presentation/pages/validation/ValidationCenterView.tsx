@@ -129,6 +129,7 @@ export default function ValidationCenterView({
   const { user } = useAuth();
   const workspaceProfile = useWorkspaceProfile();
   const isSoloDirect = workspaceProfile.governanceMode === 'SOLO_DIRECT';
+  const isCoordinatorDirect = workspaceProfile.governanceMode === 'COORDINATOR_DIRECT';
   const hideStockBalances = !workspaceProfile.moduleVisibility.showStockInventory;
   const isTechUser = isTechnicianRole(user);
   const canAccess =
@@ -1178,6 +1179,21 @@ export default function ValidationCenterView({
               </button>
             </div>
           )}
+        </div>
+      )}
+
+      {/* COORDINATOR_DIRECT Contextual Guidance Banner */}
+      {isCoordinatorDirect && (
+        <div
+          data-testid="vc-coordinator-direct-info"
+          className="p-3.5 rounded-2xl bg-sky-50/80 dark:bg-sky-950/40 border border-sky-200/90 dark:border-sky-800 flex items-center justify-between gap-3 flex-wrap text-xs text-sky-950 dark:text-sky-100 shadow-2xs"
+        >
+          <div className="flex items-center gap-2.5">
+            <CheckCircle2 className="w-4 h-4 text-sky-700 dark:text-sky-400 shrink-0" />
+            <span>
+              <strong>Mode Coordinateur Central actif (COORDINATOR_DIRECT) :</strong> les saisies et validations effectuées par l&apos;ADMIN ou le Responsable Maintenance sont approuvées directement avec trace d&apos;audit <code>COORDINATOR_DIRECT_EXECUTION</code>. La file reste active pour contrôler les déclarations terrain.
+            </span>
+          </div>
         </div>
       )}
 

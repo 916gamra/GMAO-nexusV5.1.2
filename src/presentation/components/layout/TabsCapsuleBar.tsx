@@ -267,6 +267,11 @@ export default function TabsCapsuleBar({
               SOLO
             </span>
           )}
+          {workspaceProfile.preset === 'CENTRAL_COORDINATOR' && (
+            <span className="px-1 py-0.2 rounded bg-sky-100 text-sky-800 border border-sky-200 text-[9px] font-extrabold tracking-tight">
+              COORD
+            </span>
+          )}
         </span>
 
         {childTabs.length >= 4 && (
