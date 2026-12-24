@@ -27,7 +27,7 @@ export function MachinesCockpitBar({
 }: MachinesCockpitBarProps) {
   const { formatCurrency, currencySymbol } = useCurrency();
   const workspaceProfile = useWorkspaceProfile();
-  const { showFinance, showTeamManagement } = workspaceProfile.moduleVisibility;
+  const { showFinance, showFieldRoster } = workspaceProfile.moduleVisibility;
 
   const isStoppedActive =
     cockpitFilter === 'STOPPED_OR_MAINT' || statusFilter === 'STOPPED_OR_MAINT';
@@ -36,11 +36,11 @@ export function MachinesCockpitBar({
   const isIncompleteActive = cockpitFilter === 'INCOMPLETE_SETUP';
 
   const incompleteSubtitle =
-    showFinance && showTeamManagement
+    showFinance && showFieldRoster
       ? 'Fiches à Compléter (Zone/Coût)'
       : showFinance
         ? 'Fiches à Compléter (Zone/Coût)'
-        : showTeamManagement
+        : showFieldRoster
           ? 'Fiches à Compléter (Zone/Tech)'
           : 'Fiches à Compléter (Zone)';
 

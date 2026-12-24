@@ -186,7 +186,7 @@ export default function MachinesRegisteredView({
   const canDelete = usePermission('machine.delete');
   const { formatCurrency, currencySymbol, currencyCode } = useCurrency();
   const workspaceProfile = useWorkspaceProfile();
-  const { showFinance, showBlueprintsInPrimaryNav, showTeamManagement } =
+  const { showFinance, showBlueprintsInPrimaryNav, showFieldRoster } =
     workspaceProfile.moduleVisibility;
   const tableColsCount = showBlueprintsInPrimaryNav ? 10 : 9;
 
@@ -411,7 +411,7 @@ export default function MachinesRegisteredView({
         preventiveExecutions,
         sortiesExterne,
         stockItems: rawStock,
-        requireTechnician: showTeamManagement,
+        requireTechnician: showFieldRoster,
         requireHourlyCost: showFinance,
       }),
     [
@@ -421,7 +421,7 @@ export default function MachinesRegisteredView({
       preventiveExecutions,
       sortiesExterne,
       rawStock,
-      showTeamManagement,
+      showFieldRoster,
       showFinance,
     ]
   );

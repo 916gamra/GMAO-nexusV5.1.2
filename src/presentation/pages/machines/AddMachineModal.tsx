@@ -150,7 +150,7 @@ export default function AddMachineModal({
     useWizardFeature('machines_onboarding');
   const { currencySymbol } = useCurrency();
   const workspaceProfile = useWorkspaceProfile();
-  const { showFinance, showBlueprintsInPrimaryNav, showTeamManagement } =
+  const { showFinance, showBlueprintsInPrimaryNav, showFieldRoster } =
     workspaceProfile.moduleVisibility;
 
   const activeTechnicians = useMemo(
@@ -179,7 +179,7 @@ export default function AddMachineModal({
     id_templates: templates[0]?.id_templates || '',
     id_blueprint: '',
     id_zone_default: zones[0]?.id_zone || zones[0]?.code_zone || '',
-    technician: showTeamManagement ? activeTechnicians[0]?.id_technician || '' : '',
+    technician: showFieldRoster ? activeTechnicians[0]?.id_technician || '' : '',
     status: 'En Service',
     cout_arret_horaire: '',
     valeur_acquisition: '',
@@ -209,14 +209,14 @@ export default function AddMachineModal({
         id_templates: initialTpl,
         id_blueprint: '',
         id_zone_default: zones[0]?.id_zone || zones[0]?.code_zone || '',
-        technician: showTeamManagement ? activeTechnicians[0]?.id_technician || '' : '',
+        technician: showFieldRoster ? activeTechnicians[0]?.id_technician || '' : '',
         status: 'En Service',
         cout_arret_horaire: '',
         valeur_acquisition: '',
         regime_travail: '2x8',
       });
     }
-  }, [isOpen, showTeamManagement]);
+  }, [isOpen, showFieldRoster]);
 
   // Cascading templates according to selected family
   const availableTemplates = form.id_family

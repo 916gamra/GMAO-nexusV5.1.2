@@ -3,7 +3,10 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../../../i18n/I18nContext';
-import { applyWorkspacePreset } from '../../../core/workspace/workspaceProfile';
+import {
+  applyWorkspacePreset,
+  updateWorkspaceModuleVisibility,
+} from '../../../core/workspace/workspaceProfile';
 import { saveCurrencyConfig } from '../../../utils/currencyService';
 import { storageService } from '../../../utils/storageService';
 import { useGmaoStore } from '../../../store/useGmaoStore';
@@ -71,7 +74,7 @@ describe('Group 03 (Entrepôt — Components & Parts) Audit & SOLO_EXPERT Parity
     expect(escapeCsvCell(0)).toBe('0');
   });
 
-  it('QuickMovementModal prefers id_warehouse_item over ref and hides technician picker in SOLO_EXPERT', () => {
+  it('QuickMovementModal prefers id_warehouse_item over ref, keeps technician picker when showFieldRoster=true in SOLO_EXPERT, and hides it when showFieldRoster=false', () => {
     const onAddMouvement = vi.fn();
     const article = {
       id_warehouse_item: 'MOT-01',
@@ -103,9 +106,27 @@ describe('Group 03 (Entrepôt — Components & Parts) Audit & SOLO_EXPERT Parity
     );
     expect(container.textContent).toContain('Ahmed Tech');
 
-    // 2. SOLO_EXPERT: Technician selector is hidden and submitted ref is strictly id_warehouse_item
+    // 2. SOLO_EXPERT: showAccountControls=false does NOT hide operational technician picker (showFieldRoster=true)
     act(() => {
       applyWorkspacePreset('SOLO_EXPERT');
+    });
+    render(
+      <QuickMovementModal
+        isOpen={true}
+        onClose={vi.fn()}
+        article={article}
+        machines={machines}
+        zones={zones}
+        technicians={technicians}
+        mouvements={[]}
+        onAddMouvement={onAddMouvement}
+      />
+    );
+    expect(container.textContent).toContain('Ahmed Tech');
+
+    // 3. Explicit showFieldRoster=false hides technician selector and submitted ref remains strictly id_warehouse_item
+    act(() => {
+      updateWorkspaceModuleVisibility({ showFieldRoster: false });
     });
     render(
       <QuickMovementModal
@@ -183,7 +204,7 @@ describe('Group 03 (Entrepôt — Components & Parts) Audit & SOLO_EXPERT Parity
     expect(container.textContent).toContain('/100');
   });
 
-  it('ComponentsTable & PartsTable hide Responsable column in SOLO_EXPERT and preserve 0 stock/seuil cleanly', () => {
+  it('ComponentsTable & PartsTable keep Responsable column in SOLO_EXPERT (showFieldRoster=true), hide it when showFieldRoster=false, and preserve 0 stock/seuil cleanly', () => {
     const compItem = {
       id_warehouse_item: 'MOT-00',
       nature: 'COMPONENT',
@@ -230,7 +251,7 @@ describe('Group 03 (Entrepôt — Components & Parts) Audit & SOLO_EXPERT Parity
     expect(container.textContent).toContain('Tech One');
     expect(container.textContent).toContain('Init: 0 • Seuil: 0');
 
-    // SOLO_EXPERT hides Responsable column
+    // SOLO_EXPERT keeps Responsable column visible because showFieldRoster defaults to true
     act(() => {
       applyWorkspacePreset('SOLO_EXPERT');
     });
@@ -251,9 +272,32 @@ describe('Group 03 (Entrepôt — Components & Parts) Audit & SOLO_EXPERT Parity
         handleOpenAddModal={vi.fn()}
       />
     );
+    expect(container.textContent).toContain('Tech One');
+
+    // Explicitly turning off showFieldRoster hides Responsable column in both tables
+    act(() => {
+      updateWorkspaceModuleVisibility({ showFieldRoster: false });
+    });
+    render(
+      <ComponentsTable
+        displayedData={[compItem]}
+        handleSort={vi.fn()}
+        renderSortIcon={() => null}
+        setActiveActionMenuId={vi.fn()}
+        handleOpenQuickModal={vi.fn()}
+        setSelectedDetails={vi.fn()}
+        handleOpenEditModal={vi.fn()}
+        setToDelete={vi.fn()}
+        onNavigateToFamily={vi.fn()}
+        onNavigateToTemplate={vi.fn()}
+        onNavigateToMachine={vi.fn()}
+        onNavigateToZone={vi.fn()}
+        handleOpenAddModal={vi.fn()}
+      />
+    );
     expect(container.textContent).not.toContain('Tech One');
 
-    // PartsTable hides Responsable in SOLO_EXPERT and renders normalized En service badge
+    // PartsTable hides Responsable when showFieldRoster=false and renders normalized En service badge
     render(
       <PartsTable
         displayedData={[partItem]}

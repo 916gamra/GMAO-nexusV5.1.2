@@ -29,6 +29,7 @@ export interface UtilisateursModalsProps {
   userToDeleteWorkload?: PersonnelWorkloadMetrics | null;
   setUserToDelete: (u: any) => void;
   confirmDelete: () => void;
+  archiveOnlyMode?: boolean;
   onOpenReassign?: (u: { id: string; nom?: string; source?: string; type?: string }) => void;
   userToReassign?: { id: string; nom?: string } | null;
   userToReassignWorkload?: PersonnelWorkloadMetrics | null;
@@ -71,6 +72,7 @@ export default function UtilisateursModals({
   userToDeleteWorkload,
   setUserToDelete,
   confirmDelete,
+  archiveOnlyMode = false,
   onOpenReassign,
   userToReassign,
   userToReassignWorkload,
@@ -218,7 +220,11 @@ export default function UtilisateursModals({
                   onClick={confirmDelete}
                   className="flex-1 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out cursor-pointer"
                 >
-                  {hasWorkload ? 'Archiver & Désactiver' : t('utilisateurs.buttons.confirm_delete')}
+                  {archiveOnlyMode
+                    ? 'Archiver le technicien'
+                    : hasWorkload
+                      ? 'Archiver & Désactiver'
+                      : t('utilisateurs.buttons.confirm_delete')}
                 </button>
               </div>
             </div>

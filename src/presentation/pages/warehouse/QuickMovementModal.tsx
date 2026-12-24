@@ -58,7 +58,7 @@ export default function QuickMovementModal({
   useModalDialogA11y({ open: Boolean(isOpen && article), onClose, dialogRef });
 
   const workspaceProfile = useWorkspaceProfile();
-  const showTeamUi = workspaceProfile.moduleVisibility.showTeamManagement;
+  const showTeamUi = workspaceProfile.moduleVisibility.showFieldRoster;
   const hideStockBalances = !workspaceProfile.moduleVisibility.showStockInventory;
   const activeMachines = useMemo(() => filterActiveMachines(machines), [machines]);
   const activeTechnicians = useMemo(

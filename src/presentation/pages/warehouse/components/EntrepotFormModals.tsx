@@ -77,7 +77,7 @@ export const EntrepotFormModals: React.FC<EntrepotFormModalsProps> = ({
   useModalDialogA11y({ open: Boolean(toEdit), onClose: onCloseEditModal, dialogRef: editDialogRef });
 
   const workspaceProfile = useWorkspaceProfile();
-  const showTeamUi = workspaceProfile.moduleVisibility.showTeamManagement;
+  const showTeamUi = workspaceProfile.moduleVisibility.showFieldRoster;
 
   return (
     <>

@@ -209,7 +209,7 @@ export function useEntrepotController({
 }: EntrepotViewProps) {
   const { t } = useTranslation();
   const workspaceProfile = useWorkspaceProfile();
-  const showTeamUi = workspaceProfile.moduleVisibility.showTeamManagement;
+  const showTeamUi = workspaceProfile.moduleVisibility.showFieldRoster;
   const storePartGroups = useGmaoStore((s) => s.partGroups);
   const storeCorrective = useGmaoStore((s) => s.correctiveInterventions);
   const storePreventiveTasks = useGmaoStore((s) => s.preventiveTasks);

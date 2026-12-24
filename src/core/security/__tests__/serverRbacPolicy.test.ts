@@ -929,6 +929,116 @@ describe('SEC-LAN-P0 + SEC-LAN-P1 — Fail-Closed Server RBAC & Server-Issued HM
       });
       expect(authedWrite.status).toBe(201);
     });
+
+    it('Phase 1 RBAC Drift Closure: RESPONSABLE_MAINTENANCE can upsert/archive technicians but receives 403 on DELETE technicians, replaceAll, currencyConfig, and authAccounts', async () => {
+      const RESP_PASS = 'RespMaint2026!';
+      const { dbState } = await startTestServer({
+        initialState: {
+          users: [
+            ...SAMPLE_DB_USERS,
+            {
+              id: 'USR-RESP-1',
+              nom: 'Responsable Maintenance',
+              role: 'RESPONSABLE_MAINTENANCE',
+              passwordHash: makePbkdf2Hash(RESP_PASS),
+              is_active: true,
+            },
+          ],
+          technicians: [
+            { id: 'TECH-01', id_technician: 'TECH-01', nom: 'Technicien Un', is_active: true },
+          ],
+          authAccounts: SAMPLE_AUTH_ACCOUNTS,
+          currencyConfig: { activeCurrencyCode: 'MAD', baseCurrencyCode: 'MAD' },
+        },
+      });
+
+      const respLogin = await loginOnServer('USR-RESP-1', RESP_PASS);
+      expect(respLogin.status).toBe(200);
+      const respHeaders = { Authorization: `Bearer ${respLogin.token}` };
+
+      // 1. Allowed: POST and PUT (soft-archive) on technicians
+      const addTech = await sendHttpRequest({
+        port,
+        method: 'POST',
+        path: '/api/gmao/technicians',
+        headers: respHeaders,
+        body: { id: 'TECH-02', id_technician: 'TECH-02', nom: 'Nouveau Tech', is_active: true },
+      });
+      expect(addTech.status).toBe(201);
+
+      const archiveTech = await sendHttpRequest({
+        port,
+        method: 'PUT',
+        path: '/api/gmao/technicians/TECH-02',
+        headers: respHeaders,
+        body: { id: 'TECH-02', id_technician: 'TECH-02', nom: 'Nouveau Tech', is_active: false, statut: 'ARCHIVE' },
+      });
+      expect(archiveTech.status).toBe(200);
+
+      // 2. Denied (403): DELETE technicians
+      const delTech = await sendHttpRequest({
+        port,
+        method: 'DELETE',
+        path: '/api/gmao/technicians/TECH-01',
+        headers: respHeaders,
+      });
+      expect(delTech.status).toBe(403);
+
+      // 3. Denied (403): POST /api/gmao/currencyConfig & /api/gmao/authAccounts
+      const mutateCurrency = await sendHttpRequest({
+        port,
+        method: 'POST',
+        path: '/api/gmao/currencyConfig',
+        headers: respHeaders,
+        body: { activeCurrencyCode: 'USD' },
+      });
+      expect(mutateCurrency.status).toBe(403);
+
+      const mutateAuth = await sendHttpRequest({
+        port,
+        method: 'POST',
+        path: '/api/gmao/authAccounts',
+        headers: respHeaders,
+        body: { id: 'ACC-EVIL', username: 'evil', role: 'ADMIN' },
+      });
+      expect(mutateAuth.status).toBe(403);
+
+      // 4. Denied (403): replaceAll=true on /api/gmao/state for non-ADMIN
+      const replaceAttempt = await sendHttpRequest({
+        port,
+        method: 'POST',
+        path: '/api/gmao/state',
+        headers: respHeaders,
+        body: { replaceAll: true, technicians: [] },
+      });
+      expect(replaceAttempt.status).toBe(403);
+      expect(dbState.technicians.length).toBeGreaterThanOrEqual(2);
+
+      // 5. ADMIN succeeds on replaceAll & DELETE technicians
+      const adminLogin = await loginOnServer('USR-ADMIN-1', ADMIN_PASS);
+      expect(adminLogin.status).toBe(200);
+      const adminHeaders = { Authorization: `Bearer ${adminLogin.token}` };
+
+      const adminDelTech = await sendHttpRequest({
+        port,
+        method: 'DELETE',
+        path: '/api/gmao/technicians/TECH-02',
+        headers: adminHeaders,
+      });
+      expect(adminDelTech.status).toBe(200);
+
+      const adminReplace = await sendHttpRequest({
+        port,
+        method: 'POST',
+        path: '/api/gmao/state',
+        headers: adminHeaders,
+        body: {
+          replaceAll: true,
+          technicians: [{ id: 'TECH-01', id_technician: 'TECH-01', nom: 'Technicien Un', is_active: true }],
+        },
+      });
+      expect(adminReplace.status).toBe(200);
+    });
   });
 
   describe('4. SEC-LAN-P2 & SEC-LAN-P3 — Durable Revocation, Rotation, Prod Secret, Nonce CSP & Concurrent Limits', () => {

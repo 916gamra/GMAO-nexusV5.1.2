@@ -105,6 +105,7 @@ export const DashboardExecutiveAndQuickNav = memo(function DashboardExecutiveAnd
 }: DashboardExecutiveAndQuickNavProps) {
   const showStockWidgets = workspaceProjection?.showStockWidgets ?? true;
   const showTeamManagementNav = workspaceProjection?.showTeamManagementNav ?? true;
+  const showFieldRosterNav = workspaceProjection?.showFieldRosterNav ?? true;
   const resolvedAvailabilityRate =
     machineHealth.availabilityRate !== undefined
       ? machineHealth.availabilityRate
@@ -375,13 +376,19 @@ export const DashboardExecutiveAndQuickNav = memo(function DashboardExecutiveAnd
             </button>
           )}
 
-          {canAccessUsersTab && showTeamManagementNav && (
+          {canAccessUsersTab && (showFieldRosterNav || showTeamManagementNav) && (
             <button type="button" onClick={onNavigateToUsers} className={quickTileBase}>
               <div className={`${quickIconBox} text-purple-600 dark:text-purple-400`}>
                 <UserCheck className="w-5 h-5" />
               </div>
-              <div className={quickTitleClass}>{t('dashboard.quickNav.usersTitle')}</div>
-              <div className="text-[10px] text-slate-500">{t('dashboard.quickNav.usersDesc')}</div>
+              <div className={quickTitleClass}>
+                {showTeamManagementNav ? t('dashboard.quickNav.usersTitle') : 'Équipe Terrain'}
+              </div>
+              <div className="text-[10px] text-slate-500">
+                {showTeamManagementNav
+                  ? t('dashboard.quickNav.usersDesc')
+                  : 'Annuaire techniciens & charge'}
+              </div>
             </button>
           )}
 

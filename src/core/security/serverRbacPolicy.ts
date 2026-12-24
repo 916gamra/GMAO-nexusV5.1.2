@@ -16,21 +16,24 @@ import { constantTimeEqual } from './nativeCrypto.ts';
 export const STRICT_ADMIN_ONLY_ENTITIES = new Set<string>([
   'users',
   'authAccounts',
+  'currencyConfig',
 ]);
 
-export const ADMIN_ONLY_ENTITIES = new Set<string>([
-  'users',
+export const SUPERVISOR_WRITABLE_ENTITIES = new Set<string>([
   'technicians',
   'operations',
   'zones',
-  'authAccounts',
   'financialBudgets',
-  'currencyConfig',
   'iso14224CustomCodes',
   'regulatoryControls',
   'supplierContracts',
   'technicianHabilitations',
   'plantLayout2D',
+]);
+
+export const ADMIN_ONLY_ENTITIES = new Set<string>([
+  ...STRICT_ADMIN_ONLY_ENTITIES,
+  ...SUPERVISOR_WRITABLE_ENTITIES,
 ]);
 
 export const STOCK_LEDGER_ENTITIES = new Set<string>([
@@ -611,7 +614,19 @@ export function canRoleMutateEntity(
   if (STRICT_ADMIN_ONLY_ENTITIES.has(targetEntity) && role !== 'ADMIN') {
     return {
       allowed: false,
-      reason: `Role '${role}' is not authorized to modify identity entity '${targetEntity}' (ADMIN only).`,
+      reason: `Role '${role}' is not authorized to modify strictly ADMIN-only entity '${targetEntity}'.`,
+    };
+  }
+
+  if (
+    role === 'RESPONSABLE_MAINTENANCE' &&
+    targetEntity === 'technicians' &&
+    httpMethod === 'DELETE'
+  ) {
+    return {
+      allowed: false,
+      reason:
+        "Role 'RESPONSABLE_MAINTENANCE' cannot hard-delete 'technicians' (use soft-archive is_active: false via PUT/POST).",
     };
   }
 
@@ -767,10 +782,10 @@ export function sanitizeBulkStateForRole<TState extends ServerStatePayload = Ser
     };
   }
 
-  if (incomingState?.replaceAll === true && role !== 'ADMIN' && role !== 'RESPONSABLE_MAINTENANCE') {
+  if (incomingState?.replaceAll === true && role !== 'ADMIN') {
     return {
       allowed: false,
-      reason: `Role '${role}' is not authorized to execute a full factory state replacement (replaceAll).`,
+      reason: `Role '${role}' is not authorized to execute a full factory state replacement (replaceAll is ADMIN only).`,
       sanitizedState: {} as Partial<TState> & ServerStatePayload,
       strippedKeys: [],
     };
@@ -790,6 +805,22 @@ export function sanitizeBulkStateForRole<TState extends ServerStatePayload = Ser
     for (const [key, value] of Object.entries(incomingState || {})) {
       if (STRICT_ADMIN_ONLY_ENTITIES.has(key)) {
         supervisorStrippedKeys.push(key);
+        continue;
+      }
+      if (
+        key === 'deletedIdsByEntity' &&
+        value &&
+        typeof value === 'object' &&
+        !Array.isArray(value)
+      ) {
+        const filteredDeletedMap: Record<string, unknown> = {};
+        for (const [entityKey, ids] of Object.entries(value as Record<string, unknown>)) {
+          if (STRICT_ADMIN_ONLY_ENTITIES.has(entityKey) || entityKey === 'technicians') {
+            continue;
+          }
+          filteredDeletedMap[entityKey] = ids;
+        }
+        sanitizedSupervisorState[key] = filteredDeletedMap;
         continue;
       }
       sanitizedSupervisorState[key] = value;

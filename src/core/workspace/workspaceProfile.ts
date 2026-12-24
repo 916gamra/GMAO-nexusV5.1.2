@@ -25,8 +25,12 @@ export interface WorkspaceModuleVisibility {
   showStockInventory: boolean;
   /** Show Tier 3 Blueprints (`blueprints` & Blueprint fields) in primary navigation; Families -> Templates -> Machines remain visible. */
   showBlueprintsInPrimaryNav: boolean;
-  /** Show multi-user login accounts & RBAC access controls inside Utilisateurs; the Technicians/Field Team directory stays visible in SOLO_EXPERT. */
+  /** Legacy alias synchronized with `showAccountControls` for backward compatibility. */
   showTeamManagement: boolean;
+  /** Show multi-user login accounts & RBAC access controls inside Utilisateurs. */
+  showAccountControls: boolean;
+  /** Show operational field roster / technician pickers & columns across Machines, Equipment, Warehouse & Maintenance forms. */
+  showFieldRoster: boolean;
 }
 
 export interface WorkspaceProfile {
@@ -60,6 +64,8 @@ export const WORKSPACE_PRESET_DEFINITIONS: Readonly<Record<WorkspacePreset, Work
         showStockInventory: true,
         showBlueprintsInPrimaryNav: true,
         showTeamManagement: true,
+        showAccountControls: true,
+        showFieldRoster: true,
       },
     },
   },
@@ -76,6 +82,8 @@ export const WORKSPACE_PRESET_DEFINITIONS: Readonly<Record<WorkspacePreset, Work
         showStockInventory: false,
         showBlueprintsInPrimaryNav: false,
         showTeamManagement: false,
+        showAccountControls: false,
+        showFieldRoster: true,
       },
     },
   },
@@ -92,6 +100,8 @@ export const WORKSPACE_PRESET_DEFINITIONS: Readonly<Record<WorkspacePreset, Work
         showStockInventory: false,
         showBlueprintsInPrimaryNav: false,
         showTeamManagement: false,
+        showAccountControls: false,
+        showFieldRoster: true,
       },
     },
   },
@@ -139,6 +149,13 @@ export function normalizeWorkspaceProfile(raw: unknown): WorkspaceProfile {
       ? (obj.moduleVisibility as Record<string, unknown>)
       : {};
 
+  const resolvedAccountControls =
+    typeof rawVis.showAccountControls === 'boolean'
+      ? rawVis.showAccountControls
+      : typeof rawVis.showTeamManagement === 'boolean'
+        ? rawVis.showTeamManagement
+        : base.moduleVisibility.showAccountControls;
+
   const moduleVisibility: WorkspaceModuleVisibility = {
     showFinance:
       typeof rawVis.showFinance === 'boolean' ? rawVis.showFinance : base.moduleVisibility.showFinance,
@@ -150,10 +167,12 @@ export function normalizeWorkspaceProfile(raw: unknown): WorkspaceProfile {
       typeof rawVis.showBlueprintsInPrimaryNav === 'boolean'
         ? rawVis.showBlueprintsInPrimaryNav
         : base.moduleVisibility.showBlueprintsInPrimaryNav,
-    showTeamManagement:
-      typeof rawVis.showTeamManagement === 'boolean'
-        ? rawVis.showTeamManagement
-        : base.moduleVisibility.showTeamManagement,
+    showTeamManagement: resolvedAccountControls,
+    showAccountControls: resolvedAccountControls,
+    showFieldRoster:
+      typeof rawVis.showFieldRoster === 'boolean'
+        ? rawVis.showFieldRoster
+        : base.moduleVisibility.showFieldRoster,
   };
 
   return {
@@ -262,14 +281,37 @@ export function updateWorkspaceModuleVisibility(
   patch: Partial<WorkspaceModuleVisibility>
 ): WorkspaceProfile {
   const current = loadWorkspaceProfile();
+  const nextVisibility: WorkspaceModuleVisibility = {
+    ...current.moduleVisibility,
+    ...patch,
+  };
+  if (typeof patch.showAccountControls === 'boolean') {
+    nextVisibility.showTeamManagement = patch.showAccountControls;
+  } else if (typeof patch.showTeamManagement === 'boolean') {
+    nextVisibility.showAccountControls = patch.showTeamManagement;
+  }
   return saveWorkspaceProfile({
     ...current,
-    moduleVisibility: {
-      ...current.moduleVisibility,
-      ...patch,
-    },
+    moduleVisibility: nextVisibility,
     updatedAt: new Date().toISOString(),
   });
+}
+
+/**
+ * Pure helper separating System Auth Accounts UI (`showAccountControls`) from
+ * operational Field Roster / technician selector visibility (`showFieldRoster`).
+ */
+export function resolveWorkspacePeopleVisibility(
+  profile: WorkspaceProfile = loadWorkspaceProfile()
+): { showAccountControls: boolean; showFieldRoster: boolean } {
+  const vis = profile?.moduleVisibility || DEFAULT_WORKSPACE_PROFILE.moduleVisibility;
+  const showAccountControls =
+    typeof vis.showAccountControls === 'boolean'
+      ? vis.showAccountControls
+      : Boolean(vis.showTeamManagement);
+  const showFieldRoster =
+    typeof vis.showFieldRoster === 'boolean' ? vis.showFieldRoster : true;
+  return { showAccountControls, showFieldRoster };
 }
 
 /**

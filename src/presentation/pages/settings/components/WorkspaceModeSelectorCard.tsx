@@ -103,10 +103,16 @@ const VISIBILITY_CONTROLS: ReadonlyArray<{
       'Afficher l’écran et les liaisons Blueprints (Tier 3) dans le Parc Machines. La hiérarchie Familles ➔ Templates ➔ Machines reste active dans tous les modes.',
   },
   {
-    key: 'showTeamManagement',
+    key: 'showAccountControls',
     label: 'Comptes Multi-Utilisateurs & Accès RBAC',
     description:
-      'Afficher la gestion des comptes de connexion (identifiants, mots de passe, rôles RBAC) dans Utilisateurs. L’annuaire Techniciens reste toujours accessible pour répartir vos BT et PM.',
+      'Afficher la section Comptes & accès RBAC (identifiants, mots de passe, rôles) dans Utilisateurs. N’affecte pas l’annuaire Techniciens.',
+  },
+  {
+    key: 'showFieldRoster',
+    label: 'Annuaire Terrain & Sélecteurs Techniciens',
+    description:
+      'Afficher les champs et colonnes Technicien dans les formulaires Machines, Équipements, Entrepôt et Mouvements PDR.',
   },
 ];
 

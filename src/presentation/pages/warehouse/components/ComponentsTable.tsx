@@ -95,7 +95,7 @@ export default function ComponentsTable({
 }: ComponentsTableProps) {
   const { t } = useTranslation();
   const workspaceProfile = useWorkspaceProfile();
-  const showTeamUi = workspaceProfile.moduleVisibility.showTeamManagement;
+  const showTeamUi = workspaceProfile.moduleVisibility.showFieldRoster;
   const showFinance = workspaceProfile.moduleVisibility.showFinance;
   const showStockInventory = workspaceProfile.moduleVisibility.showStockInventory;
   const { formatCurrency } = useCurrency();

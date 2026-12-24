@@ -55,7 +55,10 @@ import { computePersonnelWorkload } from '../../../application/services/Personne
 import { matchesMemberZone } from '../../../application/services/ZoneOperationalAnalyticsService';
 import { validatePasswordPolicy } from '../../../core/security/AuthService';
 import { LicenseGateService } from '../../../core/security/LicenseGateService';
-import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
+import {
+  resolveWorkspacePeopleVisibility,
+  useWorkspaceProfile,
+} from '../../../core/workspace/workspaceProfile';
 import TechnicianHabilitationsPanel from './components/TechnicianHabilitationsPanel';
 
 const UtilisateursModals = lazyWithRetry(
@@ -123,9 +126,14 @@ export default function UtilisateursView({
   } = useAuth();
   const isAdmin = currentUser?.role === 'ADMIN';
   const workspaceProfile = useWorkspaceProfile();
-  const showAccountControls = workspaceProfile.moduleVisibility.showTeamManagement;
+  const { showAccountControls } = resolveWorkspacePeopleVisibility(workspaceProfile);
   const canManageUsersPerm = usePermission('users.manage');
-  const canManageUsers = Boolean(currentUser) && (isAdmin || canManageUsersPerm);
+  const canManageRosterPerm = usePermission('personnel.roster.manage');
+  const canManageAccounts = Boolean(currentUser) && (isAdmin || canManageUsersPerm);
+  const canManageRoster = Boolean(currentUser) && (isAdmin || canManageRosterPerm);
+  const canAccessAccountControlsSection = canManageAccounts && showAccountControls;
+  const canEditMember = (member: { type?: string } | null | undefined) =>
+    member?.type === 'TECHNICIEN' ? canManageRoster : canManageAccounts;
   const handleOpenZoneModal = onOpenAddZoneModal || onOpenAddZone;
 
   const [localSearch, setLocalSearch] = useState('');
@@ -144,17 +152,17 @@ export default function UtilisateursView({
     'ALL' | 'ACTIVE' | 'OVERLOADED' | 'NO_ACCOUNT' | 'NO_PASSWORD' | 'DISABLED' | 'ARCHIVED'
   >('ALL');
 
-  // Reset multi-account filters when login/RBAC controls are hidden (e.g. SOLO_EXPERT)
+  // Reset multi-account filters when login/RBAC controls are hidden or unauthorized
   useEffect(() => {
     if (
-      !showAccountControls &&
+      !canAccessAccountControlsSection &&
       (accessFilter === 'NO_ACCOUNT' ||
         accessFilter === 'NO_PASSWORD' ||
         accessFilter === 'DISABLED')
     ) {
       setAccessFilter('ALL');
     }
-  }, [showAccountControls, accessFilter]);
+  }, [canAccessAccountControlsSection, accessFilter]);
 
   // Sync incoming zone navigation filters from ZonesView
   useEffect(() => {
@@ -216,7 +224,7 @@ export default function UtilisateursView({
   });
 
   const openAccessModal = (person) => {
-    if (!isAdmin || !showAccountControls) return;
+    if (!canAccessAccountControlsSection) return;
     const existingAcc = getAccountForPersonnel ? getAccountForPersonnel(person.id) : null;
     const defaultRole =
       person.type === 'TECHNICIEN'
@@ -241,7 +249,7 @@ export default function UtilisateursView({
 
   const handleSaveAccessModal = async (e) => {
     e.preventDefault();
-    if (!isAdmin || !showAccountControls) return;
+    if (!canAccessAccountControlsSection) return;
     if (!userForAccessModal || !upsertPersonnelAuthAccount) return;
     setAccessError(null);
     setAccessSavedMsg(null);
@@ -508,7 +516,7 @@ export default function UtilisateursView({
   );
 
   const openReassignModal = (person: { id: string; nom?: string }) => {
-    if (!canManageUsers) return;
+    if (!canManageRoster) return;
     const firstCandidate =
       activeTechniciansForReassign.find((t) => t.id !== person.id)?.id || '';
     setUserToReassign({ id: person.id, nom: person.nom });
@@ -522,7 +530,7 @@ export default function UtilisateursView({
 
   const handleSubmitReassign = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canManageUsers) return;
+    if (!canManageRoster) return;
     if (!userToReassign || !reassignTargetId || !onReassignTechnicianWorkload) return;
     const res = onReassignTechnicianWorkload({
       sourceTechId: userToReassign.id,
@@ -635,7 +643,8 @@ export default function UtilisateursView({
   // Submit Handler
   const handleSave = async (e) => {
     e.preventDefault();
-    if (!canManageUsers) return;
+    const targetType = userToEdit ? userToEdit.type : form.type;
+    if (targetType === 'TECHNICIEN' ? !canManageRoster : !canManageAccounts) return;
     if (!form.nom.trim()) return;
 
     if (userToEdit) {
@@ -664,17 +673,20 @@ export default function UtilisateursView({
           id_zone: form.id_zone,
           specialite: form.specialite,
         });
-        const existingAcc = getAccountForPersonnel ? getAccountForPersonnel(userToEdit.id) : null;
-        if (existingAcc && upsertPersonnelAuthAccount) {
-          upsertPersonnelAuthAccount({
-            personnelId: userToEdit.id,
-            nom: form.nom.trim(),
-            id_zone: form.id_zone,
-            specialite: form.specialite,
-            role: existingAcc.role,
-            username: existingAcc.username,
-            isActive: existingAcc.isActive,
-          }).catch(() => {});
+        // Only ADMIN (users.manage) may synchronize authAccounts metadata
+        if (canManageAccounts && upsertPersonnelAuthAccount) {
+          const existingAcc = getAccountForPersonnel ? getAccountForPersonnel(userToEdit.id) : null;
+          if (existingAcc) {
+            upsertPersonnelAuthAccount({
+              personnelId: userToEdit.id,
+              nom: form.nom.trim(),
+              id_zone: form.id_zone,
+              specialite: form.specialite,
+              role: existingAcc.role,
+              username: existingAcc.username,
+              isActive: existingAcc.isActive,
+            }).catch(() => {});
+          }
         }
       } else {
         const isResp = form.type === 'RESPONSABLE';
@@ -732,7 +744,7 @@ export default function UtilisateursView({
 
       // Pre-validate 1-step GMAO login onboarding BEFORE mutating personnel list
       const wantsImmediateAccess = Boolean(
-        showAccountControls && isAdmin && onboardingAccess.enabled && upsertPersonnelAuthAccount
+        canAccessAccountControlsSection && onboardingAccess.enabled && upsertPersonnelAuthAccount
       );
       const loginUsername = String(onboardingAccess.username || nextId)
         .trim()
@@ -867,22 +879,42 @@ export default function UtilisateursView({
 
   // Delete / Soft-Archive Handler
   const confirmDelete = () => {
-    if (!canManageUsers || !userToDelete) return;
+    if (!userToDelete) return;
     const isTech = userToDelete.type === 'TECHNICIEN';
+    if (isTech ? !canManageRoster : !canManageAccounts) return;
+
+    if (isTech && !canManageAccounts) {
+      // RESPONSABLE_MAINTENANCE (personnel.roster.manage only): soft-archive strictly, never hard-delete or touch authAccounts
+      onUpdateTechnician?.(userToDelete.id, {
+        ...userToDelete.raw,
+        id_technician: userToDelete.id,
+        is_active: false,
+        actif: false,
+        statut: 'ARCHIVE',
+        date_archivage: new Date().toISOString(),
+      });
+      showToast?.(`Technicien ${userToDelete.nom || userToDelete.id} archivé avec succès.`, 'info');
+      setUserToDelete(null);
+      return;
+    }
+
     const result = isTech
       ? onDeleteTechnician(userToDelete.id)
       : onDeleteOperation(userToDelete.id);
-    if (result === 'ARCHIVED') {
-      toggleAccountActive?.(userToDelete.id, false);
-    } else {
-      removePersonnelAuthAccount?.(userToDelete.id);
+    if (canManageAccounts) {
+      if (result === 'ARCHIVED') {
+        toggleAccountActive?.(userToDelete.id, false);
+      } else {
+        removePersonnelAuthAccount?.(userToDelete.id);
+      }
     }
     setUserToDelete(null);
   };
 
   const handleReactivateUser = (user) => {
-    if (!canManageUsers || !user) return;
+    if (!user) return;
     const isTech = user.type === 'TECHNICIEN';
+    if (isTech ? !canManageRoster : !canManageAccounts) return;
     if (isTech) {
       onUpdateTechnician(user.id, {
         ...user.raw,
@@ -912,7 +944,7 @@ export default function UtilisateursView({
       'BT Ouverts',
       'Tâches PM Actives',
       'Statut Fiche',
-      ...(showAccountControls ? ['Accès GMAO'] : []),
+      ...(canAccessAccountControlsSection ? ['Accès GMAO'] : []),
     ];
     const rows = filtered.map((u) => {
       const acc = getAccountForPersonnel ? getAccountForPersonnel(u.id) : null;
@@ -927,7 +959,7 @@ export default function UtilisateursView({
         w?.openCorrectiveCount ?? 0,
         w?.activePreventiveTasksCount ?? 0,
         u.isArchived ? 'ARCHIVÉ' : 'ACTIF',
-        ...(showAccountControls
+        ...(canAccessAccountControlsSection
           ? [
               acc
                 ? acc.isActive === false
@@ -1180,7 +1212,7 @@ export default function UtilisateursView({
           );
         },
       },
-      ...(showAccountControls
+      ...(canAccessAccountControlsSection
         ? [
             {
               key: 'acces_gmao',
@@ -1193,7 +1225,7 @@ export default function UtilisateursView({
                   return (
                     <button
                       type="button"
-                      onClick={() => isAdmin && openAccessModal(user)}
+                      onClick={() => openAccessModal(user)}
                       className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800/70 hover:bg-rose-100 dark:hover:bg-rose-900/60 transition cursor-pointer shadow-2xs"
                       title={`Compte @${acc.username} sans mot de passe — Cliquer pour définir un mot de passe`}
                     >
@@ -1206,7 +1238,7 @@ export default function UtilisateursView({
                   return (
                     <button
                       type="button"
-                      onClick={() => isAdmin && openAccessModal(user)}
+                      onClick={() => openAccessModal(user)}
                       className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition cursor-pointer shadow-2xs"
                       title={`Compte actif : @${acc.username} (${acc.role}) — Cliquer pour configurer`}
                     >
@@ -1219,7 +1251,7 @@ export default function UtilisateursView({
                   return (
                     <button
                       type="button"
-                      onClick={() => isAdmin && openAccessModal(user)}
+                      onClick={() => openAccessModal(user)}
                       className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70 hover:bg-amber-100 dark:hover:bg-amber-900/60 transition cursor-pointer shadow-2xs"
                       title="Accès désactivé — Cliquer pour réactiver"
                     >
@@ -1231,7 +1263,7 @@ export default function UtilisateursView({
                 return (
                   <button
                     type="button"
-                    onClick={() => isAdmin && openAccessModal(user)}
+                    onClick={() => openAccessModal(user)}
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 hover:text-indigo-700 dark:hover:text-indigo-300 hover:border-indigo-200 dark:hover:border-indigo-800/70 transition cursor-pointer shadow-2xs"
                     title="Activer un compte de connexion pour ce membre"
                   >
@@ -1259,9 +1291,10 @@ export default function UtilisateursView({
                   w.openCorrectiveCount > 0 ||
                   w.activePreventiveTasksCount > 0)
             );
+          const allowMemberMutation = canEditMember(user);
           return (
           <div className="flex items-center justify-center gap-1.5">
-            {showAccountControls && isAdmin && (
+            {canAccessAccountControlsSection && (
               <button
                 type="button"
                 onClick={() => openAccessModal(user)}
@@ -1271,7 +1304,7 @@ export default function UtilisateursView({
                 <Key className="w-3.5 h-3.5" />
               </button>
             )}
-            {canManageUsers && hasTechWorkload && onReassignTechnicianWorkload && (
+            {canManageRoster && hasTechWorkload && onReassignTechnicianWorkload && (
               <button
                 type="button"
                 onClick={() => openReassignModal(user)}
@@ -1281,7 +1314,7 @@ export default function UtilisateursView({
                 <ArrowRightLeft className="w-3.5 h-3.5" />
               </button>
             )}
-            {canManageUsers && user.isArchived && (
+            {allowMemberMutation && user.isArchived && (
               <button
                 type="button"
                 onClick={() => handleReactivateUser(user)}
@@ -1291,7 +1324,7 @@ export default function UtilisateursView({
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>
             )}
-            {canManageUsers && (
+            {allowMemberMutation && (
               <>
                 <button
                   type="button"
@@ -1322,7 +1355,7 @@ export default function UtilisateursView({
                     setShowAddModal(true);
                   }}
                   className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 border border-slate-200 dark:border-slate-700 hover:border-indigo-200 dark:hover:border-indigo-800/70 transition cursor-pointer shadow-2xs"
-                  title="Modifier l'utilisateur"
+                  title="Modifier la fiche"
                 >
                   <Edit2 className="w-3.5 h-3.5" />
                 </button>
@@ -1331,7 +1364,11 @@ export default function UtilisateursView({
                     type="button"
                     onClick={() => setUserToDelete(user)}
                     className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/60 border border-slate-200 dark:border-slate-700 hover:border-rose-200 dark:hover:border-rose-800/70 transition cursor-pointer shadow-2xs"
-                    title="Supprimer / Archiver l'utilisateur"
+                    title={
+                      !canManageAccounts && user.type === 'TECHNICIEN'
+                        ? 'Archiver le technicien (sans suppression définitive)'
+                        : "Supprimer / Archiver l'utilisateur"
+                    }
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -1343,7 +1380,16 @@ export default function UtilisateursView({
         },
       },
     ],
-    [personnelIndex, authAccounts, workloadReport, isAdmin, showAccountControls, canManageUsers, getAccountForPersonnel, onReassignTechnicianWorkload]
+    [
+      personnelIndex,
+      authAccounts,
+      workloadReport,
+      canAccessAccountControlsSection,
+      canManageAccounts,
+      canManageRoster,
+      getAccountForPersonnel,
+      onReassignTechnicianWorkload,
+    ]
   );
 
   return (
@@ -1383,7 +1429,7 @@ export default function UtilisateursView({
               title={t('utilisateurs.buttons.view_formulas')}
             />
 
-            {canManageUsers && (
+            {(canManageRoster || canManageAccounts) && (
               <Action3DButton
                 variant="circle"
                 color="indigo"
@@ -1412,7 +1458,11 @@ export default function UtilisateursView({
                   setUserToEdit(null);
                   setShowAddModal(true);
                 }}
-                title={t('utilisateurs.buttons.add_user')}
+                title={
+                  canManageAccounts
+                    ? t('utilisateurs.buttons.add_user')
+                    : 'Ajouter un technicien (Annuaire terrain)'
+                }
               />
             )}
           </div>
@@ -1482,67 +1532,99 @@ export default function UtilisateursView({
           />
         </GmaoKpiGrid>
 
-        {/* Batch 2: Technician Safety Habilitations (Électrique / CACES / SST / ATEX) */}
-        <TechnicianHabilitationsPanel
-          technicians={technicians}
-          canManage={canManageUsers}
-          showToast={showToast}
-        />
-
-        {/* Filter and search controls - Fully responsive & styled */}
-        <div className="relative z-30 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 md:p-5 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out space-y-4">
-          {/* Header Toolbar: Icon + Title + Count Badge + Excel Export + Circular Reset */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
-            <div className="flex items-center gap-3">
-              <div className="nexus-icon-box w-8 h-8 rounded-xl flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
-                <SlidersHorizontal className="w-4 h-4" />
+        {/* Section 1: Annuaire terrain / Field Roster (Techniciens & Équipes opérationnelles) */}
+        <section
+          data-testid="utilisateurs-field-roster-section"
+          aria-label="Annuaire terrain et Field Roster"
+          className="space-y-4"
+        >
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="nexus-icon-box w-9 h-9 rounded-xl flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
+                <Wrench className="w-4 h-4" />
               </div>
-              <div>
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  <span className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100">
-                    {t('utilisateurs.filters.title')}
-                  </span>
-                  <span className="bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 px-2.5 py-0.5 rounded-lg text-[11px] font-bold border border-amber-200/70 dark:border-amber-800/70 shadow-2xs font-mono tabular-nums">
-                    {filtered.length} / {combinedUsers.length}
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-sm font-black text-slate-900 dark:text-slate-100">
+                    Annuaire terrain / Field Roster
+                  </h3>
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/70 tabular-nums">
+                    {activeTechCount} technicien(s) actif(s)
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-400 dark:text-slate-500 font-medium">
-                  {t('utilisateurs.filters.subtitle')}
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Personnel opérationnel affectable aux machines, BT, PM et sorties PDR (distinct des comptes de connexion RBAC).
                 </p>
               </div>
             </div>
+            {canManageRoster && !canManageAccounts && (
+              <span className="px-2.5 py-1 rounded-lg text-[10.5px] font-bold bg-sky-50 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 border border-sky-200 dark:border-sky-800/70">
+                Gestion terrain active (archivage sécurisé)
+              </span>
+            )}
+          </div>
 
-            <div className="flex items-center gap-2 flex-wrap shrink-0">
-              {/* Access / Security / Lifecycle Quick Filter Pills */}
-              <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700">
-                {[
-                  { id: 'ALL' as const, label: 'Tous', count: combinedUsers.length },
-                  { id: 'ACTIVE' as const, label: 'Actifs', count: workloadReport.summary.totalActive },
-                  ...(overloadedCount > 0
-                    ? [{ id: 'OVERLOADED' as const, label: 'Surchargés', count: overloadedCount }]
-                    : []),
-                  ...(showAccountControls && noAccountCount > 0
-                    ? [{ id: 'NO_ACCOUNT' as const, label: 'Sans accès', count: noAccountCount }]
-                    : []),
-                  ...(showAccountControls && workloadReport.summary.missingPasswordCount > 0
-                    ? [
-                        {
-                          id: 'NO_PASSWORD' as const,
-                          label: 'Sans MDP',
-                          count: workloadReport.summary.missingPasswordCount,
-                        },
-                      ]
-                    : []),
-                  ...(showAccountControls
-                    ? [
-                        {
-                          id: 'DISABLED' as const,
-                          label: 'Désactivés',
-                          count: workloadReport.summary.disabledAccessCount,
-                        },
-                      ]
-                    : []),
-                  { id: 'ARCHIVED' as const, label: 'Archivés', count: workloadReport.summary.archivedCount },
+          {/* Batch 2: Technician Safety Habilitations (Électrique / CACES / SST / ATEX) */}
+          <TechnicianHabilitationsPanel
+            technicians={technicians}
+            canManage={canManageRoster}
+            showToast={showToast}
+          />
+
+          {/* Filter and search controls - Fully responsive & styled */}
+          <div className="relative z-30 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 md:p-5 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out space-y-4">
+            {/* Header Toolbar: Icon + Title + Count Badge + Excel Export + Circular Reset */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-3">
+                <div className="nexus-icon-box w-8 h-8 rounded-xl flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
+                  <SlidersHorizontal className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <span className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100">
+                      {t('utilisateurs.filters.title')}
+                    </span>
+                    <span className="bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 px-2.5 py-0.5 rounded-lg text-[11px] font-bold border border-amber-200/70 dark:border-amber-800/70 shadow-2xs font-mono tabular-nums">
+                      {filtered.length} / {combinedUsers.length}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 dark:text-slate-500 font-medium">
+                    {t('utilisateurs.filters.subtitle')}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap shrink-0">
+                {/* Access / Security / Lifecycle Quick Filter Pills */}
+                <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700">
+                  {[
+                    { id: 'ALL' as const, label: 'Tous', count: combinedUsers.length },
+                    { id: 'ACTIVE' as const, label: 'Actifs', count: workloadReport.summary.totalActive },
+                    ...(overloadedCount > 0
+                      ? [{ id: 'OVERLOADED' as const, label: 'Surchargés', count: overloadedCount }]
+                      : []),
+                    ...(canAccessAccountControlsSection && noAccountCount > 0
+                      ? [{ id: 'NO_ACCOUNT' as const, label: 'Sans accès', count: noAccountCount }]
+                      : []),
+                    ...(canAccessAccountControlsSection && workloadReport.summary.missingPasswordCount > 0
+                      ? [
+                          {
+                            id: 'NO_PASSWORD' as const,
+                            label: 'Sans MDP',
+                            count: workloadReport.summary.missingPasswordCount,
+                          },
+                        ]
+                      : []),
+                    ...(canAccessAccountControlsSection
+                      ? [
+                          {
+                            id: 'DISABLED' as const,
+                            label: 'Désactivés',
+                            count: workloadReport.summary.disabledAccessCount,
+                          },
+                        ]
+                      : []),
+                    { id: 'ARCHIVED' as const, label: 'Archivés', count: workloadReport.summary.archivedCount },
                 ].map((pill) => (
                   <button
                     key={pill.id}
@@ -1866,6 +1948,91 @@ export default function UtilisateursView({
             itemLabel: t('utilisateurs.table.item_label'),
           }}
         />
+        </section>
+
+        {/* Section 2: Comptes & accès RBAC (ADMIN only AND showAccountControls enabled) */}
+        {canAccessAccountControlsSection && (
+          <section
+            data-testid="utilisateurs-rbac-accounts-section"
+            aria-label="Comptes et accès RBAC"
+            className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-5 space-y-4 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.08),0_4px_12px_-2px_rgba(0,0,0,0.04)]"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="nexus-icon-box w-9 h-9 rounded-xl flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+                  <Key className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-sm font-black text-slate-900 dark:text-slate-100">
+                      Comptes &amp; accès RBAC
+                    </h3>
+                    <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70">
+                      ADMIN uniquement
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    Identifiants de connexion, mots de passe, rôles RBAC et activation des comptes applicatifs.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums shrink-0">
+                <span className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70 font-bold">
+                  {(authAccounts || []).filter((a) => a?.isActive !== false).length} actif(s)
+                </span>
+                <span className="px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70 font-bold">
+                  {workloadReport.summary.disabledAccessCount} désactivé(s)
+                </span>
+                <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-bold">
+                  {noAccountCount} sans compte
+                </span>
+              </div>
+            </div>
+
+            {combinedUsers.filter((u) => !u.isArchived).length === 0 ? (
+              <p className="text-xs text-slate-500 dark:text-slate-400 py-2">
+                Aucun membre actif enregistré pour le moment.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
+                {combinedUsers
+                  .filter((u) => !u.isArchived)
+                  .slice(0, 12)
+                  .map((member) => {
+                    const acc = getAccountForPersonnel ? getAccountForPersonnel(member.id) : null;
+                    return (
+                      <div
+                        key={`rbac-acc-${member.id}`}
+                        className="flex items-center justify-between gap-2.5 p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 min-w-0"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                            {member.nom || member.id}
+                          </div>
+                          <div className="text-[10.5px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                            {member.id} •{' '}
+                            {acc
+                              ? acc.isActive === false
+                                ? `@${acc.username} (Désactivé)`
+                                : `@${acc.username} (${acc.role})`
+                              : 'Aucun compte de connexion'}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => openAccessModal(member)}
+                          className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-emerald-300 border border-slate-200 dark:border-slate-700 hover:border-emerald-300 dark:hover:border-emerald-700 transition cursor-pointer shrink-0"
+                        >
+                          {acc ? 'Gérer' : 'Activer'}
+                        </button>
+                      </div>
+                    );
+                  })}
+              </div>
+            )}
+          </section>
+        )}
 
         {/* Manual Add / Edit Modal */}
         {showAddModal && (
@@ -1912,12 +2079,15 @@ export default function UtilisateursView({
                       { key: 'TECHNICIEN', label: t('utilisateurs.modal.technician_tab'), sub: '(TECH)' },
                       { key: 'OPERATEUR', label: t('utilisateurs.modal.operator_tab'), sub: '(OP)' },
                       { key: 'RESPONSABLE', label: t('utilisateurs.modal.responsable_tab'), sub: '(RESP)' },
-                    ].map((item, itmIdx) => (
+                    ].map((item, itmIdx) => {
+                      const restrictedToTechOnly = !canManageAccounts && item.key !== 'TECHNICIEN';
+                      return (
                       <button
                         key={`profile-tab-${item.key || itmIdx}`}
                         type="button"
-                        disabled={!!userToEdit}
+                        disabled={!!userToEdit || restrictedToTechOnly}
                         onClick={() => {
+                          if (restrictedToTechOnly) return;
                           const nextCode = getNextId(item.key);
                           setForm({
                             ...form,
@@ -1943,13 +2113,19 @@ export default function UtilisateursView({
                           form.type === item.key
                             ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs border border-slate-200/60 dark:border-slate-700'
                             : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                        } disabled:opacity-50`}
+                        } disabled:opacity-50 disabled:cursor-not-allowed`}
                       >
                         <span className="truncate">{item.label}</span>
                         <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500 hidden sm:inline">{item.sub}</span>
                       </button>
-                    ))}
+                      );
+                    })}
                   </div>
+                  {!canManageAccounts && (
+                    <p className="text-[10.5px] text-slate-500 dark:text-slate-400 mt-1">
+                      Annuaire terrain : seul l&apos;ajout/modification de fiches Techniciens est autorisé pour votre rôle.
+                    </p>
+                  )}
                 </div>
 
                 {/* ID Field with UserCodePicker when adding, or readonly box when editing */}
@@ -2190,7 +2366,7 @@ export default function UtilisateursView({
                 )}
 
                 {/* 1-Step GMAO Login Onboarding (Admin only, Multi-Account mode, New User creation) */}
-                {showAccountControls && !userToEdit && isAdmin && upsertPersonnelAuthAccount && (
+                {canAccessAccountControlsSection && !userToEdit && upsertPersonnelAuthAccount && (
                   <div className="p-3.5 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800/70 space-y-3">
                     <label className="flex items-center justify-between gap-3 cursor-pointer">
                       <div>
@@ -2322,6 +2498,7 @@ export default function UtilisateursView({
             }
             setUserToDelete={setUserToDelete}
             confirmDelete={confirmDelete}
+            archiveOnlyMode={!canManageAccounts && userToDelete?.type === 'TECHNICIEN'}
             onOpenReassign={onReassignTechnicianWorkload ? openReassignModal : undefined}
             userToReassign={userToReassign}
             userToReassignWorkload={

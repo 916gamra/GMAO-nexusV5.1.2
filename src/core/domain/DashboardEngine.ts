@@ -2,7 +2,10 @@ import { SortieExterneService } from '../../application/services/SortieExterneSe
 import { isUnapprovedFieldClaim } from '../../application/services/MonthlyReportCalculationService';
 import { AvailabilityCalculationService } from '../../domain/services/AvailabilityCalculationService';
 import { getMachineLifecycleState, isArchivedMachine } from '../../utils/activeMachines';
-import type { WorkspaceProfile } from '../workspace/workspaceProfile';
+import {
+  resolveWorkspacePeopleVisibility,
+  type WorkspaceProfile,
+} from '../workspace/workspaceProfile';
 
 type AnyRecord = Record<string, any>;
 
@@ -78,6 +81,7 @@ export interface DashboardWorkspaceProjection {
   showStockWidgets: boolean;
   showPurchaseOrders: boolean;
   showTeamManagementNav: boolean;
+  showFieldRosterNav: boolean;
   showFinanceNav: boolean;
   showBlueprintsNav: boolean;
   /** Full Maker-Checker validation queue + radar (always shown in TEAM_FULL; in SOLO_DIRECT only as compact reconciliation alert when pending > 0). */
@@ -819,13 +823,15 @@ export function resolveDashboardWorkspaceProjection(
   const isSoloExpert = profile.preset === 'SOLO_EXPERT';
   const isSoloDirect = profile.governanceMode === 'SOLO_DIRECT';
   const showStockWidgets = profile.moduleVisibility.showStockInventory;
+  const { showAccountControls, showFieldRoster } = resolveWorkspacePeopleVisibility(profile);
 
   return {
     isSoloExpert,
     isSoloDirect,
     showStockWidgets,
     showPurchaseOrders: showStockWidgets,
-    showTeamManagementNav: profile.moduleVisibility.showTeamManagement,
+    showTeamManagementNav: showAccountControls,
+    showFieldRosterNav: showFieldRoster,
     showFinanceNav: profile.moduleVisibility.showFinance,
     showBlueprintsNav: profile.moduleVisibility.showBlueprintsInPrimaryNav,
     showFullValidationGovernance: !isSoloDirect,

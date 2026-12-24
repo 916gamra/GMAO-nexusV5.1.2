@@ -253,7 +253,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
   const { formatCurrency, currencySymbol, currencyCode } = useCurrency();
   const workspaceProfile = useWorkspaceProfile();
   const showFinance = workspaceProfile.moduleVisibility.showFinance;
-  const showTeamManagement = workspaceProfile.moduleVisibility.showTeamManagement;
+  const showFieldRoster = workspaceProfile.moduleVisibility.showFieldRoster;
 
   // Reset TCO sort if Finance visibility is turned off
   useEffect(() => {
@@ -482,7 +482,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
         sortiesExterne,
         stockItems,
         requireHourlyCost: showFinance,
-        requireTechnician: showTeamManagement,
+        requireTechnician: showFieldRoster,
       }),
     [
       machines,
@@ -492,7 +492,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
       sortiesExterne,
       stockItems,
       showFinance,
-      showTeamManagement,
+      showFieldRoster,
     ]
   );
 
@@ -2046,11 +2046,11 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
                       : 'bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
                 }`}
                 title={
-                  showFinance && showTeamManagement
+                  showFinance && showFieldRoster
                     ? "Équipements actifs sans Zone, Technicien ou Coût d'arrêt horaire"
                     : showFinance
                       ? "Équipements actifs sans Zone ou Coût d'arrêt horaire"
-                      : showTeamManagement
+                      : showFieldRoster
                         ? 'Équipements actifs sans Zone ou Technicien'
                         : 'Équipements actifs sans Zone géographique'
                 }

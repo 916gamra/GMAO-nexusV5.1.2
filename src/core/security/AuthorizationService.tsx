@@ -172,7 +172,11 @@ export const PERMISSIONS: Record<string, string[]> = {
     ROLES.RESPONSABLE_MAGASIN,
   ],
 
-  // إدارة المستخدمين والملفات الشخصية (User Management)
+  // Annuaire terrain / Field Roster (Techniciens opérationnels — distinct des comptes de connexion RBAC)
+  'personnel.roster.view': [ROLES.ADMIN, 'RESPONSABLE', ROLES.RESPONSABLE_MAINTENANCE],
+  'personnel.roster.manage': [ROLES.ADMIN, 'RESPONSABLE', ROLES.RESPONSABLE_MAINTENANCE],
+
+  // إدارة المستخدمين والملفات الشخصية (User Management & System Auth Accounts — ADMIN strictly)
   'user.view': [ROLES.ADMIN],
   'user.create': [ROLES.ADMIN],
   'user.edit': [ROLES.ADMIN],

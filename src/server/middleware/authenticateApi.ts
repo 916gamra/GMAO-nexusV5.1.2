@@ -414,7 +414,7 @@ export function createAuthenticateApiMiddleware(deps: {
           return res.status(403).json({
             success: false,
             error: 'Forbidden',
-            message: `Role '${role}' is not authorized to modify identity entity '${targetEntity}' (ADMIN only).`,
+            message: `Role '${role}' is not authorized to modify strictly ADMIN-only entity '${targetEntity}'.`,
           });
         }
         if (
