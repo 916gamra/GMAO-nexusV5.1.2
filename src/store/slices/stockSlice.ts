@@ -34,6 +34,10 @@ import {
   isPartAlreadyDeductedByStoreBon,
 } from './storeBootstrapSlice';
 import { resolveDirectExecutionModeForActor } from '../../core/workspace/workspaceProfile';
+import {
+  resolveDualAttribution,
+  validateProxySortieLinkage,
+} from '../../core/governance/dualAttributionService';
 
 const STOCK_MANAGER_ROLES = new Set([
   'ADMIN',
@@ -307,6 +311,54 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
       }
       const nowIso = new Date().toISOString();
       const actor = resolveActiveActorContext();
+      const hasActiveSession = Boolean(resolveActiveSessionRole());
+      const effectiveRole = String((demandPayload as any)?.actorRole || actor.actorRole || '').trim();
+
+      const attribution = resolveDualAttribution({
+        actor: {
+          id: (demandPayload as any)?.actorId || actor.actorId,
+          name: (demandPayload as any)?.actorName || actor.actorName,
+          role: effectiveRole,
+        },
+        hasActiveSession,
+        requestedExecutorId: demandPayload.executed_by_id || demandPayload.id_technician,
+        requestedExecutorName:
+          demandPayload.executed_by_name ||
+          demandPayload.technicien ||
+          demandPayload.submitted_by_name,
+        requestedChannel: demandPayload.entry_channel,
+        technicians: get().technicians || [],
+      });
+      if (!attribution.allowed) {
+        Logger.warn(
+          `[StockSlice] Proxy attribution blocked handleSubmitSortieDemand: ${attribution.reason}`
+        );
+        return null;
+      }
+
+      const linkedBtRef = String(
+        demandPayload.source_bt_id || demandPayload.id_bt || (demandPayload as any)?.bt_ref || ''
+      ).trim();
+      const linkedPmTaskId = String(
+        demandPayload.source_preventive_task_id ||
+          (demandPayload as any)?.source_preventive_execution_id ||
+          (demandPayload as any)?.pm_task_id ||
+          ''
+      ).trim();
+
+      const linkageCheck = validateProxySortieLinkage({
+        entryChannel: attribution.fields.entry_channel,
+        btRef: linkedBtRef,
+        pmTaskId: linkedPmTaskId,
+        unlinkedReason: demandPayload.unlinked_reason,
+      });
+      if (!linkageCheck.valid) {
+        Logger.warn(
+          `[StockSlice] Anti-Gaming blocked unlinked proxy sortie: ${linkageCheck.errorMessage}`
+        );
+        return null;
+      }
+
       const rawItems = Array.isArray(demandPayload.items) ? demandPayload.items : [];
       const normalizedItems: ISortieDemandItem[] = rawItems
         .map((it: any) => ({
@@ -318,6 +370,13 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
         }))
         .filter((it) => Boolean(it.ref));
 
+      const resolvedTechnicianName = String(
+        attribution.fields.executed_by_name ||
+          demandPayload.technicien ||
+          demandPayload.submitted_by_name ||
+          actor.actorName
+      ).trim();
+
       const demand: ISortieDemand = {
         id: String(demandPayload.id || safeId('SD')).trim(),
         code_bon_tech: String(
@@ -325,13 +384,32 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
         ).trim(),
         type: String(demandPayload.type || 'Sortie Interne').trim(),
         date: String(demandPayload.date || nowIso.slice(0, 10)).trim(),
-        technicien: String(demandPayload.technicien || demandPayload.submitted_by_name || actor.actorName).trim(),
-        submitted_by_id: String(demandPayload.submitted_by_id || actor.actorId).trim(),
-        submitted_by_name: String(demandPayload.submitted_by_name || demandPayload.technicien || actor.actorName).trim(),
+        technicien: resolvedTechnicianName,
+        ...(attribution.fields.executed_by_id
+          ? { id_technician: attribution.fields.executed_by_id }
+          : {}),
+        submitted_by_id: String(
+          hasActiveSession
+            ? attribution.fields.recorded_by_id || actor.actorId
+            : demandPayload.submitted_by_id || attribution.fields.recorded_by_id || actor.actorId
+        ).trim(),
+        submitted_by_name: String(
+          hasActiveSession
+            ? attribution.fields.recorded_by_name || actor.actorName
+            : demandPayload.submitted_by_name || resolvedTechnicianName || actor.actorName
+        ).trim(),
         submitted_at: String(demandPayload.submitted_at || nowIso),
         id_machine_registered: demandPayload.id_machine_registered,
         id_zone: demandPayload.id_zone,
-        id_bt: demandPayload.id_bt,
+        ...(linkedBtRef ? { id_bt: linkedBtRef, source_bt_id: linkedBtRef } : {}),
+        ...(linkedPmTaskId ? { source_preventive_task_id: linkedPmTaskId } : {}),
+        ...attribution.fields,
+        ...(linkageCheck.isUnlinkedProxy
+          ? {
+              is_unlinked_proxy: true,
+              unlinked_reason: linkageCheck.normalizedReason,
+            }
+          : {}),
         items: normalizedItems,
         validation_status: 'PENDING_VALIDATION',
         stock_deducted: false,
@@ -340,6 +418,33 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
       };
 
       get().setSortieDemands((prev) => [demand, ...(prev || [])]);
+
+      if (linkageCheck.isUnlinkedProxy && linkageCheck.normalizedReason) {
+        get().appendAuditEvent?.({
+          actorId: attribution.fields.recorded_by_id || actor.actorId,
+          actorName: attribution.fields.recorded_by_name || actor.actorName,
+          actorRole: attribution.fields.recorded_by_role || effectiveRole || actor.actorRole,
+          actionType: 'PROXY_UNLINKED_SORTIE',
+          entityType: 'SORTIE_DEMAND',
+          entityId: demand.id,
+          before: null,
+          after: {
+            code_bon_tech: demand.code_bon_tech,
+            unlinked_reason: linkageCheck.normalizedReason,
+            is_unlinked_proxy: true,
+            recorded_by_id: attribution.fields.recorded_by_id,
+            recorded_by_name: attribution.fields.recorded_by_name,
+            executed_by_id: attribution.fields.executed_by_id,
+            executed_by_name: attribution.fields.executed_by_name,
+            entry_channel: attribution.fields.entry_channel,
+            itemsCount: normalizedItems.length,
+          },
+          meta: {
+            summary: `Sortie PDR par procuration sans BT/PM (${linkageCheck.normalizedReason}) — Saisi par ${attribution.fields.recorded_by_name} • Exécuté par ${attribution.fields.executed_by_name}`,
+          },
+        });
+      }
+
       return demand;
     },
 
@@ -607,12 +712,26 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
             code_bon: officialBonCode,
             num_bon_saisi_par_tech: existing.code_bon_tech,
             source_demand_id: existing.id,
+            ...(existing.source_bt_id || existing.id_bt
+              ? { source_bt_id: String(existing.source_bt_id || existing.id_bt) }
+              : {}),
+            ...(existing.source_preventive_task_id
+              ? { source_preventive_task_id: String(existing.source_preventive_task_id) }
+              : {}),
+            ...(existing.recorded_by_id ? { recorded_by_id: existing.recorded_by_id } : {}),
+            ...(existing.recorded_by_name ? { recorded_by_name: existing.recorded_by_name } : {}),
+            ...(existing.recorded_by_role ? { recorded_by_role: existing.recorded_by_role } : {}),
+            ...(existing.executed_by_id ? { executed_by_id: existing.executed_by_id } : {}),
+            ...(existing.executed_by_name ? { executed_by_name: existing.executed_by_name } : {}),
+            ...(existing.entry_channel ? { entry_channel: existing.entry_channel } : {}),
+            ...(existing.is_unlinked_proxy ? { is_unlinked_proxy: true } : {}),
+            ...(existing.unlinked_reason ? { unlinked_reason: existing.unlinked_reason } : {}),
             type: existing.type || 'Sortie Interne',
             ref: String(it.ref).trim(),
             designation: String(it.designation || it.ref).trim(),
             quantite: Number(it.quantite),
             date: existing.date || nowIso.slice(0, 10),
-            technicien: existing.technicien || existing.submitted_by_name,
+            technicien: existing.executed_by_name || existing.technicien || existing.submitted_by_name,
             id_machine_registered: existing.id_machine_registered,
             id_zone: existing.id_zone,
             action_id: 'SORTIE_DEMAND',

@@ -25,6 +25,11 @@ import { storageService } from '../../utils/storageService';
 import { STORAGE_KEYS } from '../../infrastructure/persistence/storageKeys';
 import { safeId } from '../../utils/safeId';
 import { Logger } from '../../core/logger/LoggerService';
+import {
+  canApplyHseOverride,
+  evaluateHseComplianceForExecutor,
+  resolveDualAttribution,
+} from '../../core/governance/dualAttributionService';
 import type {
   GmaoStoreState,
   IPreventiveActionCatalogItem,
@@ -565,8 +570,12 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
         }
       }
 
-      const executorName = String(
-        validationData?.technicien ||
+      const hasActiveSession = Boolean(resolveActiveSessionRole());
+      const resolvedExecRoleForAttr =
+        validationData?.actorRole !== undefined ? validationData.actorRole : actor.actorRole;
+      const requestedExecutorName = String(
+        validationData?.executed_by_name ||
+          validationData?.technicien ||
           validationData?.technicien_realisateur ||
           validationData?.executorName ||
           validationData?.submitted_by_name ||
@@ -574,14 +583,62 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
           actor.actorName
       ).trim();
 
+      const attribution = resolveDualAttribution({
+        actor: {
+          id: validationData?.actorId || actor.actorId,
+          name: validationData?.actorName || actor.actorName,
+          role: resolvedExecRoleForAttr,
+        },
+        hasActiveSession,
+        requestedExecutorId: validationData?.executed_by_id || validationData?.id_technician,
+        requestedExecutorName,
+        requestedChannel: validationData?.entry_channel,
+        coExecutors: validationData?.co_executors,
+        technicians: get().technicians || [],
+      });
+      if (!attribution.allowed) {
+        Logger.warn(
+          `[PreventiveSlice] Proxy attribution blocked handleMarkTaskDone: ${attribution.reason}`
+        );
+        return undefined;
+      }
+
+      const executorName = String(
+        attribution.fields.executed_by_name || requestedExecutorName || actor.actorName
+      ).trim();
+
+      const hseEval = evaluateHseComplianceForExecutor({
+        technician: attribution.resolvedTechnician || null,
+        technicianId: attribution.fields.executed_by_id,
+        technicianName: executorName,
+        registryHabilitations: get().technicianHabilitations || [],
+        interventionOrTask: {
+          consigne: String(targetTaskBefore?.consigne || ''),
+          description: String(targetTaskBefore?.type_intervention || targetTaskBefore?.description || ''),
+          requires_loto: Boolean((targetTaskBefore as any)?.requires_loto || validationData?.requires_loto),
+          required_habilitations: (targetTaskBefore as any)?.required_habilitations || validationData?.required_habilitations,
+        },
+      });
+      const hseWarningCodes = [...hseEval.expiredCodes, ...hseEval.missingCodes];
+      const wantsHseOverride = validationData?.hse_override === true;
+      const hseOverrideAllowed = wantsHseOverride && canApplyHseOverride(resolvedExecRoleForAttr);
+      if (wantsHseOverride && !hseOverrideAllowed) {
+        Logger.warn('[PreventiveSlice] Blocked unauthorized HSE habilitation override attempt');
+        return undefined;
+      }
+      const hseOverrideReason = hseOverrideAllowed
+        ? String(validationData?.hse_override_reason || 'Dérogation HSE saisie par coordinateur').trim()
+        : undefined;
+
       const resolvedLaborRate = resolvePreventiveLaborRate(
         get().technicians || [],
-        validationData?.id_technician || executorName,
+        attribution.fields.executed_by_id || validationData?.id_technician || executorName,
         validationData?.taux_horaire ?? validationData?.laborRate
       );
 
       const enrichedValidationData: Record<string, any> = {
         ...validationData,
+        ...attribution.fields,
         technicien: executorName,
         taux_horaire: resolvedLaborRate,
         laborRate: resolvedLaborRate,
@@ -589,12 +646,30 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
         sparesProposed: normalizedSpares,
         usedPDR: normalizedSpares,
         skipStockDeduction: skipDeduction,
+        ...(hseWarningCodes.length > 0 ? { hse_warning_codes: hseWarningCodes } : {}),
+        ...(hseOverrideAllowed
+          ? {
+              hse_override: true,
+              hse_override_reason: hseOverrideReason,
+            }
+          : {
+              hse_override: undefined,
+              hse_override_reason: undefined,
+            }),
         ...(forcePendingValidation
           ? {
               submitForValidation: true,
               validation_status: 'PENDING_VALIDATION',
-              submitted_by_id: String(validationData?.submitted_by_id || actor.actorId),
-              submitted_by_name: String(validationData?.submitted_by_name || executorName || actor.actorName),
+              submitted_by_id: String(
+                hasActiveSession
+                  ? attribution.fields.recorded_by_id || actor.actorId
+                  : validationData?.submitted_by_id || actor.actorId
+              ),
+              submitted_by_name: String(
+                hasActiveSession
+                  ? attribution.fields.recorded_by_name || actor.actorName
+                  : validationData?.submitted_by_name || executorName || actor.actorName
+              ),
             }
           : {
               submitForValidation: false,
@@ -640,12 +715,19 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
                 code_bon: bonCode,
                 ...(bonSaisi ? { num_bon_saisi_par_tech: bonSaisi } : {}),
                 source_preventive_execution_id: latestExec!.id,
+                ...(latestExec!.taskId ? { source_preventive_task_id: latestExec!.taskId } : {}),
+                ...(latestExec!.recorded_by_id ? { recorded_by_id: latestExec!.recorded_by_id } : {}),
+                ...(latestExec!.recorded_by_name ? { recorded_by_name: latestExec!.recorded_by_name } : {}),
+                ...(latestExec!.recorded_by_role ? { recorded_by_role: latestExec!.recorded_by_role } : {}),
+                ...(latestExec!.executed_by_id ? { executed_by_id: latestExec!.executed_by_id } : {}),
+                ...(latestExec!.executed_by_name ? { executed_by_name: latestExec!.executed_by_name } : {}),
+                ...(latestExec!.entry_channel ? { entry_channel: latestExec!.entry_channel } : {}),
                 type: 'Sortie Interne',
                 ref: sp.ref,
                 designation: sp.designation || sp.ref,
                 quantite: Number(sp.qty),
                 date: latestExec!.executedAt || new Date().toISOString().slice(0, 10),
-                technicien: latestExec!.executorName,
+                technicien: latestExec!.executed_by_name || latestExec!.executorName,
                 id_machine_registered: latestExec!.machineCode,
                 id_zone: latestExec!.zone,
                 action_id: 'PREVENTIVE',
@@ -799,6 +881,9 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
             emitted_movement_ids: latestExec.emitted_movement_ids || [],
             ...(latestExec.generated_di_id ? { generated_di_id: latestExec.generated_di_id } : {}),
             ...(execDirectMode ? { executionMode: execDirectMode } : {}),
+            ...(latestExec.recorded_by_name ? { recorded_by_name: latestExec.recorded_by_name } : {}),
+            ...(latestExec.executed_by_name ? { executed_by_name: latestExec.executed_by_name } : {}),
+            ...(latestExec.entry_channel ? { entry_channel: latestExec.entry_channel } : {}),
           },
         });
         if (execDirectMode === 'COORDINATOR_DIRECT') {
@@ -815,9 +900,36 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
               sourceAction: 'PREVENTIVE_EXECUTION_APPROVED',
               validation_status: 'APPROVED',
               emitted_movement_ids: latestExec.emitted_movement_ids || [],
+              recorded_by_name: latestExec.recorded_by_name,
+              executed_by_name: latestExec.executed_by_name,
+              entry_channel: latestExec.entry_channel,
             },
           });
         }
+      }
+
+      if (latestExec && hseOverrideAllowed && !hseEval.compliant) {
+        get().appendAuditEvent({
+          actorId: attribution.fields.recorded_by_id || actor.actorId,
+          actorName: attribution.fields.recorded_by_name || actor.actorName,
+          actorRole: String(resolvedExecRoleForAttr || actor.actorRole || ''),
+          actionType: 'HSE_HABILITATION_OVERRIDE',
+          entityType: 'PREVENTIVE_EXECUTION',
+          entityId: latestExec.id,
+          before: { compliant: false, requiredCodes: hseEval.requiredCodes },
+          after: {
+            hse_override: true,
+            hse_override_reason: hseOverrideReason,
+            expiredCodes: hseEval.expiredCodes,
+            missingCodes: hseEval.missingCodes,
+            recorded_by_name: latestExec.recorded_by_name,
+            executed_by_name: latestExec.executed_by_name,
+            entry_channel: latestExec.entry_channel,
+          },
+          meta: {
+            summary: `Dérogation HSE Préventif (${hseWarningCodes.join(', ')}) — Saisi par ${latestExec.recorded_by_name} • Exécuté par ${latestExec.executed_by_name}`,
+          },
+        });
       }
 
       return latestExec || undefined;

@@ -260,6 +260,18 @@ export interface IMouvement {
   commentaire?: string;
   prix_unitaire?: number;
   cout_total?: number;
+  /** Phase 3 — Dual Attribution & Proxy Linkage (optional for backward compatibility) */
+  recorded_by_id?: string;
+  recorded_by_name?: string;
+  recorded_by_role?: string;
+  executed_by_id?: string;
+  executed_by_name?: string;
+  entry_channel?: 'DIRECT_SELF' | 'COORDINATOR_PROXY' | 'MOBILE_FIELD' | 'IMPORT' | string;
+  source_bt_id?: string;
+  source_preventive_task_id?: string;
+  source_preventive_execution_id?: string;
+  unlinked_reason?: string;
+  is_unlinked_proxy?: boolean;
   [key: string]: unknown;
 }
 
@@ -288,6 +300,9 @@ export interface ISortieDemand {
   usage_type?: 'technician' | 'operation' | 'chef' | string;
   id_zone?: string;
   id_machine_registered?: string;
+  id_bt?: string;
+  source_bt_id?: string;
+  source_preventive_task_id?: string;
   technicien?: string;
   id_technician?: string;
   operation?: string;
@@ -306,6 +321,15 @@ export interface ISortieDemand {
   validation_note?: string;
   stock_deducted?: boolean;
   emitted_movement_ids?: string[];
+  /** Phase 3 — Dual Attribution & Anti-Gaming Proxy Sortie fields */
+  recorded_by_id?: string;
+  recorded_by_name?: string;
+  recorded_by_role?: string;
+  executed_by_id?: string;
+  executed_by_name?: string;
+  entry_channel?: 'DIRECT_SELF' | 'COORDINATOR_PROXY' | 'MOBILE_FIELD' | 'IMPORT' | string;
+  unlinked_reason?: string;
+  is_unlinked_proxy?: boolean;
   [key: string]: unknown;
 }
 

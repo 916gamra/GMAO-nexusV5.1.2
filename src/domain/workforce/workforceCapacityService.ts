@@ -92,16 +92,36 @@ export function inferRequiredHabilitations(
     .toUpperCase();
   const text = `${intervention.anomalie || ''} ${intervention.travail_a_faire || ''}`.toLowerCase();
 
-  if (typePanne === 'E' || text.includes('électr') || text.includes('bobinage') || text.includes('variateur') || text.includes('armoire')) {
+  if (
+    typePanne === 'E' ||
+    typePanne.startsWith('ELECTR') ||
+    typePanne.startsWith('ÉLECTR') ||
+    text.includes('électr') ||
+    text.includes('electr') ||
+    text.includes('bobinage') ||
+    text.includes('variateur') ||
+    text.includes('armoire')
+  ) {
     required.add('BR');
   }
   if (intervention.requires_loto || text.includes('consign') || text.includes('loto')) {
     required.add('BC');
   }
-  if (typePanne === 'H' || text.includes('hydraul') || text.includes('vérin') || text.includes('pompe hp')) {
+  if (
+    typePanne === 'H' ||
+    typePanne.startsWith('HYDRAUL') ||
+    text.includes('hydraul') ||
+    text.includes('vérin') ||
+    text.includes('pompe hp')
+  ) {
     required.add('HYDRAULIQUE_HP');
   }
-  if (typePanne === 'P' || text.includes('pneumat') || text.includes('compresseur')) {
+  if (
+    typePanne === 'P' ||
+    typePanne.startsWith('PNEUMAT') ||
+    text.includes('pneumat') ||
+    text.includes('compresseur')
+  ) {
     required.add('PNEUMATIQUE_INDUS');
   }
   if (text.includes('atex') || text.includes('gaz')) {
@@ -166,6 +186,147 @@ export function extractTechnicianHabilitations(
   return inferred;
 }
 
+export interface CoExecutorShareInput {
+  id?: string;
+  name?: string;
+  nom?: string;
+  id_technician?: string;
+  minutes?: number;
+  sharePct?: number;
+}
+
+export interface ExecutorMinuteShare {
+  id: string;
+  name: string;
+  minutes: number;
+  isPrimary: boolean;
+}
+
+function normalizeToken(value: unknown): string {
+  return String(value || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ');
+}
+
+/**
+ * Allocates `totalMinutes` across `[primary, ...coExecutors]` without double-counting:
+ * - No co-executors => primary receives 100% of `totalMinutes`.
+ * - Explicit `minutes` on co-executors => co-executors receive explicit values (scaled down if sum > total), primary gets remainder.
+ * - Explicit `sharePct` on co-executors => co-executors receive percentage shares (capped at 100%), primary gets remainder.
+ * - Otherwise => equal split across `1 + coExecutors.length`, remainder to primary so `sum === Math.round(totalMinutes)`.
+ */
+export function computeExecutorMinuteShares(
+  totalMinutes: number,
+  primaryId: string,
+  primaryName: string,
+  coExecutors?: ReadonlyArray<CoExecutorShareInput | string> | null
+): ExecutorMinuteShare[] {
+  const safeTotal = Number.isFinite(totalMinutes) && totalMinutes > 0 ? Math.round(totalMinutes) : 0;
+  const cleanPrimaryId = String(primaryId || primaryName || '').trim();
+  const cleanPrimaryName = String(primaryName || primaryId || '').trim();
+  if (!cleanPrimaryId && !cleanPrimaryName) return [];
+
+  const primaryIdNorm = normalizeToken(cleanPrimaryId);
+  const primaryNameNorm = normalizeToken(cleanPrimaryName);
+  const seen = new Set<string>();
+  const coList: Array<{ id: string; name: string; minutes?: number; sharePct?: number }> = [];
+
+  if (Array.isArray(coExecutors)) {
+    for (const entry of coExecutors) {
+      if (!entry) continue;
+      const obj = typeof entry === 'string' ? { name: entry } : entry;
+      const cId = String(obj.id || obj.id_technician || obj.name || obj.nom || '').trim();
+      const cName = String(obj.name || obj.nom || obj.id || obj.id_technician || '').trim();
+      const idNorm = normalizeToken(cId);
+      const nameNorm = normalizeToken(cName);
+      if (!idNorm && !nameNorm) continue;
+      if (
+        (primaryIdNorm && idNorm && primaryIdNorm === idNorm) ||
+        (primaryNameNorm && nameNorm && primaryNameNorm === nameNorm)
+      ) {
+        continue;
+      }
+      const dedupeKey = idNorm || nameNorm;
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+      const mins =
+        obj.minutes !== undefined && Number.isFinite(Number(obj.minutes)) && Number(obj.minutes) >= 0
+          ? Math.round(Number(obj.minutes))
+          : undefined;
+      const pct =
+        obj.sharePct !== undefined && Number.isFinite(Number(obj.sharePct)) && Number(obj.sharePct) >= 0
+          ? Math.min(100, Math.max(0, Number(obj.sharePct)))
+          : undefined;
+      coList.push({ id: cId, name: cName, minutes: mins, sharePct: pct });
+    }
+  }
+
+  if (coList.length === 0) {
+    return [{ id: cleanPrimaryId, name: cleanPrimaryName, minutes: safeTotal, isPrimary: true }];
+  }
+
+  const hasExplicitMinutes = coList.some((c) => typeof c.minutes === 'number' && c.minutes > 0);
+  if (hasExplicitMinutes) {
+    const rawCoSum = coList.reduce((acc, c) => acc + Math.max(0, c.minutes || 0), 0);
+    const scale = rawCoSum > safeTotal && rawCoSum > 0 ? safeTotal / rawCoSum : 1;
+    let allocatedCo = 0;
+    const coShares: ExecutorMinuteShare[] = coList.map((c) => {
+      const m = Math.round(Math.max(0, c.minutes || 0) * scale);
+      allocatedCo += m;
+      return { id: c.id, name: c.name, minutes: m, isPrimary: false };
+    });
+    return [
+      { id: cleanPrimaryId, name: cleanPrimaryName, minutes: Math.max(0, safeTotal - allocatedCo), isPrimary: true },
+      ...coShares,
+    ];
+  }
+
+  const hasExplicitPct = coList.some((c) => typeof c.sharePct === 'number' && c.sharePct > 0);
+  if (hasExplicitPct) {
+    const rawPctSum = coList.reduce((acc, c) => acc + Math.max(0, c.sharePct || 0), 0);
+    const pctScale = rawPctSum > 100 && rawPctSum > 0 ? 100 / rawPctSum : 1;
+    let allocatedCo = 0;
+    const coShares: ExecutorMinuteShare[] = coList.map((c) => {
+      const m = Math.round(safeTotal * ((Math.max(0, c.sharePct || 0) * pctScale) / 100));
+      allocatedCo += m;
+      return { id: c.id, name: c.name, minutes: m, isPrimary: false };
+    });
+    return [
+      { id: cleanPrimaryId, name: cleanPrimaryName, minutes: Math.max(0, safeTotal - allocatedCo), isPrimary: true },
+      ...coShares,
+    ];
+  }
+
+  const count = 1 + coList.length;
+  const baseShare = Math.floor(safeTotal / count);
+  const remainder = safeTotal - baseShare * count;
+  return [
+    { id: cleanPrimaryId, name: cleanPrimaryName, minutes: baseShare + remainder, isPrimary: true },
+    ...coList.map((c) => ({ id: c.id, name: c.name, minutes: baseShare, isPrimary: false })),
+  ];
+}
+
+function findMatchingMinuteShare(
+  shares: ExecutorMinuteShare[],
+  normId: string,
+  normName: string
+): number {
+  for (const share of shares) {
+    const sId = normalizeToken(share.id);
+    const sName = normalizeToken(share.name);
+    if ((normId && sId && sId === normId) || (normName && sName && sName === normName)) {
+      return share.minutes;
+    }
+    if ((normId && sName && sName === normId) || (normName && sId && sId === normName)) {
+      return share.minutes;
+    }
+  }
+  return 0;
+}
+
 /**
  * Computes shift workload capacity for a technician across active Corrective BTs and due Preventive tasks.
  */
@@ -181,8 +342,8 @@ export function computeTechnicianShiftWorkload({
   const rec = technician as Record<string, unknown>;
   const techId = String(rec.id_technician || rec.id || '').trim();
   const techName = String(rec.nom || rec.name || techId || 'Technicien').trim();
-  const normName = techName.toLowerCase();
-  const normId = techId.toLowerCase();
+  const normName = normalizeToken(techName);
+  const normId = normalizeToken(techId);
   const zone = String(rec.id_zone || rec.zone || 'Toutes zones').trim();
   const shift = (String(rec.shift_poste || rec.poste || 'MATIN')
     .trim()
@@ -201,20 +362,30 @@ export function computeTechnicianShiftWorkload({
     if (statut === 'CLOTURE' || statut === 'DEMANDE' || statut === 'DEMANDE_CREEE') continue;
     if (bt?.validation_status === 'PENDING_VALIDATION' || bt?.validation_status === 'APPROVED') continue;
 
-    const btTechName = String(bt?.intervenant || '').trim().toLowerCase();
-    const btTechId = String(bt?.technicien_matricule || '').trim().toLowerCase();
-    const matches =
-      (normName && btTechName === normName) ||
-      (normId && btTechId === normId);
-    if (!matches) continue;
+    // Phase 3 Dual Attribution: strictly credit executed_by (+ co_executors split), NEVER recorded_by
+    const primaryExecName = String(bt?.executed_by_name || bt?.intervenant || '').trim();
+    const primaryExecId = String(bt?.executed_by_id || bt?.technicien_matricule || '').trim();
+    if (!primaryExecName && !primaryExecId) continue;
+
+    const estMins = Math.max(
+      15,
+      Number(
+        bt?.duree_prevue_mins ??
+          bt?.temps_intervention_mins ??
+          (bt?.priorite === 'HAUTE' || bt?.priorite === 'URGENTE' ? 120 : 90)
+      ) || 90
+    );
+    const shares = computeExecutorMinuteShares(
+      estMins,
+      primaryExecId || primaryExecName,
+      primaryExecName || primaryExecId,
+      bt?.co_executors
+    );
+    const matchedMins = findMatchingMinuteShare(shares, normId, normName);
+    if (matchedMins <= 0) continue;
 
     activeBtCount += 1;
-    const estMins = Number(
-      bt?.duree_prevue_mins ??
-        bt?.temps_intervention_mins ??
-        (bt?.priorite === 'HAUTE' || bt?.priorite === 'URGENTE' ? 120 : 90)
-    );
-    assignedCorrectiveMinutes += Math.max(15, Number.isFinite(estMins) ? estMins : 90);
+    assignedCorrectiveMinutes += matchedMins;
   }
 
   let assignedPreventiveMinutes = 0;
@@ -377,3 +548,108 @@ export function evaluateTechniciansForIntervention({
   evaluations.sort((a, b) => b.score - a.score);
   return evaluations;
 }
+
+// ============================================================================
+// 4. HISTORICAL WORKED HOURS ATTRIBUTION (EXECUTED_BY + CO_EXECUTORS SPLIT)
+// ============================================================================
+
+export interface TechnicianHistoricalHoursSummary {
+  technicianId: string;
+  technicianName: string;
+  correctiveMinutes: number;
+  preventiveMinutes: number;
+  totalMinutes: number;
+  totalHours: number;
+  correctiveCount: number;
+  preventiveCount: number;
+}
+
+/**
+ * Computes executed man-hours per technician across closed corrective BTs and approved preventive executions.
+ * Strictly credits `executed_by_*` + split `co_executors` (fallback: legacy `intervenant` / `executorName`),
+ * and NEVER credits `recorded_by_*` when `entry_channel === 'COORDINATOR_PROXY'`.
+ */
+export function computeHistoricalTechnicianHours(params: {
+  technicians: ITechnician[];
+  correctiveInterventions: CorrectiveInterventionItem[];
+  preventiveExecutions: Array<{
+    validation_status?: string;
+    executed_by_id?: string;
+    executed_by_name?: string;
+    executorName?: string;
+    co_executors?: ReadonlyArray<CoExecutorShareInput | string>;
+    durationMinutes?: number;
+  }>;
+}): TechnicianHistoricalHoursSummary[] {
+  const summaries: TechnicianHistoricalHoursSummary[] = [];
+
+  for (const tech of params.technicians || []) {
+    if (!tech) continue;
+    const rec = tech as Record<string, unknown>;
+    const techId = String(rec.id_technician || rec.id || '').trim();
+    const techName = String(rec.nom || rec.name || techId || 'Technicien').trim();
+    const normId = normalizeToken(techId);
+    const normName = normalizeToken(techName);
+
+    let correctiveMinutes = 0;
+    let correctiveCount = 0;
+    for (const bt of params.correctiveInterventions || []) {
+      const statut = String(bt?.statut || '').trim().toUpperCase();
+      if (statut !== 'CLOTURE' && String(bt?.action_fermee || '').toUpperCase() !== 'OUI') continue;
+      const primaryId = String(bt?.executed_by_id || bt?.technicien_matricule || '').trim();
+      const primaryName = String(bt?.executed_by_name || bt?.intervenant || '').trim();
+      if (!primaryId && !primaryName) continue;
+      const totalMins = Math.max(0, Number(bt?.temps_intervention_mins || 0));
+      if (totalMins <= 0) continue;
+      const shares = computeExecutorMinuteShares(
+        totalMins,
+        primaryId || primaryName,
+        primaryName || primaryId,
+        bt?.co_executors
+      );
+      const mins = findMatchingMinuteShare(shares, normId, normName);
+      if (mins > 0) {
+        correctiveMinutes += mins;
+        correctiveCount += 1;
+      }
+    }
+
+    let preventiveMinutes = 0;
+    let preventiveCount = 0;
+    for (const exec of params.preventiveExecutions || []) {
+      const vStatus = String(exec?.validation_status || 'APPROVED').trim().toUpperCase();
+      if (vStatus !== 'APPROVED') continue;
+      const primaryId = String(exec?.executed_by_id || '').trim();
+      const primaryName = String(exec?.executed_by_name || exec?.executorName || '').trim();
+      if (!primaryId && !primaryName) continue;
+      const totalMins = Math.max(0, Number(exec?.durationMinutes || 0));
+      if (totalMins <= 0) continue;
+      const shares = computeExecutorMinuteShares(
+        totalMins,
+        primaryId || primaryName,
+        primaryName || primaryId,
+        exec?.co_executors
+      );
+      const mins = findMatchingMinuteShare(shares, normId, normName);
+      if (mins > 0) {
+        preventiveMinutes += mins;
+        preventiveCount += 1;
+      }
+    }
+
+    const totalMinutes = correctiveMinutes + preventiveMinutes;
+    summaries.push({
+      technicianId: techId || techName,
+      technicianName: techName,
+      correctiveMinutes,
+      preventiveMinutes,
+      totalMinutes,
+      totalHours: Number((totalMinutes / 60).toFixed(2)),
+      correctiveCount,
+      preventiveCount,
+    });
+  }
+
+  return summaries;
+}
+

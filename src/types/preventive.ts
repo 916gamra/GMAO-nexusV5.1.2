@@ -151,6 +151,17 @@ export interface PreventiveExecutionRecord {
   hasAnomaly?: boolean;
   followUpDiAnomalie?: string;
   followUpDiPriorite?: string;
+  /** Phase 3 — Dual Attribution & HSE Override Governance */
+  recorded_by_id?: string;
+  recorded_by_name?: string;
+  recorded_by_role?: string;
+  executed_by_id?: string;
+  executed_by_name?: string;
+  co_executors?: Array<{ id: string; name: string; minutes?: number; sharePct?: number }>;
+  entry_channel?: 'DIRECT_SELF' | 'COORDINATOR_PROXY' | 'MOBILE_FIELD' | 'IMPORT' | string;
+  hse_override?: boolean;
+  hse_override_reason?: string;
+  hse_warning_codes?: string[];
   createdAt?: string;
   [key: string]: unknown;
 }

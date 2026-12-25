@@ -23,9 +23,18 @@ import SequentialCodePicker from '../../components/common/SequentialCodePicker';
 import { filterActiveMachines } from '../../../utils/activeMachines';
 import { applyReplacementMovementToLedger } from '../../../core/domain';
 import { useGmaoStore } from '../../../store/useGmaoStore';
-import { resolveActiveActorContext } from '../../../store/slices/storeBootstrapSlice';
+import {
+  resolveActiveActorContext,
+  resolveActiveSessionRole,
+} from '../../../store/slices/storeBootstrapSlice';
 import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
 import { useModalDialogA11y } from '../../hooks/useModalDialogA11y';
+import {
+  resolveDualAttribution,
+  validateProxySortieLinkage,
+  UNLINKED_PROXY_SORTIE_REASONS,
+  UNLINKED_PROXY_SORTIE_REASON_LABELS,
+} from '../../../core/governance/dualAttributionService';
 
 export interface QuickMovementModalProps {
   isOpen: boolean;
@@ -100,6 +109,8 @@ export default function QuickMovementModal({
   const [technicien, setTechnicien] = useState(showTeamUi ? activeTechnicians[0]?.nom || '' : '');
   const [fournisseur, setFournisseur] = useState('');
   const [commentaire, setCommentaire] = useState('');
+  const [linkedWorkRef, setLinkedWorkRef] = useState('');
+  const [unlinkedReason, setUnlinkedReason] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const autoBonCode = useMemo(() => {
@@ -136,6 +147,8 @@ export default function QuickMovementModal({
       setAdjustMode(normFlow === 'Ajustement' ? 'DIRECT' : 'DELTA');
       setCommentaire('');
       setFournisseur('');
+      setLinkedWorkRef('');
+      setUnlinkedReason('');
       setValidationError(null);
       setCodeBon(autoBonCode);
 
@@ -209,6 +222,19 @@ export default function QuickMovementModal({
     (flowType !== 'Ajustement' || adjustMode === 'DELTA') &&
     isDeltaOut &&
     qteNum > currentStock;
+
+  const activeSessionActor = resolveActiveActorContext();
+  const hasActiveSession = Boolean(resolveActiveSessionRole());
+  const previewAttribution = resolveDualAttribution({
+    actor: activeSessionActor,
+    hasActiveSession,
+    requestedExecutorName: showTeamUi ? technicien : activeSessionActor.actorName,
+    technicians: activeTechnicians,
+  });
+  const isProxySortieMode =
+    flowType === 'Sortie Interne' &&
+    previewAttribution.allowed &&
+    previewAttribution.fields.entry_channel === 'COORDINATOR_PROXY';
 
   const handleSubmit = (e: any) => {
     e.preventDefault();
@@ -320,6 +346,39 @@ export default function QuickMovementModal({
       const effectiveActionId =
         flowType === 'Ajustement' ? 'INVENTAIRE' : actionId;
 
+      const deltaAttribution = resolveDualAttribution({
+        actor,
+        hasActiveSession,
+        requestedExecutorName: resolvedTechnician,
+        technicians: activeTechnicians,
+      });
+      if (!deltaAttribution.allowed) {
+        setValidationError(
+          deltaAttribution.reason || "Vous n'êtes pas autorisé à saisir au nom d'un autre technicien."
+        );
+        return;
+      }
+
+      const trimmedWorkRef = linkedWorkRef.trim();
+      const isPmRef = /^(PM|PRV)/i.test(trimmedWorkRef);
+      const linkageCheck =
+        flowType === 'Sortie Interne'
+          ? validateProxySortieLinkage({
+              entryChannel: deltaAttribution.fields.entry_channel,
+              btRef: !isPmRef ? trimmedWorkRef : '',
+              pmTaskId: isPmRef ? trimmedWorkRef : '',
+              unlinkedReason,
+            })
+          : { valid: true, linked: false, isUnlinkedProxy: false as const };
+
+      if (!linkageCheck.valid) {
+        setValidationError(
+          linkageCheck.errorMessage ||
+            'Veuillez indiquer un N° BT/Préventif ou sélectionner un motif justifié pour cette sortie par procuration.'
+        );
+        return;
+      }
+
       const mvtRecord = {
         id: crypto.randomUUID(),
         code_bon: actualCodeBon,
@@ -336,7 +395,17 @@ export default function QuickMovementModal({
         id_zone: flowType.includes('Entrée') || flowType === 'Ajustement' ? '' : idZone,
         id_machine_registered:
           flowType.includes('Entrée') || flowType === 'Ajustement' ? '' : idMachine,
-        technicien: resolvedTechnician || 'Technicien Intervenant',
+        technicien:
+          deltaAttribution.fields.executed_by_name || resolvedTechnician || 'Technicien Intervenant',
+        ...deltaAttribution.fields,
+        ...(trimmedWorkRef && !isPmRef ? { source_bt_id: trimmedWorkRef } : {}),
+        ...(trimmedWorkRef && isPmRef ? { source_preventive_task_id: trimmedWorkRef } : {}),
+        ...(linkageCheck.isUnlinkedProxy && linkageCheck.normalizedReason
+          ? {
+              is_unlinked_proxy: true,
+              unlinked_reason: linkageCheck.normalizedReason,
+            }
+          : {}),
         fournisseur: flowType === 'Entrée Externe' ? fournisseur.trim() : '',
         emplacement_reception: article.emplacement || '',
         commentaire:
@@ -348,6 +417,32 @@ export default function QuickMovementModal({
 
       if (onAddMouvement) {
         onAddMouvement(mvtRecord);
+      }
+
+      if (linkageCheck.isUnlinkedProxy && linkageCheck.normalizedReason) {
+        const store = useGmaoStore.getState();
+        store.appendAuditEvent?.({
+          actorId: deltaAttribution.fields.recorded_by_id || actor.actorId,
+          actorName: deltaAttribution.fields.recorded_by_name || actor.actorName,
+          actorRole: deltaAttribution.fields.recorded_by_role || actor.actorRole,
+          actionType: 'PROXY_UNLINKED_SORTIE',
+          entityType: 'SORTIE_DEMAND',
+          entityId: actualCodeBon,
+          before: null,
+          after: {
+            code_bon: actualCodeBon,
+            ref: articleRef,
+            quantite: qteNum,
+            unlinked_reason: linkageCheck.normalizedReason,
+            is_unlinked_proxy: true,
+            recorded_by_name: deltaAttribution.fields.recorded_by_name,
+            executed_by_name: deltaAttribution.fields.executed_by_name,
+            entry_channel: deltaAttribution.fields.entry_channel,
+          },
+          meta: {
+            summary: `Sortie rapide PDR par procuration sans BT/PM (${linkageCheck.normalizedReason}) — Saisi par ${deltaAttribution.fields.recorded_by_name} • Exécuté par ${deltaAttribution.fields.executed_by_name}`,
+          },
+        });
       }
 
       // N4: Auto-update Machine BOM Ledger (reset hours, installation date, status) on Sortie Interne
@@ -811,6 +906,56 @@ export default function QuickMovementModal({
                     label: `${m.id_machine_registered} - ${m.designation}`,
                   }))}
                 />
+              </div>
+            </div>
+          )}
+
+          {isProxySortieMode && (
+            <div
+              data-testid="quick-movement-proxy-linkage-panel"
+              className="p-3 rounded-2xl bg-sky-50/80 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800/70 space-y-2.5"
+            >
+              <div className="text-[11px] font-bold text-sky-900 dark:text-sky-200">
+                Traçabilité Sortie par Procuration (Saisi par {activeSessionActor.actorName} • Exécuté par {technicien})
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="text-[10.5px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                    N° BT ou Tâche Préventive (recommandé)
+                  </label>
+                  <input
+                    type="text"
+                    data-testid="quick-movement-work-ref"
+                    placeholder="Ex: BT-2026-041 ou PM-012"
+                    value={linkedWorkRef}
+                    onChange={(e) => {
+                      setLinkedWorkRef(e.target.value);
+                      setValidationError(null);
+                    }}
+                    className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10.5px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                    Ou Motif si sans BT / PM
+                  </label>
+                  <select
+                    data-testid="quick-movement-unlinked-reason"
+                    value={unlinkedReason}
+                    onChange={(e) => {
+                      setUnlinkedReason(e.target.value);
+                      setValidationError(null);
+                    }}
+                    className="w-full h-9 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-200"
+                  >
+                    <option value="">— Sélectionner un motif —</option>
+                    {UNLINKED_PROXY_SORTIE_REASONS.map((code) => (
+                      <option key={code} value={code}>
+                        {UNLINKED_PROXY_SORTIE_REASON_LABELS[code]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
             </div>
           )}

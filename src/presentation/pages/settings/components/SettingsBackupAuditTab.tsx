@@ -464,41 +464,85 @@ export default function SettingsBackupAuditTab({
                     </td>
                   </tr>
                 ) : (
-                  combinedAuditEvents.slice(0, 100).map((log, idx: number) => (
-                    <tr
-                      key={`${log.id || log.ts || 'audit'}-${idx}`}
-                      className="hover:bg-slate-50/80 transition-colors"
-                    >
-                      <td className="px-3.5 py-2.5 whitespace-nowrap font-mono text-[10px] text-slate-500">
-                        {log.ts ? new Date(log.ts).toLocaleString('fr-FR') : '—'}
-                      </td>
-                      <td className="px-3.5 py-2.5 whitespace-nowrap">
-                        <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-sky-900 border border-slate-200 text-[10px] font-bold font-mono">
-                          {log.actionType}
-                        </span>
-                      </td>
-                      <td className="px-3.5 py-2.5 whitespace-nowrap">
-                        <div className="font-bold text-slate-800">{log.entityType}</div>
-                        <div className="font-mono text-[10px] text-slate-400">{log.entityId}</div>
-                      </td>
-                      <td className="px-3.5 py-2.5 whitespace-nowrap">
-                        <div className="font-bold text-slate-700">{log.actorName}</div>
-                        <div className="font-mono text-[10px] text-slate-400">{log.actorRole}</div>
-                      </td>
-                      <td className="px-3.5 py-2.5 text-[11px] text-slate-600 max-w-md">
-                        {typeof log.meta?.summary === 'string' && log.meta.summary ? (
-                          <div className="font-medium text-slate-800 mb-0.5">{log.meta.summary}</div>
-                        ) : null}
-                        <div
-                          className="font-mono text-[10px] text-slate-500 truncate"
-                          title={`${JSON.stringify(log.before)} -> ${JSON.stringify(log.after)}`}
-                        >
-                          {log.before ? JSON.stringify(log.before) : '∅'} ➔{' '}
-                          {log.after ? JSON.stringify(log.after) : '∅'}
-                        </div>
-                      </td>
-                    </tr>
-                  ))
+                  combinedAuditEvents.slice(0, 100).map((log, idx: number) => {
+                    const actionKey = String(log.actionType || '').trim().toUpperCase();
+                    const actionBadgeTone =
+                      actionKey === 'HSE_HABILITATION_OVERRIDE'
+                        ? 'bg-amber-50 text-amber-900 border-amber-300'
+                        : actionKey === 'PROXY_UNLINKED_SORTIE'
+                        ? 'bg-rose-50 text-rose-900 border-rose-300'
+                        : actionKey === 'COORDINATOR_DIRECT_EXECUTION'
+                        ? 'bg-sky-50 text-sky-900 border-sky-300'
+                        : 'bg-slate-100 text-sky-900 border-slate-200';
+                    const afterObj =
+                      log.after && typeof log.after === 'object'
+                        ? (log.after as Record<string, unknown>)
+                        : null;
+                    const recordedByName =
+                      typeof afterObj?.recorded_by_name === 'string' && afterObj.recorded_by_name.trim()
+                        ? afterObj.recorded_by_name.trim()
+                        : '';
+                    const executedByName =
+                      typeof afterObj?.executed_by_name === 'string' && afterObj.executed_by_name.trim()
+                        ? afterObj.executed_by_name.trim()
+                        : '';
+                    const entryChannel =
+                      typeof afterObj?.entry_channel === 'string' && afterObj.entry_channel.trim()
+                        ? afterObj.entry_channel.trim()
+                        : '';
+
+                    return (
+                      <tr
+                        key={`${log.id || log.ts || 'audit'}-${idx}`}
+                        className="hover:bg-slate-50/80 transition-colors"
+                      >
+                        <td className="px-3.5 py-2.5 whitespace-nowrap font-mono text-[10px] text-slate-500">
+                          {log.ts ? new Date(log.ts).toLocaleString('fr-FR') : '—'}
+                        </td>
+                        <td className="px-3.5 py-2.5 whitespace-nowrap">
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full border text-[10px] font-bold font-mono ${actionBadgeTone}`}
+                          >
+                            {log.actionType}
+                          </span>
+                        </td>
+                        <td className="px-3.5 py-2.5 whitespace-nowrap">
+                          <div className="font-bold text-slate-800">{log.entityType}</div>
+                          <div className="font-mono text-[10px] text-slate-400">{log.entityId}</div>
+                        </td>
+                        <td className="px-3.5 py-2.5 whitespace-nowrap">
+                          <div className="font-bold text-slate-700">{log.actorName}</div>
+                          <div className="font-mono text-[10px] text-slate-400">{log.actorRole}</div>
+                        </td>
+                        <td className="px-3.5 py-2.5 text-[11px] text-slate-600 max-w-md">
+                          {typeof log.meta?.summary === 'string' && log.meta.summary ? (
+                            <div className="font-medium text-slate-800 mb-0.5">{log.meta.summary}</div>
+                          ) : null}
+                          {(recordedByName || executedByName) && (
+                            <div
+                              data-testid="audit-dual-attribution-line"
+                              className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-semibold text-slate-700 mb-0.5"
+                            >
+                              {recordedByName && <span>Saisi par : {recordedByName}</span>}
+                              {executedByName && <span>• Exécuté par : {executedByName}</span>}
+                              {entryChannel && (
+                                <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[9.5px] text-slate-600">
+                                  {entryChannel}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                          <div
+                            className="font-mono text-[10px] text-slate-500 truncate"
+                            title={`${JSON.stringify(log.before)} -> ${JSON.stringify(log.after)}`}
+                          >
+                            {log.before ? JSON.stringify(log.before) : '∅'} ➔{' '}
+                            {log.after ? JSON.stringify(log.after) : '∅'}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>

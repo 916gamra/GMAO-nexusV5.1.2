@@ -42,6 +42,8 @@ export type AuditActionType =
   | 'BACKUP_RESTORED'
   | 'WORKSPACE_PROFILE_UPDATED'
   | 'COORDINATOR_DIRECT_EXECUTION'
+  | 'HSE_HABILITATION_OVERRIDE'
+  | 'PROXY_UNLINKED_SORTIE'
   | string;
 
 /** Immutable snapshot stored on audit ledger entries (object map or null when entity did not exist). */

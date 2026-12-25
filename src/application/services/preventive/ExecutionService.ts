@@ -247,6 +247,22 @@ export class ExecutionService {
             validated_at: String(validationData?.validated_at || nowIso),
             stock_deducted: !skipStockDeduction && sparesUsed.length > 0,
           }),
+      ...(validationData?.recorded_by_id ? { recorded_by_id: String(validationData.recorded_by_id) } : {}),
+      ...(validationData?.recorded_by_name ? { recorded_by_name: String(validationData.recorded_by_name) } : {}),
+      ...(validationData?.recorded_by_role ? { recorded_by_role: String(validationData.recorded_by_role) } : {}),
+      ...(validationData?.executed_by_id ? { executed_by_id: String(validationData.executed_by_id) } : {}),
+      ...(validationData?.executed_by_name ? { executed_by_name: String(validationData.executed_by_name) } : {}),
+      ...(Array.isArray(validationData?.co_executors) && validationData.co_executors.length > 0
+        ? { co_executors: validationData.co_executors }
+        : {}),
+      ...(validationData?.entry_channel ? { entry_channel: String(validationData.entry_channel) } : {}),
+      ...(validationData?.hse_override === true ? { hse_override: true } : {}),
+      ...(validationData?.hse_override_reason
+        ? { hse_override_reason: String(validationData.hse_override_reason).trim() }
+        : {}),
+      ...(Array.isArray(validationData?.hse_warning_codes) && validationData.hse_warning_codes.length > 0
+        ? { hse_warning_codes: validationData.hse_warning_codes }
+        : {}),
       createdAt: nowIso,
     };
 

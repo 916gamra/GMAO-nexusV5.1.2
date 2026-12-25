@@ -21,6 +21,7 @@ import {
   PanelLeftOpen,
   SlidersHorizontal,
   Smartphone,
+  Zap,
 } from 'lucide-react';
 import PWAInstallButton from '../common/PWAInstallButton';
 import LanguageSwitcher from '../common/LanguageSwitcher';
@@ -37,6 +38,7 @@ import {
   isTabVisibleInWorkspace,
 } from '../../../core/workspace/workspaceProfile';
 import { launchSoloFieldLedgerFromNexus } from '../../../core/workspace/soloFieldLedgerBridge';
+import { canAccessShiftRapidEntry } from '../../../application/services/shiftRapidEntryService';
 import { useGmaoStore } from '../../../store/useGmaoStore';
 import {
   canViewMakerCheckerValidation,
@@ -94,6 +96,7 @@ export default function Header({
   onDirectSave,
   currentUser,
   onOpenShortcuts,
+  onOpenShiftRapidEntry,
   onLogout,
   showToast,
   desktopSidebarCollapsed = false,
@@ -743,38 +746,69 @@ export default function Header({
 
         {/* Right: Actions & Tools (Smartly decongested per Workspace Mode, Role & Tabs Mode) */}
         <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-          {workspaceProfile.preset === 'CENTRAL_COORDINATOR' && (
-            <button
-              type="button"
-              data-testid="header-central-coordinator-badge"
-              onClick={() => {
-                if (!canAccessSettings) return;
-                storageService.setItem(STORAGE_KEYS.SETTINGS_TARGET_TAB, 'admin');
-                setCurrentTab('settings');
-              }}
-              className={`h-8 hidden sm:inline-flex items-center gap-1.5 px-2 sm:px-2.5 rounded-full text-[11px] font-extrabold border transition shrink-0 ${
-                canAccessSettings
-                  ? 'bg-sky-50 hover:bg-sky-100 border-sky-300/90 text-sky-800 dark:bg-sky-950/60 dark:hover:bg-sky-900/60 dark:border-sky-700/80 dark:text-sky-200 cursor-pointer'
-                  : 'bg-sky-50/80 border-sky-200 text-sky-800 dark:bg-sky-950/50 dark:border-sky-800 dark:text-sky-200 cursor-default'
-              }`}
-              title={
-                canAccessSettings
-                  ? 'Mode Coordinateur Central actif (COORDINATOR_DIRECT) — Cliquer pour configurer dans Paramètres > Sécurité & Comptes'
-                  : 'Mode Coordinateur Central actif (Exécution directe contrôlée)'
-              }
-              aria-label="Mode Coordinateur Central actif"
-            >
-              <span className="w-2 h-2 rounded-full bg-sky-500 shrink-0" aria-hidden="true" />
-              {isInlineTabsActive ? (
-                <>
-                  <span className="tracking-tight 2xl:hidden">COORD</span>
-                  <span className="tracking-tight hidden 2xl:inline">COORDINATEUR</span>
-                </>
-              ) : (
-                <span className="tracking-tight">COORDINATEUR</span>
-              )}
-            </button>
-          )}
+          {workspaceProfile.preset === 'CENTRAL_COORDINATOR' && (() => {
+            const coordUserName = String(
+              currentUser?.name || currentUser?.username || ''
+            ).trim();
+            const coordRoleTag = String(currentUser?.role || '').trim().toUpperCase();
+            const coordContextSuffix = coordUserName
+              ? ` • ${coordUserName}${coordRoleTag ? ` (${coordRoleTag})` : ''}`
+              : '';
+            return (
+              <button
+                type="button"
+                data-testid="header-central-coordinator-badge"
+                onClick={() => {
+                  if (!canAccessSettings) return;
+                  storageService.setItem(STORAGE_KEYS.SETTINGS_TARGET_TAB, 'admin');
+                  setCurrentTab('settings');
+                }}
+                className={`h-8 hidden sm:inline-flex items-center gap-1.5 px-2 sm:px-2.5 rounded-full text-[11px] font-extrabold border transition shrink-0 max-w-[240px] ${
+                  canAccessSettings
+                    ? 'bg-sky-50 hover:bg-sky-100 border-sky-300/90 text-sky-800 dark:bg-sky-950/60 dark:hover:bg-sky-900/60 dark:border-sky-700/80 dark:text-sky-200 cursor-pointer'
+                    : 'bg-sky-50/80 border-sky-200 text-sky-800 dark:bg-sky-950/50 dark:border-sky-800 dark:text-sky-200 cursor-default'
+                }`}
+                title={
+                  canAccessSettings
+                    ? `Mode Coordinateur Central actif (COORDINATOR_DIRECT)${coordContextSuffix} — Cliquer pour configurer dans Paramètres > Sécurité & Comptes`
+                    : `Mode Coordinateur Central actif (Exécution directe contrôlée)${coordContextSuffix}`
+                }
+                aria-label={`Mode Coordinateur Central actif${coordContextSuffix}`}
+              >
+                <span className="w-2 h-2 rounded-full bg-sky-500 shrink-0" aria-hidden="true" />
+                {isInlineTabsActive ? (
+                  <>
+                    <span className="tracking-tight 2xl:hidden">COORD</span>
+                    <span className="tracking-tight hidden 2xl:inline">COORDINATEUR</span>
+                  </>
+                ) : (
+                  <span className="tracking-tight">COORDINATEUR</span>
+                )}
+                {coordUserName && (
+                  <span
+                    data-testid="header-central-coordinator-actor"
+                    className="hidden xl:inline font-semibold text-sky-700/90 dark:text-sky-300/90 truncate max-w-[115px]"
+                  >
+                    • {coordUserName}
+                  </span>
+                )}
+              </button>
+            );
+          })()}
+          {canAccessShiftRapidEntry(currentUser?.role, workspaceProfile) &&
+            typeof onOpenShiftRapidEntry === 'function' && (
+              <button
+                type="button"
+                data-testid="header-shift-rapid-entry-btn"
+                onClick={onOpenShiftRapidEntry}
+                className="h-8 inline-flex items-center gap-1.5 px-2.5 sm:px-3 rounded-full text-[11px] font-extrabold bg-accent-main hover:bg-accent-hover text-white shadow-xs transition active:scale-[0.98] shrink-0 cursor-pointer"
+                title="Saisie Rapide Fin de Poste — BT, Préventif & Sortie PDR (Alt+Shift+S)"
+                aria-label="Ouvrir la Saisie Rapide Fin de Poste"
+              >
+                <Zap className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="tracking-tight whitespace-nowrap">Saisie Poste</span>
+              </button>
+            )}
           {workspaceProfile.preset === 'SOLO_EXPERT' && (
             <>
               <button

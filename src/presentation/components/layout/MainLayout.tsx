@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
+import { useEffect, useState, useCallback, useRef, useMemo, lazy, Suspense } from 'react';
 import { FileSpreadsheet, UploadCloud } from 'lucide-react';
 import Sidebar from './Sidebar';
 import Header from './Header';
@@ -14,8 +14,12 @@ import KeyboardShortcutsModal from '../common/KeyboardShortcutsModal';
 import { keyboardShortcuts } from '../../../services/KeyboardShortcutsService';
 import { useAuth } from '../../../context/AuthContext';
 import { AuthorizationService } from '../../../core/security/AuthorizationService';
+import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
+import { canAccessShiftRapidEntry } from '../../../application/services/shiftRapidEntryService';
 import { storageService } from '../../../utils/storageService';
 import { STORAGE_KEYS } from '../../../infrastructure/persistence/storageKeys';
+
+const ShiftRapidEntryModal = lazy(() => import('../coordinator/ShiftRapidEntryModal'));
 
 export default function MainLayout({
   children,
@@ -46,9 +50,18 @@ export default function MainLayout({
   operationProgress,
 }) {
   const { user, logout } = useAuth();
+  const workspaceProfile = useWorkspaceProfile();
+  const canUseShiftRapidEntry = canAccessShiftRapidEntry(user?.role, workspaceProfile);
   const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
+  const [shiftRapidEntryOpen, setShiftRapidEntryOpen] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
   const dragCounter = useRef(0);
+
+  useEffect(() => {
+    if (!canUseShiftRapidEntry && shiftRapidEntryOpen) {
+      setShiftRapidEntryOpen(false);
+    }
+  }, [canUseShiftRapidEntry, shiftRapidEntryOpen]);
 
   // Appearance & Layout States
   const [sidebarStyle, setSidebarStyle] = useState(() => {
@@ -334,6 +347,19 @@ export default function MainLayout({
         callback: () => setShortcutsModalOpen((prev) => !prev),
       }),
       keyboardShortcuts.registerShortcut({
+        id: 'action-shift-rapid-entry',
+        key: 's',
+        label: 'Alt+Shift+S',
+        description: 'Ouvrir la Saisie Rapide Fin de Poste (Coordinateur Central)',
+        category: 'actions',
+        alt: true,
+        shift: true,
+        callback: () => {
+          if (!canUseShiftRapidEntry) return;
+          setShiftRapidEntryOpen(true);
+        },
+      }),
+      keyboardShortcuts.registerShortcut({
         id: 'system-escape',
         key: 'Escape',
         label: 'Échap',
@@ -342,6 +368,7 @@ export default function MainLayout({
         allowInInputs: true,
         callback: () => {
           setShortcutsModalOpen(false);
+          setShiftRapidEntryOpen(false);
           setMobileMenuOpen(false);
         },
       }),
@@ -350,7 +377,7 @@ export default function MainLayout({
     return () => {
       unregisters.forEach((unreg) => unreg());
     };
-  }, [navigateIfAllowed, canDirectSave, onDirectSave, setMobileMenuOpen]);
+  }, [navigateIfAllowed, canDirectSave, canUseShiftRapidEntry, onDirectSave, setMobileMenuOpen]);
 
   const mainContentSpacingClass = useMemo(() => {
     const bottomPad = tabsCapsuleMode === 'floating_bottom' ? 'pb-24 lg:pb-24' : 'pb-24 lg:pb-6';
@@ -467,6 +494,9 @@ export default function MainLayout({
         onDirectSave={onDirectSave}
         currentUser={user}
         onOpenShortcuts={() => setShortcutsModalOpen(true)}
+        onOpenShiftRapidEntry={
+          canUseShiftRapidEntry ? () => setShiftRapidEntryOpen(true) : undefined
+        }
         onLogout={handleLogout}
         showToast={showToast}
         desktopSidebarCollapsed={desktopSidebarCollapsed}
@@ -544,6 +574,17 @@ export default function MainLayout({
         isOpen={shortcutsModalOpen}
         onClose={() => setShortcutsModalOpen(false)}
       />
+
+      {/* Phase 4: End-of-Shift Rapid Proxy Entry Modal (CENTRAL_COORDINATOR + ADMIN / RESPONSABLE_MAINTENANCE only) */}
+      {canUseShiftRapidEntry && shiftRapidEntryOpen && (
+        <Suspense fallback={null}>
+          <ShiftRapidEntryModal
+            isOpen={shiftRapidEntryOpen}
+            onClose={() => setShiftRapidEntryOpen(false)}
+            showToast={showToast}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

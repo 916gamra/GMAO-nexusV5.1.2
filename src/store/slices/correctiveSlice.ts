@@ -43,6 +43,11 @@ import {
 import { storageService } from '../../utils/storageService';
 import { STORAGE_KEYS } from '../../infrastructure/persistence/storageKeys';
 import { loadBaselineCorrectiveData } from '../../utils/baselineCorrective';
+import {
+  canApplyHseOverride,
+  evaluateHseComplianceForExecutor,
+  resolveDualAttribution,
+} from '../../core/governance/dualAttributionService';
 import { safeId } from '../../utils/safeId';
 import type {
   CorrectiveIntervenantEntry,
@@ -774,9 +779,40 @@ export function createCorrectiveSlice(set: StoreSet, get: StoreGet): CorrectiveS
       const timeNow = nowIso.slice(11, 16);
       const requiresLoto = Boolean(data?.requires_loto);
       const actor = resolveActiveActorContext();
+      const hasActiveSession = Boolean(resolveActiveSessionRole());
       const sessionRole = normalizeSessionRole((data as any)?.actorRole);
+      const hasExplicitExecutor = Boolean(
+        String(data?.executed_by_id || data?.executed_by_name || data?.intervenant || '').trim()
+      );
+      let diDualFields: Record<string, unknown> = {
+        recorded_by_id: actor.actorId,
+        recorded_by_name: actor.actorName,
+        recorded_by_role: sessionRole || actor.actorRole,
+        entry_channel: 'DIRECT_SELF',
+      };
+      if (hasExplicitExecutor) {
+        const attr = resolveDualAttribution({
+          actor: {
+            id: (data as any)?.actorId || actor.actorId,
+            name: (data as any)?.actorName || actor.actorName,
+            role: sessionRole || actor.actorRole,
+          },
+          hasActiveSession,
+          requestedExecutorId: data?.executed_by_id || data?.technicien_matricule,
+          requestedExecutorName: data?.executed_by_name || data?.intervenant,
+          requestedChannel: data?.entry_channel,
+          coExecutors: data?.co_executors,
+          technicians: get().technicians || [],
+        });
+        if (!attr.allowed) {
+          Logger.warn(`[CorrectiveSlice] Proxy attribution blocked handleAddDemandeIntervention: ${attr.reason}`);
+          return null as any;
+        }
+        diDualFields = attr.fields as Record<string, unknown>;
+      }
       const created: CorrectiveInterventionItem = {
         ...data,
+        ...diDualFields,
         id: String(data?.id || safeId('DI')).trim(),
         code_machine: codeMachine,
         type_panne: normalizeTypePanne(data?.type_panne),
@@ -963,6 +999,62 @@ export function createCorrectiveSlice(set: StoreSet, get: StoreGet): CorrectiveS
 
       const nowIso = new Date().toISOString();
       const actor = resolveActiveActorContext();
+      const hasActiveSession = Boolean(resolveActiveSessionRole());
+      const effectiveRole = normalizeSessionRole(submissionData?.actorRole) || actor.actorRole;
+
+      const attribution = resolveDualAttribution({
+        actor: {
+          id: submissionData?.actorId || actor.actorId,
+          name: submissionData?.actorName || actor.actorName,
+          role: effectiveRole,
+        },
+        hasActiveSession,
+        requestedExecutorId:
+          submissionData.executed_by_id ??
+          submissionData.technicien_matricule ??
+          existing.executed_by_id ??
+          existing.technicien_matricule,
+        requestedExecutorName:
+          submissionData.executed_by_name ??
+          submissionData.intervenant ??
+          existing.executed_by_name ??
+          existing.intervenant,
+        requestedChannel: submissionData.entry_channel ?? existing.entry_channel,
+        coExecutors: submissionData.co_executors ?? existing.co_executors,
+        technicians: get().technicians || [],
+      });
+      if (!attribution.allowed) {
+        Logger.warn(
+          `[CorrectiveSlice] Proxy attribution blocked handleSubmitInterventionForValidation: ${attribution.reason}`
+        );
+        return null;
+      }
+
+      const hseEval = evaluateHseComplianceForExecutor({
+        technician: attribution.resolvedTechnician || null,
+        technicianId: attribution.fields.executed_by_id,
+        technicianName: attribution.fields.executed_by_name,
+        registryHabilitations: get().technicianHabilitations || [],
+        interventionOrTask: {
+          type_panne: submissionData.type_panne ?? existing.type_panne,
+          anomalie: submissionData.anomalie ?? existing.anomalie,
+          travail_a_faire: submissionData.travail_a_faire ?? existing.travail_a_faire,
+          requires_loto: Boolean(submissionData.requires_loto ?? existing.requires_loto),
+          required_habilitations:
+            submissionData.required_habilitations ?? (existing as any).required_habilitations,
+        },
+      });
+      const hseWarningCodes = [...hseEval.expiredCodes, ...hseEval.missingCodes];
+      const wantsHseOverride = submissionData?.hse_override === true;
+      const hseOverrideAllowed = wantsHseOverride && canApplyHseOverride(effectiveRole);
+      if (wantsHseOverride && !hseOverrideAllowed) {
+        Logger.warn('[CorrectiveSlice] Blocked unauthorized HSE override on BT submission');
+        return null;
+      }
+      const hseOverrideReason = hseOverrideAllowed
+        ? String(submissionData?.hse_override_reason || 'Dérogation HSE saisie par coordinateur').trim()
+        : undefined;
+
       const prevStatus = String(existing.validation_status || '').trim().toUpperCase();
       const prevNote = String(existing.validation_note || '').trim();
       const isResubmission = prevStatus === 'NEEDS_CLARIFICATION' || prevStatus === 'REJECTED';
@@ -988,6 +1080,12 @@ export function createCorrectiveSlice(set: StoreSet, get: StoreGet): CorrectiveS
       const updated: CorrectiveInterventionItem = {
         ...existing,
         ...submissionData,
+        ...attribution.fields,
+        ...(attribution.fields.executed_by_name ? { intervenant: attribution.fields.executed_by_name } : {}),
+        ...(hseWarningCodes.length > 0 ? { hse_warning_codes: hseWarningCodes } : {}),
+        ...(hseOverrideAllowed
+          ? { hse_override: true, hse_override_reason: hseOverrideReason }
+          : {}),
         ...(nature ? { intervention_nature: nature } : {}),
         pieces_proposees: normalizedProposed,
         pieces_claimed: normalizedProposed,
@@ -1005,9 +1103,15 @@ export function createCorrectiveSlice(set: StoreSet, get: StoreGet): CorrectiveS
               resubmitted_count: Number(existing.resubmitted_count || 0) + 1,
             }
           : {}),
-        submitted_by_id: String(submissionData.submitted_by_id || existing.submitted_by_id || actor.actorId).trim(),
+        submitted_by_id: String(
+          hasActiveSession
+            ? attribution.fields.recorded_by_id || actor.actorId
+            : submissionData.submitted_by_id || existing.submitted_by_id || actor.actorId
+        ).trim(),
         submitted_by_name: String(
-          submissionData.submitted_by_name || existing.submitted_by_name || existing.intervenant || actor.actorName
+          hasActiveSession
+            ? attribution.fields.recorded_by_name || actor.actorName
+            : submissionData.submitted_by_name || existing.submitted_by_name || existing.intervenant || actor.actorName
         ).trim(),
         submitted_at: String(submissionData.submitted_at || nowIso),
         date_fin_proposee: dFin,
@@ -1021,6 +1125,30 @@ export function createCorrectiveSlice(set: StoreSet, get: StoreGet): CorrectiveS
       get().setCorrectiveInterventions((prev) =>
         (prev || []).map((i) => (matchesIntervention(i, id) ? updated : i))
       );
+
+      if (hseOverrideAllowed && !hseEval.compliant) {
+        get().appendAuditEvent?.({
+          actorId: attribution.fields.recorded_by_id || actor.actorId,
+          actorName: attribution.fields.recorded_by_name || actor.actorName,
+          actorRole: effectiveRole,
+          actionType: 'HSE_HABILITATION_OVERRIDE',
+          entityType: 'CORRECTIVE_BT',
+          entityId: String(updated.id || id),
+          before: { compliant: false, requiredCodes: hseEval.requiredCodes },
+          after: {
+            hse_override: true,
+            hse_override_reason: hseOverrideReason,
+            expiredCodes: hseEval.expiredCodes,
+            missingCodes: hseEval.missingCodes,
+            recorded_by_name: attribution.fields.recorded_by_name,
+            executed_by_name: attribution.fields.executed_by_name,
+            entry_channel: attribution.fields.entry_channel,
+          },
+          meta: {
+            summary: `Dérogation HSE BT (${hseWarningCodes.join(', ')}) — Saisi par ${attribution.fields.recorded_by_name} • Exécuté par ${attribution.fields.executed_by_name}`,
+          },
+        });
+      }
 
       if (String(get().activeLiveInterventionId ?? '') === String(existing.id ?? id)) {
         get().setActiveLiveInterventionId(null);
@@ -1214,12 +1342,19 @@ export function createCorrectiveSlice(set: StoreSet, get: StoreGet): CorrectiveS
             code_bon: bonRef,
             num_bon_saisi_par_tech: existing.num_bon_saisi_par_tech,
             source_bt_id: String(existing.id || id),
+            ...(existing.recorded_by_id ? { recorded_by_id: existing.recorded_by_id } : {}),
+            ...(existing.recorded_by_name ? { recorded_by_name: existing.recorded_by_name } : {}),
+            ...(existing.recorded_by_role ? { recorded_by_role: existing.recorded_by_role } : {}),
+            ...(existing.executed_by_id ? { executed_by_id: existing.executed_by_id } : {}),
+            ...(existing.executed_by_name ? { executed_by_name: existing.executed_by_name } : {}),
+            ...(existing.entry_channel ? { entry_channel: existing.entry_channel } : {}),
             type: 'Sortie Interne',
             ref: piece.ref,
             designation: piece.designation || piece.ref,
             quantite: piece.quantite,
             date: existing.date_fin_proposee || nowIso.slice(0, 10),
-            technicien: existing.submitted_by_name || existing.intervenant || validatorName,
+            technicien:
+              existing.executed_by_name || existing.submitted_by_name || existing.intervenant || validatorName,
             id_machine_registered: existing.code_machine || existing.id_machine_registered,
             id_zone: existing.zone || existing.id_zone,
             action_id: 'CORRECTIVE',
@@ -1496,6 +1631,61 @@ export function createCorrectiveSlice(set: StoreSet, get: StoreGet): CorrectiveS
 
       const nowIso = new Date().toISOString();
       const actor = resolveActiveActorContext();
+      const hasActiveSession = Boolean(resolveActiveSessionRole());
+      const closureAttribution = resolveDualAttribution({
+        actor: {
+          id: clotureData?.actorId || actor.actorId,
+          name: clotureData?.actorName || actor.actorName,
+          role: effectiveRole || actor.actorRole,
+        },
+        hasActiveSession,
+        requestedExecutorId:
+          clotureData?.executed_by_id ??
+          clotureData?.technicien_matricule ??
+          existing.executed_by_id ??
+          existing.technicien_matricule,
+        requestedExecutorName:
+          clotureData?.executed_by_name ??
+          clotureData?.intervenant ??
+          existing.executed_by_name ??
+          existing.intervenant,
+        requestedChannel: clotureData?.entry_channel ?? existing.entry_channel,
+        coExecutors: clotureData?.co_executors ?? existing.co_executors,
+        technicians: get().technicians || [],
+      });
+      if (!closureAttribution.allowed) {
+        Logger.warn(
+          `[CorrectiveSlice] Proxy attribution blocked handleClotureIntervention: ${closureAttribution.reason}`
+        );
+        return null;
+      }
+
+      const closureHseEval = evaluateHseComplianceForExecutor({
+        technician: closureAttribution.resolvedTechnician || null,
+        technicianId: closureAttribution.fields.executed_by_id,
+        technicianName: closureAttribution.fields.executed_by_name,
+        registryHabilitations: get().technicianHabilitations || [],
+        interventionOrTask: {
+          type_panne: clotureData?.type_panne ?? existing.type_panne,
+          anomalie: clotureData?.anomalie ?? existing.anomalie,
+          travail_a_faire: clotureData?.travail_a_faire ?? existing.travail_a_faire,
+          requires_loto: Boolean(clotureData?.requires_loto ?? existing.requires_loto),
+          required_habilitations:
+            clotureData?.required_habilitations ?? (existing as any).required_habilitations,
+        },
+      });
+      const closureHseWarningCodes = [...closureHseEval.expiredCodes, ...closureHseEval.missingCodes];
+      const wantsClosureHseOverride = clotureData?.hse_override === true;
+      const closureHseOverrideAllowed =
+        wantsClosureHseOverride && canApplyHseOverride(effectiveRole || actor.actorRole);
+      if (wantsClosureHseOverride && !closureHseOverrideAllowed) {
+        Logger.warn('[CorrectiveSlice] Blocked unauthorized HSE override on BT closure');
+        return null;
+      }
+      const closureHseOverrideReason = closureHseOverrideAllowed
+        ? String(clotureData?.hse_override_reason || 'Dérogation HSE saisie par coordinateur').trim()
+        : undefined;
+
       let pieces = normalizePdrItems(
         clotureData?.pieces_utilisees ??
           clotureData?.pdr_utilisees ??
@@ -1579,12 +1769,34 @@ export function createCorrectiveSlice(set: StoreSet, get: StoreGet): CorrectiveS
             id: mvtId,
             code_bon: bonRef,
             source_bt_id: String(existing.id || id),
+            ...(closureAttribution.fields.recorded_by_id
+              ? { recorded_by_id: closureAttribution.fields.recorded_by_id }
+              : {}),
+            ...(closureAttribution.fields.recorded_by_name
+              ? { recorded_by_name: closureAttribution.fields.recorded_by_name }
+              : {}),
+            ...(closureAttribution.fields.recorded_by_role
+              ? { recorded_by_role: closureAttribution.fields.recorded_by_role }
+              : {}),
+            ...(closureAttribution.fields.executed_by_id
+              ? { executed_by_id: closureAttribution.fields.executed_by_id }
+              : {}),
+            ...(closureAttribution.fields.executed_by_name
+              ? { executed_by_name: closureAttribution.fields.executed_by_name }
+              : {}),
+            ...(closureAttribution.fields.entry_channel
+              ? { entry_channel: closureAttribution.fields.entry_channel }
+              : {}),
             type: 'Sortie Interne',
             ref: piece.ref,
             designation: piece.designation || piece.ref,
             quantite: piece.quantite,
             date: clotureData?.date_fin || nowIso.slice(0, 10),
-            technicien: clotureData?.intervenant || existing.intervenant || actor.actorName,
+            technicien:
+              closureAttribution.fields.executed_by_name ||
+              clotureData?.intervenant ||
+              existing.intervenant ||
+              actor.actorName,
             id_machine_registered: existing.code_machine || existing.id_machine_registered,
             id_zone: existing.zone || existing.id_zone,
             action_id: 'CORRECTIVE',
@@ -1699,6 +1911,14 @@ export function createCorrectiveSlice(set: StoreSet, get: StoreGet): CorrectiveS
       const closedBt: CorrectiveInterventionItem = {
         ...existing,
         ...clotureData,
+        ...closureAttribution.fields,
+        ...(closureAttribution.fields.executed_by_name
+          ? { intervenant: closureAttribution.fields.executed_by_name }
+          : {}),
+        ...(closureHseWarningCodes.length > 0 ? { hse_warning_codes: closureHseWarningCodes } : {}),
+        ...(closureHseOverrideAllowed
+          ? { hse_override: true, hse_override_reason: closureHseOverrideReason }
+          : {}),
         ...(nature ? { intervention_nature: nature } : {}),
         statut: 'CLOTURE',
         action_fermee: 'OUI',
@@ -1770,6 +1990,9 @@ export function createCorrectiveSlice(set: StoreSet, get: StoreGet): CorrectiveS
           temps_arret_minutes: resolvedDowntimeMins,
           emitted_movement_ids: emittedIds,
           ...(closureDirectExecMode ? { executionMode: closureDirectExecMode } : {}),
+          recorded_by_name: closureAttribution.fields.recorded_by_name,
+          executed_by_name: closureAttribution.fields.executed_by_name,
+          entry_channel: closureAttribution.fields.entry_channel,
         },
       });
       if (closureDirectExecMode === 'COORDINATOR_DIRECT') {
@@ -1786,6 +2009,32 @@ export function createCorrectiveSlice(set: StoreSet, get: StoreGet): CorrectiveS
             sourceAction: 'CORRECTIVE_BT_CLOSED',
             statut: 'CLOTURE',
             emitted_movement_ids: emittedIds,
+            recorded_by_name: closureAttribution.fields.recorded_by_name,
+            executed_by_name: closureAttribution.fields.executed_by_name,
+            entry_channel: closureAttribution.fields.entry_channel,
+          },
+        });
+      }
+      if (closureHseOverrideAllowed && !closureHseEval.compliant) {
+        get().appendAuditEvent?.({
+          actorId: closureAttribution.fields.recorded_by_id || actor.actorId,
+          actorName: closureAttribution.fields.recorded_by_name || actor.actorName,
+          actorRole: resolvedAuditRole,
+          actionType: 'HSE_HABILITATION_OVERRIDE',
+          entityType: 'CORRECTIVE_BT',
+          entityId: String(existing.id || id),
+          before: { compliant: false, requiredCodes: closureHseEval.requiredCodes },
+          after: {
+            hse_override: true,
+            hse_override_reason: closureHseOverrideReason,
+            expiredCodes: closureHseEval.expiredCodes,
+            missingCodes: closureHseEval.missingCodes,
+            recorded_by_name: closureAttribution.fields.recorded_by_name,
+            executed_by_name: closureAttribution.fields.executed_by_name,
+            entry_channel: closureAttribution.fields.entry_channel,
+          },
+          meta: {
+            summary: `Dérogation HSE Clôture BT (${closureHseWarningCodes.join(', ')}) — Saisi par ${closureAttribution.fields.recorded_by_name} • Exécuté par ${closureAttribution.fields.executed_by_name}`,
           },
         });
       }
