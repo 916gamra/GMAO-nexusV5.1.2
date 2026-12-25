@@ -65,6 +65,7 @@ export function mountEntityAndStateRoutes(
     auditFile: string;
     readAuditEntries?: (limit: number) => Promise<Record<string, unknown>[]>;
     persistState: (auditContext?: AuditWriteContext, rollbackState?: () => void) => Promise<void>;
+    withStateMutationLock?: <T>(fn: () => Promise<T>) => Promise<T>;
   }
 ): void {
   const { dbState, auditFile, readAuditEntries, persistState } = deps;
@@ -120,15 +121,17 @@ export function mountEntityAndStateRoutes(
   // Serializes the full read-validate-mutate-persist-rollback critical section across all
   // mutating routes so concurrent HTTP writes can never interleave in-memory mutations or
   // wipe out a sibling request during rollback on persistence failure.
-  let stateMutationQueue: Promise<void> = Promise.resolve();
-  const withStateMutationLock = <T>(fn: () => Promise<T>): Promise<T> => {
-    const task = stateMutationQueue.then(fn, fn);
-    stateMutationQueue = task.then(
-      () => undefined,
-      () => undefined
-    );
-    return task;
-  };
+  let localStateMutationQueue: Promise<void> = Promise.resolve();
+  const withStateMutationLock =
+    deps.withStateMutationLock ||
+    (<T>(fn: () => Promise<T>): Promise<T> => {
+      const task = localStateMutationQueue.then(fn, fn);
+      localStateMutationQueue = task.then(
+        () => undefined,
+        () => undefined
+      );
+      return task;
+    });
 
   // Bounded O(1) tail read of server-side audit log (indexed SQLite table or bounded JSONL tail)
   app.get('/api/gmao/audit', async (req, res) => {

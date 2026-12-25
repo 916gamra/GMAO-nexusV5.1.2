@@ -149,3 +149,24 @@ When starting work in the migrated project, verify the new workspace in this ord
   - Fixed CI test drift in `src/tests/unit/LayoutTabsCapsuleAndSidebarStep2.test.tsx` (matched responsive `min-w-[180px] sm:min-w-[215px] xl:min-w-[240px]` on `TabsCapsuleBar`) and `src/tests/unit/MachinePassportAndReplenishment.test.ts` (pinned `referenceDate: '2026-11-01'` for deterministic 60-day BER recurrence).
   - Full verified baseline: `npm run typecheck`, `npm run typecheck:server`, and `npm run typecheck:strict` (**0 errors**), `npm test` (**170/170 test files, 1,143/1,143 tests passed**), `npm run build` (**PASS**, main app + `solo-field-ledger`), and `npm run lint` (**0 errors**, 2 pre-existing warnings).
 
+---
+
+## 10. Completed Central Coordinator Architecture & LAN Field-Ledger API (Phases 1–5 — ✅ VERIFIED)
+
+- **Phase 1 — RBAC Parity & Field Roster vs Auth Accounts Separation:**
+  - Closed UI↔Server RBAC drift (`STRICT_ADMIN_ONLY_ENTITIES`, `replaceAll` strictly `ADMIN`, soft-archive-only rule for `RESPONSABLE_MAINTENANCE` on `technicians`), separated `showFieldRoster` from `showAccountControls` in `workspaceProfile.ts`, and cleanly split operational technician roster from RBAC auth accounts in `UtilisateursView.tsx`.
+  - Test: `src/tests/unit/Phase1RbacAndFieldRosterSeparation.test.tsx`.
+- **Phase 2 — `CENTRAL_COORDINATOR` Operating Mode (`COORDINATOR_DIRECT`):**
+  - Added `CENTRAL_COORDINATOR` preset + `isDirectExecutionAllowedForActor` (`SOLO_EXPERT` → `ADMIN` only; `CENTRAL_COORDINATOR` → `ADMIN` + `RESPONSABLE_MAINTENANCE`), audited via `COORDINATOR_DIRECT_EXECUTION`. Preserved `TEAM_FULL` default and locked `SOLO_LIGHT`.
+  - Test: `src/tests/unit/Phase2CentralCoordinator.test.tsx`.
+- **Phase 3 — Dual Attribution, Anti-Gaming & Live HSE Compliance Guard:**
+  - Added `src/core/governance/dualAttributionService.ts` (`recorded_by_*`, `executed_by_*`, `co_executors`, `entry_channel`, `validateProxySortieLinkage`, `evaluateHseComplianceForExecutor`, `canApplyHseOverride`) wired across `correctiveSlice.ts`, `preventiveSlice.ts`, `stockSlice.ts`, `ExecutionService.ts`, `workforceCapacityService.ts`, `QuickMovementModal.tsx`, `Header.tsx`, and `SettingsBackupAuditTab.tsx`.
+  - Test: `src/tests/unit/Phase3DualAttributionAndProxy.test.tsx`.
+- **Phase 4 — End-of-Shift Rapid Proxy Entry (`ShiftRapidEntryModal`):**
+  - Added `src/application/services/shiftRapidEntryService.ts` and lazy-mounted `src/presentation/components/coordinator/ShiftRapidEntryModal.tsx` triggered via `Header.tsx` (`header-shift-rapid-entry-btn`) & `Alt+Shift+S` in `MainLayout.tsx` (strictly gated to `CENTRAL_COORDINATOR` + `ADMIN`/`RESPONSABLE_MAINTENANCE`), with zero silent technician pre-selection, pre-validated PDR stock sufficiency, LOTO FSM deferral (`BT_PLANIFIE`), live HSE warnings/overrides (supporting both short `E/H/P` and full `ELECTRIQUE/HYDRAULIQUE/PNEUMATIQUE` codes in `inferRequiredHabilitations`), and Anti-Gaming sortie linkage.
+  - Test: `src/tests/unit/Phase4ShiftRapidEntry.test.tsx`.
+- **Phase 5 — LAN Field-Ledger Coordinator API & Documentation Closure:**
+  - Added `/api/gmao/field-ledger/snapshot`, `/api/gmao/field-ledger/return`, and `/api/gmao/field-ledger/envelopes` (`src/server/routes/fieldLedgerRoutes.ts`, mounted before `entityRoutes.ts` in `server.ts` with a shared `withStateMutationLock`, guarded in `authenticateApi.ts`, plus typed client `src/services/fieldLedgerLanClient.ts`). Enforces verified sessions, live canonical stock balances, restart-safe `envelopeId` idempotency (`FIELD_LEDGER_RETURN_INGESTED`), atomic `409 STOCK_NEGATIVE_PREVENTED` rollback, Dual Attribution for Coordinators, and `PENDING_VALIDATION` + pending `sortieDemands` Maker-Checker clamping for `TECHNICIEN`/`OPERATEUR`.
+  - Test: `src/tests/unit/Phase5LanFieldLedgerApi.test.ts`.
+
+

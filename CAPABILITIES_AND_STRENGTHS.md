@@ -448,16 +448,18 @@ alerte      = stockActuel <= 0 ? 'RUPTURE' : (stockActuel <= seuil ? 'ALERTE' : 
 | **محرك النزاهة ومكافحة التحايل على المؤشرات (`Anti-Gaming KPI Engine`)** | أزواج المؤشرات المضادة (`MTTR↔FTFR 14j`, `MTBF↔Ghost PDR ±2j`, `Taux PM↔PM Yield`, `Backlog↔Weeks & MLD EN 13306 & Aging`)، قواعد كشف التناقضات الـ 7، والاتجاهات المتدحرجة `6M/12M` (مصنع وآلة) | `src/tests/unit/antiGamingKpiEngine.test.ts` |
 | **حزمة التميز التشغيلي — الحزمة الأولى (`Batch 1 Operational Excellence`)** | لوحة ملاحظات الورشة (`ATELIER_NOTES`)، خريطة مناطق المخزون والمخزون الراكد و5 حالات منع الطلب المزدوج، مخطط المصنع التفاعلي 2D (`PLANT_LAYOUT_2D`)، دفتر تسليم الورديات (`SHIFT_HANDOVERS`)، خزنة الوثائق `PDF Vault` (`MACHINE_DOCUMENTS` بـ `IDB_ONLY`)، تصنيف `Amélioratif EN 13306`، و`Sparklines 6M` | `src/tests/unit/batch1OperationalExcellence.test.ts` |
 | **حزمة الامتثال الصناعي والحوكمة — الحزمة الثانية (`Batch 2 Compliance & Governance`)** | سجل الفحوصات التنظيمية (`REGULATORY_CONTROLS` + تحفظات ➔ `DI`)، سجل الموردين وعقود الـ `SLA` (`SUPPLIER_CONTRACTS`)، رادار ضمان الآلات، تأهيلات الفنيين (`TECHNICIAN_HABILITATIONS`)، تفكيك `MWT vs MTTR (EN 13306)`، وحساب العبء الوقائي السنوي والـ `ETP` | `src/tests/unit/batch2ComplianceGovernance.test.ts` |
+| **وضع المنسّق المركزي والإسناد المزدوج وجسر الـ LAN (`Central Coordinator Phases 1–5`)** | فصل سجل الفنيين الميداني عن حسابات `RBAC`، وضع `CENTRAL_COORDINATOR` (`COORDINATOR_DIRECT`)، الإسناد المزدوج (`recorded_by` ≠ `executed_by` + `co_executors`)، حارس `HSE`، نافذة `ShiftRapidEntryModal` (`Saisie Poste`)، وواجهة `LAN Field-Ledger API` المحمية بـ `Idempotency` و`Maker-Checker` | `src/tests/unit/Phase1RbacAndFieldRosterSeparation.test.tsx`<br>`src/tests/unit/Phase2CentralCoordinator.test.tsx`<br>`src/tests/unit/Phase3DualAttributionAndProxy.test.tsx`<br>`src/tests/unit/Phase4ShiftRapidEntry.test.tsx`<br>`src/tests/unit/Phase5LanFieldLedgerApi.test.ts` |
 
 ---
 
 ## 17b. أوضاع التشغيل وملف مساحة العمل (`Workspace Operating Modes`)
 
 - **المرجع المعماري:** [`docs/WORKSPACE_MODES.md`](./docs/WORKSPACE_MODES.md) و `src/core/workspace/workspaceProfile.ts` (`STORAGE_KEYS.WORKSPACE_PROFILE` + مزامنة `GMAO_Data/config/system_flags.json`).
-- **الأوضاع الثلاثة:**
+- **الأوضاع الأربعة:**
   1. **`TEAM_FULL` (الوضع الكامل للفريق — افتراضي ونشط):** حوكمة `TEAM_MAKER_CHECKER` الكاملة مع إظهار كافة الوحدات (المالية، المخزون، المخططات المعرفية، وإدارة الفريق).
-  2. **`SOLO_EXPERT` (وضع الخبير الميداني المستقل — نشط وقابل للتبديل الفوري):** إسقاط تنقل يركّز على الصيانة الميدانية (الآلات والـ BOM المباشر دون اشتراط `Blueprint`، الوقائي، التصحيحي الكامل مع الورشة والاحتياجات، المستودع، وسجل الصرف السريع)، مع حوكمة `SOLO_DIRECT` محروسة بقاعدة `Fail-Closed` لدور `ADMIN` فقط وتوثيق `executionMode: 'SOLO_DIRECT'` في `AUDIT_EVENTS`، مع الحفاظ الكامل على `LOTO` و`SYSTEM_GENERAL` و4 مفاتيح إظهار اختيارية.
-  3. **`SOLO_LIGHT` (الوضع المبسّط — قيد التصميم ومغلق):** ظاهر في البنية والإعدادات والتوثيق كخارطة طريق وغير قابل للتفعيل حالياً (`enabled: false`, `COMING_SOON`).
+  2. **`CENTRAL_COORDINATOR` (وضع المنسّق المركزي — نشط وقابل للتبديل):** مخصّص للمصانع التي يدير فيها منسّق صيانة واحد (`RESPONSABLE_MAINTENANCE` دون صلاحيات `ADMIN`) التسجيل اليومي بالنيابة عن فنيي الميدان تحت حوكمة `COORDINATOR_DIRECT` الموثّقة في `AUDIT_EVENTS` (`COORDINATOR_DIRECT_EXECUTION`)، مع إبقاء الحسابات و`replaceAll` والعملات محصورة بـ `ADMIN` فقط.
+  3. **`SOLO_EXPERT` (وضع الخبير الميداني المستقل — نشط وقابل للتبديل الفوري):** إسقاط تنقل يركّز على الصيانة الميدانية (الآلات والـ BOM المباشر دون اشتراط `Blueprint`، الوقائي، التصحيحي الكامل مع الورشة والاحتياجات، المستودع، وسجل الصرف السريع)، مع حوكمة `SOLO_DIRECT` محروسة بقاعدة `Fail-Closed` لدور `ADMIN` فقط وتوثيق `executionMode: 'SOLO_DIRECT'` في `AUDIT_EVENTS`، مع الحفاظ الكامل على `LOTO` و`SYSTEM_GENERAL` و4 مفاتيح إظهار اختيارية.
+  4. **`SOLO_LIGHT` (الوضع المبسّط — قيد التصميم ومغلق):** ظاهر في البنية والإعدادات والتوثيق كخارطة طريق وغير قابل للتفعيل حالياً (`enabled: false`, `COMING_SOON`).
 
 ---
 
@@ -494,6 +496,19 @@ alerte      = stockActuel <= 0 ? 'RUPTURE' : (stockActuel <= seuil ? 'ALERTE' : 
   3. **رادار ضمان الآلات (`evaluateMachineWarranties`):** مراقبة الآلات النشطة (`Active / ≤90j / Expirée / Non renseignée`) مع تحديث فوري لبيانات الضمان داخل `machines` SSOT وتوثيق `AUDIT_EVENTS`.
   4. **تأهيلات الفنيين وسلامة الورش (`TechnicianHabilitationsPanel.tsx` — `TECHNICIAN_HABILITATIONS`):** مدمجة مباشرة في `UtilisateursView.tsx` (وملخصها في `#compliance_hub`) لتتبع `B2V/BR` و`CACES` و`SST` و`ATEX` مع إنذارات التجديد (`≤ 30j`) والمنتهية.
   5. **فصل `MWT` عن `MTTR` وحساب العبء الوقائي السنوي (`maintenanceWorkloadAndMwtService.ts`):** بطاقة تفكيك `EN 13306` (`MwtVsMttrDecompositionCard.tsx`) داخل `AnalyseCorrectiveTab.tsx` لفصل زمن الاستجابة عن زمن الإصلاح الفعلي، وبطاقة العبء الوقائي السنوي ومكافئ الدوام الكامل `ETP` (`PreventiveAnnualWorkloadCard.tsx`) داخل `PreventiveView.tsx`.
+
+---
+
+## 17f. المنسّق المركزي، الإسناد المزدوج، الإدخال السريع لنهاية الوردية، وجسر `LAN Field-Ledger` (`Phases 1–5`)
+
+- **الركائز المعمارية والأمنية المنفّذة:**
+  1. **فصل سجل الفنيين الميداني عن حسابات الدخول (`Field Roster vs Auth Accounts`):** يتيح لـ `RESPONSABLE_MAINTENANCE` إدارة الفنيين الميدانيين وأرشفتهم الآمنة (`is_active: false`) دون الوصول إلى `authAccounts` أو `replaceAll` أو `currencyConfig` (`serverRbacPolicy.ts` + `UtilisateursView.tsx`).
+  2. **الإسناد المزدوج وحراس النزاهة (`dualAttributionService.ts`):** يثبّت لكل عملية هوية المسجّل (`recorded_by_*`) منفصلةً عن المنفّذ الفعلي (`executed_by_*`) والمنفذين المشاركين (`co_executors`) وقناة الإدخال (`COORDINATOR_PROXY | DIRECT_SELF | MOBILE_FIELD`)، مع تقسيم عادل للساعات في `workforceCapacityService.ts`، وربط إلزامي لـ `BT/PM` أو تبرير مسجّل في التدقيق (`PROXY_UNLINKED_SORTIE`)، وفحص فوري لتأهيلات `HSE` مع استثناءات موثّقة (`HSE_HABILITATION_OVERRIDE`).
+  3. **الإدخال السريع لنهاية الوردية (`ShiftRapidEntryModal.tsx` + `shiftRapidEntryService.ts`):** متاح حصراً للمنسّق المركزي عبر زر `Saisie Poste` في الشريط العلوي (`Alt+Shift+S`) لتسجيل أوامر العمل التصحيحية والمهام الوقائية وسحوبات القطع على التوالي دون اختيار مسبق صامت للفني، مع فحص كفاية المخزون قبل الإنشاء وحماية قفل `LOTO` (`BT_PLANIFIE`).
+  4. **واجهة جسر الميدان عبر الشبكة المحلية (`LAN Field-Ledger API`):** ثلاث نقاط نهاية مؤمّنة بجلسات خادم موقّعة في `src/server/routes/fieldLedgerRoutes.ts` وعميل `src/services/fieldLedgerLanClient.ts`:
+     - `GET /api/gmao/field-ledger/snapshot`: لقطة حية بأرصدة المخزون المحسوبة فعلياً وقائمة الفنيين النشطين دون أي بيانات اعتماد.
+     - `POST /api/gmao/field-ledger/return`: استقبال حتمي قابل لإعادة الإرسال (`envelopeId` Idempotency محفوظ في `SQLite`) مع قفل تزامن مشترك وتراجع ذري عند عجز المخزون (`409 STOCK_NEGATIVE_PREVENTED`)، وتطبيق تلقائي لـ `COORDINATOR_DIRECT` للمنسّق أو تقييد `PENDING_VALIDATION` + تحويل الصرف إلى `sortieDemands` للفنيين.
+     - `GET /api/gmao/field-ledger/envelopes`: سجل الحزم المستقبلة حصراً لـ `ADMIN` و`RESPONSABLE_MAINTENANCE`.
 
 ---
 

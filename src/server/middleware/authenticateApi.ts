@@ -267,7 +267,9 @@ export function createAuthenticateApiMiddleware(deps: {
         fullPath === '/api/gmao/users' ||
         fullPath === '/api/gmao/authaccounts' ||
         fullPath === '/api/gmao/security/telemetry' ||
-        fullPath === '/api/gmao/db/info';
+        fullPath === '/api/gmao/db/info' ||
+        fullPath === '/api/gmao/field-ledger/snapshot' ||
+        fullPath === '/api/gmao/field-ledger/envelopes';
 
       if (resolvedActor.identityStatus === 'UNKNOWN' && registryInitialized) {
         return res.status(403).json({
@@ -282,6 +284,8 @@ export function createAuthenticateApiMiddleware(deps: {
           !registryInitialized &&
           fullPath !== '/api/gmao/security/telemetry' &&
           fullPath !== '/api/gmao/db/info' &&
+          fullPath !== '/api/gmao/field-ledger/snapshot' &&
+          fullPath !== '/api/gmao/field-ledger/envelopes' &&
           (hasValidStrongToken || (!isProduction && isLoopbackRemoteAddress(remoteAddress)));
         if (!allowBootstrapRead) {
           return res.status(403).json({
@@ -308,7 +312,8 @@ export function createAuthenticateApiMiddleware(deps: {
         resolvedActor.sessionVerified &&
         (fullPath === '/api/gmao/audit' ||
           fullPath === '/api/gmao/auditevents' ||
-          fullPath === '/api/gmao/db/info')
+          fullPath === '/api/gmao/db/info' ||
+          fullPath === '/api/gmao/field-ledger/envelopes')
       ) {
         const readRole = normalizeServerRole(resolvedActor.effectiveRole);
         if (readRole !== 'ADMIN' && readRole !== 'RESPONSABLE_MAINTENANCE') {

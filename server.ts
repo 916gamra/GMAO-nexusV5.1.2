@@ -35,6 +35,7 @@ import {
 } from './src/server/persistence/sqliteStateStore.ts';
 import { mountAuthRoutes } from './src/server/routes/authRoutes.ts';
 import { mountEntityAndStateRoutes } from './src/server/routes/entityRoutes.ts';
+import { mountFieldLedgerRoutes } from './src/server/routes/fieldLedgerRoutes.ts';
 import { createSystemRoutesController } from './src/server/routes/systemRoutes.ts';
 import {
   attachSoloSyncRoutes,
@@ -248,11 +249,31 @@ export function createGmaoApiApp(options: CreateGmaoApiAppOptions = {}) {
     getSessionSecretInfo,
   });
 
+  // Shared serialized mutation lock across Field-Ledger ingestion and entity/state CRUD
+  let sharedStateMutationQueue: Promise<void> = Promise.resolve();
+  const withStateMutationLock = <T>(fn: () => Promise<T>): Promise<T> => {
+    const task = sharedStateMutationQueue.then(fn, fn);
+    sharedStateMutationQueue = task.then(
+      () => undefined,
+      () => undefined
+    );
+    return task;
+  };
+
+  // Phase 5: LAN Field-Ledger Snapshot & Idempotent Coordinator Return Ingestion
+  // Mounted BEFORE /api/gmao/:entity so Express matches /api/gmao/field-ledger/* first
+  mountFieldLedgerRoutes(app, {
+    dbState,
+    persistState,
+    withStateMutationLock,
+  });
+
   mountEntityAndStateRoutes(app, {
     dbState,
     auditFile: AUDIT_FILE,
     readAuditEntries: sqliteStore ? sqliteStore.readRecentAuditEntries : undefined,
     persistState,
+    withStateMutationLock,
   });
 
   if (options.distDir) {

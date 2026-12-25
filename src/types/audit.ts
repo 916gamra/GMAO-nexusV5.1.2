@@ -15,7 +15,8 @@ export type AuditEntityType =
   | 'REPLENISHMENT_ORDER'
   | 'FINANCIAL_BUDGET'
   | 'CURRENCY_CONFIG'
-  | 'BACKUP_RESTORE';
+  | 'BACKUP_RESTORE'
+  | 'FIELD_LEDGER_ENVELOPE';
 
 export type AuditActionType =
   | 'STOCK_INITIAL_CHANGED'
@@ -44,6 +45,7 @@ export type AuditActionType =
   | 'COORDINATOR_DIRECT_EXECUTION'
   | 'HSE_HABILITATION_OVERRIDE'
   | 'PROXY_UNLINKED_SORTIE'
+  | 'FIELD_LEDGER_RETURN_INGESTED'
   | string;
 
 /** Immutable snapshot stored on audit ledger entries (object map or null when entity did not exist). */
