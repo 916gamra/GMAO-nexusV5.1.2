@@ -51,7 +51,11 @@ import type {
   IWarehouseItem,
 } from '../../../../types/domain';
 import type { PreventiveExecutionRecord } from '../../../../types/preventive';
+import type { PmChecklistItem, PmChecklistResponse } from '../../../../types/preventiveChecklist';
+import { normalizePmChecklistItems } from '../../../../domain/preventive/preventiveChecklistService';
 import type { CorrectiveInterventionItem } from '../../../../types/store';
+import PmChecklistEditor from './PmChecklistEditor';
+import PmChecklistRunner from './PmChecklistRunner';
 
 export interface TabMainPdrDraftItem {
   id_article: string;
@@ -81,6 +85,8 @@ export interface TabMainValidationFormState {
   skipStockDeduction: boolean;
   createFollowUpDi: boolean;
   followUpDiAnomalie: string;
+  followUpDiPriorite?: string;
+  checklist_results?: PmChecklistResponse[];
   mode_calcul_recurrence: string;
   compteur_releve: string | number;
   id_composant: string;
@@ -236,6 +242,7 @@ export default function TabMainModals({
     strategy_type: '',
     machine_condition: '',
     acceptance_criteria: '',
+    checklist_items: [] as PmChecklistItem[],
   });
 
   useEffect(() => {
@@ -253,6 +260,7 @@ export default function TabMainModals({
       strategy_type: normalizeEn13306StrategyType((selectedTaskForEdit as any).strategy_type) || '',
       machine_condition: String((selectedTaskForEdit as any).machine_condition || ''),
       acceptance_criteria: String((selectedTaskForEdit as any).acceptance_criteria || ''),
+      checklist_items: normalizePmChecklistItems((selectedTaskForEdit as any).checklist_items),
     });
   }, [selectedTaskForEdit]);
 
@@ -816,6 +824,31 @@ export default function TabMainModals({
                 )}
               </div>
 
+              {/* Wave 2 Pillar 2A: Structured PM Checklist Runner */}
+              {Array.isArray((selectedTaskForValidation as any).checklist_items) &&
+                (selectedTaskForValidation as any).checklist_items.length > 0 && (
+                  <PmChecklistRunner
+                    items={(selectedTaskForValidation as any).checklist_items}
+                    responses={validationData.checklist_results || []}
+                    taskCode={String((selectedTaskForValidation as any).code || selectedTaskForValidation.id)}
+                    machineCode={String(selectedTaskForValidation.id_machine || '')}
+                    composant={String(selectedTaskForValidation.composant || '')}
+                    onChange={(nextResponses, evaluation) => {
+                      setValidationData((prev) => ({
+                        ...prev,
+                        checklist_results: nextResponses,
+                        ...(evaluation.shouldAutoTriggerDi
+                          ? {
+                              createFollowUpDi: true,
+                              followUpDiAnomalie: evaluation.failureSummary,
+                              followUpDiPriorite: evaluation.recommendedDiPriority,
+                            }
+                          : {}),
+                      }));
+                    }}
+                  />
+                )}
+
               {/* Observations */}
               <div className="text-xs">
                 <label className="block font-bold text-slate-700 uppercase mb-1">Compte-rendu &amp; Observations :</label>
@@ -1107,6 +1140,7 @@ export default function TabMainModals({
                   strategy_type: normalizeEn13306StrategyType(editDraft.strategy_type),
                   machine_condition: editDraft.machine_condition || undefined,
                   acceptance_criteria: editDraft.acceptance_criteria.trim() || undefined,
+                  checklist_items: normalizePmChecklistItems(editDraft.checklist_items),
                 });
               }}
               className="space-y-4 text-xs"
@@ -1309,6 +1343,13 @@ export default function TabMainModals({
                   />
                 </div>
               </div>
+
+              {/* Wave 2 Pillar 2A: Structured PM Checklist Editor */}
+              <PmChecklistEditor
+                items={editDraft.checklist_items}
+                acceptanceCriteria={editDraft.acceptance_criteria}
+                onChange={(nextItems) => setEditDraft({ ...editDraft, checklist_items: nextItems })}
+              />
 
               <div>
                 <label className="block font-bold text-slate-700 uppercase mb-1">

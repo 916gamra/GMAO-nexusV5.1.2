@@ -1,6 +1,11 @@
 /**
  * Preventive Maintenance Types (GMAO / CMMS)
  */
+import type {
+  PmChecklistItem,
+  PmChecklistResponse,
+  PmChecklistSummary,
+} from './preventiveChecklist';
 
 export type FrequenceType =
   | 'JOURNALIER'
@@ -49,6 +54,8 @@ export interface IPreventiveTask {
   compteur_prochain_declenchement?: number;
   compteur_actuel?: number;
   compteur_marge_alerte?: number;
+  /** Wave 2 Pillar 2A — Structured PM Checklists (Gammes de Contrôle) */
+  checklist_items?: PmChecklistItem[];
 }
 
 export interface IPreventivePlan {
@@ -162,6 +169,9 @@ export interface PreventiveExecutionRecord {
   hse_override?: boolean;
   hse_override_reason?: string;
   hse_warning_codes?: string[];
+  /** Wave 2 Pillar 2A — Structured PM Checklists (Gammes de Contrôle) */
+  checklist_results?: PmChecklistResponse[];
+  checklist_summary?: PmChecklistSummary;
   createdAt?: string;
   [key: string]: unknown;
 }

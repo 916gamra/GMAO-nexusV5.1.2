@@ -221,7 +221,8 @@ export class ExecutionService {
       ...(validationData?.hasAnomaly === true ||
       validationData?.anomalie_detectee === true ||
       validationData?.createFollowUpDi === true ||
-      validationData?.request_followup_di === true
+      validationData?.request_followup_di === true ||
+      Number(validationData?.checklist_summary?.nok || 0) > 0
         ? { hasAnomaly: true }
         : {}),
       ...(validationData?.followUpDiAnomalie
@@ -229,6 +230,14 @@ export class ExecutionService {
         : {}),
       ...(validationData?.followUpDiPriorite
         ? { followUpDiPriorite: String(validationData.followUpDiPriorite).trim() }
+        : {}),
+      ...(Array.isArray(validationData?.checklist_results) &&
+      validationData.checklist_results.length > 0
+        ? { checklist_results: validationData.checklist_results }
+        : {}),
+      ...(validationData?.checklist_summary &&
+      typeof validationData.checklist_summary === 'object'
+        ? { checklist_summary: validationData.checklist_summary }
         : {}),
       sparesUsed,
       sparesProposed,

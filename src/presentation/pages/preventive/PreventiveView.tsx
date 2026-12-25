@@ -67,6 +67,7 @@ export type PreventiveViewMode =
   | 'grouped'
   | 'calendar'
   | 'list'
+  | 'capacity'
   | 'executions'
   | 'meters'
   | 'analytics';

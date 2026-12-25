@@ -31,6 +31,7 @@ import {
   ChevronUp,
   Power,
   Play,
+  Users,
 } from 'lucide-react';
 import CustomSelect from '../../../components/common/CustomSelect';
 import { GmaoKpiCard, GmaoKpiGrid } from '../../../components/common/GmaoKpiCard';
@@ -44,6 +45,7 @@ import {
   computeTaskCycleStatus,
   resolvePreventiveLaborRate,
 } from '../../../../domain/preventive/preventiveScheduleEngine';
+import { buildInitialChecklistResponses } from '../../../../domain/preventive/preventiveChecklistService';
 import { computePreventiveAnalytics } from '../../../../domain/preventive/preventiveAnalyticsEngine';
 import {
   buildPreventiveMachineMap,
@@ -120,6 +122,10 @@ const PreventiveExecutionsHistoryView = lazyWithRetry(
 const PreventiveMetersView = lazyWithRetry(
   () => import('./PreventiveMetersView'),
   'PreventiveMetersView'
+);
+const TechnicianCapacitySchedulerView = lazyWithRetry(
+  () => import('./TechnicianCapacitySchedulerView'),
+  'TechnicianCapacitySchedulerView'
 );
 
 function PreventiveSubViewFallback() {
@@ -271,6 +277,9 @@ export default function TabMainView({
   const storeMouvements = useGmaoStore((s) => s.mouvements);
   const storeCorrectiveInterventions = useGmaoStore((s) => s.correctiveInterventions);
   const storeSortieDemands = useGmaoStore((s) => s.sortieDemands);
+  const storeTechnicianHabilitations = useGmaoStore((s) => s.technicianHabilitations);
+  const handleUpdateCorrectiveIntervention = useGmaoStore((s) => s.handleUpdateCorrectiveIntervention);
+  const appendAuditEvent = useGmaoStore((s) => s.appendAuditEvent);
   const [internalViewMode, setInternalViewMode] = useState<PreventiveViewMode>('matrix');
   const viewMode = controlledViewMode !== undefined ? controlledViewMode : internalViewMode;
   const setViewMode = useCallback(
@@ -393,6 +402,8 @@ export default function TabMainView({
     skipStockDeduction: false,
     createFollowUpDi: false,
     followUpDiAnomalie: '',
+    followUpDiPriorite: 'HAUTE',
+    checklist_results: [],
     mode_calcul_recurrence: 'FIXE',
     compteur_releve: '',
     id_composant: '',
@@ -898,6 +909,8 @@ export default function TabMainView({
       skipStockDeduction: Boolean(rec?.exactMovementMatch),
       createFollowUpDi: !isTechUser && hasAnom,
       followUpDiAnomalie: initialObs,
+      followUpDiPriorite: 'HAUTE',
+      checklist_results: buildInitialChecklistResponses(task.checklist_items || []),
       mode_calcul_recurrence: task.mode_calcul_recurrence || 'FIXE',
       compteur_releve: liveMachineMeter,
       id_composant: resolvedIdComp,
@@ -1000,7 +1013,8 @@ export default function TabMainView({
     viewMode === 'list' ||
     viewMode === 'monthly_grid' ||
     viewMode === 'grouped' ||
-    viewMode === 'calendar';
+    viewMode === 'calendar' ||
+    viewMode === 'capacity';
   const isHistoryOrAnalyticsWorkspace =
     viewMode === 'executions' || viewMode === 'analytics';
 
@@ -1475,6 +1489,20 @@ export default function TabMainView({
               >
                 <CalendarDays className="w-3.5 h-3.5" />
                 <span>{t('preventive.view_modes.monthly_calendar', 'Calendrier Mensuel')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setViewMode('capacity')}
+                data-testid="preventive-subview-capacity-btn"
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                  viewMode === 'capacity'
+                    ? 'bg-indigo-600 text-white shadow-2xs'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span>Charge &amp; Capacité</span>
               </button>
             </div>
           </div>
@@ -2183,6 +2211,54 @@ export default function TabMainView({
             onDeleteTask={canManagePreventive && onDeleteTask ? handleRequestDeleteTask : null}
             hasActiveFilters={activeFiltersCount > 0}
             clearAllFilters={clearAllFilters}
+          />
+        </Suspense>
+      )}
+
+      {/* VIEW 4B: TECHNICIAN CAPACITY & SCHEDULING BALANCER (Wave 2 Pillar 2B — Lazy-loaded) */}
+      {viewMode === 'capacity' && (
+        <Suspense fallback={<PreventiveSubViewFallback />}>
+          <TechnicianCapacitySchedulerView
+            technicians={technicians}
+            preventiveTasks={scopedTasks}
+            correctiveInterventions={storeCorrectiveInterventions}
+            registryHabilitations={storeTechnicianHabilitations}
+            defaultWeek={selectedWeek !== 'ALL' ? selectedWeek : `S${currentWeekNumber}`}
+            canManageSchedule={canManagePreventive}
+            showToast={showToast}
+            onReassignPreventiveTask={(taskId, newTechName, prevTechName) => {
+              if (!canManagePreventive || !onUpdateTask) return;
+              onUpdateTask(taskId, { responsable: newTechName });
+              appendAuditEvent({
+                actionType: 'WORKFORCE_SCHEDULE_REASSIGNED',
+                entityType: 'PREVENTIVE_TASK',
+                entityId: String(taskId),
+                before: { responsable: prevTechName },
+                after: { responsable: newTechName },
+                meta: {
+                  summary: `Rééquilibrage Préventif ${taskId} : ${prevTechName} → ${newTechName}`,
+                },
+              });
+            }}
+            onReassignCorrectiveBt={(btId, newTechName, prevTechName) => {
+              if (!canManagePreventive) return;
+              const ok = handleUpdateCorrectiveIntervention(btId, {
+                intervenant: newTechName,
+                executed_by_name: newTechName,
+              });
+              if (ok) {
+                appendAuditEvent({
+                  actionType: 'WORKFORCE_SCHEDULE_REASSIGNED',
+                  entityType: 'CORRECTIVE_BT',
+                  entityId: String(btId),
+                  before: { intervenant: prevTechName },
+                  after: { intervenant: newTechName },
+                  meta: {
+                    summary: `Rééquilibrage BT ${btId} : ${prevTechName} → ${newTechName}`,
+                  },
+                });
+              }
+            }}
           />
         </Suspense>
       )}

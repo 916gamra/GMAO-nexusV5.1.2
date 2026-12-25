@@ -12,6 +12,7 @@ import {
   computeNextDueDateForMode,
   resolvePreventiveLaborRate,
 } from '../../domain/preventive/preventiveScheduleEngine';
+import { evaluatePmChecklistExecution } from '../../domain/preventive/preventiveChecklistService';
 import {
   canPropagateCompTemplatePm,
   instantiatePmTasksFromCompTemplate,
@@ -636,6 +637,44 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
         validationData?.taux_horaire ?? validationData?.laborRate
       );
 
+      // Wave 2 Pillar 2A: Structured PM Checklist evaluation & deterministic Auto-DI trigger
+      const taskChecklistItems = Array.isArray(targetTaskBefore?.checklist_items)
+        ? targetTaskBefore.checklist_items
+        : [];
+      const submittedChecklistRaw = Array.isArray(validationData?.checklist_results)
+        ? validationData.checklist_results
+        : null;
+      const checklistEval =
+        taskChecklistItems.length > 0 || (submittedChecklistRaw && submittedChecklistRaw.length > 0)
+          ? evaluatePmChecklistExecution(taskChecklistItems, submittedChecklistRaw, {
+              taskCode: String(targetTaskBefore?.code || id),
+              machineCode: String(targetTaskBefore?.id_machine || ''),
+              composant: String(targetTaskBefore?.composant || ''),
+            })
+          : null;
+
+      const checklistTriggeredAutoDi = Boolean(checklistEval?.shouldAutoTriggerDi);
+      const effectiveCreateFollowUpDi =
+        Boolean(validationData?.createFollowUpDi || validationData?.request_followup_di) ||
+        checklistTriggeredAutoDi;
+      const customFollowUpText = String(
+        validationData?.followUpDiAnomalie || validationData?.followUpDiDescription || ''
+      ).trim();
+      const effectiveFollowUpAnomalie =
+        checklistTriggeredAutoDi &&
+        (!customFollowUpText ||
+          customFollowUpText.length < 15 ||
+          !customFollowUpText.includes('[AUTO-DI CHECKLIST]'))
+          ? customFollowUpText &&
+            customFollowUpText !== String(validationData?.observations || '').trim()
+            ? `${checklistEval!.failureSummary} — ${customFollowUpText}`
+            : checklistEval!.failureSummary
+          : customFollowUpText;
+      const effectiveFollowUpPriorite = String(
+        validationData?.followUpDiPriorite ||
+          (checklistTriggeredAutoDi ? checklistEval!.recommendedDiPriority : 'HAUTE')
+      ).trim();
+
       const enrichedValidationData: Record<string, any> = {
         ...validationData,
         ...attribution.fields,
@@ -646,6 +685,20 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
         sparesProposed: normalizedSpares,
         usedPDR: normalizedSpares,
         skipStockDeduction: skipDeduction,
+        ...(checklistEval
+          ? {
+              checklist_results: checklistEval.normalizedResponses,
+              checklist_summary: checklistEval.summary,
+              ...(checklistEval.hasFailures ? { hasAnomaly: true } : {}),
+            }
+          : {}),
+        ...(effectiveCreateFollowUpDi
+          ? {
+              createFollowUpDi: true,
+              followUpDiAnomalie: effectiveFollowUpAnomalie,
+              followUpDiPriorite: effectiveFollowUpPriorite,
+            }
+          : {}),
         ...(hseWarningCodes.length > 0 ? { hse_warning_codes: hseWarningCodes } : {}),
         ...(hseOverrideAllowed
           ? {
@@ -781,16 +834,12 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
           }
         }
 
-        // Honor createFollowUpDi on direct Admin/Supervisor completion as well!
+        // Honor createFollowUpDi (manual or structured checklist failure) on direct Admin/Supervisor completion!
         let generatedDiId = latestExec.generated_di_id ? String(latestExec.generated_di_id) : undefined;
-        if (
-          (validationData?.createFollowUpDi === true || validationData?.request_followup_di === true) &&
-          !generatedDiId
-        ) {
+        if (effectiveCreateFollowUpDi && !generatedDiId) {
           const targetTaskAfter = updatedTasks.find((t: any) => String(t.id) === String(id));
           const diDescription = String(
-            validationData?.followUpDiAnomalie ||
-              validationData?.followUpDiDescription ||
+            effectiveFollowUpAnomalie ||
               latestExec.notes ||
               `Anomalie détectée lors du préventif ${targetTaskAfter?.code || latestExec.taskId}`
           ).trim();
@@ -799,7 +848,7 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
             id_zone: latestExec.zone || targetTaskAfter?.id_zone || '',
             zone: latestExec.zone || targetTaskAfter?.id_zone || '',
             anomalie: diDescription,
-            priorite: String(validationData?.followUpDiPriorite || 'HAUTE'),
+            priorite: effectiveFollowUpPriorite || 'HAUTE',
             source: 'AUTO_DI_PREVENTIF',
             source_preventive_execution_id: latestExec.id,
             source_preventive_task_id: latestExec.taskId,
@@ -807,6 +856,34 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
           });
           if (createdDi?.id) {
             generatedDiId = String(createdDi.id);
+            if (checklistTriggeredAutoDi && checklistEval) {
+              get().appendAuditEvent({
+                actorId: latestExec.recorded_by_id || actor.actorId,
+                actorName: latestExec.recorded_by_name || actor.actorName,
+                actorRole: latestExec.recorded_by_role || String(resolvedExecRoleForAttr || actor.actorRole),
+                actionType: 'PREVENTIVE_CHECKLIST_FAILED_AUTO_DI',
+                entityType: 'PREVENTIVE_EXECUTION',
+                entityId: latestExec.id,
+                before: null,
+                after: {
+                  taskId: latestExec.taskId,
+                  machineCode: latestExec.machineCode,
+                  generatedDiId,
+                  priority: effectiveFollowUpPriorite,
+                  checklistSummary: checklistEval.summary,
+                  failedCheckpoints: checklistEval.failedItems.map((fi) => ({
+                    itemId: fi.itemId,
+                    label: fi.label,
+                    numericValue: fi.numericValue,
+                    outOfRange: fi.outOfRange,
+                    note: fi.note,
+                  })),
+                },
+                meta: {
+                  summary: `Auto-DI ${generatedDiId} déclenchée par checklist préventive (${checklistEval.summary.nok} NOK sur ${latestExec.machineCode})`,
+                },
+              });
+            }
           }
         }
 
@@ -1160,19 +1237,29 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
       );
 
       let generatedDiId = existing.generated_di_id ? String(existing.generated_di_id) : undefined;
-      if (decisionData?.createFollowUpDi === true && !generatedDiId) {
+      const hadChecklistFailures = Number(existing.checklist_summary?.nok || 0) > 0;
+      const shouldCreateFollowUpDiOnApproval =
+        (decisionData?.createFollowUpDi === true ||
+          (hadChecklistFailures && decisionData?.createFollowUpDi !== false)) &&
+        !generatedDiId;
+
+      if (shouldCreateFollowUpDiOnApproval) {
         const diDescription = String(
           decisionData?.followUpDiAnomalie ||
             decisionData?.followUpDiDescription ||
+            existing.followUpDiAnomalie ||
             existing.notes ||
             `Anomalie détectée lors du préventif ${targetTask?.code || existing.taskId}`
+        ).trim();
+        const diPriority = String(
+          decisionData?.followUpDiPriorite || existing.followUpDiPriorite || 'HAUTE'
         ).trim();
         const createdDi = get().handleAddDemandeIntervention({
           code_machine: String(existing.machineCode || targetTask?.id_machine || '').trim(),
           id_zone: existing.zone || targetTask?.id_zone || '',
           zone: existing.zone || targetTask?.id_zone || '',
           anomalie: diDescription,
-          priorite: String(decisionData?.followUpDiPriorite || 'HAUTE'),
+          priorite: diPriority,
           source: 'AUTO_DI_PREVENTIF',
           source_preventive_execution_id: existing.id,
           source_preventive_task_id: existing.taskId,
@@ -1180,6 +1267,27 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
         });
         if (createdDi?.id) {
           generatedDiId = String(createdDi.id);
+          if (hadChecklistFailures) {
+            get().appendAuditEvent({
+              actorId: validatorId,
+              actorName: validatorName,
+              actorRole: String(resolvedValidatorRole || actor.actorRole),
+              actionType: 'PREVENTIVE_CHECKLIST_FAILED_AUTO_DI',
+              entityType: 'PREVENTIVE_EXECUTION',
+              entityId: existing.id,
+              before: null,
+              after: {
+                taskId: existing.taskId,
+                machineCode: existing.machineCode,
+                generatedDiId,
+                priority: diPriority,
+                checklistSummary: existing.checklist_summary,
+              },
+              meta: {
+                summary: `Auto-DI ${generatedDiId} validée sur checklist préventive (${existing.checklist_summary?.nok || 0} NOK sur ${existing.machineCode})`,
+              },
+            });
+          }
         }
       }
 

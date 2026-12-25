@@ -527,6 +527,17 @@ alerte      = stockActuel <= 0 ? 'RUPTURE' : (stockActuel <= seuil ? 'ALERTE' : 
      - ضاغط `WebP` محلي (`≤ 1280px`, `≤ 450 KB`) مع خزنة `IndexedDB` بسياسة `LRU` (`workOrderMediaVault.ts`، حد 120 صورة / 45 ميجابايت، ومعالجة `QuotaExceededError`) ومكوّن `WorkOrderStreamDrawer.tsx` داخل `BonsTravailTab.tsx`.
      - واجهة الشبكة المحلية المؤمّنة (`src/server/routes/mediaRoutes.ts` + `authenticateApi.ts` + `workOrderMediaClient.ts`): التحقق الإلزامي من الجلسات الموقّعة (`Fail-Closed`)، فحص التواقيع الثنائية (`RIFF/WEBP`, `JPEG`, `PNG`)، حصر مسار القرص (`path.resolve`)، الكتابة الذرية (`.tmp ➔ rename`)، ترويسة `nosniff`، ومنع `VIEWER` من الرفع وحصر الحذف بـ `ADMIN`/`RESPONSABLE_MAINTENANCE`.
 
+  - **17h. قدرات التطوير الصناعي — الموجة الثانية (`Wave 2` — قوائم الفحص الوقائي المهيكلة و`Auto-DI`، موازنة حمولة التقنيين `Charge & Capacité`، والجرد الدوري `ABC` ومؤشر `IRA`) :**
+    1. **الركيزة 2A — قوائم فحص الصيانة الوقائية المهيكلة (`Gammes de Contrôle`) والتصعيد التلقائي `AUTO_DI_PREVENTIF` (`preventiveChecklistService.ts` + `PmChecklistEditor.tsx` + `PmChecklistRunner.tsx`):**
+       - تعريف بنود فحص مهيكلة لكل مهمة وقائية (`PASS_FAIL` أو قياس رقمي مع حدود `minValue`/`maxValue` ووحدة قياس، مع خيار `criticalOnFail` و`autoCreateDiOnFail`) داخل `TabMainModals.tsx` وتنفيذها ميدانياً في نافذة التحقق.
+       - عند فشل أي بند حرج أو خروج قياس رقمي عن المجال، تُحفظ `checklist_results` و`checklist_summary` داخل السجل الزمني غير القابل للتعديل (`PREVENTIVE_EXECUTIONS`) مع تعيين `hasAnomaly = true`، ويتم إنشاء طلب تدخل علاجي تلقائي (`AUTO_DI_PREVENTIF`) مرتبط بالآلة والتقني وتفاصيل البنود الفاشلة، مع تدوين حدث التدقيق `PREVENTIVE_CHECKLIST_FAILED_AUTO_DI` في `AUDIT_EVENTS` — ويعمل ذلك بدقة في كل من المسار المباشر (`handleMarkTaskDone`) ومسار موافقة المشرف Maker-Checker (`handleReviewPreventiveExecutionValidation`).
+    2. **الركيزة 2B — موازن حمولة وكفاءة التقنيين (`scheduleBalancerService.ts` + `TechnicianCapacitySchedulerView.tsx`):**
+       - إضافة منظور سادس **`Charge & Capacité`** داخل `PreventiveView` / `TabMainView` يدمج حمولة المهام الوقائية المفتوحة (`PM`) وأوامر العمل العلاجية النشطة (`BT`) لكل تقني عبر أفقي **الوردية (`8h`)** و**الأسبوع (`40h`)**.
+       - كشف تلقائي للتقنيين المثقلين (`> 100%`)، التحقق الإلزامي من **توافق التأهيلات السلامية (`HSE`)** للمهمة ضد شهادات التقني الصالحة قبل أي إسناد، وإعادة إسناد بضغطة واحدة مع تسجيل حدث `WORKFORCE_SCHEDULE_REASSIGNED` في `AUDIT_EVENTS`.
+    3. **الركيزة 2C — الجرد الدوري `ABC` وتدقيق موثوقية المخزون `IRA %` (`cycleCountService.ts` + `StockCycleCountModal.tsx`):**
+       - تصنيف `ABC` تلقائي حسب القيمة المالية المحتجزة للمخزون، إطلاق حملات جرد دوري مفلترة حسب الفئة أو الموقع، وحساب فوري لمؤشر **موثوقية المخزون (`IRA %`)** والفروقات المالية والكمية.
+       - تسوية الفروقات حصرياً عبر المسار المحمي بـ RBAC (`handleBatchPhysicalInventory` في `stockSlice.ts`) دون أي مساس بمعادلة `StockCalculationService`، مع أرشفة الجلسات في `CYCLE_COUNT_SESSIONS` (`gmao_cycle_count_sessions_v1`) وتوثيق حدث `CYCLE_COUNT_RECONCILED` في `AUDIT_EVENTS`.
+
 ---
 
 ## 18. الحدود الهندسية الصريحة (`Explicit System Boundaries`)

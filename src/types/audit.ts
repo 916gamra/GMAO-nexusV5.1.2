@@ -16,7 +16,8 @@ export type AuditEntityType =
   | 'FINANCIAL_BUDGET'
   | 'CURRENCY_CONFIG'
   | 'BACKUP_RESTORE'
-  | 'FIELD_LEDGER_ENVELOPE';
+  | 'FIELD_LEDGER_ENVELOPE'
+  | 'CYCLE_COUNT_SESSION';
 
 export type AuditActionType =
   | 'STOCK_INITIAL_CHANGED'
@@ -48,6 +49,9 @@ export type AuditActionType =
   | 'FIELD_LEDGER_RETURN_INGESTED'
   | 'BT_AUTO_UNBLOCKED_ON_PO_RECEIPT'
   | 'WORK_ORDER_STREAM_UPDATED'
+  | 'PREVENTIVE_CHECKLIST_FAILED_AUTO_DI'
+  | 'WORKFORCE_SCHEDULE_REASSIGNED'
+  | 'CYCLE_COUNT_RECONCILED'
   | string;
 
 /** Immutable snapshot stored on audit ledger entries (object map or null when entity did not exist). */

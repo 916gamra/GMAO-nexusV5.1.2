@@ -37,6 +37,7 @@ import type {
   PreventiveExecutionSpareItem,
   PreventiveRequiredPdrItem,
 } from './preventive';
+import type { PmChecklistItem } from './preventiveChecklist';
 import type { IMeterReading, MeterReadingSource, MeterUnit } from './meter';
 import type { IReplenishmentOrder, ReplenishmentOrderStatus } from './replenishment';
 import type { IAuditEvent } from './audit';
@@ -193,6 +194,7 @@ export interface PreventiveTaskItem {
   strategy_type?: En13306StrategyType;
   machine_condition?: PreventiveMachineCondition;
   acceptance_criteria?: string;
+  checklist_items?: PmChecklistItem[];
   inherited_from_comp_template_id?: string;
   inherited_template_task_id?: string;
   inherited_component_id?: string;

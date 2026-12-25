@@ -77,6 +77,14 @@ Sur chaque ligne du tableau :
    - **Déblocage Automatique des `BT` en Attente (`EN_ATTENTE_PDR ➔ BT_PLANIFIE`) :** dès qu'une réception couvre une référence attendue sur un besoin d'achat (`ACHAT` en `APPROVISIONNEMENT`), le système fait avancer le besoin en **`RECU_STRUCTURE`**. Si tous les autres besoins et bons d'atelier liés au `BT` sont levés, le `BT` passe **automatiquement** en **`BT_PLANIFIE`**, reçoit une entrée horodatée `PDR_UNBLOCKED` dans son **Journal & Photos**, journalise `BT_AUTO_UNBLOCKED_ON_PO_RECEIPT` dans `AUDIT_EVENTS` et affiche immédiatement les numéros des `BT` débloqués dans la notification de réception.
    - **Visibilité Réservé / Dispo Net :** chaque ligne du tableau stock affiche en temps réel la quantité réservée (`Réservé: -X`) et le disponible net (`Dispo net: Y`) calculés via `computeReservedStockMap` sans altérer le stock physique.
 
+### E. Piloter les Campagnes d'Inventaire Tournant ABC & Audit Fiabilité Stock (`IRA`)
+1. Cliquez sur le bouton **`Inventaire Tournant ABC`** dans la barre d'outils du stock *(réservé aux profils disposant du droit d'édition stock `canEditStock`)*.
+2. **Sélection ABC & Plan de Comptage :** le moteur `cycleCountService.ts` classe automatiquement chaque article actif par **valeur stock immobilisée** en classes **A** *(top ~80% valeur — comptage fréquent)*, **B** *(15% suivants)* et **C** *(5% restants)*, avec filtres par classe ABC, magasin/emplacement et sélection ciblée des articles critiques ou à écart historique.
+3. **Comptage Terrain & Indicateur `IRA` en Direct :** saisissez la quantité physiquement comptée pour chaque référence. L'indicateur **Fiabilité Stock (`IRA %` — Inventory Record Accuracy)**, le nombre de lignes conformes/en écart et la valorisation financière nette des écarts (`+` / `-`) se mettent à jour en temps réel.
+4. **Réconciliation Transactionalisée & Journal Historique :**
+   - La validation de la campagne appelle exclusivement **`handleBatchPhysicalInventory`** (contrôlé par RBAC) qui génère les mouvements d'**`Ajustement`** réguliers sans jamais altérer la formule SSOT (`stockActuel = stockInitial + entrées − sorties`).
+   - La session clôturée est archivée de façon immuable dans **`CYCLE_COUNT_SESSIONS`** (`gmao_cycle_count_sessions_v1`) et journalisée dans **`AUDIT_EVENTS`** (`CYCLE_COUNT_RECONCILED`), consultable à tout moment depuis l'onglet **Historique des Campagnes** de la modale.
+
 ---
 
 ## 4. Points de Vigilance & Bonnes Pratiques

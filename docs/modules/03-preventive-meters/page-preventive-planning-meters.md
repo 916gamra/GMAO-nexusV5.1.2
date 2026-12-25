@@ -30,12 +30,13 @@ L'écran **Planning & Compteurs Préventifs** est le centre de pilotage de la ma
 
 1. **Espace 1 — `Planning & Exécution`** :
    - **Cockpit Hebdomadaire (`Aujourd'hui & Cette Semaine`)** placé en tête de vue : file prioritaire des tâches en retard et de la semaine ISO courante (`S1..S52`), filtre de dispatch par technicien assigné, sélecteur d'exécutant rapide, bouton **« Voir tout »**, bouton **« OT »** (impression du Bon d'Intervention) et accès aux **Rondes Système Général**.
-   - **5 vues de planning commutables** *(avec badges **EN 13306** `SYSTEMATIC` / `CBM`, code activité **ISO 14224** `INS / MON / LUB / CLN / ADJ / RPL`, condition machine **`RUNNING` / `SHUTDOWN`** + filtre dédié **`Arrêt Requis (SHUTDOWN)`**, critères d'acceptation et fréquence **`Bimestriel (2M / 60J)`**)* :
-     - **`Liste Tâches`** : tableau détaillé virtualisé avec édition/réaffectation (`✏️`), suppression (`🗑️`), impression `OT` (`🖨️`), déclenchement `BT` correctif, indicateur d'héritage **`CompTemplate`** et validation.
+   - **6 vues de planning commutables** *(avec badges **EN 13306** `SYSTEMATIC` / `CBM`, code activité **ISO 14224** `INS / MON / LUB / CLN / ADJ / RPL`, condition machine **`RUNNING` / `SHUTDOWN`** + filtre dédié **`Arrêt Requis (SHUTDOWN)`**, critères d'acceptation et fréquence **`Bimestriel (2M / 60J)`**)* :
+     - **`Liste Tâches`** : tableau détaillé virtualisé avec édition/réaffectation (`✏️`), suppression (`🗑️`), impression `OT` (`🖨️`), déclenchement `BT` correctif, indicateur d'héritage **`CompTemplate`**, badge gamme de contrôle structurée (`N pts`) et validation.
      - **`Matrice S1-S52`** : grille annuelle 52 semaines croisant machines/organes et codes d'action `AFNOR` (`C`, `N`, `G`, `V`, `R`, `S`, `L`) avec filtre `SHUTDOWN`.
      - **`Grille Jours J1-J31`** : suivi journalier sur le mois sélectionné.
      - **`Par Machine`** : accordéon synthétique par équipement avec taux d'avancement, charge horaire estimée, filtre `SHUTDOWN`, édition/réaffectation (`✏️`) et suppression (`🗑️`) de chaque gamme.
      - **`Calendrier Mensuel`** : vue mois / focus semaine avec densité de charge et inspecteur journalier détaillé.
+     - **`Charge & Capacité`** *(Wave 2B — Équilibreur PM + BT)* : tableau de bord de charge horaire par technicien (horizon **Poste `8h`** ou **Semaine `40h`**), détection automatique des **surcharges (`> 100%`)**, contrôle des **habilitations HSE requises vs valides** et réaffectation en 1 clic vers les techniciens sous-chargés qualifiés avec trace d'audit **`WORKFORCE_SCHEDULE_REASSIGNED`**.
 2. **Espace 2 — `Compteurs & Heures`** (`Meter PM` & `CBM Terrain`) :
    - Suivi des horomètres (`Heures`, `Cycles`, `Km`), barres de progression vers les seuils, **Tournée d'Atelier** groupée avec attribution du technicien ayant effectué le relevé, et panneau **Relevés Conditionnels Terrain (`CBM Manuel`)** pour saisir des mesures physiques (thermomètre IR, vibromètre, manomètre, pince ampèremétrique, débitmètre).
 3. **Espace 3 — `Historique & Analytics`** :
@@ -64,12 +65,16 @@ L'écran **Planning & Compteurs Préventifs** est le centre de pilotage de la ma
    - **En `TEAM_FULL` — Technicien (`TECHNICIEN`) :** l'exécution est enregistrée en **`PENDING_VALIDATION`** (circuit *Maker-Checker*). Aucune déduction immédiate n'est opérée sur le stock physique tant que le superviseur n'a pas approuvé dans le **Centre de Validation** ou dans le **Journal des Exécutions**.
    - **En `TEAM_FULL` — Responsable / Admin :** validation immédiate (ou approbation des soumissions en attente), émission des mouvements de sortie `MVT-PRV` et journalisation dans `AUDIT_EVENTS`.
    - **En `SOLO_EXPERT` — Admin (`SOLO_DIRECT`) :** exécution directe sans file d'approbation croisée, tout en conservant le contrôle strict du stock disponible et la traçabilité complète `executionMode: 'SOLO_DIRECT'` dans `AUDIT_EVENTS`.
-4. **Anomalie détectée pendant la visite :** cochez l'option dédiée ou cliquez sur **`BT`** pour ouvrir immédiatement une **Demande d'Intervention Corrective (`DI`)** pré-remplie sur la machine concernée.
+4. **Gammes de Contrôle Structurées (`Checklist PM`) & Auto-DI sur Non-Conformité :**
+   - Si la tâche comporte une **Gamme de Contrôle (`checklist_items`)**, la modale de validation affiche le panneau interactif **`PmChecklistRunner`** (points `OK / NOK / N/A`, mesures numériques `NUMERIC_RANGE` avec tolérance `[Min..Max]` + unité, et constats texte).
+   - Toute mesure hors tolérance bascule automatiquement le point en **`NOK`**, active le déclenchement **`Auto-DI`** avec la priorité maximale configurée (`NORMALE / HAUTE / URGENTE`), génère à la validation une **Demande d'Intervention Corrective (`AUTO_DI_PREVENTIF`)** détaillant chaque écart constaté, et journalise `PREVENTIVE_CHECKLIST_FAILED_AUTO_DI` dans `AUDIT_EVENTS`.
+   - Vous pouvez également cocher l'option manuelle d'anomalie ou cliquer sur **`BT`** pour ouvrir une DI corrective immédiate.
 
-### C. Modifier, Réaffecter ou Supprimer une Tâche Préventive
+### C. Modifier, Réaffecter, Définir une Checklist ou Supprimer une Tâche Préventive
 Depuis **Liste Tâches** ou **Par Machine** *(pour les rôles disposant de `preventive.manage`)* :
-- Cliquez sur l'icône **`✏️` (Modifier / Réaffecter)** pour ouvrir la modale d'édition : changez le **Technicien responsable** (liste filtrée sur les techniciens actifs), la fréquence, la durée estimée, le code action AFNOR, l'organe, la zone, la référence PDR ou la consigne technique.
+- Cliquez sur l'icône **`✏️` (Modifier / Réaffecter)** pour ouvrir la modale d'édition : changez le **Technicien responsable** (liste filtrée sur les techniciens actifs), la fréquence, la durée estimée, le code action AFNOR, l'organe, la zone, la référence PDR, les champs **EN 13306 / ISO 14224** et la **Gamme de Contrôle Structurée (`PmChecklistEditor`)** — avec génération en 1 clic à partir des critères d'acceptation (ex. `T 40-70 °C | P >= 6 bar | Absence fuite`).
 - Cliquez sur l'icône **`🗑️` (Supprimer)** pour retirer une tâche obsolète après confirmation sécurisée.
+- Depuis la vue **`Charge & Capacité`**, les responsables (`preventive.manage`) peuvent réaffecter en 1 clic n'importe quelle tâche préventive ou `BT` correctif (manuellement ou via les **Recommandations d'Équilibrage Automatique**) avec journalisation `WORKFORCE_SCHEDULE_REASSIGNED` dans `AUDIT_EVENTS`.
 
 ### D. Relevés d'Horomètres, Tournée d'Atelier & Contrôle Conditionnel (`CBM Terrain`)
 Dans l'espace **Compteurs & Heures** :

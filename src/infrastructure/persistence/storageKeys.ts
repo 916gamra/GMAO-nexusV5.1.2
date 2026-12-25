@@ -20,6 +20,7 @@ export const STORAGE_KEYS = {
   MOUVEMENTS: 'gmao_mouvements_v2',
   SORTIE_DEMANDS: 'gmao_sortie_demands_v1',
   REPLENISHMENT_ORDERS: 'gmao_replenishment_orders_v1',
+  CYCLE_COUNT_SESSIONS: 'gmao_cycle_count_sessions_v1',
 
   // 3. Preventive Maintenance
   PREVENTIVE_TASKS: 'gmao_preventive_tasks_v9',

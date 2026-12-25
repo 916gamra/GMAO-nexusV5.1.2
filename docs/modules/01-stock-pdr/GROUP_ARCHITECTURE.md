@@ -95,6 +95,7 @@ $$\text{Stock Actuel} = \text{Stock Initial} + \sum \text{Entrées Validées} - 
   `DEMANDE ➔ COMMANDE ➔ RECU_PARTIEL ➔ RECU_CONFORME` (ou `ANNULE`).
 - **Garde-Fous de Réception (`handleReceiveReplenishmentOrder`) :** blocage idempotent sur commande déjà `RECU_CONFORME` ou `ANNULE`, plafonnement `acceptedNow = min(receivedNow, max(0, requestedQty - alreadyReceivedQty))`, et génération automatique des mouvements d'`Entrée`.
 - **Déblocage Automatique `PO ➔ EN_ATTENTE_PDR` (`src/domain/stock/poReceiptUnblockService.ts` — `evaluatePoReceiptUnblock`) :** service de domaine pur exécuté juste après l'enregistrement des mouvements d'`Entrée` (lecture seule sur `StockCalculationService.calculateStockActuel`). Il promeut les `INeedRequest` (`canal_appro === 'ACHAT'`, `statut === 'APPROVISIONNEMENT'`) couverts vers `RECU_STRUCTURE` via `validateNeedRequestTransition`, vérifie l'absence de tout autre besoin amont ou `IWorkshopOrder` actif, valide la transition `EN_ATTENTE_PDR ➔ BT_PLANIFIE` via `WorkOrderStateMachine.validateTransition`, ajoute une entrée `PDR_UNBLOCKED` dans `work_order_stream` et émet l'audit `BT_AUTO_UNBLOCKED_ON_PO_RECEIPT`.
+- **Inventaire Tournant ABC & Rapprochement `IRA` (`src/domain/stock/cycleCountService.ts` + `StockCycleCountModal.tsx`) :** génère des campagnes ciblées (`CLASS_A_CRITICAL`, `RUPTURE_AND_ALERT`, `EMPLACEMENT`, `DORMANT_HIGH_VALUE`, `ALL_ACTIVE`) en lecture seule sur `StockCalculationService.calculateStockActuel` (excluant les articles archivés), calcule l'indicateur `IRA %` (*Inventory Record Accuracy*), les écarts hors tolérance et financiers, délègue les ajustements exclusivement à `handleBatchPhysicalInventory` (mouvements `INVENTAIRE` gardés par RBAC), persiste l'historique dans `STORAGE_KEYS.CYCLE_COUNT_SESSIONS` et journalise `CYCLE_COUNT_RECONCILED` dans `AUDIT_EVENTS`.
 
 ---
 
@@ -115,17 +116,19 @@ $$\text{Stock Actuel} = \text{Stock Initial} + \sum \text{Entrées Validées} - 
 - `VALIDATION_APPROVED` / `VALIDATION_REJECTED` (avec `executionMode: 'SOLO_DIRECT'` si applicable)
 - `BT_CREATED_FROM_SORTIE` et `SORTIE_LINKED_TO_BT` (traçabilité complète des liaisons Sortie Rapide ➔ Correctif)
 - `BT_AUTO_UNBLOCKED_ON_PO_RECEIPT` (déblocage automatique des `BT` en `EN_ATTENTE_PDR` lors d'une réception `PO`)
+- `INVENTORY_BATCH_ADJUSTED` et `CYCLE_COUNT_RECONCILED` (clôture et rapprochement des campagnes d'inventaire tournant ABC & IRA)
 
 ### 5.3 Cartographie des Fichiers & Couverture Tests
 
 | Fichier | Rôle Architectural |
 | :--- | :--- |
-| `src/presentation/pages/stock/StockView.tsx` & `hooks/useStockViewController.ts` | Vue magasin PDR (`TEAM_FULL`), filtres cascadés `Group ➔ Type ➔ SKU`, reset de pagination complet, `useCurrency()`, centre `PO`. |
+| `src/presentation/pages/stock/StockView.tsx` & `hooks/useStockViewController.ts` | Vue magasin PDR (`TEAM_FULL`), filtres cascadés `Group ➔ Type ➔ SKU`, reset de pagination complet, `useCurrency()`, centre `PO`, accès `Inventaire Tournant ABC`. |
 | `src/presentation/pages/movements/SortieRapideView.tsx` & `components/SortieInterneContextSection.tsx` | Guichet opérationnel 5 flux (`TEAM_FULL`) / flux atelier interne (`SOLO_EXPERT`), liaison directe `BT` & `PM`, `Maker-Checker` vs `SOLO_DIRECT`. |
 | `src/presentation/pages/warehouse/QuickMovementModal.tsx`, `MouvementsJournalTable.tsx`, `MovementVoucherModal.tsx` | Modale rapide, journal filtrable et bons imprimables adaptés à `hideStockBalances` + synchronisation BOM Tier 2. |
 | `src/presentation/pages/referentiel/PdrGroupView.tsx`, `TypeView.tsx`, `DesignationView.tsx` | Référentiel 3 niveaux (`#pdr_groups`, `#types`, `#designations`) autonome en `SOLO_EXPERT` et complet avec soldes en `TEAM_FULL`. |
 | `src/application/IncrementalStockIndex.ts` & `src/domain/pdr/services/StockCalculationService.ts` | Moteur mathématique $O(1)$ du stock. |
 | `src/services/reactiveCalculationEngine.ts` | Calcul réactif et `computeStockKPIs` avec exclusion des articles archivés. |
 | `src/domain/stock/poReceiptUnblockService.ts` | Boucle fermée réception `PO` ➔ avancement `INeedRequest` (`RECU_STRUCTURE`) ➔ déblocage FSM `EN_ATTENTE_PDR ➔ BT_PLANIFIE` avec zéro mutation directe du stock. |
+| `src/domain/stock/cycleCountService.ts` & `src/presentation/pages/stock/components/StockCycleCountModal.tsx` | Campagnes d'inventaire tournant ABC (`CLASS_A_CRITICAL`, `RUPTURE_AND_ALERT`, `EMPLACEMENT`, `DORMANT_HIGH_VALUE`), calcul `IRA %`, historique `CYCLE_COUNT_SESSIONS` et rapprochement via `handleBatchPhysicalInventory`. |
 | `src/tests/unit/PdrGroupSoloAndTeamHardening.test.tsx` | Suite de non-régression couvrant `SOLO_EXPERT` & `TEAM_FULL` (retrait stock 0, création BT auto, multi-bons zéro double déduction, liaison PM, journal/bon atelier, référentiels, devise ISO et exclusion archivés). |
-| `src/tests/unit/Wave1IndustrialCapabilities.test.tsx` | Suite Wave 1 couvrant `evaluatePoReceiptUnblock`, l'intégration store `handleReceiveReplenishmentOrder` (math stock + audit `BT_AUTO_UNBLOCKED_ON_PO_RECEIPT`), le garde garantie/contrats et la perte de production. |
+| `src/tests/unit/Wave1IndustrialCapabilities.test.tsx` & `Wave2IndustrialCapabilities.test.tsx` | Suites Waves 1 & 2 couvrant `evaluatePoReceiptUnblock`, l'inventaire tournant ABC / IRA (`generateCycleCountSession`, `evaluateCycleCountSession`, garde RBAC + invariant stock), le garde garantie/contrats et la perte de production. |

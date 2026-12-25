@@ -86,9 +86,9 @@ const MODULE_ROADMAP: RoadmapGroupMeta[] = [
       en: 'Spare Parts Stock (PDR), Movements & Purchase Orders',
     },
     description: {
-      fr: 'Hiérarchie PDR 3 niveaux (Groupes ➔ Types ➔ Désignations/SKU), générateur ISO 22745 & anti-doublons, reclassement Criticité ABC (B/C ➔ A) : inventaire O(1), visibilité Réservé/Dispo Net, achats PO avec déblocage auto des BT EN_ATTENTE_PDR en TEAM_FULL ; référentiel autonome et liaison directe BT/PM en SOLO_EXPERT.',
-      ar: 'هرمية قطع الغيار من 3 مستويات (Groupes ➔ Types ➔ Désignations/SKU)، مولد ISO 22745 وكشف التكرار وترقية الحرجية ABC: جرد O(1)، إظهار المحجوز والمتاح الصافي، وأوامر الشراء PO مع فك حجز BT المنتظرة تلقائياً في الفريق الكامل؛ وكتالوج مستقل وربط مباشر بـ BT/PM في Solo Expert.',
-      en: '3-level PDR hierarchy (Groups ➔ Types ➔ Designations/SKU), ISO 22745 Noun-Modifier & duplicate guard, Auto-Criticality ABC: O(1) stock, Reserved/Net Available visibility, PO procurement with automatic EN_ATTENTE_PDR WO unblocking in Full Team; autonomous catalog and direct WO/PM linkage in Solo Expert.',
+      fr: 'Hiérarchie PDR 3 niveaux (Groupes ➔ Types ➔ Désignations/SKU), générateur ISO 22745 & anti-doublons, Inventaire Tournant ABC & Audit Fiabilité Stock (IRA %), reclassement Criticité ABC (B/C ➔ A) : inventaire O(1), visibilité Réservé/Dispo Net, achats PO avec déblocage auto des BT EN_ATTENTE_PDR en TEAM_FULL ; référentiel autonome et liaison directe BT/PM en SOLO_EXPERT.',
+      ar: 'هرمية قطع الغيار من 3 مستويات (Groupes ➔ Types ➔ Désignations/SKU)، مولد ISO 22745، الجرد الدوري ABC ومؤشر دقة المخزون IRA %، وترقية الحرجية ABC: جرد O(1)، إظهار المحجوز والمتاح الصافي، وأوامر الشراء PO مع فك حجز BT المنتظرة تلقائياً في الفريق الكامل؛ وكتالوج مستقل وربط مباشر بـ BT/PM في Solo Expert.',
+      en: '3-level PDR hierarchy (Groups ➔ Types ➔ Designations/SKU), ISO 22745 Noun-Modifier, ABC Cycle Counting & Stock IRA % audit, Auto-Criticality ABC: O(1) stock, Reserved/Net Available visibility, PO procurement with automatic EN_ATTENTE_PDR WO unblocking in Full Team; autonomous catalog and direct WO/PM linkage in Solo Expert.',
     },
     icon: Boxes,
     tabs: [
@@ -130,9 +130,9 @@ const MODULE_ROADMAP: RoadmapGroupMeta[] = [
       en: 'Preventive Maintenance & Operating Meters',
     },
     description: {
-      fr: '4 espaces actifs en TEAM_FULL & SOLO_EXPERT : Cockpit hebdomadaire + 5 vues planning, stratégies EN 13306 (SYSTEMATIC / CBM), Charge Préventive Annuelle & ETP (1 600 h/an), filtre RUNNING/SHUTDOWN, fréquence Bimestriel (2M), héritage PM CompTemplate & Master Update, Horomètres/CBM terrain et Référentiel AFNOR/ISO 14224.',
-      ar: '4 فضاءات نشطة في TEAM_FULL وSOLO_EXPERT: قمرة الأسبوع + 5 عروض تخطيط، استراتيجيات EN 13306، حساب العبء الوقائي السنوي وETP (1600 س/سنة)، فلتر RUNNING/SHUTDOWN ودورية Bimestriel (2M)، وراثة CompTemplate، العدادات/CBM ومرجعية AFNOR/ISO 14224.',
-      en: '4 active workspaces in TEAM_FULL & SOLO_EXPERT: Weekly Cockpit + 5 planning views, EN 13306 strategies (SYSTEMATIC / CBM), Annual PM Workload & FTE (1,600 h/yr), RUNNING/SHUTDOWN filter, Bimestriel (2M), CompTemplate PM inheritance & Master Update, Operating Meters/CBM, and AFNOR/ISO 14224 catalog.',
+      fr: '4 espaces actifs en TEAM_FULL & SOLO_EXPERT : Cockpit hebdomadaire + 6 vues planning (dont Charge & Capacité Préventif+Correctif avec garde HSE & rééquilibrage 1-clic), Checklists PM structurées avec Auto-DI sur mesure hors tolérance, stratégies EN 13306 (SYSTEMATIC / CBM), Charge Annuelle & ETP, héritage CompTemplate, Horomètres/CBM et Référentiel AFNOR/ISO 14224.',
+      ar: '4 فضاءات نشطة في TEAM_FULL وSOLO_EXPERT: قمرة الأسبوع + 6 عروض تخطيط (منها موازن الحمل والسعة للفنيين مع حارس HSE وإعادة توزيع بنقرة واحدة)، قوائم فحص PM مهيكلة مع Auto-DI تلقائي عند الخروج عن التسامح، استراتيجيات EN 13306، العبء السنوي وETP، وراثة CompTemplate، العدادات/CBM ومرجعية AFNOR/ISO 14224.',
+      en: '4 active workspaces in TEAM_FULL & SOLO_EXPERT: Weekly Cockpit + 6 planning views (including PM+CM Technician Capacity & HSE Schedule Balancer with 1-click rebalance), structured PM Checklists with Auto-DI on tolerance drift, EN 13306 strategies (SYSTEMATIC / CBM), Annual Workload & FTE, CompTemplate inheritance, Operating Meters/CBM, and AFNOR/ISO 14224 catalog.',
     },
     icon: CalendarClock,
     tabs: [
@@ -934,11 +934,14 @@ export default function GuideView({ onNavigateToTab }: GuideViewProps) {
 
   const scrollCardIntoStripCenter = (groupId: string) => {
     window.setTimeout(() => {
-      cardRefs.current[groupId]?.scrollIntoView({
-        behavior: 'smooth',
-        inline: 'center',
-        block: 'nearest',
-      });
+      const target = cardRefs.current[groupId];
+      if (typeof target?.scrollIntoView === 'function') {
+        target.scrollIntoView({
+          behavior: 'smooth',
+          inline: 'center',
+          block: 'nearest',
+        });
+      }
     }, 360);
   };
 

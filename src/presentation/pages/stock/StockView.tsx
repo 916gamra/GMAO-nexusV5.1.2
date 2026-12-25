@@ -7,6 +7,7 @@ import {
   Boxes,
   CheckCircle2,
   ClipboardCheck,
+  ClipboardList,
   Inbox,
   MapPin,
   Package,
@@ -29,6 +30,7 @@ import StockReplenishmentModal from './components/StockReplenishmentModal';
 import PdrGroupsModal from './components/PdrGroupsModal';
 import StockLotCumpModal from './components/StockLotCumpModal';
 const PdrCatalogExcelModal = lazy(() => import('./components/PdrCatalogExcelModal'));
+const StockCycleCountModal = lazy(() => import('./components/StockCycleCountModal'));
 import StockFormulasModal from './components/StockFormulasModal';
 import { StockAlertBanners } from './components/StockAlertBanners';
 import { StockCockpitBar } from './components/StockCockpitBar';
@@ -155,6 +157,7 @@ export default function StockView(props: StockViewProps) {
   const replenishmentOrders = useGmaoStore((s) => s.replenishmentOrders || []);
   const appendAuditEvent = useGmaoStore((s) => s.appendAuditEvent);
   const [dormantOnlyFilter, setDormantOnlyFilter] = useState(false);
+  const [showCycleCountModal, setShowCycleCountModal] = useState(false);
 
   const stockIntelligence = useMemo(
     () =>
@@ -362,6 +365,18 @@ export default function StockView(props: StockViewProps) {
             >
               <ClipboardCheck className={`w-4 h-4 ${isInventoryMode ? 'text-white' : 'text-cyan-600'}`} />
               <span>{isInventoryMode ? 'Inventaire Actif' : 'Inventaire Physique'}</span>
+            </button>
+          )}
+          {canEditStock && (
+            <button
+              type="button"
+              onClick={() => setShowCycleCountModal(true)}
+              data-testid="btn-open-cycle-count"
+              className="px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer shadow-2xs border bg-white hover:bg-slate-50 text-slate-700 border-slate-200/90"
+              title="Campagnes d'Inventaire Tournant ABC & Audit Fiabilité Stock (IRA)"
+            >
+              <ClipboardList className="w-4 h-4 text-cyan-600" />
+              <span>Inventaire Tournant ABC</span>
             </button>
           )}
           <FormulasModalButton
@@ -716,6 +731,19 @@ export default function StockView(props: StockViewProps) {
           onAddMouvement={canCreateStock ? onAddMouvement : undefined}
           onClose={() => setShowLotCumpModal(false)}
         />
+      )}
+
+      {showCycleCountModal && canEditStock && (
+        <Suspense fallback={null}>
+          <StockCycleCountModal
+            isOpen={showCycleCountModal}
+            onClose={() => setShowCycleCountModal(false)}
+            stockItems={stockItems}
+            mouvements={mouvements}
+            emplacements={emplacements}
+            showToast={props.showToast}
+          />
+        </Suspense>
       )}
     </AnimatedPage>
   );
