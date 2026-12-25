@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { useAppShell } from '../../../core/shell/shellPolicy';
 import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
-import { launchSoloFieldLedgerFromNexus } from '../../../core/workspace/soloFieldLedgerBridge';
+import { launchFieldLedgerPreferLan } from '../../../services/fieldLedgerLanClient';
 import {
   isTechnicianRole,
   buildTechnicianDashboardScope,
@@ -252,8 +252,8 @@ export default function MobileShell({
           {workspaceProfile.preset === 'SOLO_EXPERT' && (
             <button
               type="button"
-              onClick={() =>
-                launchSoloFieldLedgerFromNexus({
+              onClick={() => {
+                void launchFieldLedgerPreferLan({
                   source: 'NEXUS_MOBILE',
                   currentUser,
                   zones,
@@ -261,8 +261,8 @@ export default function MobileShell({
                   stockItems,
                   correctiveInterventions,
                   preventiveTasks,
-                })
-              }
+                });
+              }}
               data-testid="mobile-shell-launch-solo-field-ledger-btn"
               className="px-2.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center gap-1 shadow-xs cursor-pointer"
               title="Ouvrir GMAO Field Ledger (One UI — Solo Expert)"

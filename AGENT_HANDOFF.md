@@ -1,4 +1,4 @@
-# 🧠 AGENT_HANDOFF.md — NEXUS GMAO (v5.1.2) Continuity & Migration Capsule
+# 🧠 AGENT_HANDOFF.md — NEXUS GMAO (v5.1.3) Continuity & Migration Capsule
 
 > **Purpose:** Complete engineering context transfer for a new AI agent session when migrating/cloning this repository into a fresh workspace or new Google AI Studio project.
 > **Read order in a new session:** `AGENTS.md` ➔ `AGENT_HANDOFF.md` (this file) ➔ only the specific `docs/*` file relevant to the user's new request.
@@ -8,7 +8,7 @@
 ## 1. Executive Snapshot (State at Migration)
 
 - **Product Brand (UI):** **NEXUS GMAO** (Industrial Maintenance & Digital Twin Platform, 100% Offline-First + LAN Host).
-- **Version:** `5.1.2` (`package.json` `"name": "ciobgmao-nexus"`, `metadata.json` `"name": "GMAO-nexusV5.1.2"` — **never rename either**).
+- **Version:** `5.1.3` (`package.json` `"name": "gmao-eam-nexus"`, `metadata.json` `"name": "GMAO-EAM-nexusV5.1.3"` — **never rename either**).
 - **Verified Baseline Quality (all green before migration):**
   - `npm run typecheck` (`tsc --noEmit`): **0 errors**
   - `npm run lint` (`eslint .`): **0 errors** (1 known upstream TanStack Virtual compiler warning in `GmaoIndustrialDataGrid.tsx:125`)
@@ -51,8 +51,8 @@ Never blindly find-and-replace `CIOB` across the whole repo! The following ident
 
 | Area | Preserved Value | Reason |
 | :--- | :--- | :--- |
-| `metadata.json` | `"name": "GMAO-nexusV5.1.2"` | AI Studio platform identity constraint (never rename). |
-| `package.json` | `"name": "ciobgmao-nexus"` | Package/release pipeline continuity. |
+| `metadata.json` | `"name": "GMAO-EAM-nexusV5.1.3"` | AI Studio platform identity constraint (never rename). |
+| `package.json` | `"name": "gmao-eam-nexus"` | Package/release pipeline continuity. |
 | `STORAGE_KEYS` (`storageKeys.ts`) | `gmao_*` keys | Persisted LocalStorage / IndexedDB SSOT keys. |
 | SQLite DB filename (`server.ts`) | `data/ciob_gmao.db` | Existing Windows/LAN deployments & `SqlitePersistenceEngine.test.ts`. |
 | OpenAPI spec (`swagger`) | `'CIOB GMAO API'` | Asserted in `src/tests/integration/EnhancementsAndSsotIntegration.test.ts`. |
@@ -151,22 +151,16 @@ When starting work in the migrated project, verify the new workspace in this ord
 
 ---
 
-## 10. Completed Central Coordinator Architecture & LAN Field-Ledger API (Phases 1–5 — ✅ VERIFIED)
+## 10. Central Coordinator Architecture & LAN Field-Ledger Bridge (Phases 1–5)
 
-- **Phase 1 — RBAC Parity & Field Roster vs Auth Accounts Separation:**
-  - Closed UI↔Server RBAC drift (`STRICT_ADMIN_ONLY_ENTITIES`, `replaceAll` strictly `ADMIN`, soft-archive-only rule for `RESPONSABLE_MAINTENANCE` on `technicians`), separated `showFieldRoster` from `showAccountControls` in `workspaceProfile.ts`, and cleanly split operational technician roster from RBAC auth accounts in `UtilisateursView.tsx`.
-  - Test: `src/tests/unit/Phase1RbacAndFieldRosterSeparation.test.tsx`.
-- **Phase 2 — `CENTRAL_COORDINATOR` Operating Mode (`COORDINATOR_DIRECT`):**
-  - Added `CENTRAL_COORDINATOR` preset + `isDirectExecutionAllowedForActor` (`SOLO_EXPERT` → `ADMIN` only; `CENTRAL_COORDINATOR` → `ADMIN` + `RESPONSABLE_MAINTENANCE`), audited via `COORDINATOR_DIRECT_EXECUTION`. Preserved `TEAM_FULL` default and locked `SOLO_LIGHT`.
-  - Test: `src/tests/unit/Phase2CentralCoordinator.test.tsx`.
-- **Phase 3 — Dual Attribution, Anti-Gaming & Live HSE Compliance Guard:**
-  - Added `src/core/governance/dualAttributionService.ts` (`recorded_by_*`, `executed_by_*`, `co_executors`, `entry_channel`, `validateProxySortieLinkage`, `evaluateHseComplianceForExecutor`, `canApplyHseOverride`) wired across `correctiveSlice.ts`, `preventiveSlice.ts`, `stockSlice.ts`, `ExecutionService.ts`, `workforceCapacityService.ts`, `QuickMovementModal.tsx`, `Header.tsx`, and `SettingsBackupAuditTab.tsx`.
-  - Test: `src/tests/unit/Phase3DualAttributionAndProxy.test.tsx`.
-- **Phase 4 — End-of-Shift Rapid Proxy Entry (`ShiftRapidEntryModal`):**
-  - Added `src/application/services/shiftRapidEntryService.ts` and lazy-mounted `src/presentation/components/coordinator/ShiftRapidEntryModal.tsx` triggered via `Header.tsx` (`header-shift-rapid-entry-btn`) & `Alt+Shift+S` in `MainLayout.tsx` (strictly gated to `CENTRAL_COORDINATOR` + `ADMIN`/`RESPONSABLE_MAINTENANCE`), with zero silent technician pre-selection, pre-validated PDR stock sufficiency, LOTO FSM deferral (`BT_PLANIFIE`), live HSE warnings/overrides (supporting both short `E/H/P` and full `ELECTRIQUE/HYDRAULIQUE/PNEUMATIQUE` codes in `inferRequiredHabilitations`), and Anti-Gaming sortie linkage.
-  - Test: `src/tests/unit/Phase4ShiftRapidEntry.test.tsx`.
-- **Phase 5 — LAN Field-Ledger Coordinator API & Documentation Closure:**
-  - Added `/api/gmao/field-ledger/snapshot`, `/api/gmao/field-ledger/return`, and `/api/gmao/field-ledger/envelopes` (`src/server/routes/fieldLedgerRoutes.ts`, mounted before `entityRoutes.ts` in `server.ts` with a shared `withStateMutationLock`, guarded in `authenticateApi.ts`, plus typed client `src/services/fieldLedgerLanClient.ts`). Enforces verified sessions, live canonical stock balances, restart-safe `envelopeId` idempotency (`FIELD_LEDGER_RETURN_INGESTED`), atomic `409 STOCK_NEGATIVE_PREVENTED` rollback, Dual Attribution for Coordinators, and `PENDING_VALIDATION` + pending `sortieDemands` Maker-Checker clamping for `TECHNICIEN`/`OPERATEUR`.
-  - Test: `src/tests/unit/Phase5LanFieldLedgerApi.test.ts`.
+- **Phase 1 — RBAC Parity & Field Roster Separation (Done):** Closed UI↔server RBAC drift (`STRICT_ADMIN_ONLY_ENTITIES`, `replaceAll` strictly `ADMIN`, soft-archive-only rule for `RESPONSABLE_MAINTENANCE` on `technicians`), separated `showFieldRoster` from `showAccountControls` in `workspaceProfile.ts`, kept `AddMachineModal` technician default empty (`''`), and split Field Roster from RBAC auth accounts in `UtilisateursView.tsx` (`Phase1RbacAndFieldRosterSeparation.test.tsx`).
+- **Phase 2 — `CENTRAL_COORDINATOR` Operating Mode (Done):** Added `CENTRAL_COORDINATOR` preset + `COORDINATOR_DIRECT` governance via `isDirectExecutionAllowedForActor` (`SOLO_EXPERT` → `ADMIN` only; `CENTRAL_COORDINATOR` → `ADMIN` + `RESPONSABLE_MAINTENANCE`), audited with `COORDINATOR_DIRECT_EXECUTION`. `TEAM_FULL` remains default and `SOLO_LIGHT` remains locked (`Phase2CentralCoordinator.test.tsx`).
+- **Phase 3 — Dual Attribution, Anti-Gaming & Live HSE Guard (Done):** Added `src/core/governance/dualAttributionService.ts` (`recorded_by_*`, `executed_by_*`, `co_executors`, `entry_channel`, `validateProxySortieLinkage`, `evaluateHseComplianceForExecutor`, `canApplyHseOverride`) wired across corrective, preventive, stock, and workforce capacity modules (`Phase3DualAttributionAndProxy.test.tsx`).
+- **Phase 4 — End-of-Shift Rapid Proxy Entry (Done):** Added `src/application/services/shiftRapidEntryService.ts` and lazy-mounted `ShiftRapidEntryModal.tsx` (Header `Saisie Poste` + `Alt+Shift+S`, gated to `CENTRAL_COORDINATOR` + `ADMIN`/`RESPONSABLE_MAINTENANCE`) with explicit empty executor default, pre-validated stock sufficiency, LOTO FSM deferral, and live HSE warnings (`Phase4ShiftRapidEntry.test.tsx`).
+- **Phase 5 — LAN Field-Ledger API, Idempotency & Wired Client (Done — Unit/Integration Verified):**
+  - **Server routes (`src/server/routes/fieldLedgerRoutes.ts`, mounted before `entityRoutes.ts` in `server.ts` with shared `withStateMutationLock` and guarded in `authenticateApi.ts`):** `GET /api/gmao/field-ledger/snapshot` (`GMAO_NEXUS_SOLO_BRIDGE_V1` + live stock balances + active `fieldRoster`, excluding archived machines), `POST /api/gmao/field-ledger/return` (durable restart-safe `envelopeId` idempotency in persisted `dbState.auditEvents`, atomic `409 STOCK_NEGATIVE_PREVENTED` rollback, Dual Attribution for Coordinators, and `clampMakerCheckerRecordForRole` + pending `sortieDemands` clamping for `TECHNICIEN`/`OPERATEUR`), and `GET /api/gmao/field-ledger/envelopes` (`ADMIN`/`RESPONSABLE_MAINTENANCE` only).
+  - **Client & Offline Fallback (`src/services/fieldLedgerLanClient.ts`):** Wired into `AuthenticatedApp.tsx` (initial load, `storage`, `BroadcastChannel`, and `focus` return ingestion: tries LAN first, never bypasses server `400/403/409` rejections, falls back seamlessly to local `localStorage` + `BroadcastChannel` bridge when offline) and into Field Ledger launch buttons (`Header.tsx`, `MobileShell.tsx`, `SupervisoryMobileCockpit.tsx` via `launchFieldLedgerPreferLan`).
+  - **Tests:** `src/tests/unit/Phase5LanFieldLedgerApi.test.ts` + `src/tests/unit/Phase5FieldLedgerLan.test.ts` + `src/tests/unit/soloFieldLedgerBridge.test.ts`.
+  - **Explicit Scope Boundaries:** `SOLO_LIGHT` remains locked; the same-browser `localStorage` + `BroadcastChannel` bridge remains active as the offline fallback; full Playwright browser E2E coverage for the `CENTRAL_COORDINATOR` + Shift Rapid path is not yet a blocking CI gate.
 
 

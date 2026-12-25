@@ -37,7 +37,7 @@ import {
   useWorkspaceProfile,
   isTabVisibleInWorkspace,
 } from '../../../core/workspace/workspaceProfile';
-import { launchSoloFieldLedgerFromNexus } from '../../../core/workspace/soloFieldLedgerBridge';
+import { launchFieldLedgerPreferLan } from '../../../services/fieldLedgerLanClient';
 import { canAccessShiftRapidEntry } from '../../../application/services/shiftRapidEntryService';
 import { useGmaoStore } from '../../../store/useGmaoStore';
 import {
@@ -847,7 +847,7 @@ export default function Header({
                   data-testid="header-launch-solo-field-ledger-btn"
                   onClick={() => {
                     const st = useGmaoStore.getState();
-                    launchSoloFieldLedgerFromNexus({
+                    void launchFieldLedgerPreferLan({
                       source: 'NEXUS_DESKTOP',
                       currentUser,
                       zones: st.zones,

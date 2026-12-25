@@ -1,6 +1,9 @@
 import type express from 'express';
 import { normalizeType } from '../../application/IncrementalStockIndex.ts';
-import { normalizeServerRole } from '../../core/security/serverRbacPolicy.ts';
+import {
+  clampMakerCheckerRecordForRole,
+  normalizeServerRole,
+} from '../../core/security/serverRbacPolicy.ts';
 import {
   buildSoloBridgePayloadFromNexus,
   isFieldLedgerReturnPayload,
@@ -385,21 +388,36 @@ export function mountFieldLedgerRoutes(
           if (!isNew && !wasUpdated) return bt;
 
           if (isFieldRole) {
+            const clamped: ServerRecord = clampMakerCheckerRecordForRole<ServerRecord>(
+              role,
+              'correctiveInterventions',
+              {
+                ...bt,
+                validation_status: 'APPROVED',
+                stock_deducted: false,
+              },
+              prevBt ?? null
+            );
             const wasAlreadyApproved =
               prevBt &&
               (String(prevBt.statut || '').toUpperCase() === 'CLOTURE' ||
                 String(prevBt.validation_status || '').toUpperCase() === 'APPROVED');
-            const clampedStatus = wasAlreadyApproved ? String(prevBt?.statut || 'CLOTURE') : 'EN_COURS';
+            const clampedStatus = wasAlreadyApproved
+              ? String(prevBt?.statut || 'CLOTURE')
+              : String(clamped.statut || 'EN_COURS');
             const clampedClosed = wasAlreadyApproved ? 'OUI' : 'NON';
-            const clampedValidation = wasAlreadyApproved ? 'APPROVED' : 'PENDING_VALIDATION';
+            const clampedValidation = wasAlreadyApproved
+              ? 'APPROVED'
+              : String(clamped.validation_status || 'PENDING_VALIDATION');
             if (!wasAlreadyApproved) makerCheckerClampedCount += 1;
 
             return {
-              ...bt,
+              ...clamped,
               statut: clampedStatus,
               status: clampedStatus,
               action_fermee: clampedClosed,
               validation_status: clampedValidation,
+              stock_deducted: wasAlreadyApproved ? Boolean(prevBt?.stock_deducted) : false,
               intervenant: actorName,
               recorded_by_id: actorId,
               recorded_by_name: actorName,
@@ -442,10 +460,21 @@ export function mountFieldLedgerRoutes(
 
           if (isFieldRole) {
             makerCheckerClampedCount += 1;
+            const clampedPm = clampMakerCheckerRecordForRole(
+              role,
+              'preventiveExecutions',
+              {
+                ...exec,
+                validation_status: 'APPROVED',
+                stock_deducted: false,
+              },
+              null
+            );
             return {
-              ...exec,
+              ...clampedPm,
               executorName: actorName,
-              validation_status: 'PENDING_VALIDATION',
+              validation_status: String(clampedPm.validation_status || 'PENDING_VALIDATION'),
+              stock_deducted: false,
               recorded_by_id: actorId,
               recorded_by_name: actorName,
               recorded_by_role: role,
@@ -550,34 +579,39 @@ export function mountFieldLedgerRoutes(
             const codeBonTech = String(mov.code_bon || mov.id || `FL-SD-${Date.now()}`);
             if (existingDemandCodes.has(codeBonTech)) continue;
 
-            const demandRecord: ServerRecord = {
-              id: `SD-${codeBonTech}`,
-              code_bon_tech: codeBonTech,
-              type: 'Sortie Interne',
-              date: String(mov.date || new Date().toISOString().slice(0, 10)),
-              technicien: actorName,
-              id_technician: actorId,
-              id_machine_registered: mov.id_machine_registered || undefined,
-              validation_status: 'PENDING_VALIDATION',
-              stock_deducted: false,
-              recorded_by_id: actorId,
-              recorded_by_name: actorName,
-              recorded_by_role: role,
-              executed_by_id: actorId,
-              executed_by_name: actorName,
-              entry_channel: 'MOBILE_FIELD',
-              notes: String(mov.commentaire || 'Demande issue de Solo Field Ledger (LAN)'),
-              source: 'FIELD_LEDGER',
-              items: [
-                {
-                  ref: String(mov.ref || ''),
-                  designation: String(mov.designation || mov.ref || ''),
-                  quantite: toFiniteNumber(mov.quantite),
-                  prix_unitaire: toFiniteNumber(mov.prix_unitaire),
-                },
-              ],
-              created_at: new Date().toISOString(),
-            };
+            const demandRecord: ServerRecord = clampMakerCheckerRecordForRole(
+              role,
+              'sortieDemands',
+              {
+                id: `SD-${codeBonTech}`,
+                code_bon_tech: codeBonTech,
+                type: 'Sortie Interne',
+                date: String(mov.date || new Date().toISOString().slice(0, 10)),
+                technicien: actorName,
+                id_technician: actorId,
+                id_machine_registered: mov.id_machine_registered || undefined,
+                validation_status: 'PENDING_VALIDATION',
+                stock_deducted: false,
+                recorded_by_id: actorId,
+                recorded_by_name: actorName,
+                recorded_by_role: role,
+                executed_by_id: actorId,
+                executed_by_name: actorName,
+                entry_channel: 'MOBILE_FIELD',
+                notes: String(mov.commentaire || 'Demande issue de Solo Field Ledger (LAN)'),
+                source: 'FIELD_LEDGER',
+                items: [
+                  {
+                    ref: String(mov.ref || ''),
+                    designation: String(mov.designation || mov.ref || ''),
+                    quantite: toFiniteNumber(mov.quantite),
+                    prix_unitaire: toFiniteNumber(mov.prix_unitaire),
+                  },
+                ],
+                created_at: new Date().toISOString(),
+              },
+              null
+            );
             nextSortieDemands.unshift(demandRecord);
             existingDemandCodes.add(codeBonTech);
             pendingSortieDemandsCreated += 1;

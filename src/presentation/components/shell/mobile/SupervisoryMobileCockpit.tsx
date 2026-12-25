@@ -21,7 +21,7 @@ import {
 import { hasPreventiveExecutionAnomaly } from '../../../../application/services/MachineHealthPassportService';
 import { buildShiftOrWeeklyReport } from '../../../../application/services/MonthlyReportCalculationService';
 import { useWorkspaceProfile } from '../../../../core/workspace/workspaceProfile';
-import { launchSoloFieldLedgerFromNexus } from '../../../../core/workspace/soloFieldLedgerBridge';
+import { launchFieldLedgerPreferLan } from '../../../../services/fieldLedgerLanClient';
 import ShellModeSwitcher from '../../common/ShellModeSwitcher';
 
 interface SupervisoryMobileCockpitProps {
@@ -473,8 +473,8 @@ export default function SupervisoryMobileCockpit({
             <button
               type="button"
               data-testid="supervisory-launch-solo-field-ledger-btn"
-              onClick={() =>
-                launchSoloFieldLedgerFromNexus({
+              onClick={() => {
+                void launchFieldLedgerPreferLan({
                   source: 'NEXUS_MOBILE',
                   currentUser,
                   zones,
@@ -482,8 +482,8 @@ export default function SupervisoryMobileCockpit({
                   stockItems,
                   correctiveInterventions,
                   preventiveTasks,
-                })
-              }
+                });
+              }}
               className="w-full py-3.5 px-4 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-blue-600/25 border border-blue-400/40 transition cursor-pointer"
             >
               <Smartphone className="w-4 h-4 shrink-0" />

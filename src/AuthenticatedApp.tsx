@@ -46,14 +46,37 @@ import {
   reconcileFieldLedgerReturnIntoNexus,
   type FieldLedgerReturnPayloadV1,
 } from './core/workspace/soloFieldLedgerBridge';
+import { tryPostLanFieldLedgerReturn } from './services/fieldLedgerLanClient';
+import { serverSyncService } from './services/serverSyncService';
 
-function applyFieldLedgerReturnPayload(
+const inFlightFieldLedgerEnvelopes = new Set<string>();
+
+function formatFieldLedgerSummaryToast(summary: {
+  correctiveAdded: number;
+  correctiveUpdated: number;
+  preventiveAdded: number;
+  movementsAdded: number;
+  pendingSortieDemandsCreated?: number;
+  metersUpdated: number;
+  zonesAdded: number;
+}): string {
+  const parts: string[] = [];
+  if (summary.correctiveAdded > 0) parts.push(`+${summary.correctiveAdded} BT`);
+  if (summary.correctiveUpdated > 0) parts.push(`${summary.correctiveUpdated} BT MAJ`);
+  if (summary.preventiveAdded > 0) parts.push(`+${summary.preventiveAdded} PM`);
+  if (summary.movementsAdded > 0) parts.push(`+${summary.movementsAdded} mvt stock`);
+  if ((summary.pendingSortieDemandsCreated || 0) > 0) {
+    parts.push(`+${summary.pendingSortieDemandsCreated} demande(s) PDR`);
+  }
+  if (summary.metersUpdated > 0) parts.push(`${summary.metersUpdated} compteur(s)`);
+  if (summary.zonesAdded > 0) parts.push(`+${summary.zonesAdded} zone(s)`);
+  return parts.join(' · ');
+}
+
+function applyFieldLedgerReturnLocally(
   payload: FieldLedgerReturnPayloadV1,
   showToast?: (message: string, type?: 'success' | 'warning' | 'error' | 'info') => void
 ): void {
-  if (!isFieldLedgerReturnPayload(payload)) return;
-  if (hasIngestedFieldLedgerEnvelope(payload.envelopeId)) return;
-
   const store = useGmaoStore.getState();
   const result = reconcileFieldLedgerReturnIntoNexus(payload, {
     zones: store.zones || [],
@@ -84,14 +107,7 @@ function applyFieldLedgerReturnPayload(
   markFieldLedgerEnvelopeIngested(payload.envelopeId);
 
   if (summary.totalApplied > 0) {
-    const parts: string[] = [];
-    if (summary.correctiveAdded > 0) parts.push(`+${summary.correctiveAdded} BT`);
-    if (summary.correctiveUpdated > 0) parts.push(`${summary.correctiveUpdated} BT MAJ`);
-    if (summary.preventiveAdded > 0) parts.push(`+${summary.preventiveAdded} PM`);
-    if (summary.movementsAdded > 0) parts.push(`+${summary.movementsAdded} mvt stock`);
-    if (summary.metersUpdated > 0) parts.push(`${summary.metersUpdated} compteur(s)`);
-    if (summary.zonesAdded > 0) parts.push(`+${summary.zonesAdded} zone(s)`);
-    const summaryLabel = parts.join(' · ');
+    const summaryLabel = formatFieldLedgerSummaryToast(summary);
 
     store.appendAuditEvent({
       actionType: 'FIELD_LEDGER_SYNC_INGESTED',
@@ -114,6 +130,48 @@ function applyFieldLedgerReturnPayload(
     });
 
     showToast?.(`Synchronisation Field Ledger : ${summaryLabel}`, 'success');
+  }
+}
+
+async function applyFieldLedgerReturnPayload(
+  payload: FieldLedgerReturnPayloadV1,
+  showToast?: (message: string, type?: 'success' | 'warning' | 'error' | 'info') => void
+): Promise<void> {
+  if (!isFieldLedgerReturnPayload(payload)) return;
+  const envelopeId = payload.envelopeId.trim();
+  if (!envelopeId) return;
+  if (hasIngestedFieldLedgerEnvelope(envelopeId) || inFlightFieldLedgerEnvelopes.has(envelopeId)) {
+    return;
+  }
+
+  inFlightFieldLedgerEnvelopes.add(envelopeId);
+  try {
+    const lanAttempt = await tryPostLanFieldLedgerReturn(payload);
+    if (lanAttempt.ok) {
+      markFieldLedgerEnvelopeIngested(envelopeId);
+      const pullRes = await serverSyncService.pullFromServer({ force: true });
+      if (!pullRes.success && !lanAttempt.response.duplicate) {
+        applyFieldLedgerReturnLocally(payload);
+      }
+      if (!lanAttempt.response.duplicate && lanAttempt.response.summary.totalApplied > 0) {
+        const summaryLabel = formatFieldLedgerSummaryToast(lanAttempt.response.summary);
+        showToast?.(`Synchronisation Field Ledger (LAN) : ${summaryLabel}`, 'success');
+      }
+      return;
+    }
+
+    if (!lanAttempt.fallbackToLocal) {
+      showToast?.(
+        lanAttempt.reason || 'Enveloppe Field Ledger rejetée par la politique serveur.',
+        'error'
+      );
+      return;
+    }
+
+    // LAN host unreachable or offline workstation: fall back seamlessly to local same-browser bridge
+    applyFieldLedgerReturnLocally(payload, showToast);
+  } finally {
+    inFlightFieldLedgerEnvelopes.delete(envelopeId);
   }
 }
 
@@ -314,10 +372,14 @@ export default function AuthenticatedApp() {
       return;
     }
 
-    const initialPayload = readFieldLedgerReturnPayloadFromStorage();
-    if (initialPayload) {
-      applyFieldLedgerReturnPayload(initialPayload, showToast);
-    }
+    const ingestLatestFromStorage = () => {
+      const latestPayload = readFieldLedgerReturnPayloadFromStorage();
+      if (latestPayload) {
+        void applyFieldLedgerReturnPayload(latestPayload, showToast);
+      }
+    };
+
+    ingestLatestFromStorage();
 
     try {
       const params = new URLSearchParams(window.location.search);
@@ -336,13 +398,17 @@ export default function AuthenticatedApp() {
       try {
         const parsed: unknown = JSON.parse(event.newValue);
         if (isFieldLedgerReturnPayload(parsed)) {
-          applyFieldLedgerReturnPayload(parsed, showToast);
+          void applyFieldLedgerReturnPayload(parsed, showToast);
         }
       } catch {
         // ignore malformed return payload
       }
     };
+    const onFocus = () => {
+      ingestLatestFromStorage();
+    };
     window.addEventListener('storage', onStorage);
+    window.addEventListener('focus', onFocus);
 
     let channel: BroadcastChannel | null = null;
     if (typeof BroadcastChannel !== 'undefined') {
@@ -350,7 +416,7 @@ export default function AuthenticatedApp() {
         channel = new BroadcastChannel(SOLO_BRIDGE_CHANNEL_NAME);
         channel.onmessage = (event: MessageEvent) => {
           if (isFieldLedgerReturnPayload(event?.data)) {
-            applyFieldLedgerReturnPayload(event.data, showToast);
+            void applyFieldLedgerReturnPayload(event.data, showToast);
           }
         };
       } catch {
@@ -360,6 +426,7 @@ export default function AuthenticatedApp() {
 
     return () => {
       window.removeEventListener('storage', onStorage);
+      window.removeEventListener('focus', onFocus);
       channel?.close();
     };
   }, [currentUser, showToast]);
