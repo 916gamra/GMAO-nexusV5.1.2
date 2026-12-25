@@ -131,6 +131,7 @@ export type CorrectiveSliceKeys = Pick<
   | 'handleDeconsignInterventionLoto'
   | 'handleSaveInterventionReport'
   | 'handleAppendWorkOrderStreamEntry'
+  | 'handleEscalateCorrectiveSla'
   | 'correctiveKpis'
   | 'correctiveParetoAnomalies'
   | 'correctiveParetoMachines'
@@ -2992,6 +2993,111 @@ export function createCorrectiveSlice(set: StoreSet, get: StoreGet): CorrectiveS
       });
 
       return { valid: true, entry };
+    },
+
+    handleEscalateCorrectiveSla: (id, payload) => {
+      if (!canManageCorrectiveValidationSession(payload?.actorRole)) {
+        Logger.warn('[CorrectiveSlice] RBAC blocked handleEscalateCorrectiveSla');
+        return {
+          valid: false,
+          reason: 'Droits insuffisants : seuls les managers/superviseurs peuvent escalader un SLA.',
+        };
+      }
+
+      const current = get().correctiveInterventions || [];
+      const existing = current.find((i) => matchesIntervention(i, id));
+      if (!existing) {
+        return { valid: false, reason: 'Bon de travail introuvable pour escalade SLA.' };
+      }
+
+      const statut = String(existing.statut || existing.status || '').trim().toUpperCase();
+      const isClosed =
+        statut === 'CLOTURE' ||
+        statut === 'CLOSED' ||
+        statut === 'ANNULE' ||
+        String(existing.action_fermee || '').trim().toUpperCase() === 'OUI';
+      if (isClosed) {
+        return {
+          valid: false,
+          reason: 'Impossible d’escalader le SLA d’une intervention déjà clôturée ou annulée.',
+        };
+      }
+
+      const actor = resolveActiveActorContext();
+      const effectiveRole = String(
+        payload?.actorRole || resolveActiveSessionRole() || actor.actorRole || 'ADMIN'
+      )
+        .trim()
+        .toUpperCase();
+      const actorId = String(payload?.actorId || actor.actorId || 'ADMIN').trim();
+      const actorName = String(payload?.actorName || actor.actorName || 'Superviseur').trim();
+      const nowIso = new Date().toISOString();
+      const prevPriority = String(existing.priorite || 'MOYENNE');
+      const prevEscCount = Math.max(
+        0,
+        Number((existing as Record<string, unknown>).sla_escalation_count || 0) || 0
+      );
+      const nextEscCount = prevEscCount + 1;
+      const reason = String(
+        payload?.reason || 'Dépassement ou risque imminent SLA — priorité passée à HAUTE.'
+      )
+        .trim()
+        .slice(0, 500);
+
+      const prevStream = Array.isArray(existing.work_order_stream) ? existing.work_order_stream : [];
+      const escEntry = {
+        id: safeId('WOS'),
+        type: 'STATUS_CHANGE' as const,
+        createdAt: nowIso,
+        authorId: actorId,
+        authorName: actorName,
+        authorRole: effectiveRole,
+        body: `[ESCALADE SLA #${nextEscCount}] Priorité ${prevPriority} ➔ HAUTE — ${reason}`,
+        meta: {
+          slaEscalation: true,
+          escalationCount: nextEscCount,
+          previousPriority: prevPriority,
+        },
+      };
+
+      const updated: CorrectiveInterventionItem = {
+        ...existing,
+        priorite: 'HAUTE',
+        sla_escalated_at: nowIso,
+        sla_escalated_by: actorName,
+        sla_escalation_count: nextEscCount,
+        sla_escalation_reason: reason,
+        work_order_stream: [...prevStream, escEntry],
+        updated_at: nowIso,
+      };
+
+      get().setCorrectiveInterventions((prev) =>
+        (prev || []).map((i) => (matchesIntervention(i, id) ? updated : i))
+      );
+
+      get().appendAuditEvent?.({
+        actorId,
+        actorName,
+        actorRole: effectiveRole,
+        actionType: 'CORRECTIVE_SLA_ESCALATED',
+        entityType: 'CORRECTIVE_BT',
+        entityId: String(existing.id || id),
+        before: {
+          priorite: prevPriority,
+          sla_escalation_count: prevEscCount,
+        },
+        after: {
+          priorite: 'HAUTE',
+          sla_escalation_count: nextEscCount,
+          sla_escalated_at: nowIso,
+          reason,
+        },
+        meta: {
+          summary: `Escalade SLA #${nextEscCount} sur ${existing.num_bt || existing.id} (${existing.code_machine || 'N/A'})`,
+        },
+      });
+
+      return { valid: true, intervention: updated };
     },
 
     correctiveKpis: () => CorrectiveCalculationService.computeKpis(get().correctiveInterventions || []),

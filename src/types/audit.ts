@@ -17,7 +17,8 @@ export type AuditEntityType =
   | 'CURRENCY_CONFIG'
   | 'BACKUP_RESTORE'
   | 'FIELD_LEDGER_ENVELOPE'
-  | 'CYCLE_COUNT_SESSION';
+  | 'CYCLE_COUNT_SESSION'
+  | 'SLA_POLICY';
 
 export type AuditActionType =
   | 'STOCK_INITIAL_CHANGED'
@@ -52,6 +53,9 @@ export type AuditActionType =
   | 'PREVENTIVE_CHECKLIST_FAILED_AUTO_DI'
   | 'WORKFORCE_SCHEDULE_REASSIGNED'
   | 'CYCLE_COUNT_RECONCILED'
+  | 'CORRECTIVE_SLA_ESCALATED'
+  | 'SLA_POLICY_UPDATED'
+  | 'STOCK_MRP_ROP_APPLIED'
   | string;
 
 /** Immutable snapshot stored on audit ledger entries (object map or null when entity did not exist). */

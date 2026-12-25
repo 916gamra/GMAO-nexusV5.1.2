@@ -86,9 +86,9 @@ const MODULE_ROADMAP: RoadmapGroupMeta[] = [
       en: 'Spare Parts Stock (PDR), Movements & Purchase Orders',
     },
     description: {
-      fr: 'Hiérarchie PDR 3 niveaux (Groupes ➔ Types ➔ Désignations/SKU), générateur ISO 22745 & anti-doublons, Inventaire Tournant ABC & Audit Fiabilité Stock (IRA %), reclassement Criticité ABC (B/C ➔ A) : inventaire O(1), visibilité Réservé/Dispo Net, achats PO avec déblocage auto des BT EN_ATTENTE_PDR en TEAM_FULL ; référentiel autonome et liaison directe BT/PM en SOLO_EXPERT.',
-      ar: 'هرمية قطع الغيار من 3 مستويات (Groupes ➔ Types ➔ Désignations/SKU)، مولد ISO 22745، الجرد الدوري ABC ومؤشر دقة المخزون IRA %، وترقية الحرجية ABC: جرد O(1)، إظهار المحجوز والمتاح الصافي، وأوامر الشراء PO مع فك حجز BT المنتظرة تلقائياً في الفريق الكامل؛ وكتالوج مستقل وربط مباشر بـ BT/PM في Solo Expert.',
-      en: '3-level PDR hierarchy (Groups ➔ Types ➔ Designations/SKU), ISO 22745 Noun-Modifier, ABC Cycle Counting & Stock IRA % audit, Auto-Criticality ABC: O(1) stock, Reserved/Net Available visibility, PO procurement with automatic EN_ATTENTE_PDR WO unblocking in Full Team; autonomous catalog and direct WO/PM linkage in Solo Expert.',
+      fr: 'Hiérarchie PDR 3 niveaux (Groupes ➔ Types ➔ Désignations/SKU), générateur ISO 22745 & anti-doublons, Inventaire Tournant ABC (IRA %), Prévision MRP / Jours de Couverture (DoC) & Seuil Dynamique ROP, reclassement Criticité ABC : inventaire O(1), Réservé/Dispo Net, achats PO avec déblocage auto des BT EN_ATTENTE_PDR en TEAM_FULL ; référentiel autonome et liaison directe BT/PM en SOLO_EXPERT.',
+      ar: 'هرمية قطع الغيار من 3 مستويات، مولد ISO 22745، الجرد الدوري ABC ومؤشر IRA %، التنبؤ الديناميكي MRP وأيام التغطية (DoC) ونقطة إعادة الطلب ROP، وترقية الحرجية ABC: جرد O(1)، المحجوز والمتاح الصافي، وأوامر الشراء PO مع فك حجز BT المنتظرة تلقائياً في الفريق الكامل؛ وكتالوج مستقل وربط مباشر في Solo Expert.',
+      en: '3-level PDR hierarchy, ISO 22745 Noun-Modifier, ABC Cycle Counting (IRA %), Stock MRP / Days-of-Cover (DoC) & Dynamic ROP Forecaster, Auto-Criticality ABC: O(1) stock, Reserved/Net Available, PO procurement with automatic EN_ATTENTE_PDR WO unblocking in Full Team; autonomous catalog and direct WO/PM linkage in Solo Expert.',
     },
     icon: Boxes,
     tabs: [
@@ -149,9 +149,9 @@ const MODULE_ROADMAP: RoadmapGroupMeta[] = [
       en: 'Corrective Maintenance (DI / WO, Workshop & Closure)',
     },
     description: {
-      fr: 'Cycle complet en TEAM_FULL, CENTRAL_COORDINATOR & SOLO_EXPERT : DI avec alerte Garantie/OEM en direct ➔ BT, Journal & Photos WebP hors-ligne (LAN /api/gmao/media) & Live ⚡ ➔ LOTO & ISO 14224 ➔ Besoins (BES), déblocage auto PO & Atelier (BR/RECT) ➔ Clôture, RCA A4, Anti-Gaming KPI & Boucle MTBF ➔ PM.',
-      ar: 'الدورة الكاملة في TEAM_FULL وCENTRAL_COORDINATOR وSOLO_EXPERT: طلب DI مع تنبيه الضمان والعقود الفوري ➔ أمر العمل BT وسجل التعليقات وصور WebP دون اتصال وLive ⚡ ➔ عزل LOTO وISO 14224 ➔ الاحتياجات BES وفك الحجز الآلي مع PO والورشة ➔ الإغلاق وRCA وAnti-Gaming KPI والحلقة المغلقة MTBF ➔ PM.',
-      en: 'Full workflow across TEAM_FULL, CENTRAL_COORDINATOR & SOLO_EXPERT: DI with live Warranty/OEM Guard ➔ WO with interactive Journal & offline WebP Photos (LAN /api/gmao/media) & Live ⚡ ➔ LOTO & ISO 14224 ➔ Need Requests, PO auto-unblock & Workshop ➔ Closure, A4 RCA, Anti-Gaming KPIs & Closed-Loop MTBF ➔ PM.',
+      fr: 'Cycle complet en TEAM_FULL, CENTRAL_COORDINATOR & SOLO_EXPERT : DI avec alerte Garantie/OEM en direct ➔ BT avec Watchdog SLA & Escalade 1-clic, Journal & Photos WebP hors-ligne (LAN /api/gmao/media) & Live ⚡ ➔ LOTO & ISO 14224 ➔ Besoins (BES), déblocage auto PO & Atelier (BR/RECT) ➔ Clôture, RCA A4, Anti-Gaming KPI & Boucle MTBF ➔ PM.',
+      ar: 'الدورة الكاملة في TEAM_FULL وCENTRAL_COORDINATOR وSOLO_EXPERT: طلب DI مع تنبيه الضمان والعقود الفوري ➔ أمر العمل BT مع مراقب SLA والتصعيد بنقرة واحدة وسجل التعليقات وصور WebP دون اتصال وLive ⚡ ➔ عزل LOTO وISO 14224 ➔ الاحتياجات BES وفك الحجز الآلي مع PO والورشة ➔ الإغلاق وRCA وAnti-Gaming KPI والحلقة المغلقة MTBF ➔ PM.',
+      en: 'Full workflow across TEAM_FULL, CENTRAL_COORDINATOR & SOLO_EXPERT: DI with live Warranty/OEM Guard ➔ WO with SLA Watchdog & 1-click Escalation, interactive Journal & offline WebP Photos (LAN /api/gmao/media) & Live ⚡ ➔ LOTO & ISO 14224 ➔ Need Requests, PO auto-unblock & Workshop ➔ Closure, A4 RCA, Anti-Gaming KPIs & Closed-Loop MTBF ➔ PM.',
     },
     icon: Wrench,
     tabs: [
@@ -197,9 +197,9 @@ const MODULE_ROADMAP: RoadmapGroupMeta[] = [
       en: 'Governance, Finance, Reports & Maker-Checker Validation',
     },
     description: {
-      fr: 'Tableau de bord exécutif, Tableau d’Actions Atelier (Notes ➔ DI/PM), Conformité Légale (VGP/Q18, Contrats SLA, Garanties & Habilitations HSE), Cockpit KPI Anti-Gaming & EN 13306, budgets & TCO, rapports (incluant Perte de Production & Impact Industriel Total), validation Maker-Checker, Zones & Plan 2D, Utilisateurs et Système Général.',
-      ar: 'لوحة القيادة التنفيذية، لوحة إجراءات الورشة، الامتثال الصناعي وعقود SLA والضمانات وتأهيلات HSE، قمرة KPI Anti-Gaming وEN 13306، الميزانيات والتقارير (شاملة خسارة توقف الإنتاج والتكلفة الصناعية الإجمالية)، مركز المصادقة، المناطق والمخطط 2D وفريق الميدان.',
-      en: 'Executive dashboard, Workshop Action Board (Notes ➔ DI/PM), Industrial Compliance Hub (VGP/Q18, SLA Contracts, Warranties & HSE Habilitations), Anti-Gaming & EN 13306 KPIs, budgets & TCO, reports (including Production Loss Cost & Total Industrial Impact), Maker-Checker validation, Zones & 2D Layout, Field Team, and General System.',
+      fr: 'Tableau de bord exécutif, Tableau d’Actions Atelier (Notes ➔ DI/PM), Conformité Légale (VGP/Q18, Contrats SLA, Scorecard Fournisseurs OTIF & Sous-Traitance, Garanties & Habilitations HSE), Cockpit KPI Anti-Gaming & EN 13306, budgets & TCO, rapports (Perte de Production & Impact Industriel Total), validation Maker-Checker, Zones & Plan 2D, Utilisateurs et Système Général.',
+      ar: 'لوحة القيادة التنفيذية، لوحة إجراءات الورشة، الامتثال الصناعي وعقود SLA وبطاقة أداء الموردين والمقاولين OTIF والضمانات وتأهيلات HSE، قمرة KPI Anti-Gaming وEN 13306، الميزانيات والتقارير (شاملة خسارة توقف الإنتاج والتكلفة الصناعية الإجمالية)، مركز المصادقة، المناطق والمخطط 2D وفريق الميدان.',
+      en: 'Executive dashboard, Workshop Action Board (Notes ➔ DI/PM), Industrial Compliance Hub (VGP/Q18, SLA Contracts, Vendor OTIF & Subcontractor Scorecard, Warranties & HSE Habilitations), Anti-Gaming & EN 13306 KPIs, budgets & TCO, reports (Production Loss Cost & Total Industrial Impact), Maker-Checker validation, Zones & 2D Layout, Field Team, and General System.',
     },
     icon: BarChart3,
     tabs: [

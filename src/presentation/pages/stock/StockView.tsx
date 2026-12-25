@@ -31,6 +31,7 @@ import PdrGroupsModal from './components/PdrGroupsModal';
 import StockLotCumpModal from './components/StockLotCumpModal';
 const PdrCatalogExcelModal = lazy(() => import('./components/PdrCatalogExcelModal'));
 const StockCycleCountModal = lazy(() => import('./components/StockCycleCountModal'));
+const StockMrpForecastModal = lazy(() => import('./components/StockMrpForecastModal'));
 import StockFormulasModal from './components/StockFormulasModal';
 import { StockAlertBanners } from './components/StockAlertBanners';
 import { StockCockpitBar } from './components/StockCockpitBar';
@@ -158,6 +159,7 @@ export default function StockView(props: StockViewProps) {
   const appendAuditEvent = useGmaoStore((s) => s.appendAuditEvent);
   const [dormantOnlyFilter, setDormantOnlyFilter] = useState(false);
   const [showCycleCountModal, setShowCycleCountModal] = useState(false);
+  const [showMrpModal, setShowMrpModal] = useState(false);
 
   const stockIntelligence = useMemo(
     () =>
@@ -379,6 +381,16 @@ export default function StockView(props: StockViewProps) {
               <span>Inventaire Tournant ABC</span>
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => setShowMrpModal(true)}
+            data-testid="btn-open-mrp-forecast"
+            className="px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer shadow-2xs border bg-white hover:bg-slate-50 text-slate-700 border-slate-200/90"
+            title="Prévision MRP, Jours de Couverture (DoC) & Point de Commande Dynamique (ROP)"
+          >
+            <TrendingUp className="w-4 h-4 text-blue-600" />
+            <span>Prévision MRP</span>
+          </button>
           <FormulasModalButton
             onClick={() => setShowFormulasModal(true)}
             title={t('stock.formulas_button', 'Formules Excel (Col. B → K)')}
@@ -741,6 +753,19 @@ export default function StockView(props: StockViewProps) {
             stockItems={stockItems}
             mouvements={mouvements}
             emplacements={emplacements}
+            showToast={props.showToast}
+          />
+        </Suspense>
+      )}
+
+      {showMrpModal && (
+        <Suspense fallback={null}>
+          <StockMrpForecastModal
+            isOpen={showMrpModal}
+            onClose={() => setShowMrpModal(false)}
+            stockItems={stockItems}
+            mouvements={mouvements}
+            canEditStock={canEditStock}
             showToast={props.showToast}
           />
         </Suspense>

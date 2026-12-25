@@ -117,6 +117,7 @@ export const STORAGE_KEYS = {
   REGULATORY_CONTROLS: 'gmao_regulatory_controls_v1',
   SUPPLIER_CONTRACTS: 'gmao_supplier_contracts_v1',
   TECHNICIAN_HABILITATIONS: 'gmao_technician_habilitations_v1',
+  SLA_POLICY_CONFIG: 'gmao_sla_policy_config_v1',
   IDB_OFFLOADED_KEYS: 'gmao_idb_offloaded_keys_v1',
   IDB_PRIMARY_MIGRATED: 'gmao_idb_primary_migrated_v1',
 };

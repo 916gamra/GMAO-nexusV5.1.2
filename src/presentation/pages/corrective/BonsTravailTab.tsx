@@ -66,6 +66,7 @@ import {
 } from '../../../domain/corrective/lotoService';
 import BtValidationReviewModal from './components/BtValidationReviewModal';
 import WorkOrderStreamDrawer from './components/WorkOrderStreamDrawer';
+import SlaGovernancePanel from './components/SlaGovernancePanel';
 import {
   Iso14224CodeBadges,
   Iso14224CodingBar,
@@ -113,6 +114,8 @@ export default function BonsTravailTab({
   const handleAppendWorkOrderStreamEntry = useGmaoStore(
     (s) => s.handleAppendWorkOrderStreamEntry
   );
+  const handleEscalateCorrectiveSla = useGmaoStore((s) => s.handleEscalateCorrectiveSla);
+  const appendAuditEvent = useGmaoStore((s) => s.appendAuditEvent);
   const [streamDrawerBtId, setStreamDrawerBtId] = useState<string | null>(null);
   const streamDrawerBt = useMemo(() => {
     if (!streamDrawerBtId) return null;
@@ -1277,6 +1280,40 @@ export default function BonsTravailTab({
           footerValue="Sorties PDR"
         />
       </GmaoKpiGrid>
+
+      {/* Wave 3 Pillar 3A: Corrective SLA Watchdog & Escalation Cockpit */}
+      <SlaGovernancePanel
+        interventions={interventions}
+        machines={machines}
+        canManageSla={canValidateBt}
+        onOpenStream={(woId) => setStreamDrawerBtId(woId)}
+        onEscalateSla={(woId, reason) => {
+          const res = handleEscalateCorrectiveSla(woId, {
+            reason,
+            actorRole: user?.role,
+            actorId: user?.id ? String(user.id) : undefined,
+            actorName: user?.nom || user?.name || user?.username,
+          });
+          if (res.valid) {
+            showToast?.(`Escalade SLA enregistrée sur ${res.intervention?.num_bt || woId}.`, 'warning');
+          } else {
+            showToast?.(res.reason || 'Escalade SLA refusée.', 'error');
+          }
+        }}
+        onPolicySaved={(savedPolicy) => {
+          appendAuditEvent?.({
+            actionType: 'SLA_POLICY_UPDATED',
+            entityType: 'SLA_POLICY',
+            entityId: 'GLOBAL_CORRECTIVE_SLA',
+            before: null,
+            after: savedPolicy as unknown as Record<string, unknown>,
+            meta: {
+              summary: `Politique SLA mise à jour (HAUTE=${savedPolicy.targets.HAUTE.resolutionHours}h, MOYENNE=${savedPolicy.targets.MOYENNE.resolutionHours}h, BASSE=${savedPolicy.targets.BASSE.resolutionHours}h)`,
+            },
+          });
+          showToast?.('Politique SLA enregistrée.', 'success');
+        }}
+      />
 
       {/* Maker-Checker Validation Queue Banner (Admin) & Clarification Alert Banner (Technician) */}
       {canValidateBt && kpiStats.pendingValidation > 0 && (

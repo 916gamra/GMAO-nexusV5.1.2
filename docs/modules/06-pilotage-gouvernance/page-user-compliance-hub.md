@@ -24,9 +24,9 @@ relatedTabs:
 
 ---
 
-## 1. Vue d’Ensemble des 4 Piliers
+## 1. Vue d’Ensemble des 5 Piliers
 
-Le centre **Conformité & Contrats (`#compliance_hub`)** centralise les obligations légales, contractuelles et de sécurité de l'usine dans 4 onglets dédiés, directement connectés au parc machines, aux interventions correctives et au **Rapport Mensuel Exécutif (`#executive_report`)** :
+Le centre **Conformité & Contrats (`#compliance_hub`)** centralise les obligations légales, contractuelles, l'évaluation fournisseurs et la sécurité de l'usine dans 5 onglets dédiés, directement connectés au parc machines, aux interventions correctives, aux commandes `PO` et au **Rapport Mensuel Exécutif (`#executive_report`)** :
 
 1. **Contrôles Légaux (`VGP / Q18 / Étalonnage / DESP / ATEX`) :**
    - Enregistrez chaque vérification réglementaire par machine active (organisme agréé, n° de certificat, date de visite, périodicité en mois, résultat `Conforme / Avec réserves / Non conforme` et coût annuel).
@@ -41,6 +41,10 @@ Le centre **Conformité & Contrats (`#compliance_hub`)** centralise les obligati
 4. **Habilitations HSE (`Électrique B1V/B2V/BR/BC/H0V`, `CACES`, `SST`, `ATEX`, `Travail en Hauteur`) :**
    - Consolide les titres d'habilitation de l'ensemble de votre équipe terrain avec alertes d'expiration (`Expiré`, `≤ 30 jours`, `Valide`).
    - Directement synchronisé avec la fiche de chaque technicien dans **Utilisateurs / Équipe Terrain (`#utilisateurs`)**.
+5. **Scorecard `OTIF` Fournisseurs & Sous-Traitants (`Scorecard OTIF`) :**
+   - Évalue objectivement chaque fournisseur `PDR` et atelier sous-traitant sur une note **0 à 100** et un grade industriel (**`Classe A · Stratégique`**, **`Classe B · Fiable`**, **`Classe C · À Surveiller`**, **`Classe D · Critique`**).
+   - Croise automatiquement 3 sources SSOT réelles : les **commandes `PO`** (`OTIF %` livrées à temps et complètes, délai moyen réel, taux d'annulation), les **sorties externes / bobinage** (`sortiesExterne` : délai de retour et détection automatique des **reprises qualité `< 90 jours`** sur une même machine/organe) et la **santé des contrats SLA**.
+   - Permet de filtrer par grade ou cible délai `PO`, d'identifier les alertes risque (`Retards Récurrents`, `Reprise Qualité`, `Contrat Expiré`, `Annulations Élevées`) et d'exporter le scorecard au format Excel Type B.
 
 ---
 

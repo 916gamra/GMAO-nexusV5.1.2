@@ -110,3 +110,13 @@ Chaque carte de **Bon de Travail (`#corrective_bt`)** dispose d'un bouton dédi�
 - **Chronologie unifiée (`work_order_stream`) :** rassemble les notes de terrain (`NOTE`), les constats de panne illustrés (`PHOTO`), les décisions d'attente/déblocage automatique sur réception de commande (`PDR_UNBLOCKED`), ainsi que les alertes sécurité ou garantie (`WARRANTY_ALERT`), chaque entrée portant l'auteur, le rôle et l'horodatage exact.
 - **Photos compressées en `WebP` 100 % hors-ligne :** toute photo ajoutée depuis un smartphone ou PC est redimensionnée (`≤ 1280 px`) et compressée localement en **`WebP` (`≤ 450 Ko`)** avant d'être stockée dans le coffre **`IndexedDB`** (`gmao_wo_media_vault_v1`, éviction LRU jusqu'à 120 médias / 45 Mo) — **aucune image base64 brute n'alourdit `localStorage` ni le SSOT**.
 - **Synchronisation LAN optionnelle et sécurisée (`/api/gmao/media`) :** lorsque le serveur local LAN est joignable, la photo est synchronisée automatiquement avec vérification de session, contrôle des signatures binaires réelles (`WebP / JPEG / PNG`) et droits par rôle (`VIEWER` en lecture seule ; suppression réservée à `ADMIN` / `RESPONSABLE_MAINTENANCE`). En mode déconnecté, la photo reste immédiatement consultable sur l'appareil.
+
+---
+
+## 7. Watchdog `SLA` & Escalade Corrective (`SlaGovernancePanel`)
+
+En tête de l'écran **Bons de Travail (`#corrective_bt`)**, le bandeau **Watchdog SLA & Escalade Corrective** surveille en continu la tenue des engagements de résolution sur tous les `BT` ouverts :
+- **Politique SLA configurable (`SLA_POLICY_CONFIG`) :** délais cibles par priorité (`HAUTE` = 4h, `MOYENNE` = 24h, `BASSE` = 72h par défaut), multiplicateur automatique de resserrement sur les équipements de **Criticité `A` / Critique** (`× 0.75`), et option de **mise en pause SLA pendant `EN_ATTENTE_PDR`** afin de distinguer le délai d'approvisionnement du délai d'intervention maintenance.
+- **Indicateurs en direct :** taux de **`Respect SLA (%)`**, compteurs `Dépassé(s)` (`BREACHED`), `À risque` (`AT_RISK ≥ 75%`), `Pause PDR` (`PAUSED_PDR`) et **exposition financière de perte de production en cours** (`heures écoulées × cout_arret_horaire`).
+- **Escalade en 1 clic (`handleEscalateCorrectiveSla`) :** réservée aux rôles habilités (`ADMIN` / `RESPONSABLE_MAINTENANCE`), l'escalade promeut immédiatement la priorité du `BT` en **`HAUTE`**, incrémente le compteur d'escalade, ajoute une entrée horodatée `[ESCALADE SLA #N]` dans le **Journal & Photos** (`work_order_stream`) et grave l'événement **`CORRECTIVE_SLA_ESCALATED`** dans `AUDIT_EVENTS`. Toute modification de la politique SLA est également journalisée (`SLA_POLICY_UPDATED`).
+

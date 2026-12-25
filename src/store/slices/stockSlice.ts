@@ -135,6 +135,7 @@ export type StockSliceKeys = Pick<
   | 'handleSubmitSortieDemand'
   | 'handleReviewSortieDemandValidation'
   | 'handleBatchPhysicalInventory'
+  | 'handleApplyMrpReorderPoints'
   | 'replenishmentOrders'
   | 'setReplenishmentOrders'
   | 'handleCreateReplenishmentOrder'
@@ -999,6 +1000,97 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
         netEcartValueMad: Number(netEcartValueMad.toFixed(2)),
         adjustments,
         emittedMovements,
+      };
+    },
+
+    handleApplyMrpReorderPoints: (payload) => {
+      if (!canManageStockSession(payload?.actorRole)) {
+        Logger.warn('[StockSlice] RBAC blocked handleApplyMrpReorderPoints');
+        return {
+          success: false,
+          updatedCount: 0,
+          reason: 'Permission refusée : droit édition stock requis pour mettre à jour les seuils MRP.',
+        };
+      }
+
+      const rawUpdates = Array.isArray(payload?.updates) ? payload.updates : [];
+      if (rawUpdates.length === 0) {
+        return { success: true, updatedCount: 0 };
+      }
+
+      const targetMap = new Map<string, number>();
+      for (const upd of rawUpdates) {
+        const refKey = String(upd?.ref || '').trim().toUpperCase();
+        const nextVal = Math.round(Number(upd?.nextSeuilMin));
+        if (!refKey || !Number.isFinite(nextVal) || nextVal < 0) continue;
+        targetMap.set(refKey, nextVal);
+      }
+
+      if (targetMap.size === 0) {
+        return { success: true, updatedCount: 0 };
+      }
+
+      const currentStock = get().rawStock || [];
+      const diffs: Array<{ ref: string; before: number; after: number }> = [];
+      const nextStock = currentStock.map((item) => {
+        const refKey = String(item?.ref || '').trim().toUpperCase();
+        if (!targetMap.has(refKey)) return item;
+        const nextSeuil = targetMap.get(refKey)!;
+        const prevSeuil = Math.max(
+          0,
+          Math.round(Number((item as any).seuil_min ?? (item as any).stock_min ?? 0) || 0)
+        );
+        if (prevSeuil === nextSeuil) return item;
+        diffs.push({ ref: item.ref, before: prevSeuil, after: nextSeuil });
+        return {
+          ...item,
+          seuil_min: nextSeuil,
+          stock_min: nextSeuil,
+        };
+      });
+
+      if (diffs.length === 0) {
+        return { success: true, updatedCount: 0 };
+      }
+
+      get().setRawStock(nextStock);
+
+      const actor = resolveActiveActorContext();
+      const actorId = String(payload?.actorId || actor.actorId || 'ADMIN').trim();
+      const actorName = String(payload?.actorName || actor.actorName || 'Magasinier').trim();
+      const actorRole = String(payload?.actorRole || resolveActiveSessionRole() || actor.actorRole || 'ADMIN')
+        .trim()
+        .toUpperCase();
+      const cleanReason = String(
+        payload?.reason || 'Recalibrage automatique des seuils min (ROP) via moteur MRP'
+      ).trim();
+
+      if (typeof get().appendAuditEvent === 'function') {
+        get().appendAuditEvent({
+          actorId,
+          actorName,
+          actorRole,
+          actionType: 'STOCK_MRP_ROP_APPLIED',
+          entityType: 'STOCK_ITEM',
+          entityId: `MRP-ROP-${new Date().toISOString().slice(0, 10)}`,
+          before: {
+            updatedCount: diffs.length,
+            items: diffs.map((d) => ({ ref: d.ref, seuil_min: d.before })),
+          },
+          after: {
+            reason: cleanReason,
+            updatedCount: diffs.length,
+            items: diffs.map((d) => ({ ref: d.ref, seuil_min: d.after })),
+          },
+          meta: {
+            summary: `Seuils min MRP appliqués sur ${diffs.length} référence(s)`,
+          },
+        });
+      }
+
+      return {
+        success: true,
+        updatedCount: diffs.length,
       };
     },
 

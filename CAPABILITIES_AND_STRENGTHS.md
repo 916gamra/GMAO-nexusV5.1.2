@@ -537,6 +537,17 @@ alerte      = stockActuel <= 0 ? 'RUPTURE' : (stockActuel <= seuil ? 'ALERTE' : 
     3. **الركيزة 2C — الجرد الدوري `ABC` وتدقيق موثوقية المخزون `IRA %` (`cycleCountService.ts` + `StockCycleCountModal.tsx`):**
        - تصنيف `ABC` تلقائي حسب القيمة المالية المحتجزة للمخزون، إطلاق حملات جرد دوري مفلترة حسب الفئة أو الموقع، وحساب فوري لمؤشر **موثوقية المخزون (`IRA %`)** والفروقات المالية والكمية.
        - تسوية الفروقات حصرياً عبر المسار المحمي بـ RBAC (`handleBatchPhysicalInventory` في `stockSlice.ts`) دون أي مساس بمعادلة `StockCalculationService`، مع أرشفة الجلسات في `CYCLE_COUNT_SESSIONS` (`gmao_cycle_count_sessions_v1`) وتوثيق حدث `CYCLE_COUNT_RECONCILED` في `AUDIT_EVENTS`.
+  - **17i. قدرات التطوير الصناعي — الموجة الثالثة (`Wave 3` — مراقب `SLA` والتصعيد العلاجي، التنبؤ الديناميكي بالمخزون `MRP / Days-of-Cover`، وبطاقة أداء الموردين والمقاولين `Vendor OTIF Scorecard`) :**
+    1. **الركيزة 3A — مراقب `SLA` والتصعيد العلاجي (`slaGovernanceService.ts` + `SlaGovernancePanel.tsx` + `BonsTravailTab.tsx`):**
+       - سياسة `SLA` قابلة للتخصيص (`SLA_POLICY_CONFIG`) حسب الأولوية (`HAUTE` / `MOYENNE` / `BASSE`) مع معامل تشديد تلقائي لآلات الحرجية `A` (`× 0.75`)، خيار إيقاف العداد مؤقتاً أثناء انتظار القطع (`EN_ATTENTE_PDR` ➔ `PAUSED_PDR`)، حساب مباشر لنسبة الالتزام `Respect SLA (%)` والتعرض المالي لخسارة توقف الإنتاج (`elapsedHours × cout_arret_horaire`).
+       - تصعيد فوري محمي بـ `RBAC` (`handleEscalateCorrectiveSla` في `correctiveSlice.ts`) يرقّي الأولوية إلى `HAUTE`، يضيف قيد `[ESCALADE SLA #N]` إلى `work_order_stream`، ويدوّن `CORRECTIVE_SLA_ESCALATED` و`SLA_POLICY_UPDATED` في `AUDIT_EVENTS`.
+    2. **الركيزة 3B — محرك التنبؤ الديناميكي `MRP` وأيام التغطية ونقطة إعادة الطلب (`stockMrpForecastService.ts` + `StockMrpForecastModal.tsx`):**
+       - يقرأ الرصيد الفعلي حصرياً عبر `StockCalculationService.calculateStockActuel` مع طرح المحجوز (`computeReservedStockMap`) وإضافة أوامر الشراء المفتوحة قيد التوريد واستبعاد الأصناف المؤرشفة.
+       - يحسب متوسط الاستهلاك اليومي (`ADC`) والانحراف المعياري (`σ`) عبر نوافذ `30 / 90 / 180 / 365` يوماً، ومخزون الأمان الموزون بـ `ABC` ($SS = \lceil z \cdot \sigma \cdot \sqrt{LT} \rceil$)، ونقطة إعادة الطلب الديناميكية (`ROP`)، وأيام التغطية (`DoC`) وتاريخ النفاد المتوقع.
+       - تفعيل مباشر محمي بـ `RBAC` لتطبيق حدود `seuil_min` (`handleApplyMrpReorderPoints` + حدث `STOCK_MRP_ROP_APPLIED` دون مساس بـ `stock_initial` أو الحركات) أو توليد أمر شراء `PO` مقترح بنقرة واحدة عبر `handleCreateReplenishmentOrder`.
+    3. **الركيزة 3C — بطاقة أداء الموردين والمقاولين `Vendor OTIF & Subcontractor Scorecard` (`vendorScorecardService.ts` + `VendorScorecardTab.tsx`):**
+       - تبويب **`Scorecard OTIF`** داخل `ComplianceGovernanceView.tsx` يوحّد 3 مصادر SSOT حقيقية: أوامر الشراء (`OTIF %`، متوسط مدة التوريد، نسبة الإلغاء)، الصيانة الخارجية/اللف (`sortiesExterne` مع كشف تلقائي لتكرار الإصلاح خلال `< 90` يوماً `REPRISE_QUALITE`)، وصحة عقود `SLA`.
+       - تقييم مركّب `0–100` ودرجات صناعية (`A_STRATEGIQUE` / `B_FIABLE` / `C_A_SURVEILLER` / `D_CRITIQUE`) مع أعلام مخاطر صريحة وتصدير Excel Type B.
 
 ---
 

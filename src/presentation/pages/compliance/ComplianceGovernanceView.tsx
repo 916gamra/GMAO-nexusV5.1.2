@@ -43,7 +43,10 @@ import type {
   SupplierCategory,
 } from '../../../types/complianceGovernance';
 
-type ComplianceSubTab = 'regulatory' | 'suppliers' | 'warranties' | 'habilitations';
+import VendorScorecardTab from './components/VendorScorecardTab';
+import { computeVendorScorecard } from '../../../domain/compliance/vendorScorecardService';
+
+type ComplianceSubTab = 'regulatory' | 'suppliers' | 'scorecard' | 'warranties' | 'habilitations';
 
 const CONTROL_TYPE_LABELS: Record<RegulatoryControlType, string> = {
   VGP_LEVAGE: 'VGP Levage & Manutention',
@@ -89,6 +92,7 @@ export default function ComplianceGovernanceView({
   const technicians = useGmaoStore((s) => s.technicians);
   const correctiveInterventions = useGmaoStore((s) => s.correctiveInterventions);
   const sortiesExterne = useGmaoStore((s) => s.sortiesExterne);
+  const replenishmentOrders = useGmaoStore((s) => s.replenishmentOrders);
 
   const regulatoryControls = useGmaoStore((s) => s.regulatoryControls);
   const handleAddRegulatoryControl = useGmaoStore((s) => s.handleAddRegulatoryControl);
@@ -182,6 +186,16 @@ export default function ComplianceGovernanceView({
         today
       ),
     [supplierContracts, correctiveInterventions, sortiesExterne, today]
+  );
+  const vendorScorecardSummary = useMemo(
+    () =>
+      computeVendorScorecard({
+        replenishmentOrders: replenishmentOrders || [],
+        sortiesExterne: sortiesExterne || [],
+        supplierContracts: supplierContracts || [],
+        referenceDateYmd: today,
+      }).summary,
+    [replenishmentOrders, sortiesExterne, supplierContracts, today]
   );
   const warrantySummary = useMemo(
     () => evaluateMachineWarranties(machines || [], today),
@@ -438,6 +452,12 @@ export default function ComplianceGovernanceView({
                 label: 'Fournisseurs & SLA',
                 badge: supSummary.total,
                 alert: supSummary.expiredCount > 0,
+              },
+              {
+                id: 'scorecard' as const,
+                label: 'Scorecard OTIF',
+                badge: vendorScorecardSummary.vendorsWithRiskFlagsCount || vendorScorecardSummary.totalVendors,
+                alert: vendorScorecardSummary.vendorsWithRiskFlagsCount > 0,
               },
               {
                 id: 'warranties' as const,
@@ -1702,6 +1722,15 @@ export default function ComplianceGovernanceView({
               </div>
             )}
           </div>
+        )}
+
+        {subTab === 'scorecard' && (
+          <VendorScorecardTab
+            replenishmentOrders={replenishmentOrders || []}
+            sortiesExterne={sortiesExterne || []}
+            supplierContracts={supplierContracts || []}
+            showToast={showToast}
+          />
         )}
       </div>
     </AnimatedPage>

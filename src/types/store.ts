@@ -654,6 +654,17 @@ export interface GmaoStoreState {
     actorId?: string;
     actorName?: string;
   }) => BatchInventoryResult;
+  handleApplyMrpReorderPoints: (payload: {
+    updates: Array<{ ref: string; nextSeuilMin: number }>;
+    reason?: string;
+    actorRole?: string;
+    actorId?: string;
+    actorName?: string;
+  }) => {
+    success: boolean;
+    updatedCount: number;
+    reason?: string;
+  };
 
   // ==========================================
   // 5b. Replenishment & Purchase Orders Slice (المحور 4)
@@ -858,6 +869,19 @@ export interface GmaoStoreState {
     id: string | number,
     input: AppendWorkOrderStreamInput
   ) => AppendWorkOrderStreamResult;
+  handleEscalateCorrectiveSla: (
+    id: string | number,
+    payload?: {
+      reason?: string;
+      actorRole?: string;
+      actorId?: string;
+      actorName?: string;
+    }
+  ) => {
+    valid: boolean;
+    reason?: string;
+    intervention?: CorrectiveInterventionItem;
+  };
 
   // ==========================================
   // 8b. Mechanical Workshop Orders (COR-ATELIER-P0)

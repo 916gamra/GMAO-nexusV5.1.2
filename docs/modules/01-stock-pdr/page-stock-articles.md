@@ -85,6 +85,14 @@ Sur chaque ligne du tableau :
    - La validation de la campagne appelle exclusivement **`handleBatchPhysicalInventory`** (contrôlé par RBAC) qui génère les mouvements d'**`Ajustement`** réguliers sans jamais altérer la formule SSOT (`stockActuel = stockInitial + entrées − sorties`).
    - La session clôturée est archivée de façon immuable dans **`CYCLE_COUNT_SESSIONS`** (`gmao_cycle_count_sessions_v1`) et journalisée dans **`AUDIT_EVENTS`** (`CYCLE_COUNT_RECONCILED`), consultable à tout moment depuis l'onglet **Historique des Campagnes** de la modale.
 
+### F. Anticiper les Ruptures via la Prévision `MRP`, Jours de Couverture (`DoC`) & Seuil Dynamique (`ROP`)
+1. Cliquez sur le bouton **`Prévision MRP`** dans la barre d'outils du stock pour ouvrir **`StockMrpForecastModal`** *(consultation ouverte à tous les profils ; actions de mise à jour réservées à `canEditStock`)*.
+2. **Paramétrage Statistique :** choisissez la fenêtre de consommation réelle (`30 / 90 / 180 / 365 jours`), le délai fournisseur par défaut (`LT`) et le cycle de réapprovisionnement. Le moteur `stockMrpForecastService.ts` lit strictement `stockActuel` via `StockCalculationService`, déduit les quantités réservées (`computeReservedStockMap`), intègre les commandes `PO` en transit et exclut les articles archivés.
+3. **Calculs Industriels :** pour chaque référence active, le moteur calcule la **Consommation Moyenne Journalière (`ADC`)**, l'écart-type (`σ`), le **Stock de Sécurité pondéré ABC** ($SS = \lceil z \cdot \sigma \cdot \sqrt{LT} \rceil$ avec $z_A=1.96$, $z_B=1.65$, $z_C=1.28$), le **Point de Commande Dynamique (`ROP`)**, les **Jours de Couverture (`DoC`)** et la **date projetée de rupture** (`RUPTURE_IMMINENTE`, `SOUS_ROP`, `SURSTOCK_EXCES`, `SAIN`).
+4. **Actions 1-Clic Gouvernées (`RBAC`) :**
+   - **`Appliquer Seuils Min MRP`** (`handleApplyMrpReorderPoints`) : met à jour `seuil_min` sans jamais altérer `stock_initial` ni les mouvements, avec trace immuable **`STOCK_MRP_ROP_APPLIED`** dans `AUDIT_EVENTS`.
+   - **`Créer Demande Réappro`** : génère instantanément une demande de commande fournisseur (`PO` `BROUILLON`) regroupant les quantités MRP suggérées via `handleCreateReplenishmentOrder`.
+
 ---
 
 ## 4. Points de Vigilance & Bonnes Pratiques
