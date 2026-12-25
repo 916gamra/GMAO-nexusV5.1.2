@@ -551,6 +551,18 @@ alerte      = stockActuel <= 0 ? 'RUPTURE' : (stockActuel <= seuil ? 'ALERTE' : 
 
 ---
 
+  - **17j. قدرات التحليلات المتقدمة والموثوقية — الموجة الرابعة (`Wave 4` — مصفوفة مخاطر `RCM`، التنبؤ بالانحرافات `CBM OLS`، حزم القطع الوقائية `PM Job Kitting`، وكفاءة الطاقة `SEC`) :**
+    1. **مصفوفة تقييم المخاطر والحرجية الديناميكية (`src/domain/corrective/services/RcmRiskService.ts` + `RcmRiskMatrixBar.tsx`):**
+       - حساب مؤشر الأولوية الديناميكي `Dynamic Priority Score = (Safety × 2 + Production) × Probability` مع تقييد المدخلات في `[1..5]` وتصعيد فوري لشارة `CRITICAL RPN` وفرز تنازلي في `BonsTravailTab.tsx` مع تدقيق `RCM_PRIORITY_OVERRIDDEN` في `AUDIT_EVENTS`.
+    2. **التنبؤ الخفيف بالانحرافات (`src/domain/preventive/services/CbmTrendAnalyticsService.ts` + `CbmIoTSensorPanel.tsx`):**
+       - انحدار خطي بسيط (`OLS`) على آخر `N` قياسات `CBM` لحساب الميل اليومي (`β₁`) ومعامل `R²` والأيام المتبقية للحد الأحمر (`Days to Threshold`) وإطلاق `EARLY_WARNING` عند `≤ 14` يوماً مع اقتراح فتح طلب تدخل وقائي بنقرة واحدة.
+    3. **حزم الصيانة الوقائية واستشراف 7 أيام (`src/application/services/preventive/PmKittingService.ts` + `PmJobKittingPanel.tsx`):**
+       - حجز افتراضي (`Soft-Allocation`) عبر `StockCalculationService` دون مساس بـ `rawStock` أو `IncrementalStockIndex`، مع شارات `KIT_READY` / `KIT_SHORTAGE` وتوليد مسودة أمر شراء `PO` بالكمية الناقصة الصافية بنقرة واحدة.
+    4. **مراقبة كفاءة الطاقة للآلات (`src/domain/services/EnergyEfficiencyService.ts` + `EnergyEfficiencyPanel.tsx` + `MeterService.ts`):**
+       - حقل `energy_reading_kwh` الاختياري في قراءات العدادات، حساب الاستهلاك النوعي `SEC = ΔEnergy / ΔOperating Hours`، ومقارنة الخط المرجعي (`IMachine` / `ICompTemplate` / متوسط أول 3 فواصل) مع توصيات فحص ميكانيكي عند انحراف `> 15%`.
+
+---
+
 ## 18. الحدود الهندسية الصريحة (`Explicit System Boundaries`)
 
 التزاماً بالشفافية الهندسية أمام المستثمرين والمطورين:

@@ -67,6 +67,8 @@ import {
 import BtValidationReviewModal from './components/BtValidationReviewModal';
 import WorkOrderStreamDrawer from './components/WorkOrderStreamDrawer';
 import SlaGovernancePanel from './components/SlaGovernancePanel';
+import RcmRiskMatrixBar from './components/RcmRiskMatrixBar';
+import { rankCorrectiveQueueByRcmRisk } from '../../../domain/corrective/services/RcmRiskService';
 import {
   Iso14224CodeBadges,
   Iso14224CodingBar,
@@ -617,8 +619,13 @@ export default function BonsTravailTab({
     return bts.map((b) => b.date_demande || b.date || b.date_cloture || b.created_at);
   }, [bts]);
 
-  // Sorting
+  // Sorting (supports dynamic RCM Risk Matrix RPN ranking)
   const sortedBts = useMemo(() => {
+    if (sortField === 'rcm_rpn') {
+      const ranked = rankCorrectiveQueueByRcmRisk(filteredBts as any[], machines || []);
+      const ordered = ranked.map((r) => r.item);
+      return sortOrder === 'asc' ? [...ordered].reverse() : ordered;
+    }
     const list = [...filteredBts];
     list.sort((a, b) => {
       let valA = a[sortField] || '';
@@ -632,7 +639,7 @@ export default function BonsTravailTab({
       return 0;
     });
     return list;
-  }, [filteredBts, sortField, sortOrder]);
+  }, [filteredBts, machines, sortField, sortOrder]);
 
   // Pagination
   const totalItems = sortedBts.length;
@@ -1315,6 +1322,31 @@ export default function BonsTravailTab({
         }}
       />
 
+      {/* RCM Dynamic Risk Matrix (RPN Prioritization + Audited Override) */}
+      <RcmRiskMatrixBar
+        interventions={interventions}
+        machines={machines}
+        isSortedByRcm={sortField === 'rcm_rpn'}
+        onToggleRcmSort={() => {
+          if (sortField === 'rcm_rpn') {
+            setSortField('num_bt');
+            setSortOrder('desc');
+          } else {
+            setSortField('rcm_rpn');
+            setSortOrder('desc');
+          }
+        }}
+        canOverridePriority={canValidateBt}
+        actor={{
+          id: String(user?.id || user?.username || 'system'),
+          name: String(user?.nom || user?.name || user?.username || 'Superviseur'),
+          role: String(user?.role || ''),
+        }}
+        onUpdateIntervention={onUpdateIntervention}
+        onAppendAuditEvent={appendAuditEvent as any}
+        showToast={showToast}
+      />
+
       {/* Maker-Checker Validation Queue Banner (Admin) & Clarification Alert Banner (Technician) */}
       {canValidateBt && kpiStats.pendingValidation > 0 && (
         <div
@@ -1784,6 +1816,7 @@ export default function BonsTravailTab({
                 </div>
                 <div className="grid grid-cols-1 gap-1 text-xs max-h-60 overflow-y-auto pr-0.5">
                   {[
+                    { key: 'rcm_rpn', label: 'Score RPN RCM (Risque ↓)' },
                     { key: 'num_bt', label: 'N° BT (Col. B)' },
                     { key: 'code_machine', label: 'Machine (Col. A)' },
                     { key: 'intervenant', label: 'Intervenant (Col. D)' },

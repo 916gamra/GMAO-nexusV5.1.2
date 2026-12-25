@@ -56,6 +56,8 @@ export type AuditActionType =
   | 'CORRECTIVE_SLA_ESCALATED'
   | 'SLA_POLICY_UPDATED'
   | 'STOCK_MRP_ROP_APPLIED'
+  | 'RCM_PRIORITY_OVERRIDDEN'
+  | 'CBM_TREND_WARNING_TRIGGERED'
   | string;
 
 /** Immutable snapshot stored on audit ledger entries (object map or null when entity did not exist). */

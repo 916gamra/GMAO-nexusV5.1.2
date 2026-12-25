@@ -21,6 +21,10 @@ import {
   type ICbmEvaluationResult,
   type ICbmSensorRule,
 } from '../../../../domain/preventive/cbmTelemetryService';
+import {
+  analyzeCbmRuleTrend,
+  buildCbmPredictiveDiPayload,
+} from '../../../../domain/preventive/services/CbmTrendAnalyticsService';
 import { useGmaoStore } from '../../../../store/useGmaoStore';
 import { useAuth } from '../../../../context/AuthContext';
 import { AuthorizationService } from '../../../../core/security/AuthorizationService';
@@ -169,6 +173,8 @@ export default function CbmIoTSensorPanel({
       savePersistedCbmRules(result.updatedRules);
       setLastEvaluation(result.evaluation);
 
+      const trendAfter = result.matchedRule ? analyzeCbmRuleTrend(result.matchedRule) : null;
+
       if (result.autoCreatedDiPayload && typeof handleSaveIntervention === 'function') {
         handleSaveIntervention(result.autoCreatedDiPayload);
         showToast?.(
@@ -178,6 +184,11 @@ export default function CbmIoTSensorPanel({
       } else if (result.skippedDuplicateOpenDi) {
         showToast?.(
           `Seuil critique franchi (${numVal} ${targetRule.unit}) — Une DI Corrective est déjà ouverte pour ce point.`,
+          'warning'
+        );
+      } else if (trendAfter?.status === 'EARLY_WARNING') {
+        showToast?.(
+          `EARLY_WARNING CBM (${targetRule.machineCode}) : seuil critique estimé dans ${trendAfter.daysToThreshold} j (pente ${trendAfter.dailySlope > 0 ? '+' : ''}${trendAfter.dailySlope} ${targetRule.unit}/j).`,
           'warning'
         );
       } else if (result.evaluation?.status === 'WARNING') {
@@ -571,6 +582,55 @@ export default function CbmIoTSensorPanel({
                         </div>
                       </div>
                     </div>
+
+                    {/* OLS Predictive Trend Forecast (CbmTrendAnalyticsService) */}
+                    {(() => {
+                      const trend = analyzeCbmRuleTrend(rule);
+                      if (trend.status !== 'EARLY_WARNING' && trend.status !== 'DRIFTING') {
+                        return null;
+                      }
+                      const isEarly = trend.status === 'EARLY_WARNING';
+                      return (
+                        <div
+                          className={`mt-2 p-2 rounded-lg border text-[10.5px] space-y-1.5 ${
+                            isEarly
+                              ? 'bg-rose-50 border-rose-200 text-rose-900'
+                              : 'bg-amber-50/70 border-amber-200 text-amber-900'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1 font-mono font-bold">
+                            <span>
+                              {isEarly ? 'EARLY_WARNING' : 'DÉRIVE OLS'} • J-{trend.daysToThreshold}
+                            </span>
+                            <span>
+                              {trend.dailySlope > 0 ? '+' : ''}
+                              {trend.dailySlope} {rule.unit}/j (R²={trend.rSquared})
+                            </span>
+                          </div>
+                          {isEarly && canExecuteCbm && typeof handleSaveIntervention === 'function' && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const diPayload = buildCbmPredictiveDiPayload(
+                                  rule,
+                                  trend,
+                                  String(user?.name || user?.nom || 'CBM OLS')
+                                );
+                                handleSaveIntervention(diPayload);
+                                showToast?.(
+                                  `DI préventive prédictive ouverte pour ${rule.machineCode} (J-${trend.daysToThreshold}).`,
+                                  'success'
+                                );
+                              }}
+                              className="w-full h-7 rounded-md bg-rose-600 hover:bg-rose-700 text-white font-bold text-[10.5px] cursor-pointer transition"
+                            >
+                              Ouvrir DI Préventive (J-{trend.daysToThreshold})
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     {/* Fast Manual Reading Input — RBAC guarded */}
                     {canExecuteCbm && (

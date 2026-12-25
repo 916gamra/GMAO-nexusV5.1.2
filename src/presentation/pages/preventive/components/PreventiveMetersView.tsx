@@ -24,6 +24,7 @@ import { AuthorizationService } from '../../../../core/security/AuthorizationSer
 import { useAuth } from '../../../../context/AuthContext';
 import { isArchivedPersonnel } from '../../../../application/services/ZoneOperationalAnalyticsService';
 import CbmIoTSensorPanel from './CbmIoTSensorPanel';
+import EnergyEfficiencyPanel from './EnergyEfficiencyPanel';
 
 interface PreventiveMetersViewProps {
   machines: any[];
@@ -41,6 +42,8 @@ interface PreventiveMetersViewProps {
     source?: any;
     commentaire?: string;
     allowMeterReset?: boolean;
+    energy_reading_kwh?: number;
+    energy_unit?: 'kWh' | 'L' | 'Nm3';
   }) => any;
   onBatchRecordReadings: (readingsPayload: any[]) => any;
   onMarkTaskDone?: (taskId: string | number, validationData: any) => any;
@@ -84,6 +87,7 @@ export const PreventiveMetersView: React.FC<PreventiveMetersViewProps> = ({
   const [singleReadingTech, setSingleReadingTech] = useState<string>('');
   const [singleReadingComment, setSingleReadingComment] = useState<string>('');
   const [singleReadingAllowReset, setSingleReadingAllowReset] = useState<boolean>(false);
+  const [singleReadingEnergy, setSingleReadingEnergy] = useState<string>('');
 
   const [historyModalMachine, setHistoryModalMachine] = useState<any | null>(null);
   const [showBatchTourModal, setShowBatchTourModal] = useState(false);
@@ -285,6 +289,11 @@ export const PreventiveMetersView: React.FC<PreventiveMetersViewProps> = ({
       user?.nom ||
       'Technicien';
 
+    const parsedEnergy =
+      singleReadingEnergy.trim() !== '' && Number.isFinite(Number(singleReadingEnergy)) && Number(singleReadingEnergy) >= 0
+        ? Number(singleReadingEnergy)
+        : undefined;
+
     try {
       const result = onRecordReading({
         machineId: singleReadingModalMachine.code,
@@ -294,6 +303,7 @@ export const PreventiveMetersView: React.FC<PreventiveMetersViewProps> = ({
         source: 'MANUEL',
         commentaire: singleReadingComment.trim() || undefined,
         allowMeterReset: singleReadingAllowReset || undefined,
+        ...(parsedEnergy !== undefined ? { energy_reading_kwh: parsedEnergy, energy_unit: 'kWh' as const } : {}),
       });
 
       if (result === null || result === false) {
@@ -309,6 +319,7 @@ export const PreventiveMetersView: React.FC<PreventiveMetersViewProps> = ({
       setSingleReadingValue('');
       setSingleReadingComment('');
       setSingleReadingAllowReset(false);
+      setSingleReadingEnergy('');
     } catch (err: any) {
       showToast?.(
         err?.message || 'Erreur lors de l’enregistrement du relevé horomètre.',
@@ -326,6 +337,7 @@ export const PreventiveMetersView: React.FC<PreventiveMetersViewProps> = ({
     setSingleReadingTech(item.machine?.technician || user?.name || user?.nom || '');
     setSingleReadingComment('');
     setSingleReadingAllowReset(false);
+    setSingleReadingEnergy('');
   };
 
   // Open Batch Tour Modal
@@ -1013,6 +1025,26 @@ export const PreventiveMetersView: React.FC<PreventiveMetersViewProps> = ({
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Relevé Énergie cumulé — kWh (optionnel, calcul SEC)
+                </label>
+                <div className="relative">
+                  <input
+                    type="number"
+                    step="any"
+                    min="0"
+                    value={singleReadingEnergy}
+                    onChange={(e) => setSingleReadingEnergy(e.target.value)}
+                    placeholder="ex: 18450"
+                    className="w-full pl-3 pr-14 py-2 rounded-xl border border-slate-200 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400">
+                    kWh
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
                   Commentaire / Observation (optionnel)
                 </label>
                 <textarea
@@ -1286,6 +1318,14 @@ export const PreventiveMetersView: React.FC<PreventiveMetersViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* Energy Efficiency (SEC) Analytics Panel */}
+      <EnergyEfficiencyPanel
+        machines={activeMachines}
+        meterReadings={meterReadings}
+        canExecute={canExecute}
+        showToast={showToast}
+      />
 
       {/* Optional Manual Conditional Readings (Collapsed by default at bottom) */}
       <CbmIoTSensorPanel

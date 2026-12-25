@@ -173,6 +173,8 @@ export class MeterService {
       source?: IMeterReading['source'];
       commentaire?: string;
       allowMeterReset?: boolean;
+      energy_reading_kwh?: number;
+      energy_unit?: 'kWh' | 'L' | 'Nm3';
     },
     currentReadings: IMeterReading[] = [],
     machines: any[] = [],
@@ -219,6 +221,32 @@ export class MeterService {
     const isMeterReset = Boolean(isLowerThanPrevious && payload.allowMeterReset === true);
     const delta = isMeterReset ? newNumericVal : Math.max(0, newNumericVal - previousValue);
 
+    const hasEnergyReading =
+      payload.energy_reading_kwh !== undefined &&
+      payload.energy_reading_kwh !== null &&
+      String(payload.energy_reading_kwh).trim() !== '' &&
+      Number.isFinite(Number(payload.energy_reading_kwh)) &&
+      Number(payload.energy_reading_kwh) >= 0;
+    const energyVal = hasEnergyReading ? Number(payload.energy_reading_kwh) : undefined;
+    const energyUnit = hasEnergyReading ? payload.energy_unit || 'kWh' : undefined;
+    const prevEnergy =
+      previousForMach && Number.isFinite(Number(previousForMach.energy_reading_kwh))
+        ? Number(previousForMach.energy_reading_kwh)
+        : undefined;
+    const energyDelta =
+      !isMeterReset &&
+      energyVal !== undefined &&
+      prevEnergy !== undefined &&
+      energyVal >= prevEnergy
+        ? Math.round((energyVal - prevEnergy) * 100) / 100
+        : undefined;
+    const specificEnergySec =
+      unit === 'Heures' &&
+      energyDelta !== undefined &&
+      delta > 0
+        ? Math.round((energyDelta / delta) * 100) / 100
+        : undefined;
+
     const baseComment = payload.commentaire
       ? String(payload.commentaire).trim()
       : delta > 0
@@ -238,6 +266,9 @@ export class MeterService {
       releve_par: techName,
       source,
       ...(isMeterReset ? { isMeterReset: true } : {}),
+      ...(energyVal !== undefined ? { energy_reading_kwh: energyVal, energy_unit: energyUnit } : {}),
+      ...(energyDelta !== undefined ? { energy_delta: energyDelta } : {}),
+      ...(specificEnergySec !== undefined ? { specific_energy_sec: specificEnergySec } : {}),
       commentaire: isMeterReset
         ? `[Remplacement compteur] ${baseComment || `Ancien: ${previousValue} ${unit} → Nouveau: ${newNumericVal} ${unit}`}`
         : baseComment,

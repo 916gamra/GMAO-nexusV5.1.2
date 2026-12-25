@@ -204,6 +204,11 @@ export interface IMachine {
   date_fin_garantie?: string;
   fournisseur_garantie?: string;
   duree_garantie_mois?: number;
+  /** Matrice de risques RCM (1..5) & référence d'efficacité énergétique SEC (kWh/h). */
+  safety_impact?: number;
+  production_impact?: number;
+  failure_probability?: number;
+  baseline_sec?: number;
   [key: string]: unknown;
 }
 
@@ -553,6 +558,8 @@ export interface ICompTemplate {
   description?: string;
   default_pdr_slots?: ICompTemplatePdrSlot[];
   default_pm_tasks?: ICompTemplatePmTask[];
+  /** Référence nominale de Consommation Énergétique Spécifique (SEC en kWh/h). */
+  baseline_sec?: number;
   [key: string]: unknown;
 }
 

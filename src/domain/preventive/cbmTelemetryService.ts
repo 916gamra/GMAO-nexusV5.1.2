@@ -11,6 +11,12 @@ export type CbmParameterType =
 
 export type CbmSeverityStatus = 'NORMAL' | 'WARNING' | 'CRITICAL' | 'OUT_OF_RANGE_FAULT';
 
+export interface ICbmHistoryPoint {
+  timestamp: string;
+  value: number;
+  operatorName?: string;
+}
+
 export interface ICbmSensorRule {
   id: string;
   machineCode: string;
@@ -31,6 +37,8 @@ export interface ICbmSensorRule {
   lastValue?: number;
   lastStatus?: CbmSeverityStatus;
   lastTimestamp?: string;
+  /** Rolling history of physically valid readings (max 60 points) for OLS predictive trend analysis */
+  history?: ICbmHistoryPoint[];
 }
 
 export interface ICbmTelemetryPayload {
@@ -315,12 +323,25 @@ export function ingestTelemetryPayload(
 
   const evaluation = evaluateSensorTelemetry(targetRule, payload.value);
   const nowIso = payload.timestamp || new Date().toISOString();
+  const prevHistory = Array.isArray(targetRule.history) ? targetRule.history : [];
+  const nextHistory: ICbmHistoryPoint[] =
+    evaluation.status !== 'OUT_OF_RANGE_FAULT' && Number.isFinite(evaluation.measuredValue)
+      ? [
+          ...prevHistory,
+          {
+            timestamp: nowIso,
+            value: evaluation.measuredValue,
+            ...(payload.operatorName ? { operatorName: String(payload.operatorName).trim() } : {}),
+          },
+        ].slice(-60)
+      : prevHistory;
 
   const updatedRule: ICbmSensorRule = {
     ...targetRule,
     lastValue: evaluation.measuredValue,
     lastStatus: evaluation.status,
     lastTimestamp: nowIso,
+    history: nextHistory,
   };
 
   const updatedRules = rules.map((r) => (r.id === targetRule.id ? updatedRule : r));

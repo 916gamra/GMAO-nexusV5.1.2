@@ -452,6 +452,12 @@ export interface CorrectiveInterventionItem {
   work_order_stream?: WorkOrderStreamEntry[];
   pdr_unblocked_at?: string;
   pdr_unblocked_by_po?: string;
+  /** Matrice RCM (1..5) & traçabilité de surcharge manuelle de priorité */
+  safety_impact?: number;
+  production_impact?: number;
+  failure_probability?: number;
+  rcm_priority_override?: boolean;
+  rcm_override_reason?: string;
   created_at?: string;
   updated_at?: string;
   [key: string]: unknown;
@@ -526,6 +532,8 @@ export interface MeterReadingRecordPayload {
   source?: MeterReadingSource;
   commentaire?: string;
   allowMeterReset?: boolean;
+  energy_reading_kwh?: number;
+  energy_unit?: 'kWh' | 'L' | 'Nm3';
 }
 
 export interface BatchInventoryEntry {

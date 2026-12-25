@@ -14,6 +14,8 @@ export type MeterReadingSource =
 
 export type MeterTriggerStatus = 'OK' | 'WARNING' | 'OVERDUE';
 
+export type EnergyReadingUnit = 'kWh' | 'L' | 'Nm3';
+
 export interface IMeterReading {
   id: string;
   machineId: string;
@@ -27,6 +29,11 @@ export interface IMeterReading {
   releve_par: string;
   source: MeterReadingSource;
   isMeterReset?: boolean;
+  /** Optional cumulative energy counter reading (kWh / L / Nm3) for SEC efficiency tracking */
+  energy_reading_kwh?: number;
+  energy_unit?: EnergyReadingUnit;
+  energy_delta?: number;
+  specific_energy_sec?: number;
   commentaire?: string;
   createdAt: string;
 }

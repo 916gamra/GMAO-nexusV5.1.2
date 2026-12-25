@@ -25,6 +25,7 @@ import PreventiveService from '../../../application/services/PreventiveService';
 import { useGmaoStore } from '../../../store/useGmaoStore';
 import TabMainView from './components/TabMainView';
 import PreventiveAnnualWorkloadCard from './components/PreventiveAnnualWorkloadCard';
+import PmJobKittingPanel from './components/PmJobKittingPanel';
 import { useI18n } from '../../../i18n/I18nContext';
 import { isComponentNature, isPartNature } from '../../../core/domain/EntrepotItem';
 import { useAuth } from '../../../context/AuthContext';
@@ -600,6 +601,15 @@ export default function PreventiveView({
 
         {/* Batch 2: Annual Preventive Workload & FTE (ETP) Capacity Sizing */}
         <PreventiveAnnualWorkloadCard tasks={tasks} machines={machines} />
+
+        {/* PM Job Kitting 7-Day Lookahead (Soft-Allocation + Shortage PO Draft) */}
+        <PmJobKittingPanel
+          tasks={tasks}
+          guides={guides as any}
+          stockItems={stockItems}
+          mouvements={_mouvements}
+          showToast={showToast as any}
+        />
 
         {/* ========================================================================= */}
         {/* MAIN VIEW CONTENT                                                         */}
