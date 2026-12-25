@@ -2724,6 +2724,7 @@ describe('Phase 1 — B1 Asset Lifecycle (ACTIVE ➔ STOPPED ➔ ARCHIVED & Reac
 
   it('Batch S5 — Closes remaining 6 audit points (Points 15 to 20): AuthService zero defaultPass plaintext, BT delete movement cleanup, direct PM emitted_movement_ids & cost sync, ReactiveCalculationEngine Commande/empty-mode safety, and SortieExterne SSOT parity', async () => {
     const { AuthService } = await import('../../core/security/AuthService');
+    const { SecurityService } = await import('../../core/security/SecurityService');
     const { useGmaoStore } = await import('../../store/useGmaoStore');
     const { reactiveCalculationEngine } = await import('../../services/reactiveCalculationEngine');
     const { stockIndexStore } = await import('../../application/StockIndexStore');
@@ -2825,17 +2826,38 @@ describe('Phase 1 — B1 Asset Lifecycle (ACTIVE ➔ STOPPED ➔ ARCHIVED & Reac
     expect(taskAfterDirect?.cout_cumule).toBe(280);
 
     // Also verify technician PENDING_VALIDATION submission (where ExecutionService sets unitPrice: 0) followed by handleReviewPreventiveExecutionValidation
-    useGmaoStore.getState().handleMarkTaskDone('PM-S5-1', {
-      date_realisation: '2026-11-01',
-      durationMinutes: 30,
-      taux_horaire: 40,
-      submitForValidation: true,
-      submitted_by_id: 'TECH-S5',
-      technicien: 'Tech S5',
-      sparesProposed: [{ ref: 'PDR-S5-1', qty: 1 }], // ExecutionService stores unitPrice: 0 on PENDING
+    // Switch active session from ADMIN (Point 16) to TECHNICIEN TECH-S5 so Phase 3 anti-spoofing stamps TECH-S5 as submitter and real Maker-Checker SoD allows ADMIN review
+    const savedAdminSession = SecurityService.getSessionSecure('gmao_session_v2');
+    SecurityService.saveSessionSecure('gmao_session_v2', {
+      payload: {
+        id: 'TECH-S5',
+        userId: 'TECH-S5',
+        name: 'Tech S5',
+        nom: 'Tech S5',
+        username: 'techs5',
+        role: 'TECHNICIEN',
+      },
     });
+    try {
+      useGmaoStore.getState().handleMarkTaskDone('PM-S5-1', {
+        date_realisation: '2026-11-01',
+        durationMinutes: 30,
+        taux_horaire: 40,
+        submitForValidation: true,
+        submitted_by_id: 'TECH-S5',
+        technicien: 'Tech S5',
+        sparesProposed: [{ ref: 'PDR-S5-1', qty: 1 }], // ExecutionService stores unitPrice: 0 on PENDING
+      });
+    } finally {
+      if (savedAdminSession) {
+        SecurityService.saveSessionSecure('gmao_session_v2', savedAdminSession);
+      } else {
+        sessionStorage.removeItem('gmao_session_v2');
+      }
+    }
     const pendingExec = useGmaoStore.getState().preventiveExecutions[0];
     expect(pendingExec.validation_status).toBe('PENDING_VALIDATION');
+    expect(pendingExec.submitted_by_id).toBe('TECH-S5');
     const reviewedExec = useGmaoStore
       .getState()
       .handleReviewPreventiveExecutionValidation(pendingExec.id, { decision: 'APPROVED' });
@@ -2844,6 +2866,7 @@ describe('Phase 1 — B1 Asset Lifecycle (ACTIVE ➔ STOPPED ➔ ARCHIVED & Reac
     expect(reviewedExec?.emitted_movement_ids?.length).toBe(1);
     const taskAfterReview = useGmaoStore.getState().preventiveTasks.find((t: any) => t.id === 'PM-S5-1');
     expect(taskAfterReview?.cout_cumule).toBe(420); // 280 + 140
+    sessionStorage.removeItem('gmao_session_v2');
 
     // Point 19: reactiveCalculationEngine fallback does not count 'Commande' as 'Sortie'
     const origIsHydrated = stockIndexStore.isHydrated;
