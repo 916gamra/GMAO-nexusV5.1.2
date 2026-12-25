@@ -46,6 +46,8 @@ export type AuditActionType =
   | 'HSE_HABILITATION_OVERRIDE'
   | 'PROXY_UNLINKED_SORTIE'
   | 'FIELD_LEDGER_RETURN_INGESTED'
+  | 'BT_AUTO_UNBLOCKED_ON_PO_RECEIPT'
+  | 'WORK_ORDER_STREAM_UPDATED'
   | string;
 
 /** Immutable snapshot stored on audit ledger entries (object map or null when entity did not exist). */

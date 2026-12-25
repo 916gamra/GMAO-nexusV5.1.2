@@ -23,6 +23,7 @@ import {
   Lock,
   ShieldCheck,
   Cpu,
+  MessageSquare,
 } from 'lucide-react';
 import { exportTypeBWorkbook } from '../../../utils/safeExcelExport';
 import { Logger } from '../../../core/logger/LoggerService';
@@ -64,6 +65,7 @@ import {
   canStartWorkWithLoto,
 } from '../../../domain/corrective/lotoService';
 import BtValidationReviewModal from './components/BtValidationReviewModal';
+import WorkOrderStreamDrawer from './components/WorkOrderStreamDrawer';
 import {
   Iso14224CodeBadges,
   Iso14224CodingBar,
@@ -108,6 +110,20 @@ export default function BonsTravailTab({
   const handleMarkSortieReturned = useGmaoStore((s) => s.handleMarkSortieReturned);
   const workshopOrders = useGmaoStore((s) => s.workshopOrders || []);
   const needRequests = useGmaoStore((s) => s.needRequests || []);
+  const handleAppendWorkOrderStreamEntry = useGmaoStore(
+    (s) => s.handleAppendWorkOrderStreamEntry
+  );
+  const [streamDrawerBtId, setStreamDrawerBtId] = useState<string | null>(null);
+  const streamDrawerBt = useMemo(() => {
+    if (!streamDrawerBtId) return null;
+    return (
+      (interventions || []).find(
+        (b: any) =>
+          String(b?.id || '') === streamDrawerBtId ||
+          String(b?.num_bt || '') === streamDrawerBtId
+      ) || null
+    );
+  }, [interventions, streamDrawerBtId]);
   const techBadgeLabel = useMemo(
     () => getTechnicianBadgeLabel(user, technicians),
     [user, technicians]
@@ -821,6 +837,21 @@ export default function BonsTravailTab({
                   <Cpu className="w-3.5 h-3.5" />
                 </button>
               )}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setStreamDrawerBtId(String(bt.id || bt.num_bt || ''));
+                }}
+                data-testid={`bt-stream-btn-${bt.id}`}
+                title="Journal atelier & Photos Avant/Après"
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-slate-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition shrink-0 cursor-pointer text-[11px] font-mono tabular-nums"
+              >
+                <MessageSquare className="w-3.5 h-3.5" />
+                {Array.isArray(bt.work_order_stream) && bt.work_order_stream.length > 0 && (
+                  <span>{bt.work_order_stream.length}</span>
+                )}
+              </button>
             </div>
             <Iso14224CodeBadges
               subsystem_code={bt.subsystem_code}
@@ -2119,6 +2150,15 @@ export default function BonsTravailTab({
           </div>
         </div>
       )}
+
+      {/* Wave 1 (Pillar 1C): Interactive Work Order Stream (Chatter) + Local WebP Photos */}
+      <WorkOrderStreamDrawer
+        bt={streamDrawerBt}
+        canWrite={Boolean(canExecuteBt || canValidateBt)}
+        onClose={() => setStreamDrawerBtId(null)}
+        onAppendEntry={(btId, input) => handleAppendWorkOrderStreamEntry(btId, input)}
+        showToast={showToast}
+      />
     </div>
   );
 }

@@ -36,6 +36,7 @@ import {
 import { mountAuthRoutes } from './src/server/routes/authRoutes.ts';
 import { mountEntityAndStateRoutes } from './src/server/routes/entityRoutes.ts';
 import { mountFieldLedgerRoutes } from './src/server/routes/fieldLedgerRoutes.ts';
+import { mountMediaRoutes } from './src/server/routes/mediaRoutes.ts';
 import { createSystemRoutesController } from './src/server/routes/systemRoutes.ts';
 import {
   attachSoloSyncRoutes,
@@ -266,6 +267,12 @@ export function createGmaoApiApp(options: CreateGmaoApiAppOptions = {}) {
     dbState,
     persistState,
     withStateMutationLock,
+  });
+
+  // Wave 1 (Pillar 1C): Authenticated LAN Work Order Media API (/api/gmao/media)
+  // Mounted BEFORE /api/gmao/:entity so Express matches /api/gmao/media/* first
+  mountMediaRoutes(app, {
+    dataDir: DATA_DIR,
   });
 
   mountEntityAndStateRoutes(app, {

@@ -1,8 +1,11 @@
-import React, { useRef } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { Flame, X, Wrench, BookOpen, Check, Play } from 'lucide-react';
 import { useI18n } from '../../../../i18n/I18nContext';
 import { useWorkspaceProfile } from '../../../../core/workspace/workspaceProfile';
 import { useModalDialogA11y } from '../../../hooks/useModalDialogA11y';
+import { useGmaoStore } from '../../../../store/useGmaoStore';
+import { evaluateMachineWarrantyGuard } from '../../../../domain/machines/warrantyGuardService';
+import WarrantyGuardBanner from '../../../components/common/WarrantyGuardBanner';
 import type {
   IBlueprintCommonFailureItem,
   IStockItem,
@@ -186,6 +189,36 @@ export default function DemandesInterventionModals({
   const createDialogRef = useRef<HTMLDivElement>(null);
   const convertDialogRef = useRef<HTMLDivElement>(null);
 
+  const storeMachines = useGmaoStore((s) => s.machines || []);
+  const storeSupplierContracts = useGmaoStore((s) => s.supplierContracts || []);
+
+  const createWarrantyGuard = useMemo(() => {
+    const targetCode = String(newForm.code_machine || '').trim().toUpperCase();
+    if (!targetCode) return null;
+    const matched = storeMachines.find((m) =>
+      [m?.code, m?.id_machine_registered, m?.id_machine, m?.id]
+        .map((c) => String(c || '').trim().toUpperCase())
+        .includes(targetCode)
+    );
+    return matched ? evaluateMachineWarrantyGuard(matched, storeSupplierContracts) : null;
+  }, [newForm.code_machine, storeMachines, storeSupplierContracts]);
+
+  const convertWarrantyGuard = useMemo(() => {
+    if (!showConvertModal) return null;
+    const targetCode = String(
+      showConvertModal.code_machine || showConvertModal.id_machine_registered || showConvertModal.id_machine || ''
+    )
+      .trim()
+      .toUpperCase();
+    if (!targetCode) return null;
+    const matched = storeMachines.find((m) =>
+      [m?.code, m?.id_machine_registered, m?.id_machine, m?.id]
+        .map((c) => String(c || '').trim().toUpperCase())
+        .includes(targetCode)
+    );
+    return matched ? evaluateMachineWarrantyGuard(matched, storeSupplierContracts) : null;
+  }, [showConvertModal, storeMachines, storeSupplierContracts]);
+
   useModalDialogA11y({
     open: Boolean(showCreateModal),
     onClose: () => setShowCreateModal(false),
@@ -270,6 +303,13 @@ export default function DemandesInterventionModals({
                   )}
                 </select>
               </div>
+
+              {/* Wave 1 (Pillar 1B): Live Warranty & OEM Contract Guard */}
+              <WarrantyGuardBanner
+                guard={createWarrantyGuard}
+                compact
+                testId="di-create-warranty-guard"
+              />
 
               {/* Pannes fréquentes du blueprint (BP-5) */}
               {workspaceProfile.moduleVisibility.showBlueprintsInPrimaryNav && blueprintCommonFailures.length > 0 && (
@@ -792,6 +832,13 @@ export default function DemandesInterventionModals({
             </div>
 
             <form onSubmit={handleConvertSubmit} className="p-6 space-y-4 overflow-y-auto text-xs">
+              {/* Wave 1 (Pillar 1B): Live Warranty & OEM Contract Guard before BT allocation */}
+              <WarrantyGuardBanner
+                guard={convertWarrantyGuard}
+                compact
+                testId="bt-convert-warranty-guard"
+              />
+
               {/* N° BT */}
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">

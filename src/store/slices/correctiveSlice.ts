@@ -130,6 +130,7 @@ export type CorrectiveSliceKeys = Pick<
   | 'handleConsignInterventionLoto'
   | 'handleDeconsignInterventionLoto'
   | 'handleSaveInterventionReport'
+  | 'handleAppendWorkOrderStreamEntry'
   | 'correctiveKpis'
   | 'correctiveParetoAnomalies'
   | 'correctiveParetoMachines'
@@ -2897,6 +2898,100 @@ export function createCorrectiveSlice(set: StoreSet, get: StoreGet): CorrectiveS
       });
 
       return { valid: true, intervention: updated };
+    },
+
+    handleAppendWorkOrderStreamEntry: (id, input) => {
+      const current = get().correctiveInterventions || [];
+      const existing = current.find((i) => matchesIntervention(i, id));
+      if (!existing) {
+        return { valid: false, reason: 'Bon de travail introuvable pour le journal.' };
+      }
+
+      const actor = resolveActiveActorContext();
+      const effectiveRole = String(input?.actorRole || resolveActiveSessionRole() || actor.actorRole)
+        .trim()
+        .toUpperCase();
+      if (effectiveRole === 'VIEWER' || effectiveRole === 'OBSERVATEUR') {
+        return {
+          valid: false,
+          reason: 'Profil Observateur en lecture seule : ajout au journal refusé.',
+        };
+      }
+
+      const cleanBody = String(input?.body || '').trim().slice(0, 2000);
+      if (!cleanBody && !input?.attachment) {
+        return {
+          valid: false,
+          reason: 'Veuillez saisir un commentaire ou joindre une photo.',
+        };
+      }
+
+      // Guard: reject any accidental raw data: URI or invalid mediaId so localStorage SSOT never bloats
+      const sanitizedAttachment = input?.attachment
+        ? {
+            mediaId: String(input.attachment.mediaId || '').trim(),
+            mimeType: input.attachment.mimeType,
+            sizeBytes: Math.max(0, Number(input.attachment.sizeBytes) || 0),
+            ...(input.attachment.width ? { width: Number(input.attachment.width) } : {}),
+            ...(input.attachment.height ? { height: Number(input.attachment.height) } : {}),
+            ...(input.attachment.caption
+              ? { caption: String(input.attachment.caption).trim().slice(0, 180) }
+              : {}),
+            uploadedToLan: Boolean(input.attachment.uploadedToLan),
+          }
+        : undefined;
+
+      if (sanitizedAttachment && !/^[A-Za-z0-9_-]{6,64}$/.test(sanitizedAttachment.mediaId)) {
+        return {
+          valid: false,
+          reason: 'Identifiant média invalide : stockage sécurisé refusé.',
+        };
+      }
+
+      const nowIso = new Date().toISOString();
+      const authorId = String(input?.actorId || actor.actorId || 'ADMIN').trim();
+      const authorName = String(input?.actorName || actor.actorName || 'Administrateur').trim();
+
+      const entry = {
+        id: safeId('WOS'),
+        type: input.type || 'COMMENT',
+        createdAt: nowIso,
+        authorId,
+        authorName,
+        authorRole: effectiveRole,
+        body: cleanBody || (sanitizedAttachment?.caption || 'Photo ajoutée'),
+        ...(sanitizedAttachment ? { attachment: sanitizedAttachment } : {}),
+        ...(input?.meta ? { meta: { ...input.meta } } : {}),
+      };
+
+      const prevStream = Array.isArray(existing.work_order_stream) ? existing.work_order_stream : [];
+      const updated: CorrectiveInterventionItem = {
+        ...existing,
+        work_order_stream: [...prevStream, entry],
+        updated_at: nowIso,
+      };
+
+      get().setCorrectiveInterventions((prev) =>
+        (prev || []).map((i) => (matchesIntervention(i, id) ? updated : i))
+      );
+
+      get().appendAuditEvent?.({
+        actorId: authorId,
+        actorName: authorName,
+        actorRole: effectiveRole,
+        actionType: 'WORK_ORDER_STREAM_UPDATED',
+        entityType: 'CORRECTIVE_BT',
+        entityId: String(existing.id || id),
+        before: { streamCount: prevStream.length },
+        after: {
+          streamCount: prevStream.length + 1,
+          entryType: entry.type,
+          hasAttachment: Boolean(sanitizedAttachment),
+          ...(sanitizedAttachment ? { mediaId: sanitizedAttachment.mediaId } : {}),
+        },
+      });
+
+      return { valid: true, entry };
     },
 
     correctiveKpis: () => CorrectiveCalculationService.computeKpis(get().correctiveInterventions || []),

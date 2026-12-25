@@ -692,6 +692,62 @@ export default function MonthlyExecutiveReportView({
         </div>
       </div>
 
+      {/* Wave 1 (Pillar 1B): Production Loss (cout_arret_horaire × arrêts) & Total Industrial Impact */}
+      {showFinance && (
+        <div
+          data-testid="monthly-production-loss-strip"
+          className="bg-white dark:bg-slate-900 px-4 py-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs grid grid-cols-1 md:grid-cols-3 gap-4 items-center"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="nexus-icon-box w-9 h-9 rounded-xl flex items-center justify-center shrink-0">
+              <Factory className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                Perte de Production (Arrêts × Taux horaire)
+              </div>
+              <div className="flex items-center gap-2 flex-wrap mt-0.5">
+                <span className="text-base font-black font-mono tabular-nums text-rose-700 dark:text-rose-300">
+                  {formatCurrency(currentReport.productionLossCost)}
+                </span>
+                {comparison.productionLossCostDelta && (
+                  <DeltaBadge
+                    delta={comparison.productionLossCostDelta}
+                    invertGoodBad={true}
+                    unit={` ${currencySymbol}`}
+                  />
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 min-w-0 md:border-l md:border-slate-200/70 dark:md:border-slate-800 md:pl-4">
+            <div className="nexus-icon-box w-9 h-9 rounded-xl flex items-center justify-center shrink-0">
+              <Wallet className="w-4 h-4 text-slate-700 dark:text-slate-200" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                Impact Industriel Total (Maintenance + Arrêts)
+              </div>
+              <div className="text-base font-black font-mono tabular-nums text-slate-900 dark:text-white mt-0.5">
+                {formatCurrency(currentReport.totalIndustrialImpactCost)}
+              </div>
+            </div>
+          </div>
+
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 md:border-l md:border-slate-200/70 dark:md:border-slate-800 md:pl-4 space-y-0.5">
+            <div className="font-semibold text-slate-700 dark:text-slate-200 font-mono tabular-nums">
+              {currentReport.totalDowntimeHours} h d&apos;arrêt · OEE {currentReport.availabilityRate}%
+            </div>
+            <div>
+              {currentReport.machinesWithDowntimeCostCount > 0
+                ? `${currentReport.machinesWithDowntimeCostCount} machine(s) valorisée(s) par coût d'arrêt horaire.`
+                : 'Renseignez le coût d’arrêt horaire sur les fiches machines pour valoriser les pertes de production.'}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* 2B. Dedicated Elevated Filter & Period Card (matching UtilisateursView & EquipmentView) */}
       <div className="relative z-30 bg-white border border-slate-200 rounded-2xl p-4 md:p-5 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out space-y-4 print:hidden">
         {/* Header Toolbar: SlidersHorizontal + Title + Selected Month + Live C1 Cost Badge + Circular Reset */}

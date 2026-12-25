@@ -40,6 +40,12 @@ import type {
 import type { IMeterReading, MeterReadingSource, MeterUnit } from './meter';
 import type { IReplenishmentOrder, ReplenishmentOrderStatus } from './replenishment';
 import type { IAuditEvent } from './audit';
+import type {
+  AppendWorkOrderStreamInput,
+  AppendWorkOrderStreamResult,
+  WorkOrderStreamEntry,
+} from './workOrderStream';
+import type { PoReceiptUnblockResult } from '../domain/stock/poReceiptUnblockService';
 import type { IWorkshopOrder, WorkshopOrderStatus, WorkshopOrderType } from '../domain/corrective/workshopOrderService';
 import type {
   INeedRequest,
@@ -440,6 +446,10 @@ export interface CorrectiveInterventionItem {
   requires_loto?: boolean;
   loto_status?: LotoStatus;
   loto?: ILotoPermit;
+  /** Wave 1 — Interactive Work Order Stream (Chatter + WebP photo metadata, zero raw base64) */
+  work_order_stream?: WorkOrderStreamEntry[];
+  pdr_unblocked_at?: string;
+  pdr_unblocked_by_po?: string;
   created_at?: string;
   updated_at?: string;
   [key: string]: unknown;
@@ -665,8 +675,9 @@ export interface GmaoStoreState {
       emplacement_reception?: string;
     }[],
     numBonReception?: string,
-    recepteur?: string
-  ) => Promise<void>;
+    recepteur?: string,
+    actorRole?: string
+  ) => Promise<PoReceiptUnblockResult | void>;
 
   // ==========================================
   // 6. Preventive Maintenance Slice
@@ -841,6 +852,10 @@ export interface GmaoStoreState {
     report: ICorrectiveTechnicalReport | null,
     context?: { actorRole?: string; actorId?: string; actorName?: string }
   ) => { valid: boolean; reason?: string; intervention?: CorrectiveInterventionItem };
+  handleAppendWorkOrderStreamEntry: (
+    id: string | number,
+    input: AppendWorkOrderStreamInput
+  ) => AppendWorkOrderStreamResult;
 
   // ==========================================
   // 8b. Mechanical Workshop Orders (COR-ATELIER-P0)

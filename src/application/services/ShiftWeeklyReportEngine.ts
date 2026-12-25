@@ -83,6 +83,7 @@ export interface MachineOfficialCostRow {
   externalBobinageCost: number;
   totalOfficialCost: number;
   totalDowntimeHours: number;
+  productionLossCost?: number;
 }
 
 export interface OfficialMovementExportRow {

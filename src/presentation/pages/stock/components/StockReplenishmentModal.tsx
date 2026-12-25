@@ -232,14 +232,22 @@ export default function StockReplenishmentModal({
     }));
 
     if (typeof handleReceiveReplenishmentOrder === 'function') {
-      await handleReceiveReplenishmentOrder(
+      const unblockResult = await handleReceiveReplenishmentOrder(
         receptionOrder.id,
         payload,
         bonReceptionNum.trim(),
         user?.name || user?.nom || 'Magasinier'
       );
+      const unblockedCodes =
+        unblockResult && typeof unblockResult === 'object' && Array.isArray(unblockResult.unblockedBtCodes)
+          ? unblockResult.unblockedBtCodes
+          : [];
+      const unblockNotice =
+        unblockedCodes.length > 0
+          ? ` • ${unblockedCodes.length} BT débloqué(s) : ${unblockedCodes.join(', ')}.`
+          : '';
       showToast?.(
-        `Réception validée : CUMP recalculé et traçabilité Lot/Emplacement intégrée (BR: ${bonReceptionNum}).`,
+        `Réception validée : CUMP recalculé et traçabilité Lot/Emplacement intégrée (BR: ${bonReceptionNum}).${unblockNotice}`,
         'success'
       );
       setReceptionOrder(null);

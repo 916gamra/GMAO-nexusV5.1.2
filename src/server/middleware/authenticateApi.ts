@@ -260,6 +260,7 @@ export function createAuthenticateApiMiddleware(deps: {
       }
 
       const fullPath = `${req.baseUrl || ''}${req.path || ''}`.toLowerCase();
+      const isMediaRead = fullPath === '/api/gmao/media' || fullPath.startsWith('/api/gmao/media/');
       const isSensitiveRead =
         fullPath === '/api/network/info' ||
         fullPath === '/api/gmao/audit' ||
@@ -269,7 +270,8 @@ export function createAuthenticateApiMiddleware(deps: {
         fullPath === '/api/gmao/security/telemetry' ||
         fullPath === '/api/gmao/db/info' ||
         fullPath === '/api/gmao/field-ledger/snapshot' ||
-        fullPath === '/api/gmao/field-ledger/envelopes';
+        fullPath === '/api/gmao/field-ledger/envelopes' ||
+        isMediaRead;
 
       if (resolvedActor.identityStatus === 'UNKNOWN' && registryInitialized) {
         return res.status(403).json({
@@ -282,6 +284,7 @@ export function createAuthenticateApiMiddleware(deps: {
       if (isSensitiveRead && !resolvedActor.sessionVerified) {
         const allowBootstrapRead =
           !registryInitialized &&
+          !isMediaRead &&
           fullPath !== '/api/gmao/security/telemetry' &&
           fullPath !== '/api/gmao/db/info' &&
           fullPath !== '/api/gmao/field-ledger/snapshot' &&
@@ -409,6 +412,17 @@ export function createAuthenticateApiMiddleware(deps: {
             success: false,
             error: 'Forbidden',
             message: `Role '${role}' is not authorized to execute database maintenance operations.`,
+          });
+        }
+        return next();
+      }
+
+      if (targetEntity === 'media') {
+        if (req.method === 'DELETE' && role !== 'ADMIN' && role !== 'RESPONSABLE_MAINTENANCE') {
+          return res.status(403).json({
+            success: false,
+            error: 'Forbidden',
+            message: `Role '${role}' is not authorized to delete work order media.`,
           });
         }
         return next();

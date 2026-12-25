@@ -155,6 +155,8 @@ export interface ReportCorrectiveLike {
   quantite?: number;
   pdr_prix?: number;
   prix_unitaire?: number;
+  cout_arret_horaire?: number;
+  cout_arret_production?: number;
   intervenant?: string;
   [key: string]: unknown;
 }
@@ -274,6 +276,7 @@ export interface ReportMachineLike {
   statut?: string;
   is_active?: boolean;
   archived?: boolean;
+  cout_arret_horaire?: number;
   [key: string]: unknown;
 }
 
@@ -423,6 +426,12 @@ export interface MonthlyFactoryReportData {
   externalBobinageCount: number;
   externalBobinageCost: number;
   totalOfficialMaintenanceCost: number;
+  /** Wave 1 (Pillar 1B) — Aggregated monthly production loss cost (Σ downtimeHours × cout_arret_horaire) */
+  productionLossCost: number;
+  /** Total Industrial Impact = totalOfficialMaintenanceCost + productionLossCost */
+  totalIndustrialImpactCost: number;
+  /** Number of registered active machines with configured hourly downtime cost > 0 */
+  machinesWithDowntimeCostCount: number;
   machineCostBreakdown: MachineOfficialCostRow[];
 
   // 6. Maker-Checker Transparency: unapproved field claims excluded from this month's official KPIs
@@ -450,6 +459,7 @@ export interface MonthOverMonthComparison {
   preventiveDisciplineDelta: MonthOverMonthDelta;
   stockValuationDelta: MonthOverMonthDelta;
   totalOfficialCostDelta?: MonthOverMonthDelta;
+  productionLossCostDelta?: MonthOverMonthDelta;
 }
 
 export class MonthlyReportCalculationService {
@@ -495,8 +505,15 @@ export class MonthlyReportCalculationService {
     const allRegisteredMachineCodes = new Set<string>();
     const machineInfoMap = new Map<
       string,
-      { code: string; name: string; assetClass: 'PRODUCTION' | 'SYSTEM_GENERAL'; isActive: boolean }
+      {
+        code: string;
+        name: string;
+        assetClass: 'PRODUCTION' | 'SYSTEM_GENERAL';
+        isActive: boolean;
+        hourlyDowntimeCost: number;
+      }
     >();
+    let machinesWithDowntimeCostCount = 0;
 
     (machines || []).forEach((m) => {
       if (!m) return;
@@ -507,9 +524,20 @@ export class MonthlyReportCalculationService {
       const mClass = getMachineAssetClass(m);
       const mName = String(m.nom || m.designation || m.name || rawCodes[0]).trim();
       const isAct = rawCodes.some((c) => activeMachineCodes.has(c));
+      const rawHourly = Number(m.cout_arret_horaire ?? 0);
+      const hourlyDowntimeCost = Number.isFinite(rawHourly) && rawHourly > 0 ? rawHourly : 0;
+      if (isAct && hourlyDowntimeCost > 0) {
+        machinesWithDowntimeCostCount++;
+      }
       rawCodes.forEach((c) => {
         allRegisteredMachineCodes.add(c);
-        machineInfoMap.set(c, { code: rawCodes[0], name: mName, assetClass: mClass, isActive: isAct });
+        machineInfoMap.set(c, {
+          code: rawCodes[0],
+          name: mName,
+          assetClass: mClass,
+          isActive: isAct,
+          hourlyDowntimeCost,
+        });
       });
     });
 
@@ -542,6 +570,7 @@ export class MonthlyReportCalculationService {
         machineCode: info?.code || rawCode || 'GLOBAL',
         machineName: String(info?.name || record?.nom_machine || record?.machineName || rawCode || 'GLOBAL'),
         isArchived,
+        hourlyDowntimeCost: info?.hourlyDowntimeCost || 0,
       };
     };
 
@@ -714,11 +743,14 @@ export class MonthlyReportCalculationService {
           externalBobinageCost: 0,
           totalOfficialCost: 0,
           totalDowntimeHours: 0,
+          productionLossCost: 0,
         };
         machineCostMap.set(code, row);
       }
       return row;
     };
+
+    let productionLossCost = 0;
 
     const techMap = new Map<string, TechnicianMonthlySummary>();
     const productionCorrectiveList: ReportCorrectiveLike[] = [];
@@ -809,6 +841,22 @@ export class MonthlyReportCalculationService {
       correctiveSparesCost += btOfficialCost;
       correctiveWorkshopCost += btWorkshopCost;
 
+      const explicitProdLoss = Number(ci.cout_arret_production ?? 0);
+      const btHourlyRateRaw = Number(ci.cout_arret_horaire ?? 0);
+      const effectiveHourlyRate =
+        Number.isFinite(btHourlyRateRaw) && btHourlyRateRaw > 0
+          ? btHourlyRateRaw
+          : meta.hourlyDowntimeCost;
+      const btProductionLoss =
+        Number.isFinite(explicitProdLoss) && explicitProdLoss > 0
+          ? explicitProdLoss
+          : dtHours > 0 && effectiveHourlyRate > 0
+            ? dtHours * effectiveHourlyRate
+            : 0;
+      if (btProductionLoss > 0) {
+        productionLossCost += btProductionLoss;
+      }
+
       const costRow = ensureMachineCostRow(meta);
       costRow.failureCount++;
       costRow.correctiveCount++;
@@ -819,6 +867,9 @@ export class MonthlyReportCalculationService {
       );
       costRow.totalDowntimeHours = Number(
         (costRow.totalDowntimeHours + (dtHours > 0 ? dtHours : 0)).toFixed(1)
+      );
+      costRow.productionLossCost = Number(
+        ((costRow.productionLossCost || 0) + btProductionLoss).toFixed(2)
       );
       costRow.totalOfficialCost = Number(
         (costRow.correctiveCost + costRow.preventiveCost + costRow.externalBobinageCost).toFixed(2)
@@ -1010,6 +1061,10 @@ export class MonthlyReportCalculationService {
     const totalOfficialMaintenanceCost = Number(
       (correctiveSparesCost + preventiveTotalCost + externalBobinageCost).toFixed(2)
     );
+    const roundedProductionLossCost = Number(productionLossCost.toFixed(2));
+    const totalIndustrialImpactCost = Number(
+      (totalOfficialMaintenanceCost + roundedProductionLossCost).toFixed(2)
+    );
 
     return {
       periodMonth: targetMonth,
@@ -1052,6 +1107,9 @@ export class MonthlyReportCalculationService {
       externalBobinageCount,
       externalBobinageCost: Number(externalBobinageCost.toFixed(2)),
       totalOfficialMaintenanceCost,
+      productionLossCost: roundedProductionLossCost,
+      totalIndustrialImpactCost,
+      machinesWithDowntimeCostCount,
       machineCostBreakdown,
       excludedUnapprovedInMonth: {
         correctiveCount: excludedUnapprovedCorrectiveInMonth,
@@ -1155,6 +1213,10 @@ export class MonthlyReportCalculationService {
       totalOfficialCostDelta: this.calculateDelta(
         currentReport.totalOfficialMaintenanceCost,
         previousReport.totalOfficialMaintenanceCost
+      ),
+      productionLossCostDelta: this.calculateDelta(
+        currentReport.productionLossCost,
+        previousReport.productionLossCost
       ),
     };
   }

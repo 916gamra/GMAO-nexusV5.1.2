@@ -37,6 +37,8 @@ import {
   type RapidEntryMode,
   type RapidSpareInput,
 } from '../../../application/services/shiftRapidEntryService';
+import { evaluateMachineWarrantyGuard } from '../../../domain/machines/warrantyGuardService';
+import WarrantyGuardBanner from '../common/WarrantyGuardBanner';
 
 export interface ShiftRapidEntryModalProps {
   isOpen: boolean;
@@ -88,6 +90,7 @@ export default function ShiftRapidEntryModal({
   const correctiveInterventions = useGmaoStore((s) => s.correctiveInterventions);
   const preventiveTasks = useGmaoStore((s) => s.preventiveTasks);
   const technicianHabilitations = useGmaoStore((s) => s.technicianHabilitations);
+  const supplierContracts = useGmaoStore((s) => s.supplierContracts || []);
 
   const activeActor = resolveActiveActorContext();
   const activeSessionRole = resolveActiveSessionRole();
@@ -255,6 +258,17 @@ export default function ShiftRapidEntryModal({
     entryDate,
     selectedPreventiveTask,
   ]);
+
+  const liveWarrantyGuard = useMemo(() => {
+    if (mode !== 'CORRECTIVE_BT' || !machineCode) return null;
+    const targetCode = machineCode.trim().toUpperCase();
+    const matched = activeMachines.find((m) =>
+      [m?.id_machine_registered, m?.code, m?.id_machine, m?.id]
+        .map((c) => String(c || '').trim().toUpperCase())
+        .includes(targetCode)
+    );
+    return matched ? evaluateMachineWarrantyGuard(matched, supplierContracts, entryDate) : null;
+  }, [mode, machineCode, activeMachines, supplierContracts, entryDate]);
 
   if (!isOpen || !isAuthorized) return null;
 
@@ -705,6 +719,12 @@ export default function ShiftRapidEntryModal({
                   </select>
                 </div>
               </div>
+
+              <WarrantyGuardBanner
+                guard={liveWarrantyGuard}
+                compact
+                testId="shift-rapid-warranty-guard"
+              />
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>

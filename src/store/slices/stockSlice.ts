@@ -38,6 +38,7 @@ import {
   resolveDualAttribution,
   validateProxySortieLinkage,
 } from '../../core/governance/dualAttributionService';
+import { evaluatePoReceiptUnblock } from '../../domain/stock/poReceiptUnblockService';
 
 const STOCK_MANAGER_ROLES = new Set([
   'ADMIN',
@@ -1317,6 +1318,56 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
           })),
         },
       });
+
+      // Wave 1 (Pillar 1A): Close PO Receipt -> NeedRequest (RECU_STRUCTURE) -> EN_ATTENTE_PDR BT Auto-Unblock loop
+      const receivedRefs = Array.from(
+        new Set(newMovements.map((m) => String(m.ref || '').trim().toUpperCase()).filter(Boolean))
+      );
+      const unblockResult = evaluatePoReceiptUnblock({
+        receivedRefs,
+        bonCode,
+        orderNumber: target.numero_commande,
+        actorId: actor.actorId,
+        actorName: receiverName,
+        actorRole: resolveStockRole(actorRole) || actor.actorRole,
+        rawStock: get().rawStock || [],
+        mouvements: get().mouvements || [],
+        needRequests: get().needRequests || [],
+        correctiveInterventions: get().correctiveInterventions || [],
+        workshopOrders: get().workshopOrders || [],
+      });
+
+      if (unblockResult.advancedNeedIds.length > 0 && typeof get().setNeedRequests === 'function') {
+        get().setNeedRequests(unblockResult.updatedNeedRequests);
+      }
+
+      if (
+        unblockResult.unblockedBtIds.length > 0 &&
+        typeof get().setCorrectiveInterventions === 'function'
+      ) {
+        get().setCorrectiveInterventions(unblockResult.updatedInterventions);
+        get().appendAuditEvent({
+          actionType: 'BT_AUTO_UNBLOCKED_ON_PO_RECEIPT',
+          entityType: 'REPLENISHMENT_ORDER',
+          entityId: target.id,
+          before: {
+            unblockedBtCodes: unblockResult.unblockedBtCodes,
+            previousStatus: 'EN_ATTENTE_PDR',
+          },
+          after: {
+            numero_bon_reception: bonCode,
+            numero_commande: target.numero_commande,
+            advancedNeedCodes: unblockResult.advancedNeedCodes,
+            unblockedBtCodes: unblockResult.unblockedBtCodes,
+            nextStatus: 'BT_PLANIFIE',
+          },
+          meta: {
+            summary: `${unblockResult.unblockedBtCodes.length} BT débloqué(s) suite à la réception ${bonCode}`,
+          },
+        });
+      }
+
+      return unblockResult;
     },
 
     stockItems: () =>
