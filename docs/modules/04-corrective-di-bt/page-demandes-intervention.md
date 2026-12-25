@@ -54,6 +54,7 @@ Chaque `DI` créée est horodatée, rattachée à une **machine active non archi
 1. Cliquez sur **« + Nouvelle Demande (DI) »** en haut à droite.
 2. Renseignez les champs normalisés :
    - **Machine concernée :** Sélectionnez l'équipement parmi les machines actives du parc (les machines archivées sont automatiquement exclues et rejetées par le moteur SSOT).
+     - **Alerte Garantie Constructeur & Contrats OEM en Direct (`WarrantyGuardBanner`) :** dès qu'une machine sous garantie active (date `fin_garantie` ou `date_mise_en_service + garantie_mois`) ou couverte par un contrat prestataire/OEM actif (`SUPPLIER_CONTRACTS`) est sélectionnée — lors de la création de la `DI`, de la conversion en `BT`, ou dans la **Saisie Rapide Poste (`ShiftRapidEntryModal`)** — un bandeau d'alerte s'affiche immédiatement avec l'échéance restante et le numéro de contrat afin d'éviter un démontage interne susceptible d'annuler la garantie constructeur.
    - **Type de Panne (`M / E / P / H / A`) & Symptôme (`Anomalie`) :** Choisissez la catégorie technique et sélectionnez ou saisissez le symptôme constaté.
    - **Travail demandé / Action suggérée :** Si le symptôme est répertorié dans la **Matrice Symptôme ➔ Action**, l'action standard recommandée est proposée automatiquement.
    - **Priorité & Arrêt Machine :** `BASSE`, `NORMALE`, `HAUTE` ou `URGENTE` + indicateur d'arrêt machine (`OUI / NON`).

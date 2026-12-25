@@ -32,11 +32,11 @@ relatedTabs:
 1. **Invariants de Données & Honnêteté Auditée :**
    - **Zéro claim non approuvé :** `isUnapprovedFieldClaim(record)` exclut strictement tout `BT`, `PreventiveExecution`, `Mouvement` ou `SortieExterne` en `PENDING_VALIDATION`, `REJECTED` ou `NEEDS_CLARIFICATION`. Le volume écarté est exposé dans `excludedUnapprovedInMonth` et affiché dans un bandeau de transparence dédié si `totalExcludedCount > 0`.
    - **Articles PDR archivés (`isStockItemArchived`) :** Les articles archivés (`archived`, `isArchived`, `is_active: false`, `statut: 'ARCHIVE' | 'ARCHIVEE' | 'INACTIF' | 'OBSOLETE'`) restent résolus dans `stockPriceMap` pour valoriser fidèlement les mouvements historiques, mais sont **exclus** de `stockValuationTotal`, `ruptureItems` et `alerteItems`.
-   - **Coûts Officiels `C1` :** Même formule consolidée que le rapport de vacation (`correctiveSparesCost + correctiveWorkshopCost + preventiveTotalCost + externalBobinageCost`), convertie dynamiquement dans la devise ISO active (`useCurrency()`).
+   - **Coûts Officiels `C1` & Perte de Production (`cout_arret_horaire`) :** Même formule consolidée que le rapport de vacation (`correctiveSparesCost + correctiveWorkshopCost + preventiveTotalCost + externalBobinageCost`), complétée par l'agrégation de `productionLossCost = Σ (downtimeHours × machine.cout_arret_horaire)`, `totalIndustrialImpactCost = totalOfficialMaintenanceCost + productionLossCost`, `machinesWithDowntimeCostCount`, et `productionLossCost` par ligne machine (`MachineOfficialCostRow`), rendue dans le bandeau `data-testid="monthly-production-loss-strip"` lorsque `showFinance === true` (convertie dynamiquement via `useCurrency()`).
    - **Conformité PM `B3` Unifiée :** `pmCompliance` (`ON_TIME`, `LATE`, `OVERDUE`, `onTimeComplianceRate`, `overallCompletionRate`) utilise le même contrat temporel strict que `ShiftWeeklyReportEngine` en excluant les tâches archivées.
    - **Fiabilité Production Isolée :** `MTTR`, `MTBF` et `availabilityRate` sont calculés uniquement sur les machines actives de classe `PRODUCTION` (jamais dilués par `SYSTEM_GENERAL`).
 2. **Variations `M vs M-1` (`MonthOverMonthComparison`) :**
-   - Fournit `stockValuationDelta`, `consumptionCostDelta`, `totalOfficialCostDelta`, `correctiveCountDelta`, `downtimeHoursDelta`, `preventiveDisciplineDelta`, etc.
+   - Fournit `stockValuationDelta`, `consumptionCostDelta`, `totalOfficialCostDelta`, `productionLossCostDelta`, `correctiveCountDelta`, `downtimeHoursDelta`, `preventiveDisciplineDelta`, etc.
    - Le composant `DeltaBadge` inverse intelligemment la sémantique de couleur lorsque la baisse est favorable (ex. diminution des pannes, des heures d'arrêt ou des coûts).
 
 ---
@@ -73,3 +73,4 @@ La méthode accepte `MonthlyExportRawData` avec `includeFinancials?: boolean` (d
 - `src/tests/unit/SpecialPagesStep1TeamFull.test.ts` : exclusion des articles archivés de la valorisation et des ruptures tout en conservant le prix historique, conformité PM `B3`, cohérence des coûts `C1` et exclusion des claims non approuvés.
 - `src/tests/unit/SpecialPagesStep2SoloExpert.test.tsx` : rendu `monthly-solo-badge` & `monthly-solo-pm-compliance-card`, masquage valorisation/ruptures/colonnes financières, export Excel technique 5 feuilles (`GMAO_Bilan_Mensuel_Technique_*.xlsx`).
 - `src/tests/unit/Round6FsmAndMonthlyReport.test.ts` : calculs `M vs M-1`, deltas et fiabilité mensuelle.
+- `src/tests/unit/Wave1IndustrialCapabilities.test.tsx` : agrégation `productionLossCost` (`Σ downtimeHours × cout_arret_horaire`), `totalIndustrialImpactCost`, `productionLossCostDelta` et rendu du bandeau `monthly-production-loss-strip`.

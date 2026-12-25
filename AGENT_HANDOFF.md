@@ -163,4 +163,14 @@ When starting work in the migrated project, verify the new workspace in this ord
   - **Tests:** `src/tests/unit/Phase5LanFieldLedgerApi.test.ts` + `src/tests/unit/Phase5FieldLedgerLan.test.ts` + `src/tests/unit/soloFieldLedgerBridge.test.ts`.
   - **Explicit Scope Boundaries:** `SOLO_LIGHT` remains locked; the same-browser `localStorage` + `BroadcastChannel` bridge remains active as the offline fallback; full Playwright browser E2E coverage for the `CENTRAL_COORDINATOR` + Shift Rapid path is not yet a blocking CI gate.
 
+---
+
+## 11. Industrial Capabilities Evolution — Wave 1 (Done — Verified & Documented)
+
+- **Pillar 1A — PO Receipt ➔ `EN_ATTENTE_PDR` Auto-Unblock:** Pure `src/domain/stock/poReceiptUnblockService.ts` wired into `stockSlice.ts` (`handleReceiveReplenishmentOrder`) and `StockReplenishmentModal.tsx`; preserves `StockCalculationService` math untouched, advances covered `ACHAT` `needRequests` (`APPROVISIONNEMENT ➔ RECU_STRUCTURE`), unblocks eligible `EN_ATTENTE_PDR` BTs (`EN_ATTENTE_PDR ➔ BT_PLANIFIE`) only when zero blocking needs/workshop orders remain, appends a `PDR_UNBLOCKED` stream entry, and emits `BT_AUTO_UNBLOCKED_ON_PO_RECEIPT` audit event.
+- **Pillar 1B — Live Machine Warranty/OEM Guard & Monthly Production Loss:** Pure `src/domain/machines/warrantyGuardService.ts` + `<WarrantyGuardBanner />` wired into `DemandesInterventionModals.tsx` (DI creation & BT conversion) and `ShiftRapidEntryModal.tsx`. Extended `MonthlyReportCalculationService.ts` and `MonthlyExecutiveReportView.tsx` (`monthly-production-loss-strip`) with `productionLossCost` (`Σ downtimeHours × cout_arret_horaire`), `totalIndustrialImpactCost`, `machinesWithDowntimeCostCount`, and `productionLossCostDelta`.
+- **Pillar 1C — Work Order Interactive Stream, Offline WebP Vault & LAN Media API:** Lightweight `work_order_stream` (`src/types/workOrderStream.ts`, zero raw base64 in `localStorage`/SSOT) + `WorkOrderStreamDrawer.tsx` integrated into `BonsTravailTab.tsx` + RBAC-guarded `handleAppendWorkOrderStreamEntry` (`WORK_ORDER_STREAM_UPDATED`). Client WebP compressor (`<= 1280px`, `<= 450 KB`) + IndexedDB LRU vault (`src/infrastructure/persistence/workOrderMediaVault.ts`, `gmao_wo_media_vault_v1`, max 120 blobs / 45 MB). Optional LAN sync via `src/services/workOrderMediaClient.ts` and `src/server/routes/mediaRoutes.ts` (`/api/gmao/media`, mounted before `entityRoutes` in `server.ts`, fail-closed session + RBAC guards in `authenticateApi.ts`, magic-byte validation, `path.resolve` confinement, atomic `.tmp` → rename writes, `nosniff`).
+- **Tests & Docs Synced:** `Wave1IndustrialCapabilities.test.tsx`, `Wave1MediaLanApi.test.ts`, in-app `Guide Utilisateur` (`docs/modules/01-stock-pdr/*`, `04-corrective-di-bt/*`, `06-pilotage-gouvernance/page-*-executive-report.md`, `GuideView.tsx` roadmap), `CAPABILITIES_AND_STRENGTHS.md`, `DOCS_INDEX.md`, and `AGENT_HANDOFF.md`.
+
+
 

@@ -74,6 +74,8 @@ Sur chaque ligne du tableau :
 3. **Onglet 2 — Suivi & Réception :**
    - Cycle : **`DEMANDE` ➔ `COMMANDE` ➔ `RECU_PARTIEL` ➔ `RECU_CONFORME`** (ou **`ANNULE`**).
    - La validation de réception plafonne strictement le reliquat livrable et génère **automatiquement** les mouvements d'**`Entrée`** correspondants.
+   - **Déblocage Automatique des `BT` en Attente (`EN_ATTENTE_PDR ➔ BT_PLANIFIE`) :** dès qu'une réception couvre une référence attendue sur un besoin d'achat (`ACHAT` en `APPROVISIONNEMENT`), le système fait avancer le besoin en **`RECU_STRUCTURE`**. Si tous les autres besoins et bons d'atelier liés au `BT` sont levés, le `BT` passe **automatiquement** en **`BT_PLANIFIE`**, reçoit une entrée horodatée `PDR_UNBLOCKED` dans son **Journal & Photos**, journalise `BT_AUTO_UNBLOCKED_ON_PO_RECEIPT` dans `AUDIT_EVENTS` et affiche immédiatement les numéros des `BT` débloqués dans la notification de réception.
+   - **Visibilité Réservé / Dispo Net :** chaque ligne du tableau stock affiche en temps réel la quantité réservée (`Réservé: -X`) et le disponible net (`Dispo net: Y`) calculés via `computeReservedStockMap` sans altérer le stock physique.
 
 ---
 

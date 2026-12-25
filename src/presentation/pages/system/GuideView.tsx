@@ -86,9 +86,9 @@ const MODULE_ROADMAP: RoadmapGroupMeta[] = [
       en: 'Spare Parts Stock (PDR), Movements & Purchase Orders',
     },
     description: {
-      fr: 'Hiérarchie PDR 3 niveaux (Groupes ➔ Types ➔ Désignations/SKU), générateur ISO 22745 & anti-doublons, reclassement Criticité ABC (B/C ➔ A) : inventaire O(1), Maker-Checker et achats PO en TEAM_FULL ; référentiel autonome, sorties/retours internes sans soldes et liaison directe BT/PM (zéro double déduction) en SOLO_EXPERT.',
-      ar: 'هرمية قطع الغيار من 3 مستويات (Groupes ➔ Types ➔ Désignations/SKU)، مولد التسمية ISO 22745 وكشف التكرار وترقية الحرجية ABC (B/C ➔ A): جرد فوري O(1) وMaker-Checker وأوامر شراء PO في الفريق الكامل؛ وكتالوج مستقل وسحب/إرجاع داخلي بدون أرصدة وربط مباشر بـ BT/PM في Solo Expert.',
-      en: '3-level PDR hierarchy (Groups ➔ Types ➔ Designations/SKU), ISO 22745 Noun-Modifier naming & duplicate guard, Auto-Criticality ABC (B/C ➔ A): O(1) stock, Maker-Checker, and PO procurement in Full Team; autonomous catalog and direct WO/PM linkage in Solo Expert.',
+      fr: 'Hiérarchie PDR 3 niveaux (Groupes ➔ Types ➔ Désignations/SKU), générateur ISO 22745 & anti-doublons, reclassement Criticité ABC (B/C ➔ A) : inventaire O(1), visibilité Réservé/Dispo Net, achats PO avec déblocage auto des BT EN_ATTENTE_PDR en TEAM_FULL ; référentiel autonome et liaison directe BT/PM en SOLO_EXPERT.',
+      ar: 'هرمية قطع الغيار من 3 مستويات (Groupes ➔ Types ➔ Désignations/SKU)، مولد ISO 22745 وكشف التكرار وترقية الحرجية ABC: جرد O(1)، إظهار المحجوز والمتاح الصافي، وأوامر الشراء PO مع فك حجز BT المنتظرة تلقائياً في الفريق الكامل؛ وكتالوج مستقل وربط مباشر بـ BT/PM في Solo Expert.',
+      en: '3-level PDR hierarchy (Groups ➔ Types ➔ Designations/SKU), ISO 22745 Noun-Modifier & duplicate guard, Auto-Criticality ABC: O(1) stock, Reserved/Net Available visibility, PO procurement with automatic EN_ATTENTE_PDR WO unblocking in Full Team; autonomous catalog and direct WO/PM linkage in Solo Expert.',
     },
     icon: Boxes,
     tabs: [
@@ -149,9 +149,9 @@ const MODULE_ROADMAP: RoadmapGroupMeta[] = [
       en: 'Corrective Maintenance (DI / WO, Workshop & Closure)',
     },
     description: {
-      fr: 'Cycle complet en TEAM_FULL & SOLO_EXPERT : DI ➔ BT & Live ⚡ ➔ LOTO & codification ISO 14224 ➔ Besoins (BES) & Atelier (BR/RECT) ➔ Clôture, Rapport A4 RCA, Cockpit KPI Anti-Gaming (FTFR, Pannes Fantômes, Backlog réel), découpage EN 13306 MWT vs MTTR, Pareto ISO 14224 et Boucle Fermée MTBF ➔ PM.',
-      ar: 'الدورة الكاملة في TEAM_FULL وSOLO_EXPERT: طلب DI ➔ أمر العمل BT وLive ⚡ ➔ عزل LOTO وترميز ISO 14224 ➔ الاحتياجات BES والورشة BR/RECT ➔ الإغلاق والتقرير A4 RCA وقمرة KPI المضادة للتلاعب (FTFR، الأعطال الشبحية، Backlog الحقيقي) وفصل MWT عن MTTR وPareto والحلقة المغلقة MTBF ➔ PM.',
-      en: 'Full workflow in TEAM_FULL & SOLO_EXPERT: DI ➔ WO & Live ⚡ ➔ LOTO & ISO 14224 coding ➔ Need Requests & Workshop ➔ Closure, A4 RCA Report, Anti-Gaming KPI Cockpit (FTFR, Ghost Failures, Real Backlog), EN 13306 MWT vs MTTR split, ISO 14224 Pareto, and Closed-Loop MTBF ➔ PM.',
+      fr: 'Cycle complet en TEAM_FULL, CENTRAL_COORDINATOR & SOLO_EXPERT : DI avec alerte Garantie/OEM en direct ➔ BT, Journal & Photos WebP hors-ligne (LAN /api/gmao/media) & Live ⚡ ➔ LOTO & ISO 14224 ➔ Besoins (BES), déblocage auto PO & Atelier (BR/RECT) ➔ Clôture, RCA A4, Anti-Gaming KPI & Boucle MTBF ➔ PM.',
+      ar: 'الدورة الكاملة في TEAM_FULL وCENTRAL_COORDINATOR وSOLO_EXPERT: طلب DI مع تنبيه الضمان والعقود الفوري ➔ أمر العمل BT وسجل التعليقات وصور WebP دون اتصال وLive ⚡ ➔ عزل LOTO وISO 14224 ➔ الاحتياجات BES وفك الحجز الآلي مع PO والورشة ➔ الإغلاق وRCA وAnti-Gaming KPI والحلقة المغلقة MTBF ➔ PM.',
+      en: 'Full workflow across TEAM_FULL, CENTRAL_COORDINATOR & SOLO_EXPERT: DI with live Warranty/OEM Guard ➔ WO with interactive Journal & offline WebP Photos (LAN /api/gmao/media) & Live ⚡ ➔ LOTO & ISO 14224 ➔ Need Requests, PO auto-unblock & Workshop ➔ Closure, A4 RCA, Anti-Gaming KPIs & Closed-Loop MTBF ➔ PM.',
     },
     icon: Wrench,
     tabs: [
@@ -197,9 +197,9 @@ const MODULE_ROADMAP: RoadmapGroupMeta[] = [
       en: 'Governance, Finance, Reports & Maker-Checker Validation',
     },
     description: {
-      fr: 'Tableau de bord exécutif, Tableau d’Actions Atelier (Notes ➔ DI/PM), Conformité Légale (VGP/Q18, Contrats SLA, Garanties & Habilitations HSE), Cockpit KPI Anti-Gaming & EN 13306, budgets & TCO, rapports, validation Maker-Checker, Zones & Plan 2D, Utilisateurs / Équipe Terrain et Système Général.',
-      ar: 'لوحة القيادة التنفيذية، لوحة إجراءات وملاحظات الورشة (Notes ➔ DI/PM)، الامتثال الصناعي والعقود (VGP/Q18، عقود SLA، الضمانات وتأهيلات HSE)، قمرة KPI Anti-Gaming وEN 13306، الميزانيات، التقارير، مركز المصادقة، المناطق والمخطط 2D وفريق الميدان.',
-      en: 'Executive dashboard, Workshop Action Board (Notes ➔ DI/PM), Industrial Compliance Hub (VGP/Q18, SLA Contracts, Warranties & HSE Habilitations), Anti-Gaming & EN 13306 KPIs, budgets & TCO, reports, Maker-Checker validation, Zones & 2D Layout, Field Team, and General System.',
+      fr: 'Tableau de bord exécutif, Tableau d’Actions Atelier (Notes ➔ DI/PM), Conformité Légale (VGP/Q18, Contrats SLA, Garanties & Habilitations HSE), Cockpit KPI Anti-Gaming & EN 13306, budgets & TCO, rapports (incluant Perte de Production & Impact Industriel Total), validation Maker-Checker, Zones & Plan 2D, Utilisateurs et Système Général.',
+      ar: 'لوحة القيادة التنفيذية، لوحة إجراءات الورشة، الامتثال الصناعي وعقود SLA والضمانات وتأهيلات HSE، قمرة KPI Anti-Gaming وEN 13306، الميزانيات والتقارير (شاملة خسارة توقف الإنتاج والتكلفة الصناعية الإجمالية)، مركز المصادقة، المناطق والمخطط 2D وفريق الميدان.',
+      en: 'Executive dashboard, Workshop Action Board (Notes ➔ DI/PM), Industrial Compliance Hub (VGP/Q18, SLA Contracts, Warranties & HSE Habilitations), Anti-Gaming & EN 13306 KPIs, budgets & TCO, reports (including Production Loss Cost & Total Industrial Impact), Maker-Checker validation, Zones & 2D Layout, Field Team, and General System.',
     },
     icon: BarChart3,
     tabs: [

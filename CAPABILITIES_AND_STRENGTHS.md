@@ -449,6 +449,7 @@ alerte      = stockActuel <= 0 ? 'RUPTURE' : (stockActuel <= seuil ? 'ALERTE' : 
 | **حزمة التميز التشغيلي — الحزمة الأولى (`Batch 1 Operational Excellence`)** | لوحة ملاحظات الورشة (`ATELIER_NOTES`)، خريطة مناطق المخزون والمخزون الراكد و5 حالات منع الطلب المزدوج، مخطط المصنع التفاعلي 2D (`PLANT_LAYOUT_2D`)، دفتر تسليم الورديات (`SHIFT_HANDOVERS`)، خزنة الوثائق `PDF Vault` (`MACHINE_DOCUMENTS` بـ `IDB_ONLY`)، تصنيف `Amélioratif EN 13306`، و`Sparklines 6M` | `src/tests/unit/batch1OperationalExcellence.test.ts` |
 | **حزمة الامتثال الصناعي والحوكمة — الحزمة الثانية (`Batch 2 Compliance & Governance`)** | سجل الفحوصات التنظيمية (`REGULATORY_CONTROLS` + تحفظات ➔ `DI`)، سجل الموردين وعقود الـ `SLA` (`SUPPLIER_CONTRACTS`)، رادار ضمان الآلات، تأهيلات الفنيين (`TECHNICIAN_HABILITATIONS`)، تفكيك `MWT vs MTTR (EN 13306)`، وحساب العبء الوقائي السنوي والـ `ETP` | `src/tests/unit/batch2ComplianceGovernance.test.ts` |
 | **وضع المنسّق المركزي والإسناد المزدوج وجسر الـ LAN (`Central Coordinator Phases 1–5`)** | فصل سجل الفنيين الميداني عن حسابات `RBAC`، وضع `CENTRAL_COORDINATOR` (`COORDINATOR_DIRECT`)، الإسناد المزدوج (`recorded_by` ≠ `executed_by` + `co_executors`)، حارس `HSE`، نافذة `ShiftRapidEntryModal` (`Saisie Poste`)، وواجهة `LAN Field-Ledger API` المحمية بـ `Idempotency` و`Maker-Checker` | `src/tests/unit/Phase1RbacAndFieldRosterSeparation.test.tsx`<br>`src/tests/unit/Phase2CentralCoordinator.test.tsx`<br>`src/tests/unit/Phase3DualAttributionAndProxy.test.tsx`<br>`src/tests/unit/Phase4ShiftRapidEntry.test.tsx`<br>`src/tests/unit/Phase5LanFieldLedgerApi.test.ts` |
+| **التطوير الصناعي — الموجة الأولى (`Wave 1 — PO Auto-Unblock, Warranty Guard, Production Loss, Stream & WebP Media API`)** | فك حجز أوامر العمل (`EN_ATTENTE_PDR ➔ BT_PLANIFIE`) تلقائياً عند استلام `PO`، تنبيه الضمان والعقود المباشر (`WarrantyGuardBanner`)، كلفة توقف الإنتاج (`productionLossCost`) بالتقرير الشهري، الخط الزمني التفاعلي وخزنة صور `WebP` في `IndexedDB`، وأمن مسارات `/api/gmao/media` | `src/tests/unit/Wave1IndustrialCapabilities.test.tsx`<br>`src/tests/unit/Wave1MediaLanApi.test.ts` |
 
 ---
 
@@ -509,6 +510,22 @@ alerte      = stockActuel <= 0 ? 'RUPTURE' : (stockActuel <= seuil ? 'ALERTE' : 
      - `GET /api/gmao/field-ledger/snapshot`: لقطة حية بأرصدة المخزون المحسوبة فعلياً وقائمة الفنيين النشطين دون أي بيانات اعتماد.
      - `POST /api/gmao/field-ledger/return`: استقبال حتمي قابل لإعادة الإرسال (`envelopeId` Idempotency محفوظ في `SQLite`) مع قفل تزامن مشترك وتراجع ذري عند عجز المخزون (`409 STOCK_NEGATIVE_PREVENTED`)، وتطبيق تلقائي لـ `COORDINATOR_DIRECT` للمنسّق أو تقييد `PENDING_VALIDATION` + تحويل الصرف إلى `sortieDemands` للفنيين.
      - `GET /api/gmao/field-ledger/envelopes`: سجل الحزم المستقبلة حصراً لـ `ADMIN` و`RESPONSABLE_MAINTENANCE`.
+
+---
+
+## 17g. قدرات التطوير الصناعي — الموجة الأولى (`Wave 1 — Odoo/OCA-Inspired Industrial Upgrades`)
+
+- **الركائز الثلاث المنفّذة والمُتحقَّق منها مع الحفاظ الكامل على ثوابت `NEXUS GMAO`:**
+  1. **الركيزة 1A — فك حجز أوامر العمل تلقائياً عند استلام `PO` وإظهار المحجوز/المتاح الصافي (`poReceiptUnblockService.ts`):**
+     - استدعاء `evaluatePoReceiptUnblock` داخل `handleReceiveReplenishmentOrder` (`src/store/slices/stockSlice.ts`) لقراءة الرصيد الحي عبر `StockCalculationService` دون تعديل معادلة المخزون.
+     - ترقية طلبات الاحتياج من نوع `ACHAT` (`APPROVISIONNEMENT ➔ RECU_STRUCTURE`) وفك حجز أوامر العمل المنتظرة (`EN_ATTENTE_PDR ➔ BT_PLANIFIE`) فقط عند زوال كافة العوائق وطلبات الورشة النشطة، مع إدراج سجل `PDR_UNBLOCKED` وتوثيق `BT_AUTO_UNBLOCKED_ON_PO_RECEIPT` في `AUDIT_EVENTS` وإظهار أكواد الأوامر المفكوكة في `StockReplenishmentModal.tsx`.
+  2. **الركيزة 1B — حارس الضمان وعقود `OEM` المباشر + خسارة توقف الإنتاج الشهرية (`warrantyGuardService.ts` + `MonthlyReportCalculationService.ts`):**
+     - مكوّن `WarrantyGuardBanner.tsx` مدمج مباشرةً في إنشاء `DI` وتحويلها إلى `BT` (`DemandesInterventionModals.tsx`) وفي نافذة `ShiftRapidEntryModal.tsx` للتنبيه الفوري بوجود ضمان مصنع نشط أو عقد `OEM` سارٍ قبل التفكيك الداخلي.
+     - توسيع `MonthlyReportCalculationService.ts` و`MonthlyExecutiveReportView.tsx` لحساب وعرض `productionLossCost = Σ (downtimeHours × cout_arret_horaire)` و`totalIndustrialImpactCost` والتغير الشهري `productionLossCostDelta` تحت شريط `monthly-production-loss-strip`.
+  3. **الركيزة 1C — الخط الزمني التفاعلي لأمر العمل + خزنة صور `WebP` دون اتصال + واجهة `/api/gmao/media`:**
+     - نموذج `work_order_stream` خفيف (`src/types/workOrderStream.ts`) بلا أي صور `base64` في `localStorage`/SSOT، ومحمي بصلاحيات `RBAC` وتدقيق `WORK_ORDER_STREAM_UPDATED` في `correctiveSlice.ts`.
+     - ضاغط `WebP` محلي (`≤ 1280px`, `≤ 450 KB`) مع خزنة `IndexedDB` بسياسة `LRU` (`workOrderMediaVault.ts`، حد 120 صورة / 45 ميجابايت، ومعالجة `QuotaExceededError`) ومكوّن `WorkOrderStreamDrawer.tsx` داخل `BonsTravailTab.tsx`.
+     - واجهة الشبكة المحلية المؤمّنة (`src/server/routes/mediaRoutes.ts` + `authenticateApi.ts` + `workOrderMediaClient.ts`): التحقق الإلزامي من الجلسات الموقّعة (`Fail-Closed`)، فحص التواقيع الثنائية (`RIFF/WEBP`, `JPEG`, `PNG`)، حصر مسار القرص (`path.resolve`)، الكتابة الذرية (`.tmp ➔ rename`)، ترويسة `nosniff`، ومنع `VIEWER` من الرفع وحصر الحذف بـ `ADMIN`/`RESPONSABLE_MAINTENANCE`.
 
 ---
 

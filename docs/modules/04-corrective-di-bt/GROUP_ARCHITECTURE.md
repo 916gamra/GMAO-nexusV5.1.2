@@ -153,3 +153,19 @@ Le fichier `src/domain/corrective/services/WorkOrderStateMachine.ts` gouverne to
 - `src/tests/unit/CorrectivePhaseAHardening.test.ts` : FSM anti-bypass, protection machines archivées, déduction unique `1×` du stock, `LOTO` consignation/déconsignation/override, `WorkshopOrder` & `NeedRequest` (`Fast-Track`), `SOLO_DIRECT` + `AUDIT_EVENTS`, et RBAC fail-closed.
 - `src/tests/unit/PdrGroupSoloAndTeamHardening.test.tsx` : Liaison directe `SortieRapideView` ➔ création auto `BT` (`BT_CREATED_FROM_SORTIE`), rattachement multi-bons via `source_bt_id` avec zéro double déduction à la clôture du `BT`.
 - `src/tests/unit/InterventionReportModal.test.tsx` : Rendu, persistance SSOT `RCA` (`handleSaveInterventionReport`) et sécurité RBAC du rapport technique A4.
+- `src/tests/unit/Wave1IndustrialCapabilities.test.tsx` : Garde Garantie & Contrats OEM (`evaluateMachineWarrantyGuard` + `WarrantyGuardBanner`), déblocage automatique `PO ➔ EN_ATTENTE_PDR`, fil d'activité `work_order_stream` (`handleAppendWorkOrderStreamEntry` + `WORK_ORDER_STREAM_UPDATED`), et coffre photo `WebP` IndexedDB (`workOrderMediaVault.ts`).
+- `src/tests/unit/Wave1MediaLanApi.test.ts` : Sécurité de la route LAN `/api/gmao/media` (sessions fail-closed, validation des magic bytes `RIFF/WEBP`, `JPEG`, `PNG`, confinement de chemin `path.resolve`, écritures atomiques `.tmp ➔ rename`, blocage upload `VIEWER`, et suppression réservée `ADMIN` / `RESPONSABLE_MAINTENANCE`).
+
+---
+
+## 8. Évolutions Industrielles Wave 1 (Garantie Temps Réel, Fil `work_order_stream` & Médias LAN)
+
+1. **Garde Garantie Constructeur & Contrats OEM (`src/domain/machines/warrantyGuardService.ts` + `WarrantyGuardBanner.tsx`) :**
+   - Évalue en temps réel la couverture de la machine sélectionnée (`fin_garantie` directe ou dérivée de `date_mise_en_service + garantie_mois`) ainsi que les contrats prestataires actifs (`SUPPLIER_CONTRACTS` sur `coveredMachineCodes`).
+   - Intégré dans `DemandesInterventionModals.tsx` (création `DI` et conversion `DI ➔ BT`) et dans `ShiftRapidEntryModal.tsx` (`CORRECTIVE_BT`).
+2. **Fil d'Activité Typé (`src/types/workOrderStream.ts` + `WorkOrderStreamDrawer.tsx`) :**
+   - Stocke uniquement des métadonnées légères sur `CorrectiveInterventionItem.work_order_stream` (`NOTE`, `PHOTO`, `PDR_UNBLOCKED`, `WARRANTY_ALERT`, `STATUS_CHANGE`) — **zéro base64 dans `localStorage`/SSOT**.
+   - Mutations gardées par RBAC dans `correctiveSlice.ts` (`handleAppendWorkOrderStreamEntry`, bloquant `VIEWER`) et auditées via `WORK_ORDER_STREAM_UPDATED`.
+3. **Coffre Photos `WebP` Hors-Ligne & API LAN (`/api/gmao/media`) :**
+   - Compression client `WebP` (`≤ 1280 px`, `≤ 450 Ko`) + coffre `IndexedDB` LRU (`src/infrastructure/persistence/workOrderMediaVault.ts`, `gmao_wo_media_vault_v1`, max `120` médias / `45 Mo`, reprise sur `QuotaExceededError`).
+   - Transport LAN optionnel (`src/services/workOrderMediaClient.ts`) vers `src/server/routes/mediaRoutes.ts` (`POST /api/gmao/media`, `GET /api/gmao/media/:mediaId`, `DELETE /api/gmao/media/:mediaId`) monté avant `entityRoutes` dans `server.ts` et protégé fail-closed dans `authenticateApi.ts` (lectures médias exclues de `allowBootstrapRead`, vérification des magic bytes, `X-Content-Type-Options: nosniff`).

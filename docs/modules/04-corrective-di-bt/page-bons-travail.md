@@ -51,7 +51,7 @@ Le **Bon de Travail (`BT`)** est le dossier d'exécution technique et transactio
 - **`BT_PLANIFIE` :** Ordre de travail émis et attribué à un technicien actif, ou en **`ATTENTE_CONSIGNATION` (`LOTO`)**.
 - **`EN_COURS` :** Intervention active sur le terrain avec chronomètre Live.
 - **`ATTENTE ATELIER` (Badge Indigo) :** Un Bon de Réalisation (`BR-YYYY-NNN`), de Rectification (`RECT-YYYY-NNN`) ou une Sortie Externe est en cours d'usinage/réparation.
-- **`ATTENTE PDR` (Badge Ambre) :** Suspension pour rupture de stock PDR ou Expression de Besoin (`BES-YYYY-NNN`) en cours d'approvisionnement.
+- **`ATTENTE PDR` (Badge Ambre) :** Suspension pour rupture de stock PDR ou Expression de Besoin (`BES-YYYY-NNN`) en cours d'approvisionnement. **Déblocage automatique :** dès qu'une réception de commande fournisseur (`PO`) couvre l'ensemble des besoins d'achat et qu'aucun bon d'atelier n'est actif, le `BT` repasse automatiquement en **`BT_PLANIFIE`** avec une trace `PDR_UNBLOCKED` dans son journal.
 - **`PENDING_VALIDATION` (`Maker-Checker` en `TEAM_FULL`) :** Travail terminé par le technicien ; pièces réservées sans déduction physique tant que le superviseur n'a pas approuvé.
 - **`CLOTURE` :** État terminal immuable ; stock PDR déduit **une seule fois (`1×`)**, coûts consolidés (`cout_pdr + cout_atelier`), machine remise en service.
 
@@ -101,3 +101,12 @@ Lorsqu'un `BT` comporte l'exigence **`LOTO Requis`** (`requires_loto: true`) :
 | **Traitement d'un Besoin (`BES`)** | Workflow multi-acteurs complet (Soumission ➔ Revue Superviseur ➔ Approvisionnement ➔ Pose & Essai). | Bouton **`Fast-Track ⚡`** (`handleFastTrackNeedRequest`) permettant de valider et réceptionner un besoin terrain en circuit court. |
 | **Affichage Financier (`showFinance`)** | Coûts PDR & Atelier affichés dans la devise configurée (`useCurrency()`). | Coûts financiers masqués par défaut (`showFinance: false`) dans les panneaux Live/Handoff pour rester centré sur le technique. |
 | **Gardes de Sécurité & Vérité Terrain** | Bloque la clôture si `LOTO` non déconsigné, `BR/RECT` actif ou `BES` ouvert. | **Strictement identiques :** même en `SOLO_EXPERT`, aucun `BT` ne peut être clôturé par erreur si un cadenas `LOTO` est encore posé ou si une pièce est encore à l'atelier d'usinage. |
+
+---
+
+## 6. Fil d'Activité Interactif & Coffre Photos Hors-Ligne (`Journal & Photos`)
+
+Chaque carte de **Bon de Travail (`#corrective_bt`)** dispose d'un bouton dédié **« Journal & Photos »** (avec compteur d'entrées) ouvrant le tiroir latéral **`WorkOrderStreamDrawer`** :
+- **Chronologie unifiée (`work_order_stream`) :** rassemble les notes de terrain (`NOTE`), les constats de panne illustrés (`PHOTO`), les décisions d'attente/déblocage automatique sur réception de commande (`PDR_UNBLOCKED`), ainsi que les alertes sécurité ou garantie (`WARRANTY_ALERT`), chaque entrée portant l'auteur, le rôle et l'horodatage exact.
+- **Photos compressées en `WebP` 100 % hors-ligne :** toute photo ajoutée depuis un smartphone ou PC est redimensionnée (`≤ 1280 px`) et compressée localement en **`WebP` (`≤ 450 Ko`)** avant d'être stockée dans le coffre **`IndexedDB`** (`gmao_wo_media_vault_v1`, éviction LRU jusqu'à 120 médias / 45 Mo) — **aucune image base64 brute n'alourdit `localStorage` ni le SSOT**.
+- **Synchronisation LAN optionnelle et sécurisée (`/api/gmao/media`) :** lorsque le serveur local LAN est joignable, la photo est synchronisée automatiquement avec vérification de session, contrôle des signatures binaires réelles (`WebP / JPEG / PNG`) et droits par rôle (`VIEWER` en lecture seule ; suppression réservée à `ADMIN` / `RESPONSABLE_MAINTENANCE`). En mode déconnecté, la photo reste immédiatement consultable sur l'appareil.

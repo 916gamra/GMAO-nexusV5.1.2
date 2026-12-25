@@ -37,7 +37,8 @@ Le **Rapport Mensuel Exécutif** transforme l'ensemble des données validées du
 
 En mode **Équipe Complète**, le bilan mensuel réunit l'ensemble des axes financiers, logistiques et techniques :
 - **4 Cartes KPI Direction :** Valorisation totale du stock actif, Coût de consommation PDR & Maintenance Officielle `C1` (dans la devise configurée dans `#settings_currency`), Pannes & Fiabilité (`MTTR/MTBF/OEE`), et Alertes de ruptures / commandes ouvertes (`PO`).
-- **Classement Pareto des Coûts (`C1`) par machine :** ventile pour chaque actif les coûts PDR correctifs, les coûts d'atelier mécanique séparés, le préventif et le bobinage externe, afin d'identifier immédiatement les machines *bad actors*.
+- **Bandeau Perte de Production & Impact Industriel Total :** valorise automatiquement les heures d'arrêt des équipements dotés d'un coût horaire d'arrêt (`cout_arret_horaire`) afin d'afficher la **Perte de Production (`Σ Heures d'arrêt × Coût/h`)** avec sa variation `M vs M-1`, le nombre d'équipements valorisés et le **Coût Industriel Total (`Maintenance Officielle C1 + Perte de Production`)**.
+- **Classement Pareto des Coûts (`C1`) par machine :** ventile pour chaque actif les coûts PDR correctifs, les coûts d'atelier mécanique séparés, le préventif, le bobinage externe et la perte de production associée, afin d'identifier immédiatement les machines *bad actors*.
 - **Section 4 — Ruptures & Réapprovisionnement :** liste les articles actifs en rupture (`0`) ou sous seuil avec quantité conseillée et estimation budgétaire.
 - **Export Excel Direction 6 feuilles (`GMAO_Rapport_Mensuel_Direction_YYYY-MM.xlsx`) :** `Synthese_Direction`, `Couts_Machines_C1`, `Ruptures_et_Alertes`, `Mouvements_du_Mois`, `Pannes_Correctives_Mois`, `Executions_Preventives`.
 
