@@ -122,6 +122,8 @@ export default function GmaoIndustrialDataGrid({
 
   const effectiveRowHeight = typeof rowHeight === 'number' ? rowHeight : 52;
 
+  // TanStack Virtual returns imperative callbacks React Compiler intentionally skips memoizing.
+  // eslint-disable-next-line react-hooks/incompatible-library
   const tanstackVirtualizer = useVirtualizer({
     count: Array.isArray(data) ? data.length : 0,
     getScrollElement: () => scrollContainerRef.current,

@@ -152,7 +152,6 @@ function extractAlphanumericSpecCodes(raw: unknown): Set<string> {
 export function formatNounModifierDesignation(input: NounModifierInput): string {
   const rawGroup = normalizeMdmText(input.groupLabel);
   const rawType = normalizeMdmText(input.typeLabel);
-  const rawSpecs = normalizeMdmText(input.specs);
   const rawOem = normalizeMdmText(input.oemRef);
 
   // 1. Determine Noun and Modifier cleanly without double-prefixing
