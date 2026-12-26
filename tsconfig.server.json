@@ -11,6 +11,8 @@
   "include": [
     "server.ts",
     "src/server/**/*.ts",
+    "src/core/concurrency/mutationLock.ts",
+    "src/core/security/auditChain.ts",
     "src/core/security/serverRbacPolicy.ts",
     "src/core/security/serverSession.ts",
     "src/core/security/serverSessionStore.ts",

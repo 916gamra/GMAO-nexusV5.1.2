@@ -137,6 +137,9 @@ export default defineConfig(({ command }) => ({
     jsx: 'automatic',
     jsxDev: command !== 'build',
   },
+  worker: {
+    format: 'es',
+  },
   build: {
     outDir: 'dist',
     emptyOutDir: true,

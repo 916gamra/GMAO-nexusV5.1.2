@@ -126,7 +126,6 @@ export function randomBytesHex(byteLength = 16): string {
   return bytesToHex(randomBytes(byteLength));
 }
 
-const SHARED_W = new Uint32Array(64);
 const SHA256_IV = new Uint32Array([
   0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
   0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
@@ -201,7 +200,7 @@ export function sha256Bytes(input: Uint8Array | string): Uint8Array {
   M[totalWords - 1] = bitLen >>> 0;
 
   const state = new Uint32Array(SHA256_IV);
-  const W = SHARED_W;
+  const W = new Uint32Array(64);
 
   for (let offset = 0; offset < totalWords; offset += 16) {
     for (let t = 0; t < 16; t++) {
@@ -285,8 +284,8 @@ export function pbkdf2Sha256Bytes(
     opad[i] = k ^ 0x5c;
   }
 
-  // Precompute SHA-256 midstates for 64-byte ipad and opad blocks
-  const W = SHARED_W;
+  // Precompute SHA-256 midstates for 64-byte ipad and opad blocks with call-local schedule buffer
+  const W = new Uint32Array(64);
   const ipadMid = new Uint32Array(SHA256_IV);
   for (let t = 0; t < 16; t++) {
     W[t] = (ipad[t * 4] << 24) | (ipad[t * 4 + 1] << 16) | (ipad[t * 4 + 2] << 8) | ipad[t * 4 + 3];
@@ -814,6 +813,18 @@ export function aes256GcmDecrypt(ciphertext: string, passphrase: string): string
   }
 }
 
+let warnedSubtleFallback = false;
+
+function warnWebCryptoFallbackOnce(): void {
+  if (warnedSubtleFallback) return;
+  warnedSubtleFallback = true;
+  if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+    console.warn(
+      '[GMAO Nexus Security]: Web Crypto API (crypto.subtle) is unavailable; falling back to pure-JS AES-256-GCM/PBKDF2 implementation. Serve over HTTPS in production.'
+    );
+  }
+}
+
 /**
  * Hardware-accelerated Web Crypto AES-256-GCM + PBKDF2 (600,000 iterations),
  * producing the exact same `AG1:` wire format.
@@ -823,6 +834,7 @@ export async function aes256GcmEncryptAsync(plaintext: string, passphrase: strin
     throw new Error('Symmetric passphrase/key is required for AES-256-GCM encryption.');
   }
   if (typeof crypto === 'undefined' || !crypto.subtle) {
+    warnWebCryptoFallbackOnce();
     return aes256GcmEncrypt(plaintext, passphrase);
   }
   const salt = randomBytes(16);
@@ -865,6 +877,7 @@ export async function aes256GcmDecryptAsync(ciphertext: string, passphrase: stri
     return symmetricDecrypt(ciphertext, passphrase);
   }
   if (typeof crypto === 'undefined' || !crypto.subtle) {
+    warnWebCryptoFallbackOnce();
     return aes256GcmDecrypt(ciphertext, passphrase);
   }
   try {

@@ -14,7 +14,9 @@ import {
   sanitizeStateSnapshotForTransport,
   stripSensitiveAccountFields,
 } from '../../core/security/serverSession.ts';
-import { readRecentAuditEntries } from '../auditLogReader.ts';
+import { createSerializedMutationLock } from '../../core/concurrency/mutationLock.ts';
+import type { AuditChainVerificationResult } from '../../core/security/auditChain.ts';
+import { readRecentAuditEntries, verifyAuditJsonlChain } from '../auditLogReader.ts';
 import { validateProjectedStockInvariant } from '../stockInvariantGuard.ts';
 import {
   ALLOWED_ENTITIES,
@@ -64,11 +66,12 @@ export function mountEntityAndStateRoutes(
     dbState: GmaoDbState;
     auditFile: string;
     readAuditEntries?: (limit: number) => Promise<Record<string, unknown>[]>;
+    verifyAuditIntegrity?: () => AuditChainVerificationResult | Promise<AuditChainVerificationResult>;
     persistState: (auditContext?: AuditWriteContext, rollbackState?: () => void) => Promise<void>;
     withStateMutationLock?: <T>(fn: () => Promise<T>) => Promise<T>;
   }
 ): void {
-  const { dbState, auditFile, readAuditEntries, persistState } = deps;
+  const { dbState, auditFile, readAuditEntries, verifyAuditIntegrity, persistState } = deps;
 
   const resolveActor = (req: express.Request): string => {
     const gmaoReq = req as GmaoApiRequest;
@@ -119,21 +122,12 @@ export function mountEntityAndStateRoutes(
   };
 
   // Serializes the full read-validate-mutate-persist-rollback critical section across all
-  // mutating routes so concurrent HTTP writes can never interleave in-memory mutations or
-  // wipe out a sibling request during rollback on persistence failure.
-  let localStateMutationQueue: Promise<void> = Promise.resolve();
-  const withStateMutationLock =
-    deps.withStateMutationLock ||
-    (<T>(fn: () => Promise<T>): Promise<T> => {
-      const task = localStateMutationQueue.then(fn, fn);
-      localStateMutationQueue = task.then(
-        () => undefined,
-        () => undefined
-      );
-      return task;
-    });
+  // mutating routes with a TTL deadlock watchdog so a stalled write can never freeze the server.
+  const localMutationLock = createSerializedMutationLock({ label: 'entity-routes-state' });
+  const withStateMutationLock = deps.withStateMutationLock || localMutationLock.withLock;
 
   // Bounded O(1) tail read of server-side audit log (indexed SQLite table or bounded JSONL tail)
+  // plus cryptographic SHA-256 hash-chain integrity status.
   app.get('/api/gmao/audit', async (req, res) => {
     try {
       const limitParam = Number(req.query.limit) || 100;
@@ -141,7 +135,10 @@ export function mountEntityAndStateRoutes(
       const recent = readAuditEntries
         ? await readAuditEntries(limit)
         : await readRecentAuditEntries(auditFile, limit);
-      return res.json({ success: true, data: recent });
+      const integrity = verifyAuditIntegrity
+        ? await verifyAuditIntegrity()
+        : await verifyAuditJsonlChain(auditFile);
+      return res.json({ success: true, data: recent, integrity });
     } catch (err) {
       return res.status(500).json({
         success: false,

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 import { isWeakOrEmptyApiToken } from './src/core/security/serverRbacPolicy.ts';
 import { resolveServerSessionSecret } from './src/core/security/serverSession.ts';
 import { createServerSessionStore } from './src/core/security/serverSessionStore.ts';
+import { createSerializedMutationLock } from './src/core/concurrency/mutationLock.ts';
 import { randomBytesHex } from './src/core/security/nativeCrypto.ts';
 import { serverLogger } from './src/server/serverLogger.ts';
 import {
@@ -250,16 +251,9 @@ export function createGmaoApiApp(options: CreateGmaoApiAppOptions = {}) {
     getSessionSecretInfo,
   });
 
-  // Shared serialized mutation lock across Field-Ledger ingestion and entity/state CRUD
-  let sharedStateMutationQueue: Promise<void> = Promise.resolve();
-  const withStateMutationLock = <T>(fn: () => Promise<T>): Promise<T> => {
-    const task = sharedStateMutationQueue.then(fn, fn);
-    sharedStateMutationQueue = task.then(
-      () => undefined,
-      () => undefined
-    );
-    return task;
-  };
+  // Shared serialized mutation lock with TTL deadlock watchdog across Field-Ledger ingestion and entity/state CRUD
+  const sharedMutationLock = createSerializedMutationLock({ label: 'gmao-server-state' });
+  const withStateMutationLock = sharedMutationLock.withLock;
 
   // Phase 5: LAN Field-Ledger Snapshot & Idempotent Coordinator Return Ingestion
   // Mounted BEFORE /api/gmao/:entity so Express matches /api/gmao/field-ledger/* first
@@ -279,6 +273,7 @@ export function createGmaoApiApp(options: CreateGmaoApiAppOptions = {}) {
     dbState,
     auditFile: AUDIT_FILE,
     readAuditEntries: sqliteStore ? sqliteStore.readRecentAuditEntries : undefined,
+    verifyAuditIntegrity: sqliteStore ? sqliteStore.verifyAuditIntegrity : undefined,
     persistState,
     withStateMutationLock,
   });

@@ -85,7 +85,7 @@
                ▼                        ▼                           ▼
 ┌─────────────────────────┐ ┌─────────────────────────┐ ┌──────────────────────┐
 │ 1. BROWSER PRIMARY      │ │ 2. LOCAL DISK FOLDER    │ │ 3. LAN HOST SERVER   │
-│ • RAM Non-Evictable     │ │ • GMAO_Data/ (29 JSON)  │ │ • Express 5 + Node   │
+│ • In-Memory + IDB Sync  │ │ • GMAO_Data/ (29 JSON)  │ │ • Express 5 + Node   │
 │ • IndexedDB Primary     │ │ • manifest.json         │ │ • SQLite (WAL) /     │
 │ • localStorage (<128KB) │ │ • File System Access RW │ │   Atomic JSON Queue  │
 │ • MultiLevelCache L1-L3 │ │ • webkitdirectory RO    │ │ • 46-Entity Allowlist│
@@ -139,7 +139,7 @@
 - **تصديرات الشاشات (`Type B`):** موسومة صراحةً كملفات استشارة/تقارير غير قابلة لإعادة الاستيراد؛ وتُرفض حتمياً في بوابة الاستيراد (`TYPE_B_EXCEL_BLOCKED`). كما لا تُستورد حركات المخزون بالجملة أبداً لأنها معاملات حية محروسة.
 
 ### 2. استمرارية التخزين المحلي الثلاثية (`Verified Persistence`)
-1. **المتصفح (`IndexedDB Primary` + `localStorage`):** تحميل استباقي قبل إقلاع React (`hydrateAllFromIndexedDB`)، تفريغ تلقائي للمجموعات > `128 KB` إلى `IndexedDB` لحماية حصة `localStorage`، وعدم إخلاء مفاتيح المجال من الذاكرة.
+1. **المتصفح (`IndexedDB Primary` + `localStorage`):** تحميل استباقي قبل إقلاع React (`hydrateAllFromIndexedDB`)، ذاكرة تخزين مؤقت فورية (`In-Memory Cache`) مع كتابة مستمرة ومباشرة إلى `IndexedDB` لحماية الحالة عند إخلاء ذاكرة المتصفح، وتفريغ تلقائي للمجموعات > `128 KB` إلى `IndexedDB` لحماية حصة `localStorage`.
 2. **مجلد البيانات المحلي (`GMAO_Data/` — 29 ملف JSON):** قراءة/كتابة مباشرة على Chrome/Edge (مع إعادة اتصال بنقرة بعد `F5` عبر `NEEDS_PERMISSION` وطابور ملفات متسلسل لا يفقد أي تعديل)، قراءة حقيقية عبر `webkitdirectory` للمتصفحات الأخرى، وتصدير/استيراد `ZIP` مع فحص `CRC-32` وحماية `Zip-Slip`.
 3. **خادم الشبكة المحلية (`server.ts`):** تخزين `SQLite (WAL)` (`data/ciob_gmao.db`) أو ملف JSON ذري (`.tmp ➔ rename`) مع `withMutationLock`، تحكم بالإصدار (`HTTP 409 Conflict`)، بث فوري `SSE` (`/api/gmao/events`)، وسجل تدقيق إلحاقي (`data/gmao_audit.jsonl`).
 

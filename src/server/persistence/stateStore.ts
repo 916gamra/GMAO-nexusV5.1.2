@@ -1,5 +1,9 @@
 import fs from 'fs';
 import { randomUUID } from 'crypto';
+import {
+  AUDIT_CHAIN_GENESIS_HASH,
+  createChainedServerAuditEntry,
+} from '../../core/security/auditChain.ts';
 import { serverLogger } from '../serverLogger.ts';
 import {
   ALLOWED_ENTITIES,
@@ -7,6 +11,33 @@ import {
   type AuditWriteContext,
   type GmaoDbState,
 } from '../types.ts';
+
+function readLatestJsonlAuditHashSync(auditFile: string): string {
+  try {
+    if (!auditFile || !fs.existsSync(auditFile)) return AUDIT_CHAIN_GENESIS_HASH;
+    const raw = fs.readFileSync(auditFile, 'utf-8');
+    const lines = raw
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    for (let i = lines.length - 1; i >= 0; i--) {
+      try {
+        const parsed: unknown = JSON.parse(lines[i]);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          const h = (parsed as Record<string, unknown>).current_hash;
+          if (typeof h === 'string' && h.trim().length > 0) {
+            return h.trim();
+          }
+        }
+      } catch {
+        // Ignore malformed trailing line
+      }
+    }
+  } catch {
+    // Ignore read error on startup
+  }
+  return AUDIT_CHAIN_GENESIS_HASH;
+}
 
 /**
  * Builds an empty factory-clean GMAO state matching the canonical entity allowlist.
@@ -102,6 +133,7 @@ export function createAtomicStatePersister(params: {
   onStatePersisted?: (eventPayload: Record<string, unknown>) => void;
 }) {
   let writeQueue: Promise<void> = Promise.resolve();
+  let lastAuditHash = readLatestJsonlAuditHashSync(params.auditFile);
 
   const persistState = (
     auditContext?: AuditWriteContext,
@@ -116,23 +148,28 @@ export function createAtomicStatePersister(params: {
       params.dbState.updatedAt = currentUpdatedAt;
       const serializedState = JSON.stringify(params.dbState, null, 2);
 
-      const auditEntry = auditContext
-        ? JSON.stringify({
-            id: `aud_${Date.now()}_${randomUUID().slice(0, 8)}`,
-            timestamp: currentUpdatedAt,
-            version: currentVersion,
-            actor: auditContext.actor || 'system',
-            action: auditContext.action,
-            entity: auditContext.entity,
-            summary: auditContext.summary || '',
-          }) + '\n'
+      const chainedAudit = auditContext
+        ? createChainedServerAuditEntry(
+            {
+              id: `aud_${Date.now()}_${randomUUID().slice(0, 8)}`,
+              timestamp: currentUpdatedAt,
+              version: currentVersion,
+              actor: auditContext.actor || 'system',
+              action: auditContext.action,
+              entity: auditContext.entity,
+              summary: auditContext.summary || '',
+            },
+            lastAuditHash
+          )
         : null;
+      const auditEntry = chainedAudit ? JSON.stringify(chainedAudit) + '\n' : null;
 
       try {
         await fs.promises.writeFile(params.stateTmpFile, serializedState, 'utf-8');
         await fs.promises.rename(params.stateTmpFile, params.stateFile);
-        if (auditEntry) {
+        if (auditEntry && chainedAudit) {
           await fs.promises.appendFile(params.auditFile, auditEntry, 'utf-8');
+          lastAuditHash = chainedAudit.current_hash;
         }
         params.onStatePersisted?.({
           type: 'STATE_UPDATED',

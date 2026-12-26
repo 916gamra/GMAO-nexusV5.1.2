@@ -172,9 +172,13 @@ export default function SettingsBackupAuditTab({
     isProcessing: false,
     queueLength: 0,
     pendingCount: 0,
+    deferredBackoffCount: 0,
     failedCount: 0,
     durableCount: 0,
     ephemeralCount: 0,
+    lastSuccessAt: null,
+    lastError: null,
+    lastErrorAt: null,
     items: [],
   },
   refreshTelemetry,
@@ -989,7 +993,11 @@ export default function SettingsBackupAuditTab({
                     </span>
                   </div>
                   <div className="text-[10px] text-slate-400 mt-1">
-                    {syncQueueState?.failedCount || 0} échec(s) • IndexedDB actif
+                    {syncQueueState?.failedCount || 0} échec(s)
+                    {syncQueueState?.deferredBackoffCount
+                      ? ` • ${syncQueueState.deferredBackoffCount} différée(s)`
+                      : ''}{' '}
+                    • IndexedDB actif
                   </div>
                 </div>
               </div>
@@ -998,14 +1006,14 @@ export default function SettingsBackupAuditTab({
 
           <SettingsSectionCard
             title="Gestionnaire de File d'Attente de Synchronisation"
-            description="Le service SyncQueueService enregistre toute transaction d'écriture en mode hors-ligne dans IndexedDB avec priorité d'exécution et tentatives automatiques (jusqu'à 3 essais) dès que le réseau est réactivé."
+            description="Le service SyncQueueService enregistre toute transaction d'écriture en mode hors-ligne dans IndexedDB avec clé d'idempotence (opId), backoff exponentiel avec gigue et reprise automatique au retour réseau ou premier plan."
             icon={<Wifi className="w-4 h-4" />}
             headerRight={
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={async () => {
-                    await syncQueueService.processQueue();
+                    await syncQueueService.processQueue({ ignoreBackoff: true });
                     refreshPerformanceMetrics?.();
                   }}
                   className={SETTINGS_BUTTON_STYLES.secondary}
@@ -1034,15 +1042,31 @@ export default function SettingsBackupAuditTab({
               </div>
             }
           >
-            <div className="text-xs text-slate-600 bg-slate-50 px-3.5 py-2.5 rounded-xl border border-slate-200/80">
-              État actuel :{' '}
-              <b className="font-mono text-slate-800">
-                {syncQueueState?.pendingCount || 0} opération(s) en attente
-              </b>{' '}
-              •{' '}
-              <b className="font-mono text-slate-800">
-                {syncQueueState?.failedCount || 0} échec(s)
-              </b>
+            <div className="text-xs text-slate-600 bg-slate-50 px-3.5 py-2.5 rounded-xl border border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
+              <span>
+                État actuel :{' '}
+                <b className="font-mono text-slate-800">
+                  {syncQueueState?.pendingCount || 0} opération(s) en attente
+                </b>{' '}
+                •{' '}
+                <b className="font-mono text-slate-800">
+                  {syncQueueState?.failedCount || 0} échec(s)
+                </b>
+                {syncQueueState?.deferredBackoffCount ? (
+                  <>
+                    {' '}
+                    •{' '}
+                    <b className="font-mono text-amber-700">
+                      {syncQueueState.deferredBackoffCount} en backoff
+                    </b>
+                  </>
+                ) : null}
+              </span>
+              {syncQueueState?.lastSuccessAt && (
+                <span className="text-[11px] font-mono text-emerald-700">
+                  Dernier succès : {new Date(syncQueueState.lastSuccessAt).toLocaleTimeString()}
+                </span>
+              )}
             </div>
           </SettingsSectionCard>
         </div>

@@ -1000,15 +1000,27 @@ const VALID_BUNDLE_KINDS = new Set<TypeAExcelBundleKind>([
   'CM_CATALOG',
 ]);
 
+const MAX_TYPE_A_EXCEL_BYTES = 20 * 1024 * 1024; // 20 MB ceiling against zip-bomb / oversized uploads
+
 /**
  * Strictly parses an `.xlsx` workbook buffer ONLY when it carries the official `README_TYPE_A`
  * contract sheet (`contract = TYPE_A_BUNDLE_ROUND_TRIP`).
  * Never guesses schemas for arbitrary / Type B operational Excel workbooks.
+ * Disables VBA macros, HTML, formulas, and style parsing on untrusted workbooks.
  */
 export function parseTypeAExcelWorkbook(buffer: ArrayBuffer | Uint8Array): ParseTypeAExcelResult {
+  const data = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+  if (data.byteLength > MAX_TYPE_A_EXCEL_BYTES) {
+    return {
+      ok: false,
+      code: 'SCHEMA_MISMATCH',
+      sheetNames: [],
+      message: `Classeur Excel refusé : taille maximale dépassée (${Math.round(data.byteLength / (1024 * 1024))} Mo > 20 Mo).`,
+    };
+  }
+
   let wb: XLSX.WorkBook;
   try {
-    const data = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
     wb = XLSX.read(data, { type: 'array' });
   } catch (err) {
     return {

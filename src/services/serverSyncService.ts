@@ -897,6 +897,7 @@ export const serverSyncService = {
               {
                 type: PUSH_SERVER_STATE_OP,
                 coalesceKey: PUSH_SERVER_STATE_OP,
+                ...(lastKnownVersion !== null ? { baseRev: lastKnownVersion } : {}),
                 options: { merge: options.merge ?? true, force: Boolean(options.force) },
               },
               'high',
@@ -1049,6 +1050,7 @@ export const serverSyncService = {
             {
               type: PUSH_SERVER_STATE_OP,
               coalesceKey: PUSH_SERVER_STATE_OP,
+              ...(lastKnownVersion !== null ? { baseRev: lastKnownVersion } : {}),
               options: { merge: options.merge ?? true, force: Boolean(options.force) },
             },
             'high',
@@ -1087,11 +1089,13 @@ export const serverSyncService = {
 
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       syncQueueService.isOnline = false;
+      const knownVersion = this.getLastServerVersion();
       syncQueueService
         .add(
           {
             type: PUSH_SERVER_STATE_OP,
             coalesceKey: PUSH_SERVER_STATE_OP,
+            ...(knownVersion !== null ? { baseRev: knownVersion } : {}),
             options: { merge: true, force: false },
           },
           'high',

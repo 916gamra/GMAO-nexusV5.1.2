@@ -72,3 +72,11 @@ relatedTabs:
 - Lorsque `STORAGE_KEYS.START_MODE === 'empty'`, l'application démarre à `0` enregistrement et reste à `0` après rechargement (`F5`).
 - `DataGateway.loadDemoData` et `DataGateway.loadDemoSection` passent tous deux par `UnifiedImportPipeline` (`validateAndCommitDemoBundle`) uniquement sur déclenchement explicite de l'administrateur.
 - Aucun module de production hors `src/application/DataGateway.ts` n'est autorisé à importer `src/data/*.json`.
+
+---
+
+## 4. Traitement Non-Bloquant en Web Worker (`dataProcessing.worker.ts`)
+
+- Les opérations lourdes de parsing/construction Excel Type A (`.xlsx`), d'extraction `PKZIP` (`DEFLATE` + `CRC-32`) et d'analyse JSON sont déportées hors du thread principal React 19 via `src/services/workers/dataWorkerClient.ts` (`parseTypeAExcelInWorker`, `buildTypeAExcelInWorker`, `parseZipArchiveInWorker`, `parseJsonTextInWorker`).
+- Les buffers binaires sont clonés avant transfert `Transferable` (le buffer de l'appelant n'est jamais détaché), protégés par un watchdog de `30 s` et un repli transparent sur le thread principal en environnement Node/Vitest.
+- **Documentation dédiée :** `docs/WEB_WORKERS_AND_OFFLINE_OUTBOX.md`.

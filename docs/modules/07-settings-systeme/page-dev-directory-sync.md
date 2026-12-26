@@ -85,3 +85,13 @@ function saveDatabaseAtomically(data: AppState): Promise<void> {
   });
 }
 ```
+
+---
+
+## 5. File d'Attente Hors-Ligne Idempotente (`SyncQueueService` — Outbox Durci)
+
+Lorsque la connexion Wi-Fi d'atelier est interrompue, `serverSyncService.ts` met en file les écritures dans `src/services/syncQueueService.ts` (stockage IndexedDB `GMAO_SyncQueue`) avec les garanties suivantes :
+1. **Identifiants monotones & clé d'idempotence (`opId`) :** chaque opération possède un `opId` unique qui déduplique les ajouts en attente et ignore toute ré-exécution d'une opération déjà acquittée.
+2. **Traçabilité de révision (`baseRev`) :** `PUSH_SERVER_STATE` embarque la dernière révision serveur connue (`lastServerVersion`).
+3. **Backoff exponentiel avec gigue (`nextRetryAt`) :** les échecs transitoires espacent automatiquement les essais (`1,5 s` à `60 s` ± 20 %) tout en permettant une reprise immédiate au retour réseau (`online`), au retour au premier plan (`visibilitychange`), ou via le bouton manuel **« Rejouer la file »** (`ignoreBackoff: true`).
+4. **Référence complète :** `docs/WEB_WORKERS_AND_OFFLINE_OUTBOX.md`.

@@ -12,13 +12,18 @@
     "src/server/**/*.ts",
     "src/core/logger/LoggerService.ts",
     "src/core/cache/**/*.{ts,tsx}",
+    "src/core/concurrency/mutationLock.ts",
+    "src/core/security/auditChain.ts",
     "src/core/security/nativeCrypto.ts",
     "src/core/security/serverRbacPolicy.ts",
     "src/core/security/serverSession.ts",
     "src/core/security/serverSessionStore.ts",
     "src/application/repositories/**/*.ts",
     "src/application/services/**/*.ts",
-    "src/domain/**/*.ts"
+    "src/domain/**/*.ts",
+    "src/workers/dataProcessing.worker.ts",
+    "src/services/workers/dataWorkerClient.ts",
+    "src/services/syncQueueService.ts"
   ],
   "exclude": [
     "node_modules",

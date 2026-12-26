@@ -561,6 +561,14 @@ alerte      = stockActuel <= 0 ? 'RUPTURE' : (stockActuel <= seuil ? 'ALERTE' : 
     4. **مراقبة كفاءة الطاقة للآلات (`src/domain/services/EnergyEfficiencyService.ts` + `EnergyEfficiencyPanel.tsx` + `MeterService.ts`):**
        - حقل `energy_reading_kwh` الاختياري في قراءات العدادات، حساب الاستهلاك النوعي `SEC = ΔEnergy / ΔOperating Hours`، ومقارنة الخط المرجعي (`IMachine` / `ICompTemplate` / متوسط أول 3 فواصل) مع توصيات فحص ميكانيكي عند انحراف `> 15%`.
 
+  - **17k. محرك المعالجة الخلفية (`Web Workers`) وصندوق الصادر الحتمي دون اتصال (`Step 1 — Non-Blocking Data Engine & Idempotent Outbox`):**
+    1. **المعالجة خارج الخيط الرئيسي (`src/workers/dataProcessing.worker.ts` + `src/services/workers/dataWorkerClient.ts`):**
+       - نقل عمليات تحليل وبناء مصنفات Excel Type A (`.xlsx`)، وفك وضبط أرشيفات `GMAO_Data.zip` (`DEFLATE` + `CRC-32`)، وتحليل نصوص `JSON` (حتى سقف `25 MB`) إلى عامل خلفي (`ES Module Worker`) عبر `Transferable` مستنسخ لا يفصل مخزن المستدعي، مع حارس مهلة `30s` وتراجع شفاف في بيئات الاختبار وSSR.
+       - الدمج الكامل في `SettingsInjectionTab.tsx`، `PdrCatalogExcelModal.tsx`، `DataFolderPhaseL1Card.tsx`، و`useAppExcelOperations.ts` (`executeGuardedGlobalFileImportAsync`).
+    2. **طابور المزامنة الحتمي دون اتصال (`src/services/syncQueueService.ts` + `serverSyncService.ts` + `SettingsBackupAuditTab.tsx`):**
+       - ترقية `SyncQueueService` بمعرّفات رقمية رتيبة بلا تصادم، ومفتاح إديمبوتنس `opId` لمنع الازدواجية وتجاهل إعادات الإرسال المؤكدة، وحقل `baseRev` المربوط بآخر إصدار خادم، و`Exponential Backoff + Jitter` (`computeBackoffDelayMs` + `nextRetryAt`)، واستئناف تلقائي عند عودة التبويب للواجهة (`visibilitychange`) ومؤشرات مراقبة (`deferredBackoffCount`, `lastSuccessAt`, `lastError`).
+       - توثيق مرجعي شامل في `docs/WEB_WORKERS_AND_OFFLINE_OUTBOX.md` واختبارات آلية في `src/tests/unit/Step1WorkersAndOutbox.test.ts`، مع إخضاع الوحدات الجديدة لتدقيق `tsconfig.strict.json`.
+
 ---
 
 ## 18. الحدود الهندسية الصريحة (`Explicit System Boundaries`)

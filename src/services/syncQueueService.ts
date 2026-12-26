@@ -1,7 +1,13 @@
 import { Logger } from '../core/logger/LoggerService';
+import { randomBytesHex } from '../core/security/nativeCrypto';
 
 export type SyncQueuePriority = 'high' | 'normal' | 'low';
 export type SyncQueueItemStatus = 'pending' | 'completed' | 'failed';
+
+export const DEFAULT_SYNC_RETRY_BASE_MS = 1_500;
+export const DEFAULT_SYNC_RETRY_MAX_MS = 60_000;
+export const DEFAULT_SYNC_RETRY_JITTER_RATIO = 0.2;
+export const MAX_ACKED_OP_IDS_HISTORY = 256;
 
 /**
  * Serializable command descriptor stored safely in IndexedDB (`GMAO_SyncQueue`).
@@ -9,6 +15,10 @@ export type SyncQueueItemStatus = 'pending' | 'completed' | 'failed';
  */
 export interface SerializableSyncOperation {
   type: string;
+  /** Client-generated idempotency key used to deduplicate pending and recently acknowledged replays. */
+  opId?: string;
+  /** Optional server revision (`version`) observed when the offline mutation was captured. */
+  baseRev?: number;
   coalesceKey?: string;
   payload?: unknown;
   options?: Record<string, unknown>;
@@ -21,6 +31,10 @@ export type SyncQueueOperationInput =
 
 export interface SyncQueueItem {
   id: number;
+  /** Stable client-generated idempotency identifier preserved across retries and reloads. */
+  opId: string;
+  /** Optional base server revision associated with this queued operation. */
+  baseRev?: number;
   timestamp: string;
   operation: SerializableSyncOperation;
   metadata: Record<string, unknown>;
@@ -28,6 +42,10 @@ export interface SyncQueueItem {
   status: SyncQueueItemStatus;
   retries: number;
   error: string | null;
+  /** ISO timestamp of the most recent execution attempt, or `null` if never attempted. */
+  lastAttemptAt: string | null;
+  /** ISO timestamp before which automatic backoff defers retry, or `null` when immediately eligible. */
+  nextRetryAt: string | null;
   /** `true` when the command is a JSON-serializable action replayable across browser reloads. */
   replayableAcrossReload: boolean;
 }
@@ -39,6 +57,15 @@ export type SyncQueueHandler = (
 
 export interface SyncQueueAddOptions {
   deferProcess?: boolean;
+  /** Explicit idempotency key override (takes precedence over `operation.opId`). */
+  opId?: string;
+  /** Explicit base revision override (takes precedence over `operation.baseRev`). */
+  baseRev?: number;
+}
+
+export interface SyncQueueProcessOptions {
+  /** When `true`, bypasses `nextRetryAt` backoff deferral (used for manual retry or network reconnect). */
+  ignoreBackoff?: boolean;
 }
 
 export interface SyncQueueState {
@@ -46,9 +73,13 @@ export interface SyncQueueState {
   isProcessing: boolean;
   queueLength: number;
   pendingCount: number;
+  deferredBackoffCount: number;
   failedCount: number;
   durableCount: number;
   ephemeralCount: number;
+  lastSuccessAt: string | null;
+  lastError: string | null;
+  lastErrorAt: string | null;
   items: SyncQueueItem[];
 }
 
@@ -59,6 +90,61 @@ const PRIORITY_RANK: Record<SyncQueuePriority, number> = {
   normal: 2,
   low: 3,
 };
+
+/**
+ * Generates a collision-resistant client operation idempotency key (`opId`).
+ */
+export function generateSyncOpId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `op-${Date.now().toString(36)}-${randomBytesHex(12)}`;
+}
+
+/**
+ * Computes bounded exponential backoff with symmetric jitter for retry scheduling.
+ */
+export function computeBackoffDelayMs(
+  retries: number,
+  options: {
+    baseDelayMs?: number;
+    maxDelayMs?: number;
+    jitterRatio?: number;
+    randomFn?: () => number;
+  } = {}
+): number {
+  if (!Number.isFinite(retries) || retries <= 0) return 0;
+
+  const baseDelayMs =
+    typeof options.baseDelayMs === 'number' &&
+    Number.isFinite(options.baseDelayMs) &&
+    options.baseDelayMs > 0
+      ? options.baseDelayMs
+      : DEFAULT_SYNC_RETRY_BASE_MS;
+
+  const maxDelayMs =
+    typeof options.maxDelayMs === 'number' &&
+    Number.isFinite(options.maxDelayMs) &&
+    options.maxDelayMs >= baseDelayMs
+      ? options.maxDelayMs
+      : Math.max(baseDelayMs, DEFAULT_SYNC_RETRY_MAX_MS);
+
+  const jitterRatio =
+    typeof options.jitterRatio === 'number' &&
+    Number.isFinite(options.jitterRatio) &&
+    options.jitterRatio >= 0 &&
+    options.jitterRatio <= 0.5
+      ? options.jitterRatio
+      : DEFAULT_SYNC_RETRY_JITTER_RATIO;
+
+  const randomFn = typeof options.randomFn === 'function' ? options.randomFn : Math.random;
+  const exponent = Math.min(retries - 1, 12);
+  const rawDelay = Math.min(maxDelayMs, baseDelayMs * Math.pow(2, exponent));
+  const jitterFactor = 1 + (randomFn() * 2 - 1) * jitterRatio;
+  const jittered = Math.round(rawDelay * jitterFactor);
+
+  return Math.max(Math.round(baseDelayMs * 0.5), Math.min(maxDelayMs, jittered));
+}
 
 function sanitizeSerializableRecord(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -86,12 +172,24 @@ function normalizeSerializableOperation(operation: SerializableSyncOperation): S
   };
 }
 
+function normalizeOptionalBaseRev(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+    return Math.floor(value);
+  }
+  return undefined;
+}
+
 /**
- * Offline Synchronization Queue backed by IndexedDB (`GMAO_SyncQueue`).
+ * Offline Synchronization Outbox Queue backed by IndexedDB (`GMAO_SyncQueue`).
  *
  * Design principles:
- *  - Prefer JSON-serializable commands (`{ type, coalesceKey?, payload?, options? }`) mapped to
- *    persistent handlers via `registerOperationHandler()`, surviving F5 reloads in the workshop.
+ *  - Strictly monotonic numeric IDs (collision-free even under tight bursts).
+ *  - Idempotency via client-generated `opId`: prevents duplicate pending entries and safely
+ *    ignores replays of recently acknowledged operations.
+ *  - Single-flight sequential processor with bounded exponential backoff + jitter (`nextRetryAt`),
+ *    automatic retry scheduling, network `online` flush, and foreground `visibilitychange` resume.
+ *  - Prefer JSON-serializable commands (`{ type, opId?, baseRev?, coalesceKey?, payload?, options? }`)
+ *    mapped to persistent handlers via `registerOperationHandler()`, surviving F5 reloads in the workshop.
  *  - Reject circular/non-serializable payloads immediately upon `add()`.
  *  - Legacy function closures passed inside the same browser session remain supported in
  *    `inMemoryOperations` (`replayableAcrossReload = false`), but fail explicitly with an audit-safe
@@ -106,8 +204,18 @@ class SyncQueueService {
   isProcessing: boolean;
   private activeProcessPromise: Promise<void> | null;
   private rerunRequested: boolean;
+  private rerunIgnoreBackoff: boolean;
+  private lastGeneratedId: number;
+  private retryTimer: ReturnType<typeof setTimeout> | null;
+  private completedOpIds: string[];
+  private completedOpIdSet: Set<string>;
+  private lastSuccessAt: string | null;
+  private lastError: string | null;
+  private lastErrorAt: string | null;
   db: IDBDatabase | null;
   maxRetries: number;
+  baseRetryDelayMs: number;
+  maxRetryDelayMs: number;
   subscribers: Set<SyncQueueSubscriber>;
 
   constructor() {
@@ -118,10 +226,77 @@ class SyncQueueService {
     this.isProcessing = false;
     this.activeProcessPromise = null;
     this.rerunRequested = false;
+    this.rerunIgnoreBackoff = false;
+    this.lastGeneratedId = 0;
+    this.retryTimer = null;
+    this.completedOpIds = [];
+    this.completedOpIdSet = new Set();
+    this.lastSuccessAt = null;
+    this.lastError = null;
+    this.lastErrorAt = null;
     this.db = null;
     this.maxRetries = 3;
+    this.baseRetryDelayMs = DEFAULT_SYNC_RETRY_BASE_MS;
+    this.maxRetryDelayMs = DEFAULT_SYNC_RETRY_MAX_MS;
     this.subscribers = new Set();
     this.setupListeners();
+  }
+
+  private nextQueueNumericId(): number {
+    const candidate = Date.now() * 1000;
+    this.lastGeneratedId =
+      candidate > this.lastGeneratedId ? candidate : this.lastGeneratedId + 1;
+    return this.lastGeneratedId;
+  }
+
+  private recordAcknowledgedOpId(opId: string): void {
+    const clean = String(opId || '').trim();
+    if (!clean || this.completedOpIdSet.has(clean)) return;
+    this.completedOpIds.push(clean);
+    this.completedOpIdSet.add(clean);
+    while (this.completedOpIds.length > MAX_ACKED_OP_IDS_HISTORY) {
+      const evicted = this.completedOpIds.shift();
+      if (evicted) {
+        this.completedOpIdSet.delete(evicted);
+      }
+    }
+  }
+
+  private clearRetryTimer(): void {
+    if (this.retryTimer !== null) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
+  }
+
+  private scheduleNextBackoffRun(): void {
+    this.clearRetryTimer();
+    if (!this.isOnline) return;
+
+    const nowMs = Date.now();
+    let earliestMs = Number.POSITIVE_INFINITY;
+
+    for (const item of this.queue) {
+      if (item.status !== 'pending' || !item.nextRetryAt) continue;
+      const dueMs = Date.parse(item.nextRetryAt);
+      if (Number.isFinite(dueMs) && dueMs < earliestMs) {
+        earliestMs = dueMs;
+      }
+    }
+
+    if (!Number.isFinite(earliestMs)) return;
+
+    const delayMs = Math.max(50, earliestMs - nowMs);
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      if (this.isOnline) {
+        void this.processQueue();
+      }
+    }, delayMs);
+
+    if (typeof (this.retryTimer as { unref?: () => void }).unref === 'function') {
+      (this.retryTimer as { unref: () => void }).unref();
+    }
   }
 
   /**
@@ -143,6 +318,11 @@ class SyncQueueService {
   hasOperationHandler(opType: string): boolean {
     const cleanType = String(opType || '').trim();
     return Boolean(cleanType && this.operationHandlers.has(cleanType));
+  }
+
+  hasCompletedOpId(opId: string): boolean {
+    const clean = String(opId || '').trim();
+    return Boolean(clean && this.completedOpIdSet.has(clean));
   }
 
   async init(): Promise<IDBDatabase | null> {
@@ -170,7 +350,7 @@ class SyncQueueService {
 
       request.onsuccess = () => {
         this.db = request.result;
-        this.loadQueueFromDB().then(() => resolve(this.db));
+        void this.loadQueueFromDB().then(() => resolve(this.db));
       };
 
       request.onerror = () => {
@@ -188,21 +368,47 @@ class SyncQueueService {
     try {
       const items = await this.getQueue();
       this.queue = (items || []).map((item) => this.hydrateLoadedItem(item));
+      for (const item of this.queue) {
+        if (item.id > this.lastGeneratedId) {
+          this.lastGeneratedId = item.id;
+        }
+      }
       this.notifySubscribers();
+      this.scheduleNextBackoffRun();
     } catch (e) {
       Logger.warn('Erreur chargement SyncQueue depuis DB:', e, 'SyncQueueService');
     }
   }
 
   private hydrateLoadedItem(raw: Partial<SyncQueueItem>): SyncQueueItem {
+    const numericId =
+      typeof raw.id === 'number' && Number.isFinite(raw.id)
+        ? raw.id
+        : this.nextQueueNumericId();
     const opObj: SerializableSyncOperation =
       raw.operation && typeof raw.operation === 'object' && typeof raw.operation.type === 'string'
-        ? raw.operation
+        ? { ...raw.operation }
         : { type: 'UNKNOWN' };
+    const resolvedOpId =
+      typeof raw.opId === 'string' && raw.opId.trim()
+        ? raw.opId.trim()
+        : typeof opObj.opId === 'string' && opObj.opId.trim()
+          ? opObj.opId.trim()
+          : `legacy-${numericId}`;
+    opObj.opId = resolvedOpId;
+
+    const baseRev = normalizeOptionalBaseRev(raw.baseRev ?? opObj.baseRev);
+    if (baseRev !== undefined) {
+      opObj.baseRev = baseRev;
+    }
+
     const isEphemeralClosure =
-      opObj.type === 'FUNCTION_CALL' && !this.inMemoryOperations.has(Number(raw.id));
+      opObj.type === 'FUNCTION_CALL' && !this.inMemoryOperations.has(numericId);
+
     return {
-      id: Number(raw.id ?? Date.now()),
+      id: numericId,
+      opId: resolvedOpId,
+      ...(baseRev !== undefined ? { baseRev } : {}),
       timestamp: typeof raw.timestamp === 'string' ? raw.timestamp : new Date().toISOString(),
       operation: opObj,
       metadata: raw.metadata && typeof raw.metadata === 'object' ? raw.metadata : {},
@@ -211,6 +417,8 @@ class SyncQueueService {
         raw.status === 'completed' || raw.status === 'failed' ? raw.status : 'pending',
       retries: Number.isFinite(raw.retries) ? Number(raw.retries) : 0,
       error: typeof raw.error === 'string' ? raw.error : null,
+      lastAttemptAt: typeof raw.lastAttemptAt === 'string' ? raw.lastAttemptAt : null,
+      nextRetryAt: typeof raw.nextRetryAt === 'string' ? raw.nextRetryAt : null,
       replayableAcrossReload: !isEphemeralClosure && opObj.type !== 'FUNCTION_CALL',
     };
   }
@@ -223,7 +431,7 @@ class SyncQueueService {
         '[SyncQueueService] 🌐 Connexion rétablie - Traitement de la file de synchronisation...'
       );
       this.isOnline = true;
-      void this.processQueue();
+      void this.processQueue({ ignoreBackoff: true });
       this.notifySubscribers();
     });
 
@@ -232,8 +440,21 @@ class SyncQueueService {
         '[SyncQueueService] 📡 Passage en mode hors-ligne - Les opérations sont mises en file d’attente.'
       );
       this.isOnline = false;
+      this.clearRetryTimer();
       this.notifySubscribers();
     });
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (
+          document.visibilityState === 'visible' &&
+          this.isOnline &&
+          this.queue.some((q) => q.status === 'pending')
+        ) {
+          void this.processQueue();
+        }
+      });
+    }
   }
 
   subscribe(callback: SyncQueueSubscriber): () => void {
@@ -256,22 +477,37 @@ class SyncQueueService {
   }
 
   getState(): SyncQueueState {
+    const nowMs = Date.now();
     const durableCount = this.queue.filter((q) => q.replayableAcrossReload).length;
+    const pendingItems = this.queue.filter((q) => q.status === 'pending');
+    const deferredBackoffCount = pendingItems.filter(
+      (q) => q.nextRetryAt !== null && Date.parse(q.nextRetryAt) > nowMs
+    ).length;
+
     return {
       isOnline: this.isOnline,
       isProcessing: this.isProcessing,
       queueLength: this.queue.length,
-      pendingCount: this.queue.filter((q) => q.status === 'pending').length,
+      pendingCount: pendingItems.length,
+      deferredBackoffCount,
       failedCount: this.queue.filter((q) => q.status === 'failed').length,
       durableCount,
       ephemeralCount: this.queue.length - durableCount,
+      lastSuccessAt: this.lastSuccessAt,
+      lastError: this.lastError,
+      lastErrorAt: this.lastErrorAt,
       items: [...this.queue],
     };
   }
 
   /**
-   * Enqueues either a durable serializable command `{ type, payload, coalesceKey }` (recommended)
-   * or a same-session callback closure. Coalesces pending entries sharing the same `coalesceKey`.
+   * Enqueues either a durable serializable command `{ type, opId?, baseRev?, payload?, coalesceKey? }`
+   * or a same-session callback closure.
+   *
+   * Guarantees:
+   *  - Idempotency by `opId`: deduplicates pending entries and ignores already-acknowledged replays.
+   *  - Coalescing by `coalesceKey`: collapses redundant pending snapshots (e.g. `PUSH_SERVER_STATE`).
+   *  - Strictly monotonic numeric IDs with zero timestamp collision.
    */
   async add(
     operation: SyncQueueOperationInput,
@@ -284,25 +520,79 @@ class SyncQueueService {
         await this.init();
       }
 
-      const id = Date.now() + Math.floor(Math.random() * 10000);
+      const id = this.nextQueueNumericId();
       const safeMetadata = sanitizeSerializableRecord(metadata);
       let serializableOp: SerializableSyncOperation;
       let replayableAcrossReload = true;
 
       if (typeof operation === 'function') {
-        this.inMemoryOperations.set(id, operation);
         replayableAcrossReload = false;
         serializableOp = {
           type: 'FUNCTION_CALL',
           name: operation.name || 'anonymous_operation',
           metadata: safeMetadata,
         };
-        Logger.warn(
-          '[SyncQueueService] Enqueued ephemeral FUNCTION_CALL closure; prefer a serializable command descriptor { type, payload } for reload durability.',
-          { id, name: serializableOp.name }
-        );
       } else {
         serializableOp = normalizeSerializableOperation(operation);
+      }
+
+      const explicitOpId =
+        typeof addOptions.opId === 'string' && addOptions.opId.trim()
+          ? addOptions.opId.trim()
+          : typeof serializableOp.opId === 'string' && serializableOp.opId.trim()
+            ? serializableOp.opId.trim()
+            : undefined;
+      const opId = explicitOpId || generateSyncOpId();
+      serializableOp.opId = opId;
+
+      const baseRev = normalizeOptionalBaseRev(addOptions.baseRev ?? serializableOp.baseRev);
+      if (baseRev !== undefined) {
+        serializableOp.baseRev = baseRev;
+      }
+
+      // Idempotency guard 1: already acknowledged in recent outbox history
+      if (explicitOpId && this.completedOpIdSet.has(explicitOpId)) {
+        Logger.debug('[SyncQueueService] 🔁 Duplicate opId already acknowledged; skipping replay:', {
+          opId: explicitOpId,
+          type: serializableOp.type,
+        });
+        return {
+          id,
+          opId: explicitOpId,
+          ...(baseRev !== undefined ? { baseRev } : {}),
+          timestamp: new Date().toISOString(),
+          operation: serializableOp,
+          metadata: safeMetadata,
+          priority,
+          status: 'completed',
+          retries: 0,
+          error: null,
+          lastAttemptAt: this.lastSuccessAt,
+          nextRetryAt: null,
+          replayableAcrossReload,
+        };
+      }
+
+      // Idempotency guard 2: already queued as pending with identical opId
+      if (explicitOpId) {
+        const existingByOpId = this.queue.find(
+          (q) => q.status === 'pending' && q.opId === explicitOpId
+        );
+        if (existingByOpId) {
+          Logger.debug('[SyncQueueService] 🔁 Duplicate pending opId deduplicated:', {
+            opId: explicitOpId,
+            existingId: existingByOpId.id,
+          });
+          return existingByOpId;
+        }
+      }
+
+      if (typeof operation === 'function') {
+        this.inMemoryOperations.set(id, operation);
+        Logger.warn(
+          '[SyncQueueService] Enqueued ephemeral FUNCTION_CALL closure; prefer a serializable command descriptor { type, payload } for reload durability.',
+          { id, opId, name: serializableOp.name }
+        );
       }
 
       const coalesceKey =
@@ -314,12 +604,17 @@ class SyncQueueService {
           (q) => q.status === 'pending' && q.operation?.coalesceKey === coalesceKey
         );
         if (existing) {
+          existing.opId = opId;
+          if (baseRev !== undefined) {
+            existing.baseRev = baseRev;
+          }
           existing.timestamp = new Date().toISOString();
           existing.operation = serializableOp;
           existing.metadata = safeMetadata;
           existing.priority = priority;
           existing.retries = 0;
           existing.error = null;
+          existing.nextRetryAt = null;
           existing.replayableAcrossReload = replayableAcrossReload;
           if (this.db) {
             await this.updateQueueItem(existing);
@@ -334,6 +629,8 @@ class SyncQueueService {
 
       const queueItem: SyncQueueItem = {
         id,
+        opId,
+        ...(baseRev !== undefined ? { baseRev } : {}),
         timestamp: new Date().toISOString(),
         operation: serializableOp,
         metadata: safeMetadata,
@@ -341,6 +638,8 @@ class SyncQueueService {
         status: 'pending',
         retries: 0,
         error: null,
+        lastAttemptAt: null,
+        nextRetryAt: null,
         replayableAcrossReload,
       };
 
@@ -382,23 +681,34 @@ class SyncQueueService {
   }
 
   /**
-   * Re-entrant safe sequential queue processor protected by `activeProcessPromise`.
+   * Single-flight sequential queue processor protected by `activeProcessPromise`.
+   * Respects exponential backoff (`nextRetryAt`) unless `options.ignoreBackoff` is `true`.
    */
-  async processQueue(): Promise<void> {
+  async processQueue(options: SyncQueueProcessOptions = {}): Promise<void> {
     if (!this.isOnline || this.queue.length === 0) {
       return;
     }
 
     if (this.activeProcessPromise) {
       this.rerunRequested = true;
+      if (options.ignoreBackoff) {
+        this.rerunIgnoreBackoff = true;
+      }
       return this.activeProcessPromise;
     }
 
+    this.clearRetryTimer();
     this.isProcessing = true;
     this.notifySubscribers();
 
-    this.activeProcessPromise = (async () => {
+    let currentIgnoreBackoff = Boolean(options.ignoreBackoff);
+
+    let runPromise: Promise<void> | null = null;
+    runPromise = (async () => {
       try {
+        // Yield one microtask so `this.activeProcessPromise` is always assigned before `finally` runs,
+        // even when `pendingBatch` is empty (all items deferred by backoff).
+        await Promise.resolve();
         do {
           this.rerunRequested = false;
           if (!this.isOnline || this.queue.length === 0) break;
@@ -408,25 +718,46 @@ class SyncQueueService {
           this.queue.sort((a, b) => {
             const pA = PRIORITY_RANK[a.priority] || 2;
             const pB = PRIORITY_RANK[b.priority] || 2;
-            return pA - pB;
+            if (pA !== pB) return pA - pB;
+            return a.id - b.id;
           });
 
-          const pendingBatch = [...this.queue].filter((item) => item.status === 'pending');
+          const nowMs = Date.now();
+          const pendingBatch = [...this.queue].filter((item) => {
+            if (item.status !== 'pending') return false;
+            if (currentIgnoreBackoff || !item.nextRetryAt) return true;
+            const dueMs = Date.parse(item.nextRetryAt);
+            return !Number.isFinite(dueMs) || dueMs <= nowMs;
+          });
+
           for (const item of pendingBatch) {
             if (!this.isOnline) break;
             if (item.status === 'pending') {
               await this.processItem(item);
             }
           }
+
+          if (this.rerunRequested) {
+            currentIgnoreBackoff = this.rerunIgnoreBackoff;
+            this.rerunIgnoreBackoff = false;
+          }
         } while (this.rerunRequested && this.isOnline);
       } finally {
         this.isProcessing = false;
-        this.activeProcessPromise = null;
+        this.rerunIgnoreBackoff = false;
+        if (this.activeProcessPromise === runPromise) {
+          this.activeProcessPromise = null;
+        }
+        this.scheduleNextBackoffRun();
         this.notifySubscribers();
       }
     })();
 
-    return this.activeProcessPromise;
+    if (this.isProcessing) {
+      this.activeProcessPromise = runPromise;
+    }
+
+    return runPromise;
   }
 
   /**
@@ -436,6 +767,8 @@ class SyncQueueService {
    *  3. Fails explicitly (fail-closed) when an orphaned closure cannot be replayed after reload
    */
   async processItem(item: SyncQueueItem): Promise<void> {
+    item.lastAttemptAt = new Date().toISOString();
+
     try {
       Logger.debug('[SyncQueueService] ⏳ Traitement de l’opération:', item.id);
 
@@ -458,6 +791,11 @@ class SyncQueueService {
       }
 
       item.status = 'completed';
+      item.error = null;
+      item.nextRetryAt = null;
+      this.lastSuccessAt = new Date().toISOString();
+      this.recordAcknowledgedOpId(item.opId);
+
       if (this.db) {
         await this.updateQueueItem(item);
       }
@@ -473,16 +811,24 @@ class SyncQueueService {
 
       item.retries = (item.retries || 0) + 1;
       item.error = error instanceof Error && error.message ? error.message : 'Erreur inconnue';
+      this.lastError = item.error;
+      this.lastErrorAt = new Date().toISOString();
 
       if (item.retries >= this.maxRetries) {
         item.status = 'failed';
+        item.nextRetryAt = null;
         Logger.error(
           `[SyncQueueService] ❌ Échec définitif après ${this.maxRetries} tentatives pour l’item ${item.id}`
         );
       } else {
         item.status = 'pending';
+        const delayMs = computeBackoffDelayMs(item.retries, {
+          baseDelayMs: this.baseRetryDelayMs,
+          maxDelayMs: this.maxRetryDelayMs,
+        });
+        item.nextRetryAt = new Date(Date.now() + delayMs).toISOString();
         Logger.debug(
-          `[SyncQueueService] 🔄 Nouvelle tentative programmée (${item.retries}/${this.maxRetries})`
+          `[SyncQueueService] 🔄 Nouvelle tentative programmée (${item.retries}/${this.maxRetries}) dans ${delayMs}ms`
         );
       }
 
@@ -499,6 +845,7 @@ class SyncQueueService {
         item.status = 'pending';
         item.retries = 0;
         item.error = null;
+        item.nextRetryAt = null;
         resetCount += 1;
         if (this.db) {
           await this.updateQueueItem(item);
@@ -507,7 +854,7 @@ class SyncQueueService {
     }
     this.notifySubscribers();
     if (resetCount > 0 && this.isOnline) {
-      await this.processQueue();
+      await this.processQueue({ ignoreBackoff: true });
     }
     return resetCount;
   }
@@ -574,6 +921,7 @@ class SyncQueueService {
   }
 
   async clearQueue(): Promise<void> {
+    this.clearRetryTimer();
     const db = this.db;
     if (db) {
       await new Promise<void>((resolve) => {
@@ -589,6 +937,10 @@ class SyncQueueService {
       });
     }
     this.inMemoryOperations.clear();
+    this.completedOpIds = [];
+    this.completedOpIdSet.clear();
+    this.lastError = null;
+    this.lastErrorAt = null;
     this.queue = [];
     this.notifySubscribers();
   }

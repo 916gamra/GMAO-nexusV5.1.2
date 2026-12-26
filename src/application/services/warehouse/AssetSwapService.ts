@@ -6,6 +6,7 @@ import {
 import { isWarehouseComponent } from '../../../core/domain/EntrepotItem';
 import { resolveInstallationCounter } from '../../../core/domain/NexusEngine';
 import { AuthorizationService } from '../../../core/security/AuthorizationService';
+import { randomBytesHex } from '../../../core/security/nativeCrypto';
 import { normalizeRole, ROLES } from '../../../core/security/Roles';
 import type {
   AtomicSwapOutgoingStatus,
@@ -47,8 +48,12 @@ const OUTGOING_STATUS_METADATA: Record<
   },
 };
 
+const MAX_TAG_SEGMENT_INPUT_LEN = 500;
+const MAX_INFER_TEXT_LEN = 1000;
+
 function sanitizeTagSegment(raw: string, fallback: string): string {
-  const cleaned = String(raw || '')
+  const safeStr = String(raw || '').slice(0, MAX_TAG_SEGMENT_INPUT_LEN);
+  const cleaned = safeStr
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-zA-Z0-9]/g, '')
@@ -103,8 +108,9 @@ export function inferSubsystemCodeFromElement(
     item?.id_template,
     item?.id_templates,
   ]
-    .map((v) => String(v || '').toLowerCase())
-    .join(' ');
+    .map((v) => String(v || '').slice(0, MAX_TAG_SEGMENT_INPUT_LEN).toLowerCase())
+    .join(' ')
+    .slice(0, MAX_INFER_TEXT_LEN);
 
   if (
     /(plc|automate|capteur|cellule|sonde|encodeur|codeur|variateur|drive|ihm|hmi|relais|contacteur|carte|cnc|ctrl|elec|armoire|disjoncteur|thermostat)/.test(
@@ -145,8 +151,9 @@ export function inferElementTagPrefix(item?: {
     item?.id_template,
     item?.id_templates,
   ]
-    .map((v) => String(v || '').toLowerCase())
-    .join(' ');
+    .map((v) => String(v || '').slice(0, MAX_TAG_SEGMENT_INPUT_LEN).toLowerCase())
+    .join(' ')
+    .slice(0, MAX_INFER_TEXT_LEN);
 
   if (/(moteur|motor|\bmot\b|mot-|servo)/.test(text)) return 'M';
   if (/(automate|\bplc\b|cpu|ihm|hmi)/.test(text)) return 'PLC';
@@ -186,14 +193,23 @@ export function generateFunctionalTag(
     if (clean) usedUpper.add(clean);
   }
 
-  for (let seq = 1; seq <= 999; seq++) {
+  for (let seq = 1; seq <= 9999; seq++) {
     const suffix = String(seq).padStart(2, '0');
     const candidate = `${cleanMachine}-${shortSubsys}-${cleanPrefix}${suffix}`;
     if (!usedUpper.has(candidate)) {
       return candidate;
     }
   }
-  return `${cleanMachine}-${shortSubsys}-${cleanPrefix}${Date.now().toString().slice(-4)}`;
+
+  // Cryptographically random fallback after 9,999 sequential slots (collision-checked against usedUpper)
+  for (let attempt = 0; attempt < 32; attempt++) {
+    const randSuffix = randomBytesHex(4).toUpperCase();
+    const candidate = `${cleanMachine}-${shortSubsys}-${cleanPrefix}-${randSuffix}`;
+    if (!usedUpper.has(candidate)) {
+      return candidate;
+    }
+  }
+  return `${cleanMachine}-${shortSubsys}-${cleanPrefix}-${randomBytesHex(8).toUpperCase()}`;
 }
 
 /**
@@ -235,6 +251,7 @@ export function canExecuteAtomicComponentSwap(
 function getNormalizedWarehouseStatus(item: Partial<IWarehouseItem> | null | undefined): string {
   if (!item) return '';
   return String(item.status || item.statut || item.etat || '')
+    .slice(0, MAX_TAG_SEGMENT_INPUT_LEN)
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .trim()
@@ -601,28 +618,33 @@ export function executeAtomicComponentSwap(
     updated_at: nowTimestamp,
   };
 
-  const nextWarehouseItems = warehouseItems.map((item, idx) => {
-    if (idx === outgoingIndex) return updatedOutgoing;
-    if (idx === incomingIndex) return updatedIncoming;
-    return item;
-  });
+  const nextWarehouseItems = warehouseItems.slice();
+  nextWarehouseItems[outgoingIndex] = updatedOutgoing;
+  nextWarehouseItems[incomingIndex] = updatedIncoming;
 
   // 7. Update any explicit ledger record pointing to outgoingItem / functionalTag on this machine
-  //    (without creating shadow duplicate rows for pure ENTREPOT items).
-  const nextLedger = machineElementsLedger.map((el) => {
-    if (!el) return el;
+  //    using copy-on-write (zero array allocation when no explicit ledger row matches).
+  const machineCodeUpper = machineCode.toUpperCase();
+  const outgoingKeyUpper = resolvedOutgoingKey.toUpperCase();
+  let nextLedger: MachineElement[] = machineElementsLedger;
+
+  for (let i = 0; i < machineElementsLedger.length; i++) {
+    const el = machineElementsLedger[i];
+    if (!el) continue;
     const elMachNorm = String(el.id_machine_registered || '').trim().toUpperCase();
-    if (elMachNorm !== machineCode.toUpperCase()) return el;
+    if (elMachNorm !== machineCodeUpper) continue;
 
     const elRefUpper = String(el.ref_element || el.ref || '').trim().toUpperCase();
     const elTagUpper = String(el.functional_tag || '').trim().toUpperCase();
     const isTargetRow =
-      elRefUpper === resolvedOutgoingKey.toUpperCase() ||
-      (elTagUpper && elTagUpper === resolvedTag);
+      elRefUpper === outgoingKeyUpper || (Boolean(elTagUpper) && elTagUpper === resolvedTag);
 
-    if (!isTargetRow) return el;
+    if (!isTargetRow) continue;
 
-    return {
+    if (nextLedger === machineElementsLedger) {
+      nextLedger = machineElementsLedger.slice();
+    }
+    nextLedger[i] = {
       ...el,
       ref_element: resolvedIncomingKey,
       ref: resolvedIncomingKey,
@@ -642,7 +664,7 @@ export function executeAtomicComponentSwap(
         ? `${el.remarques} | Swap ${effectiveDateIso}: ${resolvedOutgoingKey} → ${resolvedIncomingKey}`
         : `Swap ${effectiveDateIso}: ${resolvedOutgoingKey} → ${resolvedIncomingKey}`,
     };
-  });
+  }
 
   // 8. Optional automatic SortieExterne payload when outgoingNextStatus === 'EN_BOBINAGE'
   const sortieExternePayload: (Partial<SortieExterneItem> & Record<string, unknown>) | undefined =

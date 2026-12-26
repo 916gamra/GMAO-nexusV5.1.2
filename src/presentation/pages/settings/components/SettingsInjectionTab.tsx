@@ -48,9 +48,14 @@ import {
 } from '../../../../services/import/unifiedImportPipeline';
 import {
   downloadTypeAExcelWorkbook,
-  parseTypeAExcelWorkbook,
   type TypeAExcelBundleKind,
 } from '../../../../services/import/typeAExcelBridge';
+import {
+  buildTypeAExcelInWorker,
+  parseJsonTextInWorker,
+  parseTypeAExcelInWorker,
+  triggerBinaryBlobDownload,
+} from '../../../../services/workers/dataWorkerClient';
 import type {
   ImportMode,
   ImportReport,
@@ -241,10 +246,15 @@ export default function SettingsInjectionTab({
     );
   };
 
-  const handleDownloadTemplateXlsx = (kind: TypeAExcelBundleKind) => {
+  const handleDownloadTemplateXlsx = async (kind: TypeAExcelBundleKind) => {
     const template = getTemplatePayload(kind);
     setCardText(kind, JSON.stringify(template, null, 2), 'EXCEL');
-    downloadTypeAExcelWorkbook(BUNDLE_META[kind].xlsxFilename, kind, template);
+    try {
+      const bytes = await buildTypeAExcelInWorker(kind, template as unknown as Record<string, unknown>);
+      triggerBinaryBlobDownload(BUNDLE_META[kind].xlsxFilename, bytes);
+    } catch {
+      downloadTypeAExcelWorkbook(BUNDLE_META[kind].xlsxFilename, kind, template);
+    }
     showToast?.(
       `Modèle officiel Excel ${BUNDLE_META[kind].xlsxFilename} téléchargé (Contrat Type A).`,
       'success'
@@ -259,11 +269,17 @@ export default function SettingsInjectionTab({
     showToast?.(`Paquet ${kind} (Type A Round-Trip .JSON) exporté avec succès.`, 'success');
   };
 
-  const handleExportBundleXlsx = (kind: TypeAExcelBundleKind) => {
+  const handleExportBundleXlsx = async (kind: TypeAExcelBundleKind) => {
     const bundle = getExportPayload(kind);
     const dateTag = new Date().toISOString().slice(0, 10);
+    const filename = `${BUNDLE_META[kind].exportPrefix}_${dateTag}_TypeA.xlsx`;
     setCardText(kind, JSON.stringify(bundle, null, 2), 'EXCEL');
-    downloadTypeAExcelWorkbook(`${BUNDLE_META[kind].exportPrefix}_${dateTag}_TypeA.xlsx`, kind, bundle);
+    try {
+      const bytes = await buildTypeAExcelInWorker(kind, bundle as unknown as Record<string, unknown>);
+      triggerBinaryBlobDownload(filename, bytes);
+    } catch {
+      downloadTypeAExcelWorkbook(filename, kind, bundle);
+    }
     showToast?.(`Classeur ${kind} (Type A Round-Trip .XLSX) exporté avec succès.`, 'success');
   };
 
@@ -278,27 +294,33 @@ export default function SettingsInjectionTab({
     const isExcel = lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls');
     const reader = new FileReader();
 
-    reader.onload = () => {
+    reader.onload = async () => {
       if (isExcel) {
-        const buffer = reader.result instanceof ArrayBuffer ? reader.result : new ArrayBuffer(0);
-        const parsedXlsx = parseTypeAExcelWorkbook(buffer);
-        if (!parsedXlsx.ok) {
-          setParseError(parsedXlsx.message);
-          showToast?.(parsedXlsx.message, 'error');
-          return;
+        try {
+          const buffer = reader.result instanceof ArrayBuffer ? reader.result : new ArrayBuffer(0);
+          const parsedXlsx = await parseTypeAExcelInWorker(buffer);
+          if (!parsedXlsx.ok) {
+            setParseError(parsedXlsx.message);
+            showToast?.(parsedXlsx.message, 'error');
+            return;
+          }
+          if (parsedXlsx.bundleType !== target) {
+            const mismatchMsg = `Le classeur Excel sélectionné correspond au paquet '${parsedXlsx.bundleType}' et non à '${target}'. Veuillez l'importer dans la carte correspondante.`;
+            setParseError(mismatchMsg);
+            showToast?.(mismatchMsg, 'error');
+            return;
+          }
+          setCardText(target, JSON.stringify(parsedXlsx.payload, null, 2), 'EXCEL');
+          setParseError(null);
+          showToast?.(
+            `Classeur Type A (${target}) chargé avec succès. Lancez « Vérifier (dryRun) » puis « Importer ».`,
+            'info'
+          );
+        } catch (err: unknown) {
+          const msg = err instanceof Error ? err.message : 'Erreur lecture classeur Excel.';
+          setParseError(msg);
+          showToast?.(msg, 'error');
         }
-        if (parsedXlsx.bundleType !== target) {
-          const mismatchMsg = `Le classeur Excel sélectionné correspond au paquet '${parsedXlsx.bundleType}' et non à '${target}'. Veuillez l'importer dans la carte correspondante.`;
-          setParseError(mismatchMsg);
-          showToast?.(mismatchMsg, 'error');
-          return;
-        }
-        setCardText(target, JSON.stringify(parsedXlsx.payload, null, 2), 'EXCEL');
-        setParseError(null);
-        showToast?.(
-          `Classeur Type A (${target}) chargé avec succès. Lancez « Vérifier (dryRun) » puis « Importer ».`,
-          'info'
-        );
         return;
       }
 
@@ -327,7 +349,7 @@ export default function SettingsInjectionTab({
 
     let parsed: any;
     try {
-      parsed = JSON.parse(rawText);
+      parsed = await parseJsonTextInWorker(rawText);
     } catch (err: any) {
       setParseError(`JSON ${kind} invalide : ${err?.message || 'Erreur de syntaxe JSON'}`);
       return;

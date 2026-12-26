@@ -3,6 +3,13 @@ import path from 'path';
 import { randomUUID } from 'crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytesHex } from '../../core/security/nativeCrypto.ts';
+import {
+  AUDIT_CHAIN_GENESIS_HASH,
+  createChainedServerAuditEntry,
+  verifyServerAuditChain,
+  type AuditChainVerificationResult,
+  type ChainedServerAuditRecord,
+} from '../../core/security/auditChain.ts';
 import { serverLogger } from '../serverLogger.ts';
 import { createDefaultState, hydrateInitialDbState } from './stateStore.ts';
 import {
@@ -113,6 +120,7 @@ export interface SqliteStateStore {
   journalMode: SqliteJournalMode;
   persistState: (auditContext?: AuditWriteContext, rollbackState?: () => void) => Promise<void>;
   readRecentAuditEntries: (limit: number) => Promise<Record<string, unknown>[]>;
+  verifyAuditIntegrity: () => AuditChainVerificationResult;
   createHotBackup: (backupDir: string, maxBackups?: number) => Promise<SqliteBackupResult>;
   getStorageInfo: (backupDir: string) => SqliteStorageInfo;
   close: () => void;
@@ -187,11 +195,26 @@ export function createSqliteStateStore(params: {
       actor TEXT NOT NULL,
       action TEXT NOT NULL,
       entity TEXT NOT NULL,
-      summary TEXT NOT NULL
+      summary TEXT NOT NULL,
+      previous_hash TEXT NOT NULL DEFAULT '',
+      current_hash TEXT NOT NULL DEFAULT ''
     );
     CREATE INDEX IF NOT EXISTS idx_gmao_audit_version_seq
       ON gmao_audit_log (version DESC, seq DESC);
   `);
+
+  // Idempotent additive migration for pre-existing SQLite DBs created before hash chaining
+  const auditCols = new Set(
+    (db.prepare('PRAGMA table_info(gmao_audit_log)').all() as Array<{ name?: string }>).map((c) =>
+      String(c.name || '')
+    )
+  );
+  if (!auditCols.has('previous_hash')) {
+    db.exec("ALTER TABLE gmao_audit_log ADD COLUMN previous_hash TEXT NOT NULL DEFAULT '';");
+  }
+  if (!auditCols.has('current_hash')) {
+    db.exec("ALTER TABLE gmao_audit_log ADD COLUMN current_hash TEXT NOT NULL DEFAULT '';");
+  }
 
   const upsertMetaStmt = db.prepare(`
     INSERT INTO gmao_meta (key, value) VALUES (?, ?)
@@ -209,16 +232,36 @@ export function createSqliteStateStore(params: {
   const selectEntitiesStmt = db.prepare('SELECT entity_key, payload_json FROM gmao_entities');
   const countEntitiesStmt = db.prepare('SELECT COUNT(*) AS cnt FROM gmao_entities');
   const insertAuditStmt = db.prepare(`
-    INSERT INTO gmao_audit_log (id, timestamp, version, actor, action, entity, summary)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO gmao_audit_log (
+      id, timestamp, version, actor, action, entity, summary, previous_hash, current_hash
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const selectRecentAuditStmt = db.prepare(`
-    SELECT id, timestamp, version, actor, action, entity, summary
+    SELECT id, timestamp, version, actor, action, entity, summary, previous_hash, current_hash
     FROM gmao_audit_log
     ORDER BY seq DESC
     LIMIT ?
   `);
+  const selectAllAuditForVerifyStmt = db.prepare(`
+    SELECT id, timestamp, version, actor, action, entity, summary, previous_hash, current_hash
+    FROM gmao_audit_log
+    ORDER BY seq ASC
+  `);
+  const selectLatestAuditHashStmt = db.prepare(`
+    SELECT current_hash
+    FROM gmao_audit_log
+    WHERE current_hash <> ''
+    ORDER BY seq DESC
+    LIMIT 1
+  `);
   const countAuditStmt = db.prepare('SELECT COUNT(*) AS cnt FROM gmao_audit_log');
+
+  let lastAuditHash: string = (() => {
+    const latestRow = selectLatestAuditHashStmt.get() as { current_hash?: string } | undefined;
+    const h = typeof latestRow?.current_hash === 'string' ? latestRow.current_hash.trim() : '';
+    return h || AUDIT_CHAIN_GENESIS_HASH;
+  })();
 
   const lastPersistedJsonByEntity = new Map<string, string>();
   let migratedFromJsonAt: string | null = null;
@@ -293,18 +336,24 @@ export function createSqliteStateStore(params: {
         upsertMetaStmt.run('updated_at', dbState.updatedAt);
         upsertMetaStmt.run('migrated_from_json_at', migratedAt);
 
+        let migChainHash = lastAuditHash;
         for (const entry of legacyAuditEntries) {
+          const chained = createChainedServerAuditEntry(entry, migChainHash);
           insertAuditStmt.run(
-            entry.id,
-            entry.timestamp,
-            entry.version,
-            entry.actor,
-            entry.action,
-            entry.entity,
-            entry.summary
+            chained.id,
+            chained.timestamp,
+            chained.version,
+            chained.actor,
+            chained.action,
+            chained.entity,
+            chained.summary,
+            chained.previous_hash,
+            chained.current_hash
           );
+          migChainHash = chained.current_hash;
         }
         db.exec('COMMIT');
+        lastAuditHash = migChainHash;
         migratedFromJsonAt = migratedAt;
         serverLogger.info(
           `[SQLite] Migrated legacy JSON state (${params.legacyStateFile}, v${dbState.version}, ${legacyAuditEntries.length} audit entries) into ${resolvedDbFile}`
@@ -365,15 +414,18 @@ export function createSqliteStateStore(params: {
       }
 
       const auditRow = auditContext
-        ? {
-            id: `aud_${Date.now()}_${randomUUID().slice(0, 8)}`,
-            timestamp: currentUpdatedAt,
-            version: currentVersion,
-            actor: auditContext.actor || 'system',
-            action: auditContext.action,
-            entity: auditContext.entity,
-            summary: auditContext.summary || '',
-          }
+        ? createChainedServerAuditEntry(
+            {
+              id: `aud_${Date.now()}_${randomUUID().slice(0, 8)}`,
+              timestamp: currentUpdatedAt,
+              version: currentVersion,
+              actor: auditContext.actor || 'system',
+              action: auditContext.action,
+              entity: auditContext.entity,
+              summary: auditContext.summary || '',
+            },
+            lastAuditHash
+          )
         : null;
 
       let inTx = false;
@@ -397,12 +449,18 @@ export function createSqliteStateStore(params: {
             auditRow.actor,
             auditRow.action,
             auditRow.entity,
-            auditRow.summary
+            auditRow.summary,
+            auditRow.previous_hash,
+            auditRow.current_hash
           );
         }
 
         db.exec('COMMIT');
         inTx = false;
+
+        if (auditRow) {
+          lastAuditHash = auditRow.current_hash;
+        }
 
         for (const item of changedEntities) {
           lastPersistedJsonByEntity.set(item.key, item.json);
@@ -456,7 +514,26 @@ export function createSqliteStateStore(params: {
       action: String(row.action || ''),
       entity: String(row.entity || ''),
       summary: String(row.summary || ''),
+      ...(typeof row.previous_hash === 'string' && row.previous_hash
+        ? { previous_hash: row.previous_hash }
+        : {}),
+      ...(typeof row.current_hash === 'string' && row.current_hash
+        ? { current_hash: row.current_hash }
+        : {}),
     }));
+  };
+
+  const verifyAuditIntegrity = (): AuditChainVerificationResult => {
+    if (isClosed) {
+      return {
+        isValid: true,
+        checkedCount: 0,
+        legacyUnchainedCount: 0,
+        latestHash: lastAuditHash,
+      };
+    }
+    const rows = selectAllAuditForVerifyStmt.all() as Array<Partial<ChainedServerAuditRecord>>;
+    return verifyServerAuditChain(rows);
   };
 
   const createHotBackup = (
@@ -602,6 +679,7 @@ export function createSqliteStateStore(params: {
     journalMode: effectiveJournalMode,
     persistState,
     readRecentAuditEntries,
+    verifyAuditIntegrity,
     createHotBackup,
     getStorageInfo,
     close,

@@ -36,7 +36,6 @@ import {
   GMAO_DATA_ROOT_DIR,
   inspectFolderFromFileList,
   MemoryFolderFsAdapter,
-  parseZipArchiveEntriesAsync,
   pickAndInspectDirectory,
   type FolderConnectionState,
   type FolderHydrationReport,
@@ -48,6 +47,7 @@ import {
   type GmaoStorageMode,
   type IFolderFsAdapter,
 } from '../../../../application/folderStore';
+import { parseZipArchiveInWorker } from '../../../../services/workers/dataWorkerClient';
 import { SETTINGS_BUTTON_STYLES, SettingsSectionCard } from './settingsUi';
 
 interface DataFolderPhaseL1CardProps {
@@ -353,7 +353,7 @@ export default function DataFolderPhaseL1Card({
     setBusy(true);
     try {
       const buffer = await file.arrayBuffer();
-      const { entries } = await parseZipArchiveEntriesAsync(new Uint8Array(buffer));
+      const { entries } = await parseZipArchiveInWorker(buffer);
       const zipLabel = file.name.replace(/\.zip$/i, '') || GMAO_DATA_ROOT_DIR;
       const memAdapter = new MemoryFolderFsAdapter(zipLabel, entries);
       await refreshAdapterInspection(memAdapter, 'zip', 'readonly-disk-snapshot');

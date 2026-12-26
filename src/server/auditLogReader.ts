@@ -1,4 +1,10 @@
 import fs from 'fs';
+import {
+  AUDIT_CHAIN_GENESIS_HASH,
+  verifyServerAuditChain,
+  type AuditChainVerificationResult,
+  type ChainedServerAuditRecord,
+} from '../core/security/auditChain.ts';
 
 const DEFAULT_MAX_TAIL_BYTES = 512 * 1024; // 512 KB bounded read window
 
@@ -81,5 +87,47 @@ export async function readRecentAuditEntries(
     return parsed;
   } finally {
     await handle.close();
+  }
+}
+
+/**
+ * Verifies the cryptographic SHA-256 hash chain across a JSONL audit log file.
+ */
+export async function verifyAuditJsonlChain(
+  auditFilePath: string
+): Promise<AuditChainVerificationResult> {
+  try {
+    const raw = await fs.promises.readFile(auditFilePath, 'utf-8');
+    const lines = raw
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const entries: Array<Partial<ChainedServerAuditRecord>> = [];
+    for (const line of lines) {
+      try {
+        const parsed: unknown = JSON.parse(line);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          entries.push(parsed as Partial<ChainedServerAuditRecord>);
+        }
+      } catch {
+        // Malformed line cannot produce a valid chained hash; treat as tampered placeholder
+        entries.push({
+          id: 'MALFORMED_JSONL_LINE',
+          previous_hash: 'INVALID',
+          current_hash: 'INVALID',
+        });
+      }
+    }
+    return verifyServerAuditChain(entries);
+  } catch (err: unknown) {
+    if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') {
+      return {
+        isValid: true,
+        checkedCount: 0,
+        legacyUnchainedCount: 0,
+        latestHash: AUDIT_CHAIN_GENESIS_HASH,
+      };
+    }
+    throw err;
   }
 }

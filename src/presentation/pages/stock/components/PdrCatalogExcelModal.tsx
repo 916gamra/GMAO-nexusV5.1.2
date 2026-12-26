@@ -23,8 +23,12 @@ import {
 } from '../../../../services/import/unifiedImportPipeline';
 import {
   downloadTypeAExcelWorkbook,
-  parseTypeAExcelWorkbook,
 } from '../../../../services/import/typeAExcelBridge';
+import {
+  buildTypeAExcelInWorker,
+  parseTypeAExcelInWorker,
+  triggerBinaryBlobDownload,
+} from '../../../../services/workers/dataWorkerClient';
 import type { RefPdrBundleInput } from '../../../../services/import/types/unifiedImportTypes';
 import { useAuth } from '../../../../context/AuthContext';
 
@@ -67,11 +71,19 @@ export default function PdrCatalogExcelModal({
 
   if (!isOpen) return null;
 
-  const handleExportLiveCatalog = () => {
+  const handleExportLiveCatalog = async () => {
     try {
       const bundle = exportRefPdrBundle();
       const fileName = `CIOB_REF_PDR_${new Date().toISOString().slice(0, 10)}_TypeA.xlsx`;
-      downloadTypeAExcelWorkbook(fileName, 'REF_PDR', bundle);
+      try {
+        const bytes = await buildTypeAExcelInWorker(
+          'REF_PDR',
+          bundle as unknown as Record<string, unknown>
+        );
+        triggerBinaryBlobDownload(fileName, bytes);
+      } catch {
+        downloadTypeAExcelWorkbook(fileName, 'REF_PDR', bundle);
+      }
       setStatusMessage({
         type: 'success',
         text: `Catalogue PDR Type A exporté avec succès (${fileName}) : ${pdrGroups.length} groupe(s), ${types.length} type(s), ${rawStock.length} article(s).`,
@@ -103,7 +115,7 @@ export default function PdrCatalogExcelModal({
 
     try {
       const buffer = await file.arrayBuffer();
-      const parsedTypeA = parseTypeAExcelWorkbook(buffer);
+      const parsedTypeA = await parseTypeAExcelInWorker(buffer);
       let refPdrPayload: RefPdrBundleInput;
 
       if (parsedTypeA.ok) {

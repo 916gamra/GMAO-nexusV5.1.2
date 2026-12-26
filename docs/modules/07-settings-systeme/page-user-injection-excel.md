@@ -54,3 +54,5 @@ Respectez l'ordre recommandé des couches référentielles pour éviter les clé
 2. **Remplissez vos données** sans modifier les noms de colonnes techniques ni supprimer l'onglet `README_TYPE_A`.
 3. **Lancez l'analyse préalable (Dry-Run) :** le système valide chaque ligne, contrôle les doublons et vérifie l'existence des clés étrangères **sans rien écrire dans la base**.
 4. **Corrigez les erreurs bloquantes** signalées dans le rapport, puis confirmez la validation finale pour enregistrer les données et déclencher la synchronisation LAN.
+
+> **Performance & Fluidité (Traitement en Arrière-Plan) :** La lecture et la génération des classeurs Excel **Type A** (`.xlsx`), des paquets **JSON** volumineux ainsi que des archives dossier `.zip` s'exécutent désormais en tâche de fond dédiée (*Web Worker*) afin d'éviter tout gel de l'interface lors des imports/exports massifs.

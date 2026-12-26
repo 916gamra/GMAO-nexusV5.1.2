@@ -5,6 +5,10 @@ import { Logger } from '../core/logger/LoggerService';
 import { excelEngineService } from '../services/excelEngineService';
 import { runUnifiedImportPipeline } from '../services/import/unifiedImportPipeline';
 import { parseTypeAExcelWorkbook } from '../services/import/typeAExcelBridge';
+import {
+  parseJsonTextInWorker,
+  parseTypeAExcelInWorker,
+} from '../services/workers/dataWorkerClient';
 import type { ImportReport, PipelineBundleType } from '../services/import/types/unifiedImportTypes';
 import type {
   IBlueprint,
@@ -226,6 +230,75 @@ export function executeGuardedGlobalFileImport(
       firstReject ? `[${firstReject.code}] ${firstReject.message}` : 'Validation échouée'
     }`,
     report,
+  };
+}
+
+/**
+ * Worker-backed asynchronous counterpart to `executeGuardedGlobalFileImport`.
+ * Parses `.json` text and `.xlsx` binary workbooks off the React main thread via
+ * `dataWorkerClient` before validating and committing through `runUnifiedImportPipeline`.
+ */
+export async function executeGuardedGlobalFileImportAsync(
+  fileName: string,
+  input:
+    | { kind: 'JSON_TEXT'; rawText: string }
+    | { kind: 'XLSX'; buffer: ArrayBuffer | Uint8Array; sheetNames?: string[] },
+  options: { actorRole?: string; actorId?: string; actorName?: string } = {}
+): Promise<GuardedGlobalImportResult> {
+  if (input.kind === 'JSON_TEXT') {
+    const parsedJson = await parseJsonTextInWorker(input.rawText);
+    return executeGuardedGlobalFileImport(
+      fileName,
+      { kind: 'JSON', payload: parsedJson },
+      options
+    );
+  }
+
+  const parsedXlsx = await parseTypeAExcelInWorker(input.buffer);
+  if (parsedXlsx.ok) {
+    const report = runUnifiedImportPipeline(parsedXlsx.payload, {
+      mode: 'MERGE',
+      origin: 'EXCEL',
+      dryRun: false,
+      actorRole: options.actorRole || 'ADMIN',
+      actorId: options.actorId || 'ADMIN',
+      actorName: options.actorName || `Import Excel Type A (${fileName})`,
+    });
+    if (report.success && report.committed) {
+      return {
+        accepted: true,
+        code: 'TYPE_A_PIPELINE_COMMITTED',
+        message: `Classeur Excel Type A (${report.bundleType}) validé et engagé via UnifiedImportPipeline.`,
+        report,
+      };
+    }
+    const firstReject = report.rejected[0];
+    return {
+      accepted: false,
+      code: 'TYPE_A_PIPELINE_REJECTED',
+      message: `Classeur Excel Type A (${report.bundleType}) rejeté (${report.rejected.length} erreur(s)) : ${
+        firstReject ? `[${firstReject.code}] ${firstReject.message}` : 'Validation échouée'
+      }`,
+      report,
+    };
+  }
+
+  if (parsedXlsx.code === 'SCHEMA_MISMATCH') {
+    return {
+      accepted: false,
+      code: 'TYPE_A_PIPELINE_REJECTED',
+      message: `Classeur "${fileName}" invalide : ${parsedXlsx.message}`,
+    };
+  }
+
+  const sheetsHint =
+    Array.isArray(input.sheetNames) && input.sheetNames.length > 0
+      ? ` (feuilles détectées : ${input.sheetNames.slice(0, 4).join(', ')})`
+      : '';
+  return {
+    accepted: false,
+    code: 'TYPE_B_EXCEL_BLOCKED',
+    message: `Import direct de "${fileName}" bloqué${sheetsHint} : les classeurs Excel opérationnels (Type B) ne peuvent plus écraser les tables en direct. Utilisez Paramètres ➔ Ingestion Structurée (Type A JSON ou XLSX officiel).`,
   };
 }
 
@@ -635,11 +708,11 @@ export function useAppExcelOperations({
           const resultPayload = evt.target?.result;
 
           if (fileExt === '.json') {
-            const parsedJson = JSON.parse(typeof resultPayload === 'string' ? resultPayload : '{}');
+            const rawText = typeof resultPayload === 'string' ? resultPayload : '{}';
             const backupDate = createAutomaticBackup('Import Type A : ' + file.name);
-            const res = executeGuardedGlobalFileImport(file.name, {
-              kind: 'JSON',
-              payload: parsedJson,
+            const res = await executeGuardedGlobalFileImportAsync(file.name, {
+              kind: 'JSON_TEXT',
+              rawText,
             });
             if (res.accepted) {
               showToast(`${res.message} (Backup : ${backupDate})`, 'success');
@@ -657,20 +730,11 @@ export function useAppExcelOperations({
             return;
           }
 
-          // Excel workbooks (.xlsx/.xls): accept ONLY authenticated Type A templates/exports (README_TYPE_A); block Type B
+          // Excel workbooks (.xlsx/.xls): parse off-main-thread via Web Worker; accept ONLY Type A, block Type B
           const buffer = resultPayload instanceof ArrayBuffer ? resultPayload : new ArrayBuffer(0);
-          let sheetNames: string[] = [];
-          try {
-            const workbook = XLSX.read(new Uint8Array(buffer), { type: 'array' });
-            sheetNames = workbook.SheetNames || [];
-          } catch {
-            sheetNames = [];
-          }
-
-          const xlsxRes = executeGuardedGlobalFileImport(file.name, {
+          const xlsxRes = await executeGuardedGlobalFileImportAsync(file.name, {
             kind: 'XLSX',
             buffer,
-            sheetNames,
           });
           if (xlsxRes.accepted) {
             const backupDate = createAutomaticBackup('Import Type A Excel : ' + file.name);
@@ -684,7 +748,6 @@ export function useAppExcelOperations({
             Logger.warn('[ExcelOperations] Excel import blocked/rejected', {
               file: file.name,
               code: xlsxRes.code,
-              sheetNames,
             });
           }
         } catch (err: unknown) {
