@@ -40,6 +40,11 @@ function resolveEndpoint(path: string, apiBaseUrl?: string): string {
   return networkConfigService.resolveApiUrl(path);
 }
 
+function resolveFetchImpl(customFetch?: typeof fetch): typeof fetch {
+  if (customFetch) return customFetch;
+  return (...args: Parameters<typeof fetch>) => globalThis.fetch(...args);
+}
+
 function buildAuthHeaders(extraHeaders?: Record<string, string>): Record<string, string> {
   const token = getClientServerSessionToken();
   return {
@@ -162,7 +167,7 @@ async function runBatchLifecycle(
   options: ChunkedImportOptions,
   uploadChunks: (batchId: string) => Promise<{ chunkCount: number; rowsSent: number; duplicateChunks: number }>
 ): Promise<ImportCommitResult> {
-  const fetchImpl = options.fetchImpl ?? fetch;
+  const fetchImpl = resolveFetchImpl(options.fetchImpl);
   const maxRetries = Math.max(0, Math.floor(options.maxRetries ?? DEFAULT_MAX_RETRIES));
   const retryBaseDelayMs = Math.max(10, Math.floor(options.retryBaseDelayMs ?? DEFAULT_RETRY_BASE_DELAY_MS));
   const mode: StreamImportMode = options.mode === 'REPLACE' ? 'REPLACE' : 'MERGE';
@@ -252,7 +257,7 @@ export async function streamNdjsonImport(
   source: Blob | ReadableStream<Uint8Array>,
   options: ChunkedImportOptions
 ): Promise<ImportCommitResult> {
-  const fetchImpl = options.fetchImpl ?? fetch;
+  const fetchImpl = resolveFetchImpl(options.fetchImpl);
   const chunkSize = Math.min(
     MAX_CHUNK_SIZE,
     Math.max(1, Math.floor(options.chunkSize ?? DEFAULT_CHUNK_SIZE))
@@ -355,7 +360,7 @@ export async function uploadChunkedRows(
   rows: Iterable<Record<string, unknown>> | AsyncIterable<Record<string, unknown>>,
   options: ChunkedImportOptions
 ): Promise<ImportCommitResult> {
-  const fetchImpl = options.fetchImpl ?? fetch;
+  const fetchImpl = resolveFetchImpl(options.fetchImpl);
   const chunkSize = Math.min(
     MAX_CHUNK_SIZE,
     Math.max(1, Math.floor(options.chunkSize ?? DEFAULT_CHUNK_SIZE))
