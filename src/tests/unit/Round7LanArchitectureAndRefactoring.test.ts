@@ -158,12 +158,18 @@ describe('Round 7 — LAN Host Architecture (P3.1..P3.4) & SettingsView Modular 
         'utf-8'
       );
 
+      const mdnsAdvertiserCode = fs.readFileSync(
+        path.resolve(process.cwd(), 'src/server/network/mdnsAdvertiser.ts'),
+        'utf-8'
+      );
+
       expect(serverCode).toContain('createSystemRoutesController');
       expect(systemRoutesCode).toContain("app.get('/api/network/info'");
       expect(systemRoutesCode).toContain("app.get('/api/gmao/revision'");
       expect(systemRoutesCode).toContain("app.get('/api/gmao/events'");
       expect(systemRoutesCode).toContain('broadcastSseEvent');
-      expect(systemRoutesCode).toContain('os.networkInterfaces()');
+      expect(systemRoutesCode).toContain('listLanIpv4Interfaces');
+      expect(mdnsAdvertiserCode).toContain('os.networkInterfaces()');
     });
   });
 });

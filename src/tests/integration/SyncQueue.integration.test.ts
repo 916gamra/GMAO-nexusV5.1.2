@@ -46,8 +46,8 @@ describe('SyncQueueService (Live Production Service)', () => {
     await syncQueueService.processQueue();
     expect(syncQueueService.getState().items[0]?.retries).toBe(1);
 
-    await syncQueueService.processQueue();
-    await syncQueueService.processQueue();
+    await syncQueueService.processQueue({ ignoreBackoff: true });
+    await syncQueueService.processQueue({ ignoreBackoff: true });
     expect(syncQueueService.getState().failedCount).toBe(1);
   });
 });
