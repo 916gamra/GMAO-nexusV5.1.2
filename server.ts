@@ -341,6 +341,7 @@ export function createGmaoApiApp(options: CreateGmaoApiAppOptions = {}) {
     dbState,
     persistState,
     withStateMutationLock,
+    fieldLedgerEnvelopeStore: sqliteStore,
   });
 
   // Wave 1 (Pillar 1C): Authenticated LAN Work Order Media API (/api/gmao/media)

@@ -1595,7 +1595,21 @@ export function useAppComplexHandlers({
     showToast?.(`Modèle "${id}" supprimé.`, 'info');
   };
 
+  const assertRosterManagePermission = (actionLabel: string): boolean => {
+    const currentUser = new AuthService().getCurrentUser();
+    if (
+      currentUser &&
+      !AuthorizationService.hasPermission(currentUser, 'personnel.roster.manage') &&
+      !AuthorizationService.hasPermission(currentUser, 'users.manage')
+    ) {
+      showToast?.(`Accès refusé : autorisation requise pour ${actionLabel}.`, 'error');
+      return false;
+    }
+    return true;
+  };
+
   const handleAddTechnician = (newTech) => {
+    if (!assertRosterManagePermission('ajouter un technicien')) return;
     setTechnicians((prev) => [...prev, newTech]);
     appendAuditEvent?.({
       actionType: 'TECHNICIAN_CREATED',
@@ -1607,6 +1621,7 @@ export function useAppComplexHandlers({
   };
 
   const handleUpdateTechnician = (id, updatedTech) => {
+    if (!assertRosterManagePermission('modifier un technicien')) return;
     const oldTech = (technicians || []).find((t) => t.id_technician === id || t.id === id);
     setTechnicians((prev) =>
       prev.map((t) => (t.id_technician === id || t.id === id ? updatedTech : t))
@@ -1678,7 +1693,14 @@ export function useAppComplexHandlers({
     });
   };
 
-  const handleDeleteTechnician = (id): 'ARCHIVED' | 'DELETED' => {
+  const handleDeleteTechnician = (id): 'ARCHIVED' | 'DELETED' | 'DENIED' => {
+    if (!assertRosterManagePermission('archiver ou supprimer un technicien')) {
+      return 'DENIED';
+    }
+    const currentUser = new AuthService().getCurrentUser();
+    const canPhysicalDelete =
+      !currentUser || AuthorizationService.hasPermission(currentUser, 'user.delete');
+
     const targetTech = (technicians || []).find((t) => t.id_technician === id || t.id === id);
     const techName = String(targetTech?.nom || targetTech?.name || id || '').trim();
     const techIdNorm = String(id || '').trim().toUpperCase();
@@ -1727,6 +1749,7 @@ export function useAppComplexHandlers({
     );
 
     if (
+      !canPhysicalDelete ||
       hasMovements ||
       hasMachines ||
       hasCorrective ||
@@ -1758,7 +1781,9 @@ export function useAppComplexHandlers({
         after: archivedPayload,
       });
       showToast?.(
-        `Technicien ${techName} archivé (désactivé) pour préserver l'historique et les KPI des interventions passées.`,
+        !canPhysicalDelete
+          ? `Technicien ${techName} archivé (désactivation sûre — suppression physique réservée à l'ADMIN).`
+          : `Technicien ${techName} archivé (désactivé) pour préserver l'historique et les KPI des interventions passées.`,
         'info'
       );
       return 'ARCHIVED';

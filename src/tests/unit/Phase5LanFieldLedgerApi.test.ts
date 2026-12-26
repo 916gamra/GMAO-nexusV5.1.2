@@ -4,6 +4,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import http from 'http';
+import { DatabaseSync } from 'node:sqlite';
 import { createGmaoApiApp } from '../../../server';
 import { pbkdf2Sha256Hex, randomBytesHex } from '../../core/security/nativeCrypto';
 import type { FieldLedgerReturnPayloadV1 } from '../../core/workspace/soloFieldLedgerBridge';
@@ -179,13 +180,18 @@ describe('Phase 5 — LAN Field-Ledger API (Snapshot, Dual Attribution, Idempote
     auditEvents: [],
   });
 
-  const startInstance = async (opts: { dataDir: string; initialState?: Record<string, any> }) => {
+  const startInstance = async (opts: {
+    dataDir: string;
+    initialState?: Record<string, any>;
+    storageEngine?: 'sqlite' | 'json';
+  }) => {
     const instance = createGmaoApiApp({
       dataDir: opts.dataDir,
       port: 0,
       isProduction: false,
       sessionSecret: TEST_SECRET,
       initialState: opts.initialState,
+      storageEngine: opts.storageEngine,
     });
     cleanupApp = instance.cleanup;
     await new Promise<void>((resolve) => {
@@ -406,7 +412,7 @@ describe('Phase 5 — LAN Field-Ledger API (Snapshot, Dual Attribution, Idempote
     // Stock math invariant: rawStock.stockInitial untouched (10), live balance = 10 - 3 - 2 = 5
     expect((instance.dbState.rawStock[0] as any).stockInitial).toBe(10);
 
-    // Envelopes history endpoint shows ingested envelope
+    // Envelopes history endpoint shows ingested envelope from indexed SQLite table
     const envHistory = await sendHttpRequest({
       port,
       method: 'GET',
@@ -415,6 +421,25 @@ describe('Phase 5 — LAN Field-Ledger API (Snapshot, Dual Attribution, Idempote
     });
     expect(envHistory.status).toBe(200);
     expect(envHistory.json.data[0].envelopeId).toBe('ENV-SHIFT-20260420-01');
+    expect(envHistory.json.data[0].source).toBe('FIELD_LEDGER');
+    // Zero auditEvents bloat in SQLite mode!
+    expect(instance.dbState.auditEvents).toHaveLength(0);
+    expect(instance.getStorageInfo().schemaVersion).toBe(3);
+
+    // Direct SQLite verification: row exists in gmao_field_ledger_envelopes with primary key index
+    const rawDb = new DatabaseSync(instance.dbFile, { readOnly: true });
+    try {
+      const row = rawDb
+        .prepare(
+          'SELECT envelope_id, governance_mode, actor_id FROM gmao_field_ledger_envelopes WHERE envelope_id = ?'
+        )
+        .get('ENV-SHIFT-20260420-01') as Record<string, unknown> | undefined;
+      expect(row?.envelope_id).toBe('ENV-SHIFT-20260420-01');
+      expect(row?.governance_mode).toBe('COORDINATOR_DIRECT');
+      expect(row?.actor_id).toBe('USR-COORD');
+    } finally {
+      rawDb.close();
+    }
 
     // Duplicate replay immediately -> 200 alreadyIngested: true, zero duplication
     const resDup = await sendHttpRequest({
@@ -597,5 +622,209 @@ describe('Phase 5 — LAN Field-Ledger API (Snapshot, Dual Attribution, Idempote
     expect(demand.validation_status).toBe('PENDING_VALIDATION');
     expect(demand.stock_deducted).toBe(false);
     expect(demand.executed_by_id).toBe('TECH-01');
+  });
+
+  it('backfills legacy auditEvents envelopes into gmao_field_ledger_envelopes without deleting legacy history and prevents replay', async () => {
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gmao-p5-legacy-'));
+    const seededState = makeInitialState();
+    seededState.auditEvents = [
+      {
+        id: 'AUD-FL-LEGACY-1',
+        ts: '2026-04-10T10:00:00.000Z',
+        actorId: 'USR-COORD',
+        actorName: 'Rachid Coordinateur',
+        actorRole: 'RESPONSABLE_MAINTENANCE',
+        actionType: 'FIELD_LEDGER_RETURN_INGESTED',
+        entityType: 'FIELD_LEDGER_ENVELOPE',
+        entityId: 'ENV-LEGACY-001',
+        before: null,
+        after: { totalApplied: 3, correctiveAdded: 1 },
+        meta: {
+          envelopeId: 'ENV-LEGACY-001',
+          source: 'FIELD_LEDGER',
+          governanceMode: 'COORDINATOR_DIRECT',
+          operatorName: 'Karim Terrain',
+        },
+      },
+    ] as any;
+
+    const instance = await startInstance({ dataDir: tempDir, initialState: seededState });
+    const coordToken = await loginAs('coord_rachid', COORD_PASS);
+
+    // Legacy entry remains readable in auditEvents AND indexed in gmao_field_ledger_envelopes
+    expect(instance.dbState.auditEvents).toHaveLength(1);
+    const envHistory = await sendHttpRequest({
+      port,
+      method: 'GET',
+      path: '/api/gmao/field-ledger/envelopes',
+      headers: { Authorization: `Bearer ${coordToken}` },
+    });
+    expect(envHistory.status).toBe(200);
+    expect(envHistory.json.data.map((e: any) => e.envelopeId)).toContain('ENV-LEGACY-001');
+
+    // Replaying the legacy envelopeId returns 200 duplicate without re-applying data
+    const replay = await sendHttpRequest({
+      port,
+      method: 'POST',
+      path: '/api/gmao/field-ledger/return',
+      headers: { Authorization: `Bearer ${coordToken}` },
+      body: {
+        schema: 'GMAO_FIELD_LEDGER_RETURN_V1',
+        envelopeId: 'ENV-LEGACY-001',
+        exportedAt: '2026-04-10T10:05:00.000Z',
+        source: 'FIELD_LEDGER',
+        zones: [{ id: 'Z-DUP', code: 'Z-DUP', name: 'Should Not Be Added' }],
+        machines: [],
+        records: [],
+        stockMovements: [],
+      },
+    });
+    expect(replay.status).toBe(200);
+    expect(replay.json?.alreadyIngested).toBe(true);
+    expect(instance.dbState.zones).toHaveLength(1);
+
+    // Rejects oversized envelopeId (> 200 chars) to prevent primary-key truncation collisions
+    const oversized = await sendHttpRequest({
+      port,
+      method: 'POST',
+      path: '/api/gmao/field-ledger/return',
+      headers: { Authorization: `Bearer ${coordToken}` },
+      body: {
+        schema: 'GMAO_FIELD_LEDGER_RETURN_V1',
+        envelopeId: 'E'.repeat(201),
+        exportedAt: '2026-04-20T12:00:00.000Z',
+        source: 'FIELD_LEDGER',
+        zones: [],
+        machines: [],
+        records: [],
+        stockMovements: [],
+      },
+    });
+    expect(oversized.status).toBe(400);
+    expect(oversized.json?.code).toBe('INVALID_FIELD_LEDGER_PAYLOAD');
+  });
+
+  it('does not record rolled-back envelopeId in SQLite and allows retry with valid stock', async () => {
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gmao-p5-retry-'));
+    const instance = await startInstance({ dataDir: tempDir, initialState: makeInitialState() });
+    const coordToken = await loginAs('coord_rachid', COORD_PASS);
+
+    const failRes = await sendHttpRequest({
+      port,
+      method: 'POST',
+      path: '/api/gmao/field-ledger/return',
+      headers: { Authorization: `Bearer ${coordToken}` },
+      body: {
+        schema: 'GMAO_FIELD_LEDGER_RETURN_V1',
+        envelopeId: 'ENV-RETRY-AFTER-409',
+        exportedAt: '2026-04-20T18:00:00.000Z',
+        source: 'FIELD_LEDGER',
+        zones: [],
+        machines: [],
+        records: [],
+        stockMovements: [
+          {
+            id: 'MOV-TOO-BIG',
+            sku: 'PDR-6205',
+            kind: 'SORTIE',
+            delta: -99,
+            timestamp: '2026-04-20T17:00:00.000Z',
+          },
+        ],
+      },
+    });
+    expect(failRes.status).toBe(409);
+
+    // Table must remain empty after rollback
+    const rawDb = new DatabaseSync(instance.dbFile, { readOnly: true });
+    try {
+      const cnt = Number(
+        (rawDb.prepare('SELECT COUNT(*) AS cnt FROM gmao_field_ledger_envelopes').get() as any)?.cnt || 0
+      );
+      expect(cnt).toBe(0);
+    } finally {
+      rawDb.close();
+    }
+
+    // Retry with valid delta (2 <= 7 available) succeeds cleanly
+    const okRes = await sendHttpRequest({
+      port,
+      method: 'POST',
+      path: '/api/gmao/field-ledger/return',
+      headers: { Authorization: `Bearer ${coordToken}` },
+      body: {
+        schema: 'GMAO_FIELD_LEDGER_RETURN_V1',
+        envelopeId: 'ENV-RETRY-AFTER-409',
+        exportedAt: '2026-04-20T18:01:00.000Z',
+        source: 'FIELD_LEDGER',
+        zones: [],
+        machines: [],
+        records: [],
+        stockMovements: [
+          {
+            id: 'MOV-VALID',
+            sku: 'PDR-6205',
+            kind: 'SORTIE',
+            delta: -2,
+            timestamp: '2026-04-20T17:01:00.000Z',
+          },
+        ],
+      },
+    });
+    expect(okRes.status).toBe(201);
+    expect(okRes.json?.alreadyIngested).toBe(false);
+    expect(instance.dbState.auditEvents).toHaveLength(0);
+  });
+
+  it('uses crypto.randomUUID() for fallback auditEvent IDs in JSON storage mode', async () => {
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gmao-p5-json-'));
+    const instance = await startInstance({
+      dataDir: tempDir,
+      storageEngine: 'json',
+      initialState: makeInitialState(),
+    });
+    const coordToken = await loginAs('coord_rachid', COORD_PASS);
+
+    const res = await sendHttpRequest({
+      port,
+      method: 'POST',
+      path: '/api/gmao/field-ledger/return',
+      headers: { Authorization: `Bearer ${coordToken}` },
+      body: {
+        schema: 'GMAO_FIELD_LEDGER_RETURN_V1',
+        envelopeId: 'ENV-JSON-FALLBACK-01',
+        exportedAt: '2026-04-20T18:00:00.000Z',
+        source: 'FIELD_LEDGER',
+        zones: [],
+        machines: [],
+        records: [],
+        stockMovements: [],
+      },
+    });
+
+    expect(res.status).toBe(201);
+    expect(instance.dbState.auditEvents).toHaveLength(1);
+    expect(String(instance.dbState.auditEvents[0].id)).toMatch(
+      /^AUD-FL-\d+-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+    );
+
+    const dup = await sendHttpRequest({
+      port,
+      method: 'POST',
+      path: '/api/gmao/field-ledger/return',
+      headers: { Authorization: `Bearer ${coordToken}` },
+      body: {
+        schema: 'GMAO_FIELD_LEDGER_RETURN_V1',
+        envelopeId: 'ENV-JSON-FALLBACK-01',
+        exportedAt: '2026-04-20T18:01:00.000Z',
+        source: 'FIELD_LEDGER',
+        zones: [],
+        machines: [],
+        records: [],
+        stockMovements: [],
+      },
+    });
+    expect(dup.status).toBe(200);
+    expect(dup.json?.alreadyIngested).toBe(true);
   });
 });

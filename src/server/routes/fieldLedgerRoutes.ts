@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import type express from 'express';
 import { normalizeType } from '../../application/IncrementalStockIndex.ts';
 import {
@@ -14,10 +15,27 @@ import {
 import { validateProjectedStockInvariant } from '../stockInvariantGuard.ts';
 import type {
   AuditWriteContext,
+  FieldLedgerEnvelopeRecord,
   GmaoApiRequest,
   GmaoDbState,
+  PersistStateTransactionHooks,
   ServerRecord,
 } from '../types.ts';
+
+const MAX_ENVELOPE_ID_LENGTH = 200;
+
+export interface FieldLedgerEnvelopeStore {
+  hasFieldLedgerEnvelope: (envelopeId: string) => boolean;
+  listRecentFieldLedgerEnvelopes: (limit: number) => FieldLedgerEnvelopeRecord[];
+}
+
+function isEnvelopeUniqueConstraintError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error ?? '');
+  return (
+    msg.includes('UNIQUE constraint failed') &&
+    msg.includes('gmao_field_ledger_envelopes')
+  );
+}
 
 export interface FieldLedgerLanSnapshotPayload extends SoloNexusBridgePayloadV1 {
   fieldRoster: Array<{
@@ -139,17 +157,56 @@ function resolveExecutorFromRoster(
  *    and atomic `validateProjectedStockInvariant` rollback (`409 STOCK_NEGATIVE_PREVENTED`).
  *  - `TECHNICIEN` & `OPERATEUR` are clamped to `PENDING_VALIDATION` (cannot self-approve BTs/PMs, cannot
  *    impersonate other technicians, and stock `SORTIE` items are routed into pending `sortieDemands`).
- *  - Strictly idempotent by `envelopeId` persisted durably in `dbState.auditEvents`.
+ *  - Strictly idempotent by `envelopeId` persisted atomically in indexed SQLite table
+ *    `gmao_field_ledger_envelopes` (O(1) PK lookup; prevents `dbState.auditEvents` bloat).
+ *    Legacy JSON storage mode falls back cleanly to `dbState.auditEvents` using `randomUUID()`.
  */
 export function mountFieldLedgerRoutes(
   app: express.Application,
   deps: {
     dbState: GmaoDbState;
-    persistState: (auditContext?: AuditWriteContext, rollbackState?: () => void) => Promise<void>;
+    persistState: (
+      auditContext?: AuditWriteContext,
+      rollbackState?: () => void,
+      txHooks?: PersistStateTransactionHooks
+    ) => Promise<void>;
     withStateMutationLock: <T>(fn: () => Promise<T>) => Promise<T>;
+    fieldLedgerEnvelopeStore?: FieldLedgerEnvelopeStore | null;
   }
 ): void {
-  const { dbState, persistState, withStateMutationLock } = deps;
+  const {
+    dbState,
+    persistState,
+    withStateMutationLock,
+    fieldLedgerEnvelopeStore = null,
+  } = deps;
+
+  const sendDuplicateEnvelopeResponse = (
+    res: express.Response,
+    envelopeId: string
+  ) => {
+    res.setHeader('ETag', `W/"v${dbState.version}"`);
+    return res.status(200).json({
+      success: true,
+      alreadyIngested: true,
+      duplicate: true,
+      envelopeId,
+      version: dbState.version,
+      updatedAt: dbState.updatedAt,
+      summary: {
+        zonesAdded: 0,
+        metersUpdated: 0,
+        correctiveAdded: 0,
+        correctiveUpdated: 0,
+        preventiveAdded: 0,
+        movementsAdded: 0,
+        pendingSortieDemandsCreated: 0,
+        makerCheckerClampedCount: 0,
+        skippedUnauthorizedMovements: 0,
+        totalApplied: 0,
+      },
+    });
+  };
 
   // 1. Live Snapshot for Field Ledger / Coordinator LAN clients
   app.get('/api/gmao/field-ledger/snapshot', (req, res) => {
@@ -231,19 +288,31 @@ export function mountFieldLedgerRoutes(
 
     const rawLimit = Number(req.query.limit) || 50;
     const limit = Math.min(Math.max(1, Math.floor(rawLimit)), 100);
-    const auditEvents = getArraySlice(dbState, 'auditEvents');
-    const envelopes = auditEvents
-      .filter((ev) => ev && String(ev.actionType || '') === 'FIELD_LEDGER_RETURN_INGESTED')
-      .slice(0, limit)
-      .map((ev) => ({
-        envelopeId: String(ev.entityId || (ev.meta as ServerRecord | undefined)?.envelopeId || ''),
-        ingestedAt: String(ev.ts || ''),
-        actorId: String(ev.actorId || ''),
-        actorName: String(ev.actorName || ''),
-        actorRole: String(ev.actorRole || ''),
-        governanceMode: String((ev.meta as ServerRecord | undefined)?.governanceMode || ''),
-        summary: (ev.after as ServerRecord | undefined) || null,
-      }));
+    const envelopes = fieldLedgerEnvelopeStore
+      ? fieldLedgerEnvelopeStore.listRecentFieldLedgerEnvelopes(limit).map((row) => ({
+          envelopeId: row.envelopeId,
+          ingestedAt: row.ingestedAt,
+          actorId: row.actorId,
+          actorName: row.actorName,
+          actorRole: row.actorRole,
+          governanceMode: row.governanceMode,
+          source: row.source,
+          operatorName: row.operatorName,
+          stateVersion: row.stateVersion,
+          summary: row.summary,
+        }))
+      : getArraySlice(dbState, 'auditEvents')
+          .filter((ev) => ev && String(ev.actionType || '') === 'FIELD_LEDGER_RETURN_INGESTED')
+          .slice(0, limit)
+          .map((ev) => ({
+            envelopeId: String(ev.entityId || (ev.meta as ServerRecord | undefined)?.envelopeId || ''),
+            ingestedAt: String(ev.ts || ''),
+            actorId: String(ev.actorId || ''),
+            actorName: String(ev.actorName || ''),
+            actorRole: String(ev.actorRole || ''),
+            governanceMode: String((ev.meta as ServerRecord | undefined)?.governanceMode || ''),
+            summary: (ev.after as ServerRecord | undefined) || null,
+          }));
 
     return res.json({
       success: true,
@@ -287,37 +356,28 @@ export function mountFieldLedgerRoutes(
       }
 
       const envelopeId = rawPayload.envelopeId.trim();
-      const existingAuditEvents = getArraySlice(dbState, 'auditEvents');
-      const priorIngestion = existingAuditEvents.find(
-        (ev) =>
-          ev &&
-          String(ev.actionType || '') === 'FIELD_LEDGER_RETURN_INGESTED' &&
-          (String(ev.entityId || '') === envelopeId ||
-            String((ev.meta as ServerRecord | undefined)?.envelopeId || '') === envelopeId)
-      );
-
-      if (priorIngestion) {
-        res.setHeader('ETag', `W/"v${dbState.version}"`);
-        return res.status(200).json({
-          success: true,
-          alreadyIngested: true,
-          duplicate: true,
-          envelopeId,
-          version: dbState.version,
-          updatedAt: dbState.updatedAt,
-          summary: {
-            zonesAdded: 0,
-            metersUpdated: 0,
-            correctiveAdded: 0,
-            correctiveUpdated: 0,
-            preventiveAdded: 0,
-            movementsAdded: 0,
-            pendingSortieDemandsCreated: 0,
-            makerCheckerClampedCount: 0,
-            skippedUnauthorizedMovements: 0,
-            totalApplied: 0,
-          },
+      if (!envelopeId || envelopeId.length > MAX_ENVELOPE_ID_LENGTH) {
+        return res.status(400).json({
+          success: false,
+          error: 'Bad Request',
+          code: 'INVALID_FIELD_LEDGER_PAYLOAD',
+          message: `Invalid envelopeId: must be between 1 and ${MAX_ENVELOPE_ID_LENGTH} characters.`,
         });
+      }
+
+      const existingAuditEvents = getArraySlice(dbState, 'auditEvents');
+      const isAlreadyIngested = fieldLedgerEnvelopeStore
+        ? fieldLedgerEnvelopeStore.hasFieldLedgerEnvelope(envelopeId)
+        : existingAuditEvents.some(
+            (ev) =>
+              ev &&
+              String(ev.actionType || '') === 'FIELD_LEDGER_RETURN_INGESTED' &&
+              (String(ev.entityId || '') === envelopeId ||
+                String((ev.meta as ServerRecord | undefined)?.envelopeId || '') === envelopeId)
+          );
+
+      if (isAlreadyIngested) {
+        return sendDuplicateEnvelopeResponse(res, envelopeId);
       }
 
       const isCoordinator = role === 'ADMIN' || role === 'RESPONSABLE_MAINTENANCE';
@@ -640,44 +700,75 @@ export function mountFieldLedgerRoutes(
         };
 
         const governanceMode = isCoordinator ? 'COORDINATOR_DIRECT' : 'MAKER_CHECKER_PENDING';
-        const auditEventRecord: ServerRecord = {
-          id: `AUD-FL-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-          ts: new Date().toISOString(),
-          actorId,
-          actorName,
-          actorRole: role,
-          actionType: 'FIELD_LEDGER_RETURN_INGESTED',
-          entityType: 'FIELD_LEDGER_ENVELOPE',
-          entityId: envelopeId,
-          before: null,
-          after: ingestionSummary,
-          meta: {
-            envelopeId,
-            source: rawPayload.source,
-            governanceMode,
-            operatorName: rawPayload.operator?.fullName || actorName,
-            summary: `Enveloppe Field-Ledger ${envelopeId} ingérée (${ingestionSummary.totalApplied} maj, mode ${governanceMode})`,
-          },
-        };
+        const ingestedAt = new Date().toISOString();
+        const operatorName = String(rawPayload.operator?.fullName || actorName).trim();
+        const source = String(rawPayload.source || 'FIELD_LEDGER').trim() || 'FIELD_LEDGER';
 
-        // Commit mutated collections atomically to dbState
+        // Commit mutated collections atomically to dbState.
+        // In SQLite mode, envelope idempotency is persisted transactionally in the indexed
+        // `gmao_field_ledger_envelopes` table (preventing unbounded `dbState.auditEvents` growth).
         dbState.zones = finalZones;
         dbState.machines = reconciled.nextMachines as unknown as ServerRecord[];
         dbState.correctiveInterventions = finalCorrective;
         dbState.preventiveExecutions = finalPreventiveExecs;
         dbState.mouvements = finalMouvements;
         dbState.sortieDemands = nextSortieDemands;
-        dbState.auditEvents = [auditEventRecord, ...prevAuditEvents];
 
-        await persistState(
-          {
-            actor: actorId ? `${actorName} (${actorId})` : actorName,
-            action: 'FIELD_LEDGER_RETURN_INGESTED',
-            entity: 'field-ledger',
-            summary: `Ingested Field-Ledger envelope '${envelopeId}' (${ingestionSummary.totalApplied} operations, ${governanceMode})`,
-          },
-          rollbackAll
-        );
+        if (!fieldLedgerEnvelopeStore) {
+          const auditEventRecord: ServerRecord = {
+            id: `AUD-FL-${Date.now()}-${randomUUID()}`,
+            ts: ingestedAt,
+            actorId,
+            actorName,
+            actorRole: role,
+            actionType: 'FIELD_LEDGER_RETURN_INGESTED',
+            entityType: 'FIELD_LEDGER_ENVELOPE',
+            entityId: envelopeId,
+            before: null,
+            after: ingestionSummary,
+            meta: {
+              envelopeId,
+              source,
+              governanceMode,
+              operatorName,
+              summary: `Enveloppe Field-Ledger ${envelopeId} ingérée (${ingestionSummary.totalApplied} maj, mode ${governanceMode})`,
+            },
+          };
+          dbState.auditEvents = [auditEventRecord, ...prevAuditEvents];
+        }
+
+        try {
+          await persistState(
+            {
+              actor: actorId ? `${actorName} (${actorId})` : actorName,
+              action: 'FIELD_LEDGER_RETURN_INGESTED',
+              entity: 'field-ledger',
+              summary: `Ingested Field-Ledger envelope '${envelopeId}' (${ingestionSummary.totalApplied} operations, ${governanceMode})`,
+            },
+            rollbackAll,
+            fieldLedgerEnvelopeStore
+              ? {
+                  fieldLedgerEnvelope: {
+                    envelopeId,
+                    ingestedAt,
+                    actorId,
+                    actorName,
+                    actorRole: role,
+                    governanceMode,
+                    source,
+                    operatorName,
+                    summary: { ...ingestionSummary },
+                  },
+                }
+              : undefined
+          );
+        } catch (persistError) {
+          if (isEnvelopeUniqueConstraintError(persistError)) {
+            rollbackAll();
+            return sendDuplicateEnvelopeResponse(res, envelopeId);
+          }
+          throw persistError;
+        }
 
         res.setHeader('ETag', `W/"v${dbState.version}"`);
         return res.status(201).json({

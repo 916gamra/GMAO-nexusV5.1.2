@@ -248,5 +248,24 @@ export interface AuditWriteContext {
   summary?: string;
 }
 
+export interface FieldLedgerEnvelopeRecord {
+  envelopeId: string;
+  ingestedAt: string;
+  actorId: string;
+  actorName: string;
+  actorRole: string;
+  governanceMode: string;
+  source: string;
+  operatorName: string;
+  summary: Record<string, unknown> | null;
+  stateVersion: number;
+}
+
+export type FieldLedgerEnvelopeInsertInput = Omit<FieldLedgerEnvelopeRecord, 'stateVersion'>;
+
+export interface PersistStateTransactionHooks {
+  fieldLedgerEnvelope?: FieldLedgerEnvelopeInsertInput;
+}
+
 export type SessionSecretResolution = ReturnType<typeof resolveServerSessionSecret>;
 export type ServerSessionStore = ReturnType<typeof createServerSessionStore>;

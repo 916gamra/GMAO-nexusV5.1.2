@@ -18,11 +18,14 @@ import {
   ALLOWED_ENTITY_SET,
   OBJECT_ENTITY_SET,
   type AuditWriteContext,
+  type FieldLedgerEnvelopeInsertInput,
+  type FieldLedgerEnvelopeRecord,
   type GmaoDbState,
   type ImportBatchLifecycleStatus,
   type ImportBatchStatus,
   type ImportChunkAppendResult,
   type ImportCommitResult,
+  type PersistStateTransactionHooks,
   type ServerRecord,
   type SqliteBackupResult,
   type SqliteJournalMode,
@@ -30,7 +33,7 @@ import {
   type StreamImportMode,
 } from '../types.ts';
 
-const SQLITE_SCHEMA_VERSION = 2;
+const SQLITE_SCHEMA_VERSION = 3;
 const MAX_LEGACY_AUDIT_MIGRATION_ROWS = 5000;
 
 export const MAX_OPEN_IMPORT_BATCHES = 8;
@@ -207,11 +210,19 @@ export interface SqliteStateStore {
   dbState: GmaoDbState;
   dbFile: string;
   journalMode: SqliteJournalMode;
-  persistState: (auditContext?: AuditWriteContext, rollbackState?: () => void) => Promise<void>;
+  persistState: (
+    auditContext?: AuditWriteContext,
+    rollbackState?: () => void,
+    txHooks?: PersistStateTransactionHooks
+  ) => Promise<void>;
   readRecentAuditEntries: (limit: number) => Promise<Record<string, unknown>[]>;
   verifyAuditIntegrity: () => AuditChainVerificationResult;
   createHotBackup: (backupDir: string, maxBackups?: number) => Promise<SqliteBackupResult>;
   getStorageInfo: (backupDir: string) => SqliteStorageInfo;
+  hasFieldLedgerEnvelope: (envelopeId: string) => boolean;
+  getFieldLedgerEnvelope: (envelopeId: string) => FieldLedgerEnvelopeRecord | null;
+  listRecentFieldLedgerEnvelopes: (limit: number) => FieldLedgerEnvelopeRecord[];
+  countFieldLedgerEnvelopes: () => number;
   startImportBatch: (input: {
     entity: string;
     mode: StreamImportMode;
@@ -353,6 +364,20 @@ export function createSqliteStateStore(params: {
     );
     CREATE INDEX IF NOT EXISTS idx_gmao_import_batches_status_exp
       ON gmao_import_batches (status, expires_at);
+    CREATE TABLE IF NOT EXISTS gmao_field_ledger_envelopes (
+      envelope_id TEXT PRIMARY KEY,
+      ingested_at TEXT NOT NULL,
+      actor_id TEXT NOT NULL,
+      actor_name TEXT NOT NULL,
+      actor_role TEXT NOT NULL,
+      governance_mode TEXT NOT NULL,
+      source TEXT NOT NULL DEFAULT 'FIELD_LEDGER',
+      operator_name TEXT NOT NULL DEFAULT '',
+      summary_json TEXT NOT NULL,
+      state_version INTEGER NOT NULL DEFAULT 1
+    );
+    CREATE INDEX IF NOT EXISTS idx_gmao_fl_envelopes_ingested_at
+      ON gmao_field_ledger_envelopes (ingested_at DESC, envelope_id DESC);
   `);
 
   // Idempotent additive migration for pre-existing SQLite DBs created before hash chaining
@@ -409,6 +434,42 @@ export function createSqliteStateStore(params: {
     LIMIT 1
   `);
   const countAuditStmt = db.prepare('SELECT COUNT(*) AS cnt FROM gmao_audit_log');
+
+  // Parameterized statements for O(1) indexed Field-Ledger envelope registry
+  const insertFieldLedgerEnvelopeStmt = db.prepare(`
+    INSERT INTO gmao_field_ledger_envelopes (
+      envelope_id, ingested_at, actor_id, actor_name, actor_role,
+      governance_mode, source, operator_name, summary_json, state_version
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  const insertFieldLedgerEnvelopeIgnoreStmt = db.prepare(`
+    INSERT OR IGNORE INTO gmao_field_ledger_envelopes (
+      envelope_id, ingested_at, actor_id, actor_name, actor_role,
+      governance_mode, source, operator_name, summary_json, state_version
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  const existsFieldLedgerEnvelopeStmt = db.prepare(
+    'SELECT 1 AS found FROM gmao_field_ledger_envelopes WHERE envelope_id = ? LIMIT 1'
+  );
+  const selectFieldLedgerEnvelopeByIdStmt = db.prepare(`
+    SELECT envelope_id, ingested_at, actor_id, actor_name, actor_role,
+           governance_mode, source, operator_name, summary_json, state_version
+    FROM gmao_field_ledger_envelopes
+    WHERE envelope_id = ?
+    LIMIT 1
+  `);
+  const selectRecentFieldLedgerEnvelopesStmt = db.prepare(`
+    SELECT envelope_id, ingested_at, actor_id, actor_name, actor_role,
+           governance_mode, source, operator_name, summary_json, state_version
+    FROM gmao_field_ledger_envelopes
+    ORDER BY ingested_at DESC, envelope_id DESC
+    LIMIT ?
+  `);
+  const countFieldLedgerEnvelopesStmt = db.prepare(
+    'SELECT COUNT(*) AS cnt FROM gmao_field_ledger_envelopes'
+  );
 
   // Parameterized statements for streaming batch staging engine
   const insertImportBatchStmt = db.prepare(`
@@ -588,11 +649,89 @@ export function createSqliteStateStore(params: {
     }
   }
 
+  // Idempotent additive backfill: index any legacy FIELD_LEDGER_RETURN_INGESTED events
+  // from dbState.auditEvents without deleting them (keeps legacy history readable).
+  const backfillLegacyFieldLedgerEnvelopes = (): number => {
+    const legacyAudit = Array.isArray(dbState.auditEvents) ? dbState.auditEvents : [];
+    if (legacyAudit.length === 0) return 0;
+
+    const toInsert: Array<FieldLedgerEnvelopeInsertInput & { stateVersion: number }> = [];
+    for (const rawEv of legacyAudit) {
+      if (!rawEv || typeof rawEv !== 'object') continue;
+      const ev = rawEv as Record<string, unknown>;
+      if (String(ev.actionType || '') !== 'FIELD_LEDGER_RETURN_INGESTED') continue;
+      const meta =
+        ev.meta && typeof ev.meta === 'object' && !Array.isArray(ev.meta)
+          ? (ev.meta as Record<string, unknown>)
+          : undefined;
+      const envelopeId = String(ev.entityId || meta?.envelopeId || '').trim().slice(0, 200);
+      if (!envelopeId) continue;
+
+      const sanitizedSummary = sanitizePlainRecord(ev.after);
+      toInsert.push({
+        envelopeId,
+        ingestedAt: String(ev.ts || dbState.updatedAt || new Date().toISOString()).slice(0, 64),
+        actorId: String(ev.actorId || '').trim().slice(0, 120),
+        actorName: String(ev.actorName || '').trim().slice(0, 160),
+        actorRole: String(ev.actorRole || '').trim().slice(0, 64),
+        governanceMode: String(meta?.governanceMode || '').trim().slice(0, 64),
+        source: String(meta?.source || 'FIELD_LEDGER').trim().slice(0, 64) || 'FIELD_LEDGER',
+        operatorName: String(meta?.operatorName || ev.actorName || '').trim().slice(0, 160),
+        summary: sanitizedSummary,
+        stateVersion:
+          typeof dbState.version === 'number' && Number.isFinite(dbState.version)
+            ? Math.floor(dbState.version)
+            : 1,
+      });
+    }
+
+    if (toInsert.length === 0) return 0;
+
+    let inserted = 0;
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const row of toInsert) {
+        const res = insertFieldLedgerEnvelopeIgnoreStmt.run(
+          row.envelopeId,
+          row.ingestedAt,
+          row.actorId,
+          row.actorName,
+          row.actorRole,
+          row.governanceMode,
+          row.source,
+          row.operatorName,
+          JSON.stringify(row.summary),
+          row.stateVersion
+        );
+        inserted += Number(res.changes || 0);
+      }
+      db.exec('COMMIT');
+    } catch (err) {
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error
+      }
+      serverLogger.warn('[SQLite] Legacy field-ledger envelope backfill failed:', err);
+      return 0;
+    }
+
+    if (inserted > 0) {
+      serverLogger.info(
+        `[SQLite] Indexed ${inserted} legacy Field-Ledger envelope(s) from auditEvents into gmao_field_ledger_envelopes.`
+      );
+    }
+    return inserted;
+  };
+
+  backfillLegacyFieldLedgerEnvelopes();
+
   let writeQueue: Promise<void> = Promise.resolve();
 
   const persistState = (
     auditContext?: AuditWriteContext,
-    rollbackState?: () => void
+    rollbackState?: () => void,
+    txHooks?: PersistStateTransactionHooks
   ): Promise<void> => {
     const writeTask = writeQueue.then(async () => {
       if (isClosed) {
@@ -641,6 +780,39 @@ export function createSqliteStateStore(params: {
           )
         : null;
 
+      const envelopeHook = txHooks?.fieldLedgerEnvelope;
+      const sanitizedEnvelope = envelopeHook
+        ? {
+            envelopeId: String(envelopeHook.envelopeId || '').trim().slice(0, 200),
+            ingestedAt: String(envelopeHook.ingestedAt || currentUpdatedAt).slice(0, 64),
+            actorId: String(envelopeHook.actorId || '').trim().slice(0, 120),
+            actorName: String(envelopeHook.actorName || '').trim().slice(0, 160),
+            actorRole: String(envelopeHook.actorRole || '').trim().slice(0, 64),
+            governanceMode: String(envelopeHook.governanceMode || '').trim().slice(0, 64),
+            source:
+              String(envelopeHook.source || 'FIELD_LEDGER').trim().slice(0, 64) || 'FIELD_LEDGER',
+            operatorName: String(envelopeHook.operatorName || '').trim().slice(0, 160),
+            summaryJson: JSON.stringify(
+              envelopeHook.summary ? sanitizePlainValue(envelopeHook.summary) : null
+            ),
+          }
+        : null;
+
+      if (sanitizedEnvelope && !sanitizedEnvelope.envelopeId) {
+        if (dbState.version === currentVersion) {
+          dbState.version = prevVersion;
+          dbState.updatedAt = prevUpdatedAt;
+        }
+        if (rollbackState) {
+          try {
+            rollbackState();
+          } catch {
+            // ignore
+          }
+        }
+        throw new Error('Field-Ledger envelopeId must not be empty.');
+      }
+
       let inTx = false;
       try {
         db.exec('BEGIN IMMEDIATE');
@@ -648,6 +820,21 @@ export function createSqliteStateStore(params: {
 
         for (const item of changedEntities) {
           upsertEntityStmt.run(item.key, item.json, item.count, currentUpdatedAt);
+        }
+
+        if (sanitizedEnvelope) {
+          insertFieldLedgerEnvelopeStmt.run(
+            sanitizedEnvelope.envelopeId,
+            sanitizedEnvelope.ingestedAt,
+            sanitizedEnvelope.actorId,
+            sanitizedEnvelope.actorName,
+            sanitizedEnvelope.actorRole,
+            sanitizedEnvelope.governanceMode,
+            sanitizedEnvelope.source,
+            sanitizedEnvelope.operatorName,
+            sanitizedEnvelope.summaryJson,
+            currentVersion
+          );
         }
 
         upsertMetaStmt.run('schema_version', String(SQLITE_SCHEMA_VERSION));
@@ -1471,6 +1658,63 @@ export function createSqliteStateStore(params: {
     return task;
   };
 
+  const mapFieldLedgerEnvelopeRow = (row: Record<string, unknown>): FieldLedgerEnvelopeRecord => {
+    let summary: Record<string, unknown> | null = null;
+    if (typeof row.summary_json === 'string' && row.summary_json) {
+      try {
+        const parsed: unknown = JSON.parse(row.summary_json);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          summary = parsed as Record<string, unknown>;
+        }
+      } catch {
+        summary = null;
+      }
+    }
+    return {
+      envelopeId: String(row.envelope_id || ''),
+      ingestedAt: String(row.ingested_at || ''),
+      actorId: String(row.actor_id || ''),
+      actorName: String(row.actor_name || ''),
+      actorRole: String(row.actor_role || ''),
+      governanceMode: String(row.governance_mode || ''),
+      source: String(row.source || 'FIELD_LEDGER'),
+      operatorName: String(row.operator_name || ''),
+      summary,
+      stateVersion: Number(row.state_version || 1),
+    };
+  };
+
+  const hasFieldLedgerEnvelope = (envelopeId: string): boolean => {
+    if (isClosed) return false;
+    const cleanId = String(envelopeId || '').trim();
+    if (!cleanId) return false;
+    return Boolean(existsFieldLedgerEnvelopeStmt.get(cleanId));
+  };
+
+  const getFieldLedgerEnvelope = (envelopeId: string): FieldLedgerEnvelopeRecord | null => {
+    if (isClosed) return null;
+    const cleanId = String(envelopeId || '').trim();
+    if (!cleanId) return null;
+    const row = selectFieldLedgerEnvelopeByIdStmt.get(cleanId) as
+      | Record<string, unknown>
+      | undefined;
+    return row ? mapFieldLedgerEnvelopeRow(row) : null;
+  };
+
+  const listRecentFieldLedgerEnvelopes = (limit: number): FieldLedgerEnvelopeRecord[] => {
+    if (isClosed) return [];
+    const safeLimit = Math.min(Math.max(1, Math.floor(Number(limit) || 50)), 100);
+    const rows = selectRecentFieldLedgerEnvelopesStmt.all(safeLimit) as Array<
+      Record<string, unknown>
+    >;
+    return rows.map(mapFieldLedgerEnvelopeRow);
+  };
+
+  const countFieldLedgerEnvelopes = (): number => {
+    if (isClosed) return 0;
+    return Number((countFieldLedgerEnvelopesStmt.get() as { cnt?: number } | undefined)?.cnt || 0);
+  };
+
   return {
     dbState,
     dbFile: resolvedDbFile,
@@ -1480,6 +1724,10 @@ export function createSqliteStateStore(params: {
     verifyAuditIntegrity,
     createHotBackup,
     getStorageInfo,
+    hasFieldLedgerEnvelope,
+    getFieldLedgerEnvelope,
+    listRecentFieldLedgerEnvelopes,
+    countFieldLedgerEnvelopes,
     startImportBatch,
     appendImportChunk,
     commitImportBatch,
