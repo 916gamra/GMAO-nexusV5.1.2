@@ -39,10 +39,43 @@ async function advancePastBootScreens(page: Page): Promise<void> {
   }
 }
 
+async function isolateEmptyFactoryServerState(page: Page): Promise<void> {
+  await page.route('**/api/gmao/state', async (route) => {
+    const method = route.request().method();
+    if (method === 'GET') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          version: 1,
+          updatedAt: new Date().toISOString(),
+          data: {},
+        }),
+      });
+      return;
+    }
+    if (method === 'POST' || method === 'PUT' || method === 'PATCH') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          version: 2,
+          updatedAt: new Date().toISOString(),
+        }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+}
+
 async function activateAndLoginAdmin(page: Page, orgName: string): Promise<void> {
   const TEST_LICENSE_KEY = 'CIOB-LIC-2026-ATELIER-01';
   const TEST_ADMIN_PASS = 'AdminStrongPass2026!';
 
+  await isolateEmptyFactoryServerState(page);
   await page.goto('/');
   await advancePastBootScreens(page);
 
@@ -51,7 +84,9 @@ async function activateAndLoginAdmin(page: Page, orgName: string): Promise<void>
   await page.locator('#input-setup-license-confirm').fill(TEST_LICENSE_KEY);
   await page.locator('#input-setup-admin-password').fill(TEST_ADMIN_PASS);
   await page.locator('#input-setup-admin-password-confirm').fill(TEST_ADMIN_PASS);
-  await page.locator('#btn-setup-pin').click();
+  const setupBtn = page.locator('#btn-setup-pin');
+  await expect(setupBtn).toBeEnabled();
+  await setupBtn.click();
 
   await expect(page.locator('#login-success-box')).toBeVisible({ timeout: 15_000 });
   await page.locator('#input-login-license-key').fill(TEST_LICENSE_KEY);

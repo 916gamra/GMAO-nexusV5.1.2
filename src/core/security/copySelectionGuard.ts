@@ -149,14 +149,11 @@ export function installCopySelectionGuard(doc: Document | undefined = typeof doc
     clearWindowSelection();
   };
 
-  const handleInputSelect = (e: Event) => {
-    if (isProgrammaticCopyAllowed || isExplicitlyCopyAllowedTarget(e.target)) {
-      return;
-    }
-    if (isEditableField(e.target)) {
-      collapseInputSelection(e.target);
-    }
-  };
+  // Intentionally do NOT intercept the 'select' event inside editable fields:
+  // Chromium fires 'select' asynchronously during programmatic replacement (autofill,
+  // password managers, Playwright .fill()), so collapsing here races with text insertion
+  // and concatenates new input onto existing values. Extraction remains blocked by copy,
+  // cut, selectstart, dblclick, Ctrl/Cmd+C/X/A, and dragstart capture guards below.
 
   const handleKeyDown = (e: KeyboardEvent) => {
     if (isProgrammaticCopyAllowed || isExplicitlyCopyAllowedTarget(e.target)) {
@@ -192,7 +189,6 @@ export function installCopySelectionGuard(doc: Document | undefined = typeof doc
   doc.addEventListener('cut', handleCopyOrCut, true);
   doc.addEventListener('selectstart', handleSelectStart, true);
   doc.addEventListener('dblclick', handleDoubleClick, true);
-  doc.addEventListener('select', handleInputSelect, true);
   doc.addEventListener('keydown', handleKeyDown, true);
   doc.addEventListener('dragstart', handleDragStart, true);
 
@@ -202,7 +198,6 @@ export function installCopySelectionGuard(doc: Document | undefined = typeof doc
     doc.removeEventListener('cut', handleCopyOrCut, true);
     doc.removeEventListener('selectstart', handleSelectStart, true);
     doc.removeEventListener('dblclick', handleDoubleClick, true);
-    doc.removeEventListener('select', handleInputSelect, true);
     doc.removeEventListener('keydown', handleKeyDown, true);
     doc.removeEventListener('dragstart', handleDragStart, true);
     isInstalled = false;

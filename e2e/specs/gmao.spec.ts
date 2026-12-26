@@ -24,6 +24,45 @@ async function advancePastBootScreens(page: Page): Promise<void> {
   }
 }
 
+/**
+ * Isolates empty-factory UI E2E flows from any state previously pushed to the shared
+ * dev server SQLite database (e.g., bootstrap writes from prior specs when GMAO_API_TOKEN
+ * is unset in CI). Prevents cross-test hydration from hiding the first-run onboarding wizard
+ * while leaving real local IndexedDB/localStorage SSOT persistence completely untouched.
+ */
+async function isolateEmptyFactoryServerState(page: Page): Promise<void> {
+  await page.route('**/api/gmao/state', async (route) => {
+    const method = route.request().method();
+    if (method === 'GET') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          version: 1,
+          updatedAt: new Date().toISOString(),
+          data: {},
+        }),
+      });
+      return;
+    }
+    if (method === 'POST' || method === 'PUT' || method === 'PATCH') {
+      // Omit `data` so serverSyncService never overwrites the client store on background auto-push
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          version: 2,
+          updatedAt: new Date().toISOString(),
+        }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+}
+
 test.describe('GMAO/EAM Nexus v5.1.3 - Core E2E & SSOT Verification (E2E-P2)', () => {
   test('1) Loads application shell and verifies API health & Swagger docs endpoint', async ({
     page,
@@ -47,6 +86,7 @@ test.describe('GMAO/EAM Nexus v5.1.3 - Core E2E & SSOT Verification (E2E-P2)', (
   test('2) Completes two-stage boot sequence (AppBootGuard -> SplashScreen) and displays First-Run License Activation Gate', async ({
     page,
   }) => {
+    await isolateEmptyFactoryServerState(page);
     await page.goto('/');
 
     // Stage 1: AppBootGuard intro screen
@@ -76,25 +116,39 @@ test.describe('GMAO/EAM Nexus v5.1.3 - Core E2E & SSOT Verification (E2E-P2)', (
   test('3) Enforces LOGIN-LICENSE-P0 secret separation on Activation Gate (blocks identical License Key and Admin Password)', async ({
     page,
   }) => {
+    await isolateEmptyFactoryServerState(page);
     await page.goto('/');
     await advancePastBootScreens(page);
 
     const setupBtn = page.locator('#btn-setup-pin');
+    const licenseInput = page.locator('#input-setup-license-key');
+    const licenseConfirmInput = page.locator('#input-setup-license-confirm');
+    const adminPassInput = page.locator('#input-setup-admin-password');
+    const adminPassConfirmInput = page.locator('#input-setup-admin-password-confirm');
+
     await expect(setupBtn).toBeVisible({ timeout: 10_000 });
     await expect(setupBtn).toBeDisabled();
 
     // Attempting to use the exact same secret for both License Key and @admin Password must keep button disabled
-    await page.locator('#input-setup-license-key').fill('SameSecret2026!');
-    await page.locator('#input-setup-license-confirm').fill('SameSecret2026!');
-    await page.locator('#input-setup-admin-password').fill('SameSecret2026!');
-    await page.locator('#input-setup-admin-password-confirm').fill('SameSecret2026!');
+    await licenseInput.fill('SameSecret2026!');
+    await licenseConfirmInput.fill('SameSecret2026!');
+    await adminPassInput.fill('SameSecret2026!');
+    await adminPassConfirmInput.fill('SameSecret2026!');
+    await expect(licenseInput).toHaveValue('SameSecret2026!');
+    await expect(licenseConfirmInput).toHaveValue('SameSecret2026!');
+    await expect(adminPassInput).toHaveValue('SameSecret2026!');
+    await expect(adminPassConfirmInput).toHaveValue('SameSecret2026!');
     await expect(setupBtn).toBeDisabled();
 
     // Providing a distinct valid commercial license key and admin password enables activation
-    await page.locator('#input-setup-license-key').fill('CIOB-LIC-2026-ATELIER-01');
-    await page.locator('#input-setup-license-confirm').fill('CIOB-LIC-2026-ATELIER-01');
-    await page.locator('#input-setup-admin-password').fill('AdminStrongPass2026!');
-    await page.locator('#input-setup-admin-password-confirm').fill('AdminStrongPass2026!');
+    await licenseInput.fill('CIOB-LIC-2026-ATELIER-01');
+    await licenseConfirmInput.fill('CIOB-LIC-2026-ATELIER-01');
+    await adminPassInput.fill('AdminStrongPass2026!');
+    await adminPassConfirmInput.fill('AdminStrongPass2026!');
+    await expect(licenseInput).toHaveValue('CIOB-LIC-2026-ATELIER-01');
+    await expect(licenseConfirmInput).toHaveValue('CIOB-LIC-2026-ATELIER-01');
+    await expect(adminPassInput).toHaveValue('AdminStrongPass2026!');
+    await expect(adminPassConfirmInput).toHaveValue('AdminStrongPass2026!');
     await expect(setupBtn).toBeEnabled();
   });
 
@@ -105,6 +159,7 @@ test.describe('GMAO/EAM Nexus v5.1.3 - Core E2E & SSOT Verification (E2E-P2)', (
     const TEST_LICENSE_KEY = 'CIOB-LIC-2026-ATELIER-01';
     const TEST_ADMIN_PASS = 'AdminStrongPass2026!';
 
+    await isolateEmptyFactoryServerState(page);
     await page.goto('/');
     await advancePastBootScreens(page);
 
@@ -156,6 +211,7 @@ test.describe('GMAO/EAM Nexus v5.1.3 - Core E2E & SSOT Verification (E2E-P2)', (
       uncaughtErrors.push(err.message);
     });
 
+    await isolateEmptyFactoryServerState(page);
     await page.goto('/');
     await advancePastBootScreens(page);
 
@@ -165,7 +221,9 @@ test.describe('GMAO/EAM Nexus v5.1.3 - Core E2E & SSOT Verification (E2E-P2)', (
     await page.locator('#input-setup-license-confirm').fill(TEST_LICENSE_KEY);
     await page.locator('#input-setup-admin-password').fill(TEST_ADMIN_PASS);
     await page.locator('#input-setup-admin-password-confirm').fill(TEST_ADMIN_PASS);
-    await page.locator('#btn-setup-pin').click();
+    const setupBtn = page.locator('#btn-setup-pin');
+    await expect(setupBtn).toBeEnabled();
+    await setupBtn.click();
 
     await expect(page.locator('#login-success-box')).toBeVisible({ timeout: 15_000 });
     await page.locator('#input-login-license-key').fill(TEST_LICENSE_KEY);

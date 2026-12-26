@@ -98,6 +98,12 @@ describe('Step 1: CircuitBrainIcon & Global Anti-Copy/Anti-Selection Guard', () 
       input.dispatchEvent(ctrlAEv);
       expect(ctrlAEv.defaultPrevented).toBe(true);
 
+      // Programmatic 'select' (used by autofill / replacement) must not collapse selection range
+      input.setSelectionRange(0, input.value.length);
+      input.dispatchEvent(new Event('select', { bubbles: true }));
+      expect(input.selectionStart).toBe(0);
+      expect(input.selectionEnd).toBe(input.value.length);
+
       // Normal typing and Paste (Ctrl+V) remain permitted
       const ctrlVEv = new KeyboardEvent('keydown', {
         key: 'v',
