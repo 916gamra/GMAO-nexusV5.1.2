@@ -95,3 +95,13 @@ Lorsque la connexion Wi-Fi d'atelier est interrompue, `serverSyncService.ts` met
 2. **Traçabilité de révision (`baseRev`) :** `PUSH_SERVER_STATE` embarque la dernière révision serveur connue (`lastServerVersion`).
 3. **Backoff exponentiel avec gigue (`nextRetryAt`) :** les échecs transitoires espacent automatiquement les essais (`1,5 s` à `60 s` ± 20 %) tout en permettant une reprise immédiate au retour réseau (`online`), au retour au premier plan (`visibilitychange`), ou via le bouton manuel **« Rejouer la file »** (`ignoreBackoff: true`).
 4. **Référence complète :** `docs/WEB_WORKERS_AND_OFFLINE_OUTBOX.md`.
+
+---
+
+## 6. Découverte LAN Optionnelle `mDNS` (`UDP 5353`) & Repli Garanti `QR / IP`
+
+- Le module `src/server/network/mdnsAdvertiser.ts` implémente un répondeur `RFC 6762 / RFC 6763` sans dépendance externe (`node:dgram`), **désactivé par défaut** et activable uniquement via `GMAO_ENABLE_MDNS=true` (nom d'hôte configurable par `GMAO_MDNS_HOSTNAME`, défaut `nexus-gmao.local`).
+- En cas de VLAN industriel bloquant `UDP 5353`, le bind échoue en douceur (`active: false`) sans jamais interrompre le serveur HTTP, et `GET /api/network/info` retourne l'état réel `mdns` avec `fallbackMode: 'qr-and-manual-ip'`.
+- Le **QR Code hors-ligne** (`qrcode`) et la saisie **IP manuelle** demeurent la voie principale garantie dans `SettingsDirectoryTab.tsx`.
+- **Référence complète :** `docs/MDNS_AND_STREAMING_IMPORT.md`.
+

@@ -23,7 +23,8 @@
     "src/domain/**/*.ts",
     "src/workers/dataProcessing.worker.ts",
     "src/services/workers/dataWorkerClient.ts",
-    "src/services/syncQueueService.ts"
+    "src/services/syncQueueService.ts",
+    "src/services/import/chunkedImportClient.ts"
   ],
   "exclude": [
     "node_modules",

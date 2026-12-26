@@ -8,9 +8,11 @@ import {
   buildCspHeaderValue,
   renderHtmlWithCspNonce,
 } from '../middleware/securityHeaders.ts';
+import { getPrimaryLanIpv4, listLanIpv4Interfaces } from '../network/mdnsAdvertiser.ts';
 import type {
   GmaoApiRequest,
   GmaoDbState,
+  MdnsAdvertiserStatus,
   SqliteBackupResult,
   SqliteStorageInfo,
   SseTicketEntry,
@@ -31,6 +33,7 @@ export function createSystemRoutesController(deps: {
   storageDescriptor?: string;
   getStorageInfo?: () => SqliteStorageInfo;
   createHotBackup?: () => Promise<SqliteBackupResult>;
+  getMdnsStatus?: () => MdnsAdvertiserStatus;
 }) {
   const {
     app,
@@ -43,6 +46,7 @@ export function createSystemRoutesController(deps: {
     storageDescriptor,
     getStorageInfo,
     createHotBackup,
+    getMdnsStatus,
   } = deps;
 
   const sseClients = new Set<express.Response>();
@@ -127,34 +131,13 @@ export function createSystemRoutesController(deps: {
 
   const networkInfoHandler: express.RequestHandler = (_req, res) => {
     try {
-      const nets = os.networkInterfaces();
-      const interfaces: Array<{ name: string; address: string; netmask: string; family: string }> = [];
-
-      for (const [name, netList] of Object.entries(nets)) {
-        if (!Array.isArray(netList)) continue;
-        for (const net of netList) {
-          const family = (net as { family: string | number }).family;
-          const isIPv4 = family === 'IPv4' || family === 4;
-          if (isIPv4 && !net.internal && net.address) {
-            interfaces.push({
-              name,
-              address: net.address,
-              netmask: net.netmask || '255.255.255.0',
-              family: 'IPv4',
-            });
-          }
-        }
-      }
-
-      const preferred = interfaces.find(
-        (iface) =>
-          iface.address.startsWith('192.168.') ||
-          iface.address.startsWith('10.') ||
-          /^172\.(1[6-9]|2\d|3[0-1])\./.test(iface.address)
-      );
-      const primaryIp = preferred?.address || interfaces[0]?.address || '127.0.0.1';
+      const interfaces = listLanIpv4Interfaces();
+      const primaryIp = getPrimaryLanIpv4(interfaces);
       const hostPort = Number(port) || 3000;
       const baseHostUrl = `http://${primaryIp}:${hostPort}`;
+      const mdnsStatus: MdnsAdvertiserStatus | undefined = getMdnsStatus
+        ? getMdnsStatus()
+        : undefined;
 
       return res.json({
         success: true,
@@ -166,6 +149,7 @@ export function createSystemRoutesController(deps: {
           desktop: baseHostUrl,
           mobile: `${baseHostUrl}/#mobile`,
         },
+        ...(mdnsStatus ? { mdns: mdnsStatus } : {}),
         version: dbState.version,
         updatedAt: dbState.updatedAt,
         connectedClients: sseClients.size,

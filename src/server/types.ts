@@ -126,6 +126,56 @@ export interface SqliteBackupResult {
   retainedBackups: number;
 }
 
+export interface MdnsAdvertiserStatus {
+  enabled: boolean;
+  active: boolean;
+  hostname: string;
+  fqdn: string;
+  serviceType: string;
+  primaryIp: string;
+  port: number;
+  fallbackMode: 'qr-and-manual-ip';
+  reason?: string;
+}
+
+export type StreamImportMode = 'MERGE' | 'REPLACE';
+export type ImportBatchLifecycleStatus = 'OPEN' | 'COMMITTED' | 'ABORTED';
+
+export interface ImportBatchStatus {
+  batchId: string;
+  entity: string;
+  mode: StreamImportMode;
+  status: ImportBatchLifecycleStatus;
+  rowCount: number;
+  chunkCount: number;
+  actor: string;
+  createdAt: string;
+  updatedAt: string;
+  expiresAt: string;
+  committedVersion: number | null;
+}
+
+export interface ImportChunkAppendResult {
+  batchId: string;
+  chunkIndex: number;
+  acceptedRows: number;
+  duplicateChunk: boolean;
+  totalRows: number;
+  totalChunks: number;
+}
+
+export interface ImportCommitResult {
+  batchId: string;
+  entity: string;
+  mode: StreamImportMode;
+  stagedRows: number;
+  insertedCount: number;
+  updatedCount: number;
+  totalCount: number;
+  version: number;
+  updatedAt: string;
+}
+
 export interface CreateGmaoApiAppOptions {
   dataDir?: string;
   dbFile?: string;
@@ -139,6 +189,8 @@ export interface CreateGmaoApiAppOptions {
   maxSensitiveSessions?: number;
   maxStandardSessions?: number;
   distDir?: string;
+  enableMdns?: boolean;
+  mdnsHostname?: string;
 }
 
 export interface SseTicketEntry {

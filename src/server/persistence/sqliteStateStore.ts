@@ -11,19 +11,108 @@ import {
   type ChainedServerAuditRecord,
 } from '../../core/security/auditChain.ts';
 import { serverLogger } from '../serverLogger.ts';
+import { validateProjectedStockInvariant } from '../stockInvariantGuard.ts';
 import { createDefaultState, hydrateInitialDbState } from './stateStore.ts';
 import {
   ALLOWED_ENTITIES,
+  ALLOWED_ENTITY_SET,
   OBJECT_ENTITY_SET,
   type AuditWriteContext,
   type GmaoDbState,
+  type ImportBatchLifecycleStatus,
+  type ImportBatchStatus,
+  type ImportChunkAppendResult,
+  type ImportCommitResult,
+  type ServerRecord,
   type SqliteBackupResult,
   type SqliteJournalMode,
   type SqliteStorageInfo,
+  type StreamImportMode,
 } from '../types.ts';
 
-const SQLITE_SCHEMA_VERSION = 1;
+const SQLITE_SCHEMA_VERSION = 2;
 const MAX_LEGACY_AUDIT_MIGRATION_ROWS = 5000;
+
+export const MAX_OPEN_IMPORT_BATCHES = 8;
+export const MAX_IMPORT_CHUNK_ROWS = 1000;
+export const MAX_IMPORT_BATCH_ROWS = 250000;
+export const IMPORT_BATCH_TTL_MS = 30 * 60 * 1000;
+const IMPORT_COMMIT_PAGE_SIZE = 500;
+const MAX_SANITIZE_DEPTH = 12;
+
+export const FORBIDDEN_STREAM_IMPORT_ENTITIES = new Set<string>([
+  'authAccounts',
+  'users',
+  'auditEvents',
+]);
+
+const UNSAFE_OBJECT_KEYS = new Set<string>(['__proto__', 'constructor', 'prototype']);
+
+export class ImportStreamError extends Error {
+  readonly code: string;
+  readonly statusCode: number;
+  readonly details?: Record<string, unknown>;
+
+  constructor(
+    code: string,
+    statusCode: number,
+    message: string,
+    details?: Record<string, unknown>
+  ) {
+    super(message);
+    this.name = 'ImportStreamError';
+    this.code = code;
+    this.statusCode = statusCode;
+    this.details = details;
+  }
+}
+
+export function sanitizePlainValue(value: unknown, depth = 0): unknown {
+  if (depth > MAX_SANITIZE_DEPTH) return null;
+  if (value === null || value === undefined) return value;
+  const t = typeof value;
+  if (t === 'string' || t === 'boolean') return value;
+  if (t === 'number') return Number.isFinite(value) ? value : null;
+  if (Array.isArray(value)) {
+    return value.map((item) => sanitizePlainValue(item, depth + 1));
+  }
+  if (t === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (UNSAFE_OBJECT_KEYS.has(k)) continue;
+      out[k] = sanitizePlainValue(v, depth + 1);
+    }
+    return out;
+  }
+  return null;
+}
+
+export function sanitizePlainRecord(value: unknown): ServerRecord | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  return sanitizePlainValue(value, 0) as ServerRecord;
+}
+
+function getRecordIdentityKey(record: ServerRecord): string | null {
+  const candidates = [
+    record.id,
+    record.code,
+    record.ref,
+    record.code_machine,
+    record.code_zone,
+    record.code_pdr,
+    record.codePdr,
+    record.matricule,
+  ];
+  for (const val of candidates) {
+    if (typeof val === 'string' && val.trim()) {
+      return val.trim();
+    }
+    if (typeof val === 'number' && Number.isFinite(val)) {
+      return String(val);
+    }
+  }
+  return null;
+}
 
 export function isUncNetworkPath(filePath: string): boolean {
   return /^(\\\\|\/\/)/.test(String(filePath || '').trim());
@@ -123,6 +212,34 @@ export interface SqliteStateStore {
   verifyAuditIntegrity: () => AuditChainVerificationResult;
   createHotBackup: (backupDir: string, maxBackups?: number) => Promise<SqliteBackupResult>;
   getStorageInfo: (backupDir: string) => SqliteStorageInfo;
+  startImportBatch: (input: {
+    entity: string;
+    mode: StreamImportMode;
+    actor: string;
+    actorId: string;
+    ttlMs?: number;
+  }) => ImportBatchStatus;
+  appendImportChunk: (input: {
+    batchId: string;
+    chunkIndex: number;
+    rows: ServerRecord[];
+    actorId: string;
+    isAdmin?: boolean;
+  }) => ImportChunkAppendResult;
+  commitImportBatch: (input: {
+    batchId: string;
+    actor: string;
+    actorId: string;
+    isAdmin?: boolean;
+  }) => Promise<ImportCommitResult>;
+  abortImportBatch: (input: {
+    batchId: string;
+    actorId: string;
+    isAdmin?: boolean;
+  }) => ImportBatchStatus;
+  getImportBatchStatus: (batchId: string) => ImportBatchStatus | null;
+  getImportBatchOwnerId: (batchId: string) => string | null;
+  purgeExpiredImportBatches: () => number;
   close: () => void;
 }
 
@@ -201,6 +318,38 @@ export function createSqliteStateStore(params: {
     );
     CREATE INDEX IF NOT EXISTS idx_gmao_audit_version_seq
       ON gmao_audit_log (version DESC, seq DESC);
+    CREATE TABLE IF NOT EXISTS gmao_import_batches (
+      batch_id TEXT PRIMARY KEY,
+      entity_key TEXT NOT NULL,
+      mode TEXT NOT NULL CHECK (mode IN ('MERGE', 'REPLACE')),
+      actor TEXT NOT NULL,
+      actor_id TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('OPEN', 'COMMITTED', 'ABORTED')),
+      row_count INTEGER NOT NULL DEFAULT 0,
+      chunk_count INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      committed_version INTEGER
+    );
+    CREATE TABLE IF NOT EXISTS gmao_import_chunks (
+      batch_id TEXT NOT NULL,
+      chunk_index INTEGER NOT NULL,
+      row_count INTEGER NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (batch_id, chunk_index),
+      FOREIGN KEY (batch_id) REFERENCES gmao_import_batches(batch_id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS gmao_import_staging_rows (
+      batch_id TEXT NOT NULL,
+      chunk_index INTEGER NOT NULL,
+      row_ordinal INTEGER NOT NULL,
+      payload_json TEXT NOT NULL,
+      PRIMARY KEY (batch_id, chunk_index, row_ordinal),
+      FOREIGN KEY (batch_id) REFERENCES gmao_import_batches(batch_id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_gmao_import_batches_status_exp
+      ON gmao_import_batches (status, expires_at);
   `);
 
   // Idempotent additive migration for pre-existing SQLite DBs created before hash chaining
@@ -256,6 +405,66 @@ export function createSqliteStateStore(params: {
     LIMIT 1
   `);
   const countAuditStmt = db.prepare('SELECT COUNT(*) AS cnt FROM gmao_audit_log');
+
+  // Parameterized statements for streaming batch staging engine
+  const insertImportBatchStmt = db.prepare(`
+    INSERT INTO gmao_import_batches (
+      batch_id, entity_key, mode, actor, actor_id, status, row_count, chunk_count,
+      created_at, updated_at, expires_at, committed_version
+    )
+    VALUES (?, ?, ?, ?, ?, 'OPEN', 0, 0, ?, ?, ?, NULL)
+  `);
+  const selectImportBatchStmt = db.prepare(`
+    SELECT batch_id, entity_key, mode, actor, actor_id, status, row_count, chunk_count,
+           created_at, updated_at, expires_at, committed_version
+    FROM gmao_import_batches
+    WHERE batch_id = ?
+  `);
+  const countOpenImportBatchesStmt = db.prepare(`
+    SELECT COUNT(*) AS cnt FROM gmao_import_batches WHERE status = 'OPEN'
+  `);
+  const selectImportChunkStmt = db.prepare(`
+    SELECT row_count FROM gmao_import_chunks WHERE batch_id = ? AND chunk_index = ?
+  `);
+  const insertImportChunkStmt = db.prepare(`
+    INSERT INTO gmao_import_chunks (batch_id, chunk_index, row_count, created_at)
+    VALUES (?, ?, ?, ?)
+  `);
+  const insertStagingRowStmt = db.prepare(`
+    INSERT INTO gmao_import_staging_rows (batch_id, chunk_index, row_ordinal, payload_json)
+    VALUES (?, ?, ?, ?)
+  `);
+  const updateBatchCountersStmt = db.prepare(`
+    UPDATE gmao_import_batches
+    SET row_count = ?, chunk_count = ?, updated_at = ?
+    WHERE batch_id = ?
+  `);
+  const markBatchCommittedStmt = db.prepare(`
+    UPDATE gmao_import_batches
+    SET status = 'COMMITTED', committed_version = ?, updated_at = ?
+    WHERE batch_id = ?
+  `);
+  const markBatchAbortedStmt = db.prepare(`
+    UPDATE gmao_import_batches
+    SET status = 'ABORTED', updated_at = ?
+    WHERE batch_id = ?
+  `);
+  const selectStagingPageStmt = db.prepare(`
+    SELECT payload_json
+    FROM gmao_import_staging_rows
+    WHERE batch_id = ?
+    ORDER BY chunk_index ASC, row_ordinal ASC
+    LIMIT ? OFFSET ?
+  `);
+  const deleteStagingRowsForBatchStmt = db.prepare(`
+    DELETE FROM gmao_import_staging_rows WHERE batch_id = ?
+  `);
+  const deleteChunksForBatchStmt = db.prepare(`
+    DELETE FROM gmao_import_chunks WHERE batch_id = ?
+  `);
+  const deleteExpiredOpenBatchesStmt = db.prepare(`
+    DELETE FROM gmao_import_batches WHERE status = 'OPEN' AND expires_at < ?
+  `);
 
   let lastAuditHash: string = (() => {
     const latestRow = selectLatestAuditHashStmt.get() as { current_hash?: string } | undefined;
@@ -673,6 +882,525 @@ export function createSqliteStateStore(params: {
     }
   };
 
+  interface RawImportBatchRow {
+    batch_id: string;
+    entity_key: string;
+    mode: string;
+    actor: string;
+    actor_id: string;
+    status: string;
+    row_count: number;
+    chunk_count: number;
+    created_at: string;
+    updated_at: string;
+    expires_at: string;
+    committed_version: number | null;
+  }
+
+  const mapBatchRow = (row: RawImportBatchRow): ImportBatchStatus => ({
+    batchId: String(row.batch_id),
+    entity: String(row.entity_key),
+    mode: row.mode === 'REPLACE' ? 'REPLACE' : 'MERGE',
+    status: row.status as ImportBatchLifecycleStatus,
+    rowCount: Number(row.row_count || 0),
+    chunkCount: Number(row.chunk_count || 0),
+    actor: String(row.actor || 'system'),
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
+    expiresAt: String(row.expires_at),
+    committedVersion:
+      row.committed_version === null || row.committed_version === undefined
+        ? null
+        : Number(row.committed_version),
+  });
+
+  const assertDbOpen = () => {
+    if (isClosed) {
+      throw new ImportStreamError('DB_CLOSED', 503, 'SQLite database connection is closed.');
+    }
+  };
+
+  const purgeExpiredImportBatches = (): number => {
+    if (isClosed) return 0;
+    const nowIso = new Date().toISOString();
+    const res = deleteExpiredOpenBatchesStmt.run(nowIso);
+    return Number(res.changes || 0);
+  };
+
+  const getImportBatchRow = (batchId: string): RawImportBatchRow | null => {
+    assertDbOpen();
+    const cleanId = String(batchId || '').trim();
+    if (!cleanId) return null;
+    const row = selectImportBatchStmt.get(cleanId) as unknown as RawImportBatchRow | undefined;
+    return row ?? null;
+  };
+
+  const getImportBatchStatus = (batchId: string): ImportBatchStatus | null => {
+    const row = getImportBatchRow(batchId);
+    return row ? mapBatchRow(row) : null;
+  };
+
+  const getImportBatchOwnerId = (batchId: string): string | null => {
+    const row = getImportBatchRow(batchId);
+    return row ? String(row.actor_id || '') : null;
+  };
+
+  const assertBatchOwnership = (row: RawImportBatchRow, actorId: string, isAdmin?: boolean) => {
+    if (isAdmin) return;
+    if (row.actor_id !== String(actorId || '').trim()) {
+      throw new ImportStreamError(
+        'BATCH_FORBIDDEN',
+        403,
+        'Only the batch owner or an ADMIN can mutate this import batch.'
+      );
+    }
+  };
+
+  const startImportBatch = (input: {
+    entity: string;
+    mode: StreamImportMode;
+    actor: string;
+    actorId: string;
+    ttlMs?: number;
+  }): ImportBatchStatus => {
+    assertDbOpen();
+    purgeExpiredImportBatches();
+
+    const entity = String(input.entity || '').trim();
+    if (!ALLOWED_ENTITY_SET.has(entity)) {
+      throw new ImportStreamError('ENTITY_FORBIDDEN', 403, `Entity '${entity}' is not allowed.`);
+    }
+    if (FORBIDDEN_STREAM_IMPORT_ENTITIES.has(entity)) {
+      throw new ImportStreamError(
+        'ENTITY_STREAM_PROTECTED',
+        403,
+        `Entity '${entity}' cannot be bulk-imported via the streaming staging endpoint.`
+      );
+    }
+    if (OBJECT_ENTITY_SET.has(entity)) {
+      throw new ImportStreamError(
+        'ENTITY_NOT_COLLECTION',
+        400,
+        `Entity '${entity}' is a dictionary object, not a row collection.`
+      );
+    }
+
+    const mode: StreamImportMode = input.mode === 'REPLACE' ? 'REPLACE' : 'MERGE';
+    const openCount = Number(
+      (countOpenImportBatchesStmt.get() as { cnt?: number } | undefined)?.cnt || 0
+    );
+    if (openCount >= MAX_OPEN_IMPORT_BATCHES) {
+      throw new ImportStreamError(
+        'TOO_MANY_OPEN_BATCHES',
+        429,
+        `Maximum concurrent open import batches reached (${MAX_OPEN_IMPORT_BATCHES}). Commit or abort an existing batch first.`
+      );
+    }
+
+    const batchId = `imp_${randomUUID()}`;
+    const now = Date.now();
+    const safeTtlMs = Math.min(
+      Math.max(60_000, Math.floor(input.ttlMs ?? IMPORT_BATCH_TTL_MS)),
+      2 * 60 * 60 * 1000
+    );
+    const createdAt = new Date(now).toISOString();
+    const expiresAt = new Date(now + safeTtlMs).toISOString();
+    const safeActor = String(input.actor || 'system').trim().slice(0, 120) || 'system';
+    const safeActorId = String(input.actorId || safeActor).trim().slice(0, 120) || 'system';
+
+    insertImportBatchStmt.run(
+      batchId,
+      entity,
+      mode,
+      safeActor,
+      safeActorId,
+      createdAt,
+      createdAt,
+      expiresAt
+    );
+
+    const created = getImportBatchRow(batchId);
+    if (!created) {
+      throw new ImportStreamError('BATCH_CREATE_FAILED', 500, 'Failed to initialize import batch.');
+    }
+    return mapBatchRow(created);
+  };
+
+  const appendImportChunk = (input: {
+    batchId: string;
+    chunkIndex: number;
+    rows: ServerRecord[];
+    actorId: string;
+    isAdmin?: boolean;
+  }): ImportChunkAppendResult => {
+    assertDbOpen();
+    purgeExpiredImportBatches();
+
+    const chunkIndex = Math.floor(Number(input.chunkIndex));
+    if (!Number.isFinite(chunkIndex) || chunkIndex < 0 || chunkIndex > 1_000_000) {
+      throw new ImportStreamError(
+        'INVALID_CHUNK_INDEX',
+        400,
+        'chunkIndex must be a non-negative integer.'
+      );
+    }
+    if (!Array.isArray(input.rows)) {
+      throw new ImportStreamError('INVALID_ROWS', 400, 'rows must be an array of JSON objects.');
+    }
+    if (input.rows.length > MAX_IMPORT_CHUNK_ROWS) {
+      throw new ImportStreamError(
+        'CHUNK_TOO_LARGE',
+        413,
+        `Chunk exceeds maximum allowed row count (${MAX_IMPORT_CHUNK_ROWS}).`
+      );
+    }
+
+    const row = getImportBatchRow(input.batchId);
+    if (!row) {
+      throw new ImportStreamError('BATCH_NOT_FOUND', 404, 'Import batch not found or expired.');
+    }
+    assertBatchOwnership(row, input.actorId, input.isAdmin);
+    if (row.status !== 'OPEN') {
+      throw new ImportStreamError(
+        'BATCH_NOT_OPEN',
+        409,
+        `Import batch is already ${row.status} and cannot accept chunks.`
+      );
+    }
+    if (row.expires_at < new Date().toISOString()) {
+      throw new ImportStreamError('BATCH_EXPIRED', 410, 'Import batch has expired.');
+    }
+
+    // Idempotent duplicate chunk detection
+    const existingChunk = selectImportChunkStmt.get(row.batch_id, chunkIndex) as
+      | { row_count?: number }
+      | undefined;
+    if (existingChunk) {
+      return {
+        batchId: row.batch_id,
+        chunkIndex,
+        acceptedRows: Number(existingChunk.row_count || 0),
+        duplicateChunk: true,
+        totalRows: Number(row.row_count || 0),
+        totalChunks: Number(row.chunk_count || 0),
+      };
+    }
+
+    if (Number(row.row_count || 0) + input.rows.length > MAX_IMPORT_BATCH_ROWS) {
+      throw new ImportStreamError(
+        'BATCH_ROW_LIMIT',
+        413,
+        `Batch exceeds maximum allowed total rows (${MAX_IMPORT_BATCH_ROWS}).`
+      );
+    }
+
+    const sanitizedRows: string[] = [];
+    for (let i = 0; i < input.rows.length; i += 1) {
+      const clean = sanitizePlainRecord(input.rows[i]);
+      if (!clean) {
+        throw new ImportStreamError(
+          'INVALID_ROW_OBJECT',
+          400,
+          `Row ${i} in chunk ${chunkIndex} must be a JSON object.`
+        );
+      }
+      sanitizedRows.push(JSON.stringify(clean));
+    }
+
+    const nowIso = new Date().toISOString();
+    const nextTotalRows = Number(row.row_count || 0) + sanitizedRows.length;
+    const nextTotalChunks = Number(row.chunk_count || 0) + 1;
+
+    let inTx = false;
+    try {
+      db.exec('BEGIN IMMEDIATE');
+      inTx = true;
+      insertImportChunkStmt.run(row.batch_id, chunkIndex, sanitizedRows.length, nowIso);
+      for (let i = 0; i < sanitizedRows.length; i += 1) {
+        insertStagingRowStmt.run(row.batch_id, chunkIndex, i, sanitizedRows[i]!);
+      }
+      updateBatchCountersStmt.run(nextTotalRows, nextTotalChunks, nowIso, row.batch_id);
+      db.exec('COMMIT');
+      inTx = false;
+    } catch (err) {
+      if (inTx) {
+        try {
+          db.exec('ROLLBACK');
+        } catch {
+          // ignore
+        }
+      }
+      // Handle rare concurrent identical chunk replay gracefully via PRIMARY KEY conflict
+      const recheck = selectImportChunkStmt.get(row.batch_id, chunkIndex) as
+        | { row_count?: number }
+        | undefined;
+      if (recheck) {
+        const refreshed = getImportBatchRow(row.batch_id);
+        return {
+          batchId: row.batch_id,
+          chunkIndex,
+          acceptedRows: Number(recheck.row_count || 0),
+          duplicateChunk: true,
+          totalRows: Number(refreshed?.row_count || row.row_count || 0),
+          totalChunks: Number(refreshed?.chunk_count || row.chunk_count || 0),
+        };
+      }
+      throw err;
+    }
+
+    return {
+      batchId: row.batch_id,
+      chunkIndex,
+      acceptedRows: sanitizedRows.length,
+      duplicateChunk: false,
+      totalRows: nextTotalRows,
+      totalChunks: nextTotalChunks,
+    };
+  };
+
+  const commitImportBatch = (input: {
+    batchId: string;
+    actor: string;
+    actorId: string;
+    isAdmin?: boolean;
+  }): Promise<ImportCommitResult> => {
+    const task = writeQueue.then(async (): Promise<ImportCommitResult> => {
+      assertDbOpen();
+      purgeExpiredImportBatches();
+
+      const row = getImportBatchRow(input.batchId);
+      if (!row) {
+        throw new ImportStreamError('BATCH_NOT_FOUND', 404, 'Import batch not found or expired.');
+      }
+      assertBatchOwnership(row, input.actorId, input.isAdmin);
+      if (row.status !== 'OPEN') {
+        throw new ImportStreamError(
+          'BATCH_NOT_OPEN',
+          409,
+          `Import batch is already ${row.status}.`
+        );
+      }
+
+      const entityKey = row.entity_key;
+      const mode: StreamImportMode = row.mode === 'REPLACE' ? 'REPLACE' : 'MERGE';
+      const existingRaw = dbState[entityKey];
+      const existingList: ServerRecord[] = Array.isArray(existingRaw)
+        ? (existingRaw as ServerRecord[])
+        : [];
+
+      let nextList: ServerRecord[];
+      const keyToIndex = new Map<string, number>();
+      let insertedCount = 0;
+      let updatedCount = 0;
+
+      if (mode === 'REPLACE') {
+        nextList = [];
+      } else {
+        nextList = existingList.map((item) =>
+          item && typeof item === 'object' ? { ...item } : item
+        );
+        for (let i = 0; i < nextList.length; i += 1) {
+          const rec = nextList[i];
+          if (!rec || typeof rec !== 'object') continue;
+          const idKey = getRecordIdentityKey(rec);
+          if (idKey && !keyToIndex.has(idKey)) {
+            keyToIndex.set(idKey, i);
+          }
+        }
+      }
+
+      // Stream staged rows back in bounded pages rather than loading raw SQLite results all at once
+      let offset = 0;
+      let stagedRows = 0;
+      while (true) {
+        const page = selectStagingPageStmt.all(
+          row.batch_id,
+          IMPORT_COMMIT_PAGE_SIZE,
+          offset
+        ) as Array<{ payload_json: string }>;
+        if (page.length === 0) break;
+
+        for (const item of page) {
+          const parsed = sanitizePlainRecord(JSON.parse(item.payload_json));
+          if (!parsed) continue;
+          stagedRows += 1;
+          const idKey = getRecordIdentityKey(parsed);
+          if (idKey && keyToIndex.has(idKey)) {
+            const idx = keyToIndex.get(idKey)!;
+            const prev = nextList[idx];
+            nextList[idx] =
+              prev && typeof prev === 'object' ? { ...prev, ...parsed } : parsed;
+            updatedCount += 1;
+          } else {
+            if (idKey) {
+              keyToIndex.set(idKey, nextList.length);
+            }
+            nextList.push(parsed);
+            insertedCount += 1;
+          }
+        }
+
+        offset += page.length;
+        if (page.length < IMPORT_COMMIT_PAGE_SIZE) break;
+      }
+
+      // Stock conservation invariant guard before committing any stock-affecting collection
+      if (entityKey === 'mouvements' || entityKey === 'rawStock' || entityKey === 'stock') {
+        const prevRawStock = Array.isArray(dbState.rawStock) ? dbState.rawStock : [];
+        const prevMouvements = Array.isArray(dbState.mouvements) ? dbState.mouvements : [];
+        const nextRawStock = entityKey === 'rawStock' ? nextList : prevRawStock;
+        const nextMouvements = entityKey === 'mouvements' ? nextList : prevMouvements;
+        const guard = validateProjectedStockInvariant({
+          previousRawStock: prevRawStock,
+          previousMouvements: prevMouvements,
+          nextRawStock,
+          nextMouvements,
+        });
+        if (!guard.valid) {
+          throw new ImportStreamError(
+            'STOCK_NEGATIVE_PREVENTED',
+            409,
+            'Streaming import rejected because it would result in negative stock.',
+            { violations: guard.violations.slice(0, 10) }
+          );
+        }
+      }
+
+      const prevVersion = typeof dbState.version === 'number' ? dbState.version : 1;
+      const prevUpdatedAt = dbState.updatedAt;
+      const currentVersion = prevVersion + 1;
+      const currentUpdatedAt = new Date().toISOString();
+      const serialized = JSON.stringify(nextList);
+      const actor = String(input.actor || row.actor || 'system').trim().slice(0, 120) || 'system';
+      const summary = `Streaming import (${mode}): ${stagedRows} staged (${insertedCount} inserted, ${updatedCount} updated) into ${entityKey} [${row.batch_id}]`;
+
+      const auditRow = createChainedServerAuditEntry(
+        {
+          id: `aud_${Date.now()}_${randomUUID().slice(0, 8)}`,
+          timestamp: currentUpdatedAt,
+          version: currentVersion,
+          actor,
+          action: 'STREAM_IMPORT_COMMITTED',
+          entity: entityKey,
+          summary,
+        },
+        lastAuditHash
+      );
+
+      let inTx = false;
+      try {
+        db.exec('BEGIN IMMEDIATE');
+        inTx = true;
+        upsertEntityStmt.run(entityKey, serialized, nextList.length, currentUpdatedAt);
+        upsertMetaStmt.run('schema_version', String(SQLITE_SCHEMA_VERSION));
+        upsertMetaStmt.run('state_version', String(currentVersion));
+        upsertMetaStmt.run('updated_at', currentUpdatedAt);
+        insertAuditStmt.run(
+          auditRow.id,
+          auditRow.timestamp,
+          auditRow.version,
+          auditRow.actor,
+          auditRow.action,
+          auditRow.entity,
+          auditRow.summary,
+          auditRow.previous_hash,
+          auditRow.current_hash
+        );
+        markBatchCommittedStmt.run(currentVersion, currentUpdatedAt, row.batch_id);
+        deleteStagingRowsForBatchStmt.run(row.batch_id);
+        deleteChunksForBatchStmt.run(row.batch_id);
+        db.exec('COMMIT');
+        inTx = false;
+
+        lastAuditHash = auditRow.current_hash;
+        lastPersistedJsonByEntity.set(entityKey, serialized);
+        (dbState as Record<string, unknown>)[entityKey] = nextList;
+        dbState.version = currentVersion;
+        dbState.updatedAt = currentUpdatedAt;
+
+        params.onStatePersisted?.({
+          type: 'STATE_UPDATED',
+          version: currentVersion,
+          updatedAt: currentUpdatedAt,
+          actor,
+          action: 'STREAM_IMPORT_COMMITTED',
+          entity: entityKey,
+        });
+      } catch (err) {
+        if (inTx) {
+          try {
+            db.exec('ROLLBACK');
+          } catch {
+            // ignore
+          }
+        }
+        dbState.version = prevVersion;
+        dbState.updatedAt = prevUpdatedAt;
+        throw err;
+      }
+
+      return {
+        batchId: row.batch_id,
+        entity: entityKey,
+        mode,
+        stagedRows,
+        insertedCount,
+        updatedCount,
+        totalCount: nextList.length,
+        version: currentVersion,
+        updatedAt: currentUpdatedAt,
+      };
+    });
+
+    writeQueue = task.then(
+      () => undefined,
+      () => undefined
+    );
+    return task;
+  };
+
+  const abortImportBatch = (input: {
+    batchId: string;
+    actorId: string;
+    isAdmin?: boolean;
+  }): ImportBatchStatus => {
+    assertDbOpen();
+    const row = getImportBatchRow(input.batchId);
+    if (!row) {
+      throw new ImportStreamError('BATCH_NOT_FOUND', 404, 'Import batch not found or expired.');
+    }
+    assertBatchOwnership(row, input.actorId, input.isAdmin);
+    if (row.status === 'COMMITTED') {
+      throw new ImportStreamError(
+        'BATCH_ALREADY_COMMITTED',
+        409,
+        'Cannot abort a batch that has already been committed.'
+      );
+    }
+    const nowIso = new Date().toISOString();
+    let inTx = false;
+    try {
+      db.exec('BEGIN IMMEDIATE');
+      inTx = true;
+      markBatchAbortedStmt.run(nowIso, row.batch_id);
+      deleteStagingRowsForBatchStmt.run(row.batch_id);
+      deleteChunksForBatchStmt.run(row.batch_id);
+      db.exec('COMMIT');
+      inTx = false;
+    } catch (err) {
+      if (inTx) {
+        try {
+          db.exec('ROLLBACK');
+        } catch {
+          // ignore
+        }
+      }
+      throw err;
+    }
+    const updated = getImportBatchRow(row.batch_id);
+    return mapBatchRow(updated ?? { ...row, status: 'ABORTED', updated_at: nowIso });
+  };
+
   return {
     dbState,
     dbFile: resolvedDbFile,
@@ -682,6 +1410,13 @@ export function createSqliteStateStore(params: {
     verifyAuditIntegrity,
     createHotBackup,
     getStorageInfo,
+    startImportBatch,
+    appendImportChunk,
+    commitImportBatch,
+    abortImportBatch,
+    getImportBatchStatus,
+    getImportBatchOwnerId,
+    purgeExpiredImportBatches,
     close,
   };
 }

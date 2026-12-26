@@ -80,3 +80,13 @@ relatedTabs:
 - Les opérations lourdes de parsing/construction Excel Type A (`.xlsx`), d'extraction `PKZIP` (`DEFLATE` + `CRC-32`) et d'analyse JSON sont déportées hors du thread principal React 19 via `src/services/workers/dataWorkerClient.ts` (`parseTypeAExcelInWorker`, `buildTypeAExcelInWorker`, `parseZipArchiveInWorker`, `parseJsonTextInWorker`).
 - Les buffers binaires sont clonés avant transfert `Transferable` (le buffer de l'appelant n'est jamais détaché), protégés par un watchdog de `30 s` et un repli transparent sur le thread principal en environnement Node/Vitest.
 - **Documentation dédiée :** `docs/WEB_WORKERS_AND_OFFLINE_OUTBOX.md`.
+
+---
+
+## 5. Import Massif en Streaming via Staging `SQLite` (`O(chunk)`)
+
+- Pour les lots volumineux côté serveur hôte, `src/server/routes/importStreamRoutes.ts` expose les endpoints transactionnels `/api/gmao/import/stream/start`, `/:batchId/chunk` (`JSON` ou `application/x-ndjson` en streaming pur jusqu'à `2 MiB` / `1 000` lignes), `/:batchId/commit`, `GET /:batchId` et `DELETE /:batchId`.
+- Les chunks sont enregistrés dans les tables normalisées `gmao_import_batches`, `gmao_import_chunks` (idempotence par `(batch_id, chunk_index)`) et `gmao_import_staging_rows`, puis fusionnés une seule fois en pages de `500` lignes sous `withStateMutationLock` avec garde de stock négatif et audit chaîné `STREAM_IMPORT_COMMITTED`.
+- Le client `src/services/import/chunkedImportClient.ts` (`streamNdjsonImport`, `uploadChunkedRows`) lit les fichiers via `ReadableStream` + `TextDecoder` sans jamais charger tout le fichier en mémoire (`file.text()`).
+- **Documentation dédiée :** `docs/MDNS_AND_STREAMING_IMPORT.md`.
+

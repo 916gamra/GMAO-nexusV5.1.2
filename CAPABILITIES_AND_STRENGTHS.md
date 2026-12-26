@@ -569,6 +569,13 @@ alerte      = stockActuel <= 0 ? 'RUPTURE' : (stockActuel <= seuil ? 'ALERTE' : 
        - ترقية `SyncQueueService` بمعرّفات رقمية رتيبة بلا تصادم، ومفتاح إديمبوتنس `opId` لمنع الازدواجية وتجاهل إعادات الإرسال المؤكدة، وحقل `baseRev` المربوط بآخر إصدار خادم، و`Exponential Backoff + Jitter` (`computeBackoffDelayMs` + `nextRetryAt`)، واستئناف تلقائي عند عودة التبويب للواجهة (`visibilitychange`) ومؤشرات مراقبة (`deferredBackoffCount`, `lastSuccessAt`, `lastError`).
        - توثيق مرجعي شامل في `docs/WEB_WORKERS_AND_OFFLINE_OUTBOX.md` واختبارات آلية في `src/tests/unit/Step1WorkersAndOutbox.test.ts`، مع إخضاع الوحدات الجديدة لتدقيق `tsconfig.strict.json`.
 
+  - **17l. اكتشاف `mDNS` الاختياري (`UDP 5353`) والاستيراد المتدفق عبر `SQLite Staging` (`mDNS + Chunked Streaming Import`):**
+    1. **مستجيب `mDNS` صفر تبعيات (`src/server/network/mdnsAdvertiser.ts` + `systemRoutes.ts` + `SettingsDirectoryTab.tsx`):**
+       - إعلان اختياري `RFC 6762 / RFC 6763` (`GMAO_ENABLE_MDNS=true`, الاسم الافتراضي `nexus-gmao.local`) بسجلات `PTR`, `SRV`, `TXT`, `A` وإرسال حزمة وداع `TTL=0` عند الإيقاف، مع فشل مرن (`Fail-Soft`) لا يُسقط الخادم عند حجب `UDP 5353` وإبقاء `QR Code` غير المتصل وإدخال `IP` اليدوي كقناة مضمونة دائماً.
+    2. **الاستيراد المتدفق المرحلي `O(chunk)` (`src/server/persistence/sqliteStateStore.ts` + `src/server/routes/importStreamRoutes.ts` + `src/services/import/chunkedImportClient.ts`):**
+       - جداول تجهيز معيارية (`gmao_import_batches`, `gmao_import_chunks`, `gmao_import_staging_rows`) بمعاملات `BEGIN IMMEDIATE` مستقلة لكل دفعة، إديمبوتنس بـ `(batch_id, chunk_index)`، دعم `JSON` وتدفق `application/x-ndjson` بسقف `2 MiB` / `1,000` صف، التزام نهائي بصفحات محدودة (`500` صف) وتحديث `gmao_entities` مرة واحدة مع فحص حفظ المخزون وتدقيق `STREAM_IMPORT_COMMITTED` متسلسل بالتجزئة وحذف فوري لصفوف التجهيز.
+       - توثيق مرجعي في `docs/MDNS_AND_STREAMING_IMPORT.md` واختبارات شاملة في `src/tests/unit/MdnsAndStreamingImport.test.ts`.
+
 ---
 
 ## 18. الحدود الهندسية الصريحة (`Explicit System Boundaries`)

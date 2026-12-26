@@ -67,3 +67,11 @@ En plus du stockage navigateur **IndexedDB** et du serveur **LAN SQLite**, vous 
 - **`operational/` (19 fichiers)** : mouvements, interventions correctives, tâches et exécutions préventives, compteurs, bons d'atelier, entrepôt, BOM, blueprints, demandes de sortie, commandes `PO`, registre `audit_events.json`…
 - **`config/` (3 fichiers — zéro secret/mot de passe/licence)** : `preferences.json`, `finance_currency.json` (devise, budgets annuels `financialBudgetsByYear`, taux de change `exchangeRates`) et `system_flags.json` (mode usine, profil workspace, codes personnalisés `iso14224CustomCodes`).
 - **Reconnexion 1-clic après redémarrage (`NEEDS_PERMISSION`) :** les modifications effectuées avant reconnexion sont mises en file d'attente sécurisée et écrites sur disque de manière sérialisée dès le clic de reconnexion.
+
+---
+
+## 6. Découverte Automatique `.local` (mDNS) et Secours Garanti (QR Code / IP)
+
+- Si l'administrateur active l'option `GMAO_ENABLE_MDNS=true`, le serveur s'annonce sur le Wi-Fi local sous le nom `http://nexus-gmao.local:3000` (sans saisie d'adresse IP).
+- **Important sur les réseaux d'usine :** certains routeurs ou VLANs industriels bloquent le protocole `mDNS` (`UDP 5353`). L'écran **Paramètres ➔ Dossier Partagé & Sync** affiche alors honnêtement l'état *Désactivé* ou *Indisponible*. Dans tous les cas, **scanner le QR Code** ou **saisir l'IP manuelle** reste garanti et immédiat.
+

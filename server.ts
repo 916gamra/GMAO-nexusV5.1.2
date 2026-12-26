@@ -37,7 +37,9 @@ import {
 import { mountAuthRoutes } from './src/server/routes/authRoutes.ts';
 import { mountEntityAndStateRoutes } from './src/server/routes/entityRoutes.ts';
 import { mountFieldLedgerRoutes } from './src/server/routes/fieldLedgerRoutes.ts';
+import { mountImportStreamRoutes } from './src/server/routes/importStreamRoutes.ts';
 import { mountMediaRoutes } from './src/server/routes/mediaRoutes.ts';
+import { createMdnsAdvertiser } from './src/server/network/mdnsAdvertiser.ts';
 import { createSystemRoutesController } from './src/server/routes/systemRoutes.ts';
 import {
   attachSoloSyncRoutes,
@@ -213,6 +215,15 @@ export function createGmaoApiApp(options: CreateGmaoApiAppOptions = {}) {
     ? `SQLite Single-File ACID Engine (${sqliteStore.journalMode})`
     : 'Atomic JSON File + Serialized Memory Engine';
 
+  // Optional RFC 6762/6763 mDNS responder (opt-in via GMAO_ENABLE_MDNS=true; QR & manual IP remain primary fallback)
+  const mdnsEnabled =
+    options.enableMdns ?? String(process.env.GMAO_ENABLE_MDNS || '').trim().toLowerCase() === 'true';
+  const mdnsAdvertiser = createMdnsAdvertiser({
+    enabled: mdnsEnabled,
+    hostname: options.mdnsHostname ?? process.env.GMAO_MDNS_HOSTNAME,
+    port: PORT,
+  });
+
   // System, LAN discovery, DB diagnostics/backup & SSE routes
   const systemRoutes = createSystemRoutesController({
     app,
@@ -227,6 +238,7 @@ export function createGmaoApiApp(options: CreateGmaoApiAppOptions = {}) {
     createHotBackup: sqliteStore
       ? () => sqliteStore!.createHotBackup(BACKUP_DIR, backupRetention)
       : undefined,
+    getMdnsStatus: mdnsAdvertiser.getStatus,
   });
   broadcastStateEvent = systemRoutes.broadcastSseEvent;
   systemRoutes.mountRoutes();
@@ -269,6 +281,13 @@ export function createGmaoApiApp(options: CreateGmaoApiAppOptions = {}) {
     dataDir: DATA_DIR,
   });
 
+  // Chunked streaming bulk import backed by SQLite staging tables (/api/gmao/import/stream/*)
+  // Mounted BEFORE /api/gmao/:entity so Express matches /api/gmao/import/stream/* first
+  mountImportStreamRoutes(app, {
+    sqliteStore,
+    withStateMutationLock,
+  });
+
   mountEntityAndStateRoutes(app, {
     dbState,
     auditFile: AUDIT_FILE,
@@ -283,6 +302,7 @@ export function createGmaoApiApp(options: CreateGmaoApiAppOptions = {}) {
   }
 
   const cleanup = () => {
+    void mdnsAdvertiser.stop();
     securityCache.dispose();
     sessionStore.clearMemoryOnly();
     systemRoutes.closeAllSseClients();
@@ -297,6 +317,9 @@ export function createGmaoApiApp(options: CreateGmaoApiAppOptions = {}) {
     storageEngine,
     dbFile: sqliteStore ? sqliteStore.dbFile : STATE_FILE,
     getStorageInfo,
+    getMdnsStatus: mdnsAdvertiser.getStatus,
+    startMdns: mdnsAdvertiser.start,
+    stopMdns: mdnsAdvertiser.stop,
     sessionStore,
     mountProductionStaticWithCspNonce: systemRoutes.mountProductionStaticWithCspNonce,
     cleanup,
@@ -304,8 +327,14 @@ export function createGmaoApiApp(options: CreateGmaoApiAppOptions = {}) {
 }
 
 export async function startServer() {
-  const { app, port: PORT, isProduction, mountProductionStaticWithCspNonce, cleanup } =
-    createGmaoApiApp();
+  const {
+    app,
+    port: PORT,
+    isProduction,
+    mountProductionStaticWithCspNonce,
+    startMdns,
+    cleanup,
+  } = createGmaoApiApp();
 
   // Redirect bare /solo-mobile to /solo-mobile/ preserving query string
   app.use((req, res, next) => {
@@ -483,6 +512,7 @@ self.addEventListener('activate', (event) => {
     const httpServer = app.listen(port, '0.0.0.0', () => {
       activeHttpServer = httpServer;
       serverLogger.info(`🚀 GMAO Enterprise Server running on http://localhost:${port}`);
+      void startMdns();
     });
 
     httpServer.on('upgrade', (req, socket, head) => {

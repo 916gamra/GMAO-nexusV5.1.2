@@ -5,6 +5,7 @@ import {
   getClientServerSessionToken,
   clearClientServerSessionToken,
 } from '../core/security/serverSession';
+import type { MdnsAdvertiserStatus } from '../server/types';
 
 function getSessionActorHeaders(): Record<string, string> {
   try {
@@ -67,6 +68,7 @@ export interface NetworkHostInfo {
     desktop: string;
     mobile: string;
   };
+  mdns?: MdnsAdvertiserStatus;
   version: number;
   updatedAt: string | null;
   connectedClients: number;
@@ -247,6 +249,9 @@ export const networkConfigService = {
         primaryIp: effectiveIp,
         interfaces: Array.isArray(data.interfaces) ? data.interfaces : [],
         urls,
+        ...(data.mdns && typeof data.mdns === 'object'
+          ? { mdns: data.mdns as MdnsAdvertiserStatus }
+          : {}),
         version: typeof data.version === 'number' ? data.version : 1,
         updatedAt: data.updatedAt || null,
         connectedClients: typeof data.connectedClients === 'number' ? data.connectedClients : 0,
