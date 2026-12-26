@@ -1,4 +1,5 @@
 import { IMouvement, MovementType, ActionId } from '../../../types';
+import { randomBytesHex } from '../../../core/security/nativeCrypto';
 
 export class MovementEntity implements IMouvement {
   id: string | number;
@@ -35,7 +36,7 @@ export class MovementEntity implements IMouvement {
     emplacement_reception,
     commentaire,
   }: Partial<IMouvement> = {}) {
-    this.id = id || `MVT-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    this.id = id || `MVT-${Date.now()}-${randomBytesHex(4)}`;
     this.code_bon = code_bon || `BON-${Date.now()}`;
     this.date = date || new Date().toISOString().slice(0, 10);
     this.ref = (ref || '').toUpperCase().trim();

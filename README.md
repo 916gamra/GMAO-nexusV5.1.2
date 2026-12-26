@@ -5,7 +5,7 @@
 
 [![Version](https://img.shields.io/badge/Version-5.1.3-247ad3.svg)](./CHANGELOG.md)
 [![Standards](https://img.shields.io/badge/Standards-ISO%2014224%20%7C%20EN%2013306%20%7C%20IEC%2081346%20%7C%20ISO%2022745-0f766e.svg)](./docs/INDUSTRIAL_STANDARDS_ROADMAP.md)
-[![Tests](https://img.shields.io/badge/Vitest-1000%20Tests%20%7C%20146%20Suites%20PASS-047857.svg)](#%D8%A7%D9%84%D8%AC%D9%88%D8%AF%D8%A9-%D8%A7%D9%84%D9%87%D9%86%D8%AF%D8%B3%D9%8A%D8%A9-%D9%88%D8%A7%D9%84%D8%AA%D8%AD%D9%82%D9%82-%D8%A7%D9%84%D8%A2%D9%84%D9%8A-verified-metrics)
+[![Tests](https://img.shields.io/badge/Vitest-1266%20Tests%20%7C%20185%20Suites%20PASS-047857.svg)](#%D8%A7%D9%84%D8%AC%D9%88%D8%AF%D8%A9-%D8%A7%D9%84%D9%87%D9%86%D8%AF%D8%B3%D9%8A%D8%A9-%D9%88%D8%A7%D9%84%D8%AA%D8%AD%D9%82%D9%82-%D8%A7%D9%84%D8%A2%D9%84%D9%8A-verified-metrics)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8%20(3--Tier%20Strict)-3178c6.svg)](./tsconfig.strict.json)
 [![React](https://img.shields.io/badge/React-19.2%20%2B%20Vite%206.2-0284c7.svg)](./package.json)
 [![Security](https://img.shields.io/badge/Security-Fail--Closed%20RBAC%20%2B%20Dual--Key-b91c1c.svg)](./SECURITY.md)
@@ -19,8 +19,8 @@
 
 | المؤشر الهندسي | القيمة الفعلية المُتحقَّق منها | الدليل المرجعي في المستودع |
 | :--- | :--- | :--- |
-| **وحدات TypeScript / TSX** | **`674`** ملفاً برمجياً منظماً بمعمارية طبقية (`core / domain / application / infrastructure / presentation / server`) | `src/**` |
-| **الاختبارات الآلية (`Vitest`)** | **`1,000` اختبار ناجح عبر `146` ملف اختبار** (`100% PASS`) + اختبارات `Playwright E2E` | `npm test` / `e2e/` |
+| **وحدات TypeScript / TSX** | **`792`** ملفاً برمجياً منظماً بمعمارية طبقية (`core / domain / application / infrastructure / presentation / server`) | `src/**` |
+| **الاختبارات الآلية (`Vitest`)** | **`1,266` اختبار ناجح عبر `185` ملف اختبار** (`100% PASS`) + اختبارات `Playwright E2E` | `npm test` / `e2e/` |
 | **فحص الأنواع الصارم** | **3 مستويات فحص بـ `0` أخطاء** (`typecheck`, `typecheck:server`, `typecheck:strict`) | `tsconfig*.json` |
 | **المعايير الصناعية المُدمجة فعلياً** | **`5` معايير عالمية** (`ISO 14224`, `EN 13306`, `IEC 81346`, `ISO 22745`, `AFNOR`) — الموجات 1–4 + إغلاق البقايا `R1–R5` مكتملة | [`docs/INDUSTRIAL_STANDARDS_ROADMAP.md`](./docs/INDUSTRIAL_STANDARDS_ROADMAP.md) |
 | **عقود الاستيراد الرسمية (`Type A`)** | **`7` حزم ممهورة** (JSON + Excel `.xlsx` بورقة `README_TYPE_A`) + حظر حتمي لملفات `Type B` | `templates/import/*.template.json` |
@@ -47,7 +47,7 @@
 ### 3. للمبرمجين ومهندسي البرمجيات ومدققي الأمن
 - **جعل الحالات غير القانونية غير قابلة للتمثيل (`Make Illegal States Unrepresentable`):** آلة حالة محدودة `WorkOrderStateMachine`، معادلة مخزون حتمية $O(1)$ في `IncrementalStockIndex` تمنع الخصم المزدوج، أرشفة آمنة (`Soft-Archive`) تمنع اليتامى المرجعية، وعقد `Zero Silent Seed` يضمن بقاء المصنع الفارغ عند `0` بعد `F5`.
 - **أمن افتراضي (`Security-by-Default`):** بوابة دخول بالمفتاحين (`Dual-Key`)، اشتقاق `PBKDF2-HMAC-SHA256` (600,000 دورة)، تشفير `AES-256-GCM` للخزنة، جلسات موقّعة `HMAC-SHA256` مع إلغاء دائم، حراسة `Fail-Closed RBAC` على العميل والخادم، وقفل تسلسلي ذري للطفرات (`withMutationLock`) ضد سباقات التزامن.
-- **معمارية نظيفة قابلة للتدقيق:** فصل واضح بين النطاق (`domain/`)، التطبيق (`application/`)، البنية التحتية (`infrastructure/`)، العرض (`presentation/`)، والخادم (`server/`), مع `1,000` اختبار آلي (منها اختبارات خاصية `fast-check`) وفحص صارم بـ `tsconfig.strict.json`.
+- **معمارية نظيفة قابلة للتدقيق:** فصل واضح بين النطاق (`domain/`)، التطبيق (`application/`)، البنية التحتية (`infrastructure/`)، العرض (`presentation/`)، والخادم (`server/`), مع `1,266` اختبار آلي (منها اختبارات خاصية `fast-check`) وفحص صارم بـ `tsconfig.strict.json`.
 
 ---
 
@@ -163,7 +163,7 @@
 
 ### الضوابط الأمنية المُنفَّذة
 - **بوابة الدخول بالمفتاحين (`Dual-Key Gate`):** كود تفعيل محلي + كلمة مرور حساب المستخدم؛ لا تُحفظ كلمات المرور أو الأسرار بنص صريح أبداً، وتُستبعد من `GMAO_Data/` ومن حزم `Type A`.
-- **حوكمة الخادم (`Fail-Closed RBAC`):** قائمة بيضاء بـ **46 كياناً** (`ALLOWED_ENTITIES`)، تطهير ردود القراءة (`serverReadPolicy.ts`)، مصادقة `X-GMAO-API-TOKEN` + جلسات موقّعة قابلة للإلغاء الدائم، ومحدد معدل طلبات (`300 req/min/IP`).
+- **حوكمة الخادم (`Fail-Closed RBAC`):** قائمة بيضاء بـ **46 كياناً** (`ALLOWED_ENTITIES`)، تطهير ردود القراءة وكتابات الحسابات (`serverSession.ts`)، مصادقة `X-GMAO-API-TOKEN` + جلسات موقّعة قابلة للإلغاء الدائم، ومحدد معدل طلبات (`300 req/min/IP`).
 - **تأمين الأجهزة اللوحية المشتركة:** مسارات `/api/gmao/*` مضبوطة على `NetworkOnly` في `Service Worker` لمنع تسرب بيانات مستخدم لآخر.
 
 ### الحدود الهندسية الصريحة (شفافية كاملة دون مجاملة)
@@ -183,7 +183,7 @@ npm install
 # 2. تشغيل التطبيق وخادم LAN المحلي على المنفذ 3000
 npm run dev
 
-# 3. تشغيل كامل الاختبارات الآلية (146 ملف اختبار / 1,000 اختبار)
+# 3. تشغيل كامل الاختبارات الآلية (185 ملف اختبار / 1,266 اختبار)
 npm test
 
 # 4. فحص الأنواع الصارم بـ 3 مستويات

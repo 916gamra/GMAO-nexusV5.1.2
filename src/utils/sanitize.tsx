@@ -49,6 +49,71 @@ export const sanitizeFilename = (value: unknown, fallback = 'Document'): string 
   return cleaned || fallback;
 };
 
+const UNSAFE_OBJECT_KEYS = new Set<string>(['__proto__', 'constructor', 'prototype']);
+
+/**
+ * Structural identifier, code, reference, date, URI, and hash keys that MUST NOT have
+ * `&`, `/`, or quotes HTML-escaped (e.g. `SKF 6205/2RS`, `A&B`, ISO timestamps, PBKDF2 hashes),
+ * otherwise lookups, stock invariant matching, and imports silently break.
+ */
+const IDENTIFIER_EXACT_KEYS = new Set<string>([
+  'id',
+  'ref',
+  'sku',
+  'uuid',
+  'code',
+  'num_bt',
+  'matricule',
+  'barcode',
+  'batchid',
+  'envelopeid',
+  'timestamp',
+  'createdat',
+  'updatedat',
+  'created_at',
+  'updated_at',
+  'periodmonth',
+  'url',
+  'mimetype',
+  'passwordhash',
+  'hash',
+  'previous_hash',
+  'current_hash',
+]);
+
+function isIdentifierOrStructuralKey(key: string): boolean {
+  const lower = key.trim().toLowerCase();
+  if (!lower) return false;
+  if (IDENTIFIER_EXACT_KEYS.has(lower)) return true;
+  return (
+    lower.startsWith('code_') ||
+    lower.endsWith('_code') ||
+    lower.startsWith('id_') ||
+    lower.endsWith('_id') ||
+    lower.endsWith('id') && lower.length > 2 && /[A-Z]/.test(key) ||
+    lower.startsWith('date') ||
+    lower.endsWith('_date') ||
+    lower.endsWith('_ref') ||
+    lower.startsWith('ref_')
+  );
+}
+
+/**
+ * Neutralizes control characters and HTML tag brackets (`<`, `>`) on identifier values
+ * without corrupting legitimate industrial characters such as `&`, `/`, `'`, or `"`.
+ */
+export const sanitizeIdentifierString = (str: string): string => {
+  let cleaned = '';
+  for (let i = 0; i < str.length; i++) {
+    const code = str.charCodeAt(i);
+    if ((code >= 0 && code <= 0x08) || code === 0x0b || code === 0x0c || (code >= 0x0e && code <= 0x1f) || code === 0x7f) {
+      continue;
+    }
+    cleaned += str[i];
+  }
+  return cleaned.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+};
+
 export const sanitizeObject = <T = unknown>(obj: T): T => {
   if (Array.isArray(obj)) {
     return obj.map((entry) => sanitizeObject(entry)) as T;
@@ -57,7 +122,13 @@ export const sanitizeObject = <T = unknown>(obj: T): T => {
     const record = obj as Record<string, unknown>;
     for (const key in record) {
       if (Object.prototype.hasOwnProperty.call(record, key)) {
-        sanitized[sanitizeString(key)] = sanitizeObject(record[key]);
+        if (UNSAFE_OBJECT_KEYS.has(key)) continue;
+        const val = record[key];
+        if (typeof val === 'string' && isIdentifierOrStructuralKey(key)) {
+          sanitized[key] = sanitizeIdentifierString(val);
+        } else {
+          sanitized[key] = sanitizeObject(val);
+        }
       }
     }
     return sanitized as T;

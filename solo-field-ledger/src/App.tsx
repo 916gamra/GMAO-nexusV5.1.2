@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ClipboardList, X } from 'lucide-react';
 import {
@@ -45,27 +45,63 @@ import { JournalFiltersCard } from './components/JournalFiltersCard';
 import { MobileFilterSheet } from './components/MobileFilterSheet';
 import { DeleteConfirmModal, DeleteTarget } from './components/DeleteConfirmModal';
 import { DashboardView } from './components/DashboardView';
-import { StatsView } from './components/StatsView';
 import { MonthlyArchiveList } from './components/MonthlyArchiveList';
-import { EntryWizardModal } from './components/EntryWizardModal';
 import { QuickActionFabMenu } from './components/QuickActionFabMenu';
 import { QuickActionId } from './domain/quickActionLogic';
-import { MachineRegistryView } from './components/MachineRegistryView';
-import { ComponentsCatalogView } from './components/ComponentsCatalogView';
-import { SparePartsCatalogView } from './components/SparePartsCatalogView';
-import {
-  PreventiveCatalogView,
-  PreventiveSubTab,
-} from './components/PreventiveCatalogView';
-import { CorrectiveCatalogView } from './components/CorrectiveCatalogView';
-import { TechnicianToolboxView } from './components/TechnicianToolboxView';
-import { TechnicianProfileAdminView } from './components/TechnicianProfileAdminView';
-import { BackupView } from './components/BackupView';
-import { A4ReportSheet } from './components/A4ReportSheet';
+import type { PreventiveSubTab } from './components/PreventiveCatalogView';
 import { SplashScreen } from './components/SplashScreen';
 import { SelectOption } from './components/OneUISelect';
-import { QrMachineScannerModal } from './components/QrMachineScannerModal';
 import { NotificationCenterSheet } from './components/NotificationCenterSheet';
+
+const StatsView = lazy(() =>
+  import('./components/StatsView').then((m) => ({ default: m.StatsView }))
+);
+const EntryWizardModal = lazy(() =>
+  import('./components/EntryWizardModal').then((m) => ({ default: m.EntryWizardModal }))
+);
+const MachineRegistryView = lazy(() =>
+  import('./components/MachineRegistryView').then((m) => ({ default: m.MachineRegistryView }))
+);
+const ComponentsCatalogView = lazy(() =>
+  import('./components/ComponentsCatalogView').then((m) => ({ default: m.ComponentsCatalogView }))
+);
+const SparePartsCatalogView = lazy(() =>
+  import('./components/SparePartsCatalogView').then((m) => ({ default: m.SparePartsCatalogView }))
+);
+const PreventiveCatalogView = lazy(() =>
+  import('./components/PreventiveCatalogView').then((m) => ({ default: m.PreventiveCatalogView }))
+);
+const CorrectiveCatalogView = lazy(() =>
+  import('./components/CorrectiveCatalogView').then((m) => ({ default: m.CorrectiveCatalogView }))
+);
+const TechnicianToolboxView = lazy(() =>
+  import('./components/TechnicianToolboxView').then((m) => ({ default: m.TechnicianToolboxView }))
+);
+const TechnicianProfileAdminView = lazy(() =>
+  import('./components/TechnicianProfileAdminView').then((m) => ({
+    default: m.TechnicianProfileAdminView,
+  }))
+);
+const BackupView = lazy(() =>
+  import('./components/BackupView').then((m) => ({ default: m.BackupView }))
+);
+const A4ReportSheet = lazy(() =>
+  import('./components/A4ReportSheet').then((m) => ({ default: m.A4ReportSheet }))
+);
+const QrMachineScannerModal = lazy(() =>
+  import('./components/QrMachineScannerModal').then((m) => ({
+    default: m.QrMachineScannerModal,
+  }))
+);
+
+function LazyTabSkeleton() {
+  return (
+    <div className="space-y-3 py-2" aria-busy="true">
+      <div className="h-24 rounded-[24px] bg-white/80 border border-slate-900/[0.06] animate-pulse" />
+      <div className="h-44 rounded-[24px] bg-white/70 border border-slate-900/[0.06] animate-pulse" />
+    </div>
+  );
+}
 import { usePwaUpdate } from './pwa/usePwaUpdate';
 import {
   AppNotificationItem,
@@ -1211,6 +1247,7 @@ export default function App() {
               </span>
             </motion.div>
 
+            <Suspense fallback={<LazyTabSkeleton />}>
             <AnimatePresence mode="wait">
               {activeTab === 'dashboard' && (
                 <motion.div
@@ -1598,6 +1635,7 @@ export default function App() {
                 </motion.div>
               )}
             </AnimatePresence>
+            </Suspense>
           </div>
 
           <footer className="mt-5 pt-2.5 border-t border-slate-900/[0.06] text-center text-[10px] font-mono text-slate-500">
@@ -1698,32 +1736,36 @@ export default function App() {
         />
 
         {/* STEP-BY-STEP INTERVENTION WIZARD MODAL */}
-        <EntryWizardModal
-          isOpen={isWizardOpen}
-          machines={machines}
-          existingRecords={records}
-          spareParts={spareParts}
-          correctiveCatalog={correctiveCatalog}
-          initialRecord={editingRecord}
-          initialRecordType={wizardInitialType}
-          preselectedMachineId={preselectedMachineId}
-          defaultTechnicianSignature={technicianSignature}
-          t={t}
-          onSaveRecord={handleSaveRecord}
-          onAddSparePart={(draft) => {
-            const created = addSparePartToCatalogue(draft);
-            showToast(`Pièce ${created.sku} (${created.groupNoun}) créée.`);
-            return created;
-          }}
-          onClose={() => {
-            setIsWizardOpen(false);
-            setEditingRecord(null);
-          }}
-          onNavigateToMachines={() => {
-            setIsWizardOpen(false);
-            setActiveTab('machines');
-          }}
-        />
+        {isWizardOpen && (
+          <Suspense fallback={null}>
+            <EntryWizardModal
+              isOpen={isWizardOpen}
+              machines={machines}
+              existingRecords={records}
+              spareParts={spareParts}
+              correctiveCatalog={correctiveCatalog}
+              initialRecord={editingRecord}
+              initialRecordType={wizardInitialType}
+              preselectedMachineId={preselectedMachineId}
+              defaultTechnicianSignature={technicianSignature}
+              t={t}
+              onSaveRecord={handleSaveRecord}
+              onAddSparePart={(draft) => {
+                const created = addSparePartToCatalogue(draft);
+                showToast(`Pièce ${created.sku} (${created.groupNoun}) créée.`);
+                return created;
+              }}
+              onClose={() => {
+                setIsWizardOpen(false);
+                setEditingRecord(null);
+              }}
+              onNavigateToMachines={() => {
+                setIsWizardOpen(false);
+                setActiveTab('machines');
+              }}
+            />
+          </Suspense>
+        )}
 
         {/* ARCHIVES ADVANCED FILTER BOTTOM SHEET */}
         <MobileFilterSheet
@@ -1747,31 +1789,37 @@ export default function App() {
           onConfirm={handleConfirmDelete}
         />
 
-        <QrMachineScannerModal
-          isOpen={isQrScannerOpen}
-          machines={machines}
-          onClose={() => setIsQrScannerOpen(false)}
-          onMachineFound={(machine) => {
-            setIsQrScannerOpen(false);
-            handleOpenMachineDossier(machine.id);
-            showToast(`Plaque QR reconnue : dossier ${machine.code} ouvert.`);
-          }}
-        />
+        {isQrScannerOpen && (
+          <Suspense fallback={null}>
+            <QrMachineScannerModal
+              isOpen={isQrScannerOpen}
+              machines={machines}
+              onClose={() => setIsQrScannerOpen(false)}
+              onMachineFound={(machine) => {
+                setIsQrScannerOpen(false);
+                handleOpenMachineDossier(machine.id);
+                showToast(`Plaque QR reconnue : dossier ${machine.code} ouvert.`);
+              }}
+            />
+          </Suspense>
+        )}
 
         {activePrintRecord && (
-          <A4ReportSheet
-            record={
-              records.find((r) => r.id === activePrintRecord.id) ||
-              activePrintRecord
-            }
-            machine={activePrintMachine}
-            spareParts={spareParts}
-            companyName={profile.companyName}
-            isModalOpen={isPrintModalOpen}
-            onCloseModal={() => setIsPrintModalOpen(false)}
-            onEditRecord={handleEditRecord}
-            onApproveRecord={handleApproveRecord}
-          />
+          <Suspense fallback={null}>
+            <A4ReportSheet
+              record={
+                records.find((r) => r.id === activePrintRecord.id) ||
+                activePrintRecord
+              }
+              machine={activePrintMachine}
+              spareParts={spareParts}
+              companyName={profile.companyName}
+              isModalOpen={isPrintModalOpen}
+              onCloseModal={() => setIsPrintModalOpen(false)}
+              onEditRecord={handleEditRecord}
+              onApproveRecord={handleApproveRecord}
+            />
+          </Suspense>
         )}
       </div>
     </div>

@@ -53,18 +53,36 @@ export function resolveActiveActorContext(): { actorId: string; actorName: strin
     const parsed = SecurityService.getSessionSecure('gmao_session_v2') as SessionWrapperShape | null;
     if (parsed && typeof parsed === 'object') {
       const payload: SessionPayloadShape = parsed.payload || parsed;
-      return {
-        actorId: String(payload.userId || payload.id || payload.username || 'ADMIN').trim(),
-        actorName: String(payload.nom || payload.name || payload.username || 'Administrateur').trim(),
-        actorRole: String(payload.role || 'ADMIN').trim().toUpperCase(),
-      };
+      const actorId = String(payload.userId || payload.id || payload.username || '').trim();
+      const actorName = String(payload.nom || payload.name || payload.username || '').trim();
+      const actorRole = String(payload.role || '').trim().toUpperCase();
+      if (actorId || actorName || actorRole) {
+        return {
+          actorId: actorId || 'SYSTEM_OFFLINE',
+          actorName: actorName || 'Poste Local (Hors Session)',
+          actorRole: actorRole || 'ADMIN',
+        };
+      }
+    }
+    const activeUser = storageService.getItem('gmao_active_user', null) as SessionPayloadShape | null;
+    if (activeUser && typeof activeUser === 'object') {
+      const actorId = String(activeUser.userId || activeUser.id || activeUser.username || '').trim();
+      const actorName = String(activeUser.nom || activeUser.name || activeUser.username || '').trim();
+      const actorRole = String(activeUser.role || '').trim().toUpperCase();
+      if (actorId || actorName) {
+        return {
+          actorId: actorId || 'SYSTEM_OFFLINE',
+          actorName: actorName || 'Poste Local (Hors Session)',
+          actorRole: actorRole || 'ADMIN',
+        };
+      }
     }
   } catch {
     // ignore
   }
   return {
-    actorId: 'ADMIN',
-    actorName: 'Administrateur GMAO',
+    actorId: 'SYSTEM_OFFLINE',
+    actorName: 'Poste Local (Hors Session)',
     actorRole: 'ADMIN',
   };
 }
@@ -102,6 +120,8 @@ const GENERIC_PLACEHOLDER_ACTORS = new Set([
   'ADMINISTRATEUR',
   'ADMINISTRATEUR GMAO',
   'SYSTEM',
+  'SYSTEM_OFFLINE',
+  'POSTE LOCAL (HORS SESSION)',
   'MAGASINIER / ADMIN',
 ]);
 

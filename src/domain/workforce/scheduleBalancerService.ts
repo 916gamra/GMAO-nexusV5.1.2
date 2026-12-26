@@ -19,6 +19,7 @@ import {
   type HseComplianceEvaluation,
 } from '../../core/governance/dualAttributionService';
 import { isArchivedPersonnel } from '../../application/services/ZoneOperationalAnalyticsService';
+import { randomBytesHex } from '../../core/security/nativeCrypto';
 
 export type WorkforceScheduleMode = 'SHIFT' | 'WEEK';
 export type WorkforceLoadStatus = 'AVAILABLE' | 'HIGH_LOAD' | 'OVERLOADED';
@@ -305,7 +306,7 @@ export function computeWorkforceScheduleMatrix(params: {
     );
 
     const baseItem: ScheduledWorkItem = {
-      id: String(bt.id || bt.num_bt || `BT-${Math.random().toString(36).slice(2, 6)}`),
+      id: String(bt.id || bt.num_bt || `BT-${randomBytesHex(4)}`),
       kind: 'CORRECTIVE',
       code: String(bt.num_bt || bt.id || 'BT'),
       title: String(bt.anomalie || bt.panne || bt.travail_a_faire || 'Intervention corrective').trim(),

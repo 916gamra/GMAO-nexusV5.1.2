@@ -1,3 +1,5 @@
+import { randomBytesHex } from '../../../core/security/nativeCrypto';
+
 export type CorrectiveValidationStatus =
   | 'NONE'
   | 'PENDING_VALIDATION'
@@ -93,7 +95,7 @@ export class CorrectiveIntervention {
   [key: string]: any;
 
   constructor(data: Record<string, any> = {}) {
-    this.id = data.id || `BT-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
+    this.id = data.id || `BT-${Date.now()}-${randomBytesHex(3).toUpperCase()}`;
     Object.assign(this, data);
     const syncedDateDemande = data.date_demande || data.demande_date || data.date || '';
     if (syncedDateDemande) {

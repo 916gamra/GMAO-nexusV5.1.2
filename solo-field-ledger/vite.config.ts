@@ -114,6 +114,7 @@ export default defineConfig(() => {
       },
     ],
     build: {
+      chunkSizeWarningLimit: 600,
       rollupOptions: {
         output: {
           manualChunks(id: string) {
@@ -122,6 +123,21 @@ export default defineConfig(() => {
             }
             if (id.includes('node_modules/lucide-react/')) {
               return 'icons-vendor';
+            }
+            if (id.includes('node_modules/motion') || id.includes('node_modules/framer-motion')) {
+              return 'motion-vendor';
+            }
+            if (id.includes('node_modules/pdfjs-dist/')) {
+              return 'pdfjs-vendor';
+            }
+            if (id.includes('node_modules/jspdf/') || id.includes('node_modules/fflate/') || id.includes('node_modules/canvg/')) {
+              return 'jspdf-vendor';
+            }
+            if (id.includes('node_modules/html2canvas/')) {
+              return 'html2canvas-vendor';
+            }
+            if (id.includes('src/vendor/exceljs') || id.includes('src/vendor/xlsx')) {
+              return 'excel-vendor';
             }
           },
         },

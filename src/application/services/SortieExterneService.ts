@@ -9,6 +9,7 @@
  */
 
 import { Logger } from '../../core/logger/LoggerService';
+import { randomBytesHex } from '../../core/security/nativeCrypto';
 import { storageService } from '../../utils/storageService';
 import { STORAGE_KEYS } from '../../infrastructure/persistence/storageKeys';
 import { loadCollection } from '../../infrastructure/persistence/migrateStorage';
@@ -248,7 +249,7 @@ export class SortieExterneService {
       ref: String(
         payload.ref ||
           `${isAtelier ? 'BA' : 'BS'}-${new Date().getFullYear()}-${String(
-            Math.floor(Math.random() * 900) + 100
+            (Number.parseInt(randomBytesHex(2), 16) % 900) + 100
           )}`
       ),
       id_machine: String(payload.id_machine || 'DET-01'),

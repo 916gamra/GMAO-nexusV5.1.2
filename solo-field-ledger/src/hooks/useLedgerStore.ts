@@ -65,7 +65,6 @@ import {
   saveMachineDocumentRecord,
   StorageBackendType,
 } from '../storage/db';
-import { inspectPdfArrayBuffer } from '../utils/documentEngine';
 import { PeerNetworkClient, PeerSyncSnapshot } from '../platform/peerNetworkClient';
 import { normalizeSyncChannelCode } from '../domain/peerSyncProtocol';
 
@@ -960,6 +959,7 @@ export function useLedgerStore() {
       customTitle?: string;
     }): Promise<MachineDocumentMeta> => {
       const arrayBuffer = await params.file.arrayBuffer();
+      const { inspectPdfArrayBuffer } = await import('../utils/documentEngine');
       const inspection = await inspectPdfArrayBuffer(arrayBuffer);
       const nowIso = new Date().toISOString();
       const docId = createUniqueId(`doc_${params.machineId}`);

@@ -14,6 +14,7 @@
  */
 
 import { StockCalculationService } from '../../core/domain/services/StockCalculationService';
+import { randomBytesHex } from '../../core/security/nativeCrypto';
 import { storageService } from '../../utils/storageService';
 import { STORAGE_KEYS } from '../../infrastructure/persistence/storageKeys';
 import type { IMouvement, IStockItem } from '../../types/domain';
@@ -201,7 +202,7 @@ export function generateCycleCountSession(params: {
   }));
 
   return {
-    id: `CYC-${nowIso.slice(0, 10).replace(/-/g, '')}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
+    id: `CYC-${nowIso.slice(0, 10).replace(/-/g, '')}-${randomBytesHex(3).toUpperCase()}`,
     createdAt: nowIso,
     status: 'DRAFT',
     scope: params.scope,

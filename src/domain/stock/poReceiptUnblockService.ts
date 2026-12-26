@@ -17,6 +17,7 @@
  */
 
 import { StockCalculationService } from '../pdr/services/StockCalculationService';
+import { randomBytesHex } from '../../core/security/nativeCrypto';
 import {
   getLinkedNeedRequestsForIntervention,
   validateNeedRequestTransition,
@@ -236,7 +237,7 @@ export function evaluatePoReceiptUnblock(
     ).filter(Boolean);
 
     const streamEntry: WorkOrderStreamEntry = {
-      id: `WOS-PO-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      id: `WOS-PO-${Date.now()}-${randomBytesHex(4)}`,
       type: 'PDR_UNBLOCKED',
       createdAt: nowIso,
       authorId: actorId,

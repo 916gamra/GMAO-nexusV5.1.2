@@ -166,8 +166,12 @@ export function isSameActorAndTechnician(
   const tgtIdNorm = normalizeIdentityToken(tgtId);
   const tgtNameNorm = normalizeIdentityToken(tgtName);
 
-  // Synthetic headless 'SYSTEM' actor without a logged-in human session is not treated as a spoof mismatch
-  if (actIdNorm === 'system' && (actNameNorm === 'systeme' || actNameNorm === 'system' || !actNameNorm)) {
+  // Synthetic headless 'SYSTEM' / 'SYSTEM_OFFLINE' actor without a logged-in human session is not treated as a spoof mismatch
+  if (
+    (actIdNorm === 'system' && (actNameNorm === 'systeme' || actNameNorm === 'system' || !actNameNorm)) ||
+    (actIdNorm === 'system_offline' &&
+      (actNameNorm === 'poste local (hors session)' || !actNameNorm))
+  ) {
     return true;
   }
 
@@ -364,6 +368,8 @@ export function resolveDualAttribution(
     !input.hasActiveSession &&
     ((normalizeIdentityToken(act.id) === 'system' &&
       (normalizeIdentityToken(act.name) === 'systeme' || normalizeIdentityToken(act.name) === 'system')) ||
+      (normalizeIdentityToken(act.id) === 'system_offline' &&
+        (normalizeIdentityToken(act.name) === 'poste local (hors session)' || !normalizeIdentityToken(act.name))) ||
       (normalizeIdentityToken(act.id) === 'admin' &&
         normalizeIdentityToken(act.name) === 'administrateur gmao'));
 

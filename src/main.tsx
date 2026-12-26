@@ -122,18 +122,31 @@ void Promise.allSettled([
   });
 });
 
-// Enregistrement du Service Worker pour le mode 100% Offline et PWA (uniquement en production)
+// Enregistrement du Service Worker unifié Workbox (/sw.js) pour le mode 100% Offline et PWA (uniquement en production)
 try {
   if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
     if (import.meta.env?.PROD) {
       window.addEventListener('load', () => {
         navigator.serviceWorker
-          .register('/service-worker.js')
-          .then((registration) => {
-            Logger.info(`Service Worker enregistré: ${registration.scope}`, null, 'PWA');
+          .getRegistrations()
+          .then((registrations) => {
+            for (const reg of registrations) {
+              const scriptUrl = reg.active?.scriptURL || reg.waiting?.scriptURL || reg.installing?.scriptURL || '';
+              if (scriptUrl.endsWith('/service-worker.js')) {
+                reg.unregister().catch(() => {});
+              }
+            }
           })
-          .catch((error) => {
-            Logger.warn('Erreur enregistrement Service Worker:', error, 'PWA');
+          .catch(() => {})
+          .finally(() => {
+            navigator.serviceWorker
+              .register('/sw.js')
+              .then((registration) => {
+                Logger.info(`Service Worker Workbox enregistré: ${registration.scope}`, null, 'PWA');
+              })
+              .catch((error) => {
+                Logger.warn('Erreur enregistrement Service Worker:', error, 'PWA');
+              });
           });
       });
     } else {

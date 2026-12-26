@@ -1,6 +1,6 @@
-# Contributing to CIOB GMAO Nexus (`ciobGMAO-nexusV5.0.2`)
+# Contributing to GMAO/EAM Nexus (`GMAO-EAM-nexusV5.1.3`)
 
-First off, thank you for considering contributing to **CIOB GMAO Nexus**. This project adheres to strict industrial reliability, data-integrity, and LAN security standards so that factory maintenance teams can depend on every release.
+First off, thank you for considering contributing to **GMAO/EAM Nexus**. This project adheres to strict industrial reliability, data-integrity, and LAN security standards so that factory maintenance teams can depend on every release.
 
 By participating in this repository, you agree to abide by the [Code of Conduct](./CODE_OF_CONDUCT.md).
 
@@ -15,7 +15,7 @@ Before writing code, read [`AGENTS.md`](./AGENTS.md). Every pull request must up
 3. **Stock Math Invariant:** `stockActuel = stockInitial + entrées - sorties` is computed exclusively via `IncrementalStockIndex` and `StockCalculationService`. Never mutate stock directly alongside a movement.
 4. **3-Tier Asset & Blueprint Separation:** Keep `Family/Template` (Tier 1), `Machine Registered` (Tier 2), and `Blueprint` (Tier 3) strictly decoupled.
 5. **Maker-Checker & Audit Ledger:** Field technician actions enter `PENDING_VALIDATION`; critical state mutations must append immutable before/after entries via `AuditService.recordEvent`.
-6. **Fail-Closed LAN Security (`server.ts`):** Respect signed server sessions, `X-GMAO-API-TOKEN`, `ALLOWED_ENTITIES`, read sanitization (`serverReadPolicy.ts`), RBAC enforcement (`serverRbacPolicy.ts`), and atomic writes (`writeQueue`).
+6. **Fail-Closed LAN Security (`server.ts`):** Respect signed server sessions, `X-GMAO-API-TOKEN`, `ALLOWED_ENTITIES`, read/write sanitization (`src/core/security/serverSession.ts`), RBAC enforcement (`src/core/security/serverRbacPolicy.ts`), and atomic writes (`writeQueue` / SQLite `WAL`).
 
 ---
 
@@ -33,13 +33,15 @@ npm run dev
 
 ## 3. Quality Gates (Required Before Submitting a PR)
 
-All four checks must pass locally and in CI (`.github/workflows/ci.yml` & `ci-cd.yml`):
+All checks must pass locally and in CI ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml) & [`.github/workflows/release.yml`](./.github/workflows/release.yml)):
 
 ```bash
-npm run typecheck   # Strict TypeScript compilation check
-npm run lint        # ESLint static analysis
-npm test            # Full Vitest unit & integration test suite
-npm run build       # Production Vite bundle verification
+npm run typecheck         # Frontend TypeScript compilation check
+npm run typecheck:server  # Express LAN server TypeScript check
+npm run typecheck:strict  # Strict TypeScript subset check
+npm run lint              # ESLint static analysis
+npm test                  # Full Vitest unit & integration test suite
+npm run build             # Production Vite bundle verification
 ```
 
 ---
@@ -61,11 +63,11 @@ We follow **[Conventional Commits 1.0.0](https://www.conventionalcommits.org/)**
 ## 5. Versioning & Release Tagging Standard
 
 - **Versioning Scheme:** [Semantic Versioning 2.0.0](https://semver.org/) (`MAJOR.MINOR.PATCH`).
-- **Canonical Version SSOT:** `package.json` (`"version": "5.0.2"`) and `src/config/appVersion.ts` (`APP_VERSION` / `APP_RELEASE_TAG`) must always stay synchronized.
+- **Canonical Version SSOT:** `package.json` (`"version": "5.1.3"`) and `src/config/appVersion.ts` (`APP_VERSION` / `APP_RELEASE_TAG`) must always stay synchronized.
 - **Official Tag Formats:**
-  - Product release tag: `ciobGMAO-nexusV{MAJOR}.{MINOR}.{PATCH}` (e.g., `ciobGMAO-nexusV5.0.2`)
-  - Standard SemVer alias tag: `v{MAJOR}.{MINOR}.{PATCH}` (e.g., `v5.0.2`)
-- **Automated Releases:** Pushing a tag matching `ciobGMAO-nexusV*` or `v*.*.*` triggers [`.github/workflows/release.yml`](./.github/workflows/release.yml), which validates version consistency, runs the full test/build suite, and publishes a GitHub Release with build archives.
+  - Product release tag: `GMAO-EAM-nexusV{MAJOR}.{MINOR}.{PATCH}` (e.g., `GMAO-EAM-nexusV5.1.3`)
+  - Standard SemVer alias tag: `v{MAJOR}.{MINOR}.{PATCH}` (e.g., `v5.1.3`)
+- **Automated Releases:** Pushing a tag matching `GMAO-EAM-nexusV*` or `v*.*.*` triggers [`.github/workflows/release.yml`](./.github/workflows/release.yml), which validates version consistency, runs the full test/build suite, and publishes a GitHub Release with build archives.
 - **Changelog:** Document every user-visible change under `[Unreleased]` in [`CHANGELOG.md`](./CHANGELOG.md) following [Keep a Changelog v1.1.0](https://keepachangelog.com/).
 
 ---

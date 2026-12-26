@@ -7,6 +7,7 @@
 
 import { storageService } from '../../../utils/storageService';
 import { Logger } from '../../../core/logger/LoggerService';
+import { randomBytesHex } from '../../../core/security/nativeCrypto';
 import { STORAGE_KEYS } from '../../../infrastructure/persistence/storageKeys';
 import { loadCollection } from '../../../infrastructure/persistence/migrateStorage';
 import type { IMeterReading, MeterEvaluationResult, MeterTriggerStatus, MeterUnit } from '../../../types/meter';
@@ -254,7 +255,7 @@ export class MeterService {
       : undefined;
 
     const newReading: IMeterReading = {
-      id: `REL-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`,
+      id: `REL-${Date.now().toString().slice(-6)}-${randomBytesHex(3).toUpperCase()}`,
       machineId: targetMachineCode,
       machineDesignation: matchedMach?.designation || `Machine ${targetMachineCode}`,
       valeur: newNumericVal,

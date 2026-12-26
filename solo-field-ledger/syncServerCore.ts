@@ -8,6 +8,12 @@ import { WebSocket, WebSocketServer } from 'ws';
 const MAX_PACKET_BYTES = 512 * 1024;
 const MAX_ROOM_HISTORY = 40;
 const MAX_ROOMS = 32;
+const ROOM_IDLE_TTL_MS = 24 * 60 * 60 * 1000;
+const MAX_PIN_FAILED_ATTEMPTS = 5;
+const PIN_LOCKOUT_MS = 15 * 60 * 1000;
+const MAX_PIN_THROTTLE_ENTRIES = 2048;
+const MIN_SYNC_PIN_LENGTH = 4;
+const MAX_WS_CONNECTIONS_PER_IP = 16;
 
 const ALLOWED_PACKET_KINDS = new Set([
   'SHIFT_HANDOFF',
@@ -53,6 +59,104 @@ interface SyncRoomState {
 }
 
 const rooms = new Map<string, SyncRoomState>();
+
+interface PinThrottleEntry {
+  failedCount: number;
+  firstFailedAtMs: number;
+  lockedUntilMs: number;
+}
+
+const pinThrottleMap = new Map<string, PinThrottleEntry>();
+const activeWsCountByIp = new Map<string, number>();
+
+export function isSyncPinRequired(): boolean {
+  const explicitRequire = String(process.env.GMAO_REQUIRE_SYNC_PIN || '')
+    .trim()
+    .toLowerCase();
+  if (explicitRequire === 'true' || explicitRequire === '1') {
+    return true;
+  }
+  const explicitAllowOpen = String(process.env.GMAO_ALLOW_OPEN_SYNC_ROOMS || '')
+    .trim()
+    .toLowerCase();
+  if (explicitAllowOpen === 'true' || explicitAllowOpen === '1') {
+    return false;
+  }
+  return String(process.env.NODE_ENV || '').trim().toLowerCase() === 'production';
+}
+
+function buildPinThrottleKey(clientIp: string, roomCode: string): string {
+  return `${clientIp || 'unknown'}::${roomCode}`;
+}
+
+function prunePinThrottleMap(nowMs: number): void {
+  for (const [key, entry] of pinThrottleMap.entries()) {
+    const expiredWindow = nowMs - entry.firstFailedAtMs > PIN_LOCKOUT_MS;
+    const unlocked = entry.lockedUntilMs <= nowMs;
+    if (expiredWindow && unlocked) {
+      pinThrottleMap.delete(key);
+    }
+  }
+  while (pinThrottleMap.size > MAX_PIN_THROTTLE_ENTRIES) {
+    const oldestKey = pinThrottleMap.keys().next().value;
+    if (!oldestKey) break;
+    pinThrottleMap.delete(oldestKey);
+  }
+}
+
+export function getPinThrottleStatus(
+  clientIp: string,
+  roomCode: string,
+  nowMs = Date.now()
+): { blocked: boolean; retryAfterSec: number } {
+  const key = buildPinThrottleKey(clientIp, roomCode);
+  const entry = pinThrottleMap.get(key);
+  if (!entry) return { blocked: false, retryAfterSec: 0 };
+  if (entry.lockedUntilMs > nowMs) {
+    return {
+      blocked: true,
+      retryAfterSec: Math.max(1, Math.ceil((entry.lockedUntilMs - nowMs) / 1000)),
+    };
+  }
+  if (nowMs - entry.firstFailedAtMs > PIN_LOCKOUT_MS) {
+    pinThrottleMap.delete(key);
+  }
+  return { blocked: false, retryAfterSec: 0 };
+}
+
+function recordPinFailure(
+  clientIp: string,
+  roomCode: string,
+  nowMs = Date.now()
+): { locked: boolean; retryAfterSec: number; failedCount: number } {
+  prunePinThrottleMap(nowMs);
+  const key = buildPinThrottleKey(clientIp, roomCode);
+  const prev = pinThrottleMap.get(key);
+  const withinWindow = prev && nowMs - prev.firstFailedAtMs <= PIN_LOCKOUT_MS;
+  const failedCount = withinWindow ? prev.failedCount + 1 : 1;
+  const firstFailedAtMs = withinWindow ? prev.firstFailedAtMs : nowMs;
+  const lockedUntilMs = failedCount >= MAX_PIN_FAILED_ATTEMPTS ? nowMs + PIN_LOCKOUT_MS : 0;
+  pinThrottleMap.set(key, {
+    failedCount,
+    firstFailedAtMs,
+    lockedUntilMs,
+  });
+  return {
+    locked: lockedUntilMs > nowMs,
+    retryAfterSec: lockedUntilMs > nowMs ? Math.ceil(PIN_LOCKOUT_MS / 1000) : 0,
+    failedCount,
+  };
+}
+
+function clearPinFailures(clientIp: string, roomCode: string): void {
+  pinThrottleMap.delete(buildPinThrottleKey(clientIp, roomCode));
+}
+
+export function resetSyncServerStateForTests(): void {
+  rooms.clear();
+  pinThrottleMap.clear();
+  activeWsCountByIp.clear();
+}
 
 function sanitizeShortText(value: unknown, maxLen: number, fallback: string): string {
   if (typeof value !== 'string') return fallback;
@@ -138,9 +242,17 @@ export function isAuthorizedSyncOrigin(req: http.IncomingMessage): boolean {
 }
 
 function getOrCreateRoom(roomCode: string): SyncRoomState {
+  const nowMs = Date.now();
+  // Evict stale empty rooms exceeding idle TTL
+  for (const [k, candidate] of rooms.entries()) {
+    if (k !== roomCode && candidate.peers.size === 0 && nowMs - candidate.updatedAtMs > ROOM_IDLE_TTL_MS) {
+      rooms.delete(k);
+    }
+  }
+
   const existing = rooms.get(roomCode);
   if (existing) {
-    existing.updatedAtMs = Date.now();
+    existing.updatedAtMs = nowMs;
     return existing;
   }
 
@@ -164,33 +276,59 @@ function getOrCreateRoom(roomCode: string): SyncRoomState {
     peers: new Map(),
     history: [],
     packetIds: new Set(),
-    updatedAtMs: Date.now(),
+    updatedAtMs: nowMs,
   };
   rooms.set(roomCode, created);
   return created;
 }
 
-function verifyExistingRoomPinOnly(room: SyncRoomState, providedPinRaw: unknown): boolean {
-  if (!room.pinHashHex || !room.pinSalt) {
-    return true;
-  }
+type PinCheckOutcome =
+  | { ok: true }
+  | { ok: false; code: 'PIN_REQUIRED' | 'PIN_INVALID'; error: string };
+
+function verifyExistingRoomPinOnly(room: SyncRoomState, providedPinRaw: unknown): PinCheckOutcome {
   const providedPin = typeof providedPinRaw === 'string' ? providedPinRaw.trim().slice(0, 32) : '';
-  if (!providedPin) return false;
-  return verifyPinMatch(providedPin, room.pinSalt, room.pinHashHex);
+  if (!room.pinHashHex || !room.pinSalt) {
+    if (isSyncPinRequired()) {
+      return {
+        ok: false,
+        code: 'PIN_REQUIRED',
+        error: `Code PIN atelier obligatoire (min ${MIN_SYNC_PIN_LENGTH} caractères) en production.`,
+      };
+    }
+    return { ok: true };
+  }
+  if (!providedPin) {
+    return { ok: false, code: 'PIN_INVALID', error: 'Code PIN atelier incorrect pour ce canal.' };
+  }
+  return verifyPinMatch(providedPin, room.pinSalt, room.pinHashHex)
+    ? { ok: true }
+    : { ok: false, code: 'PIN_INVALID', error: 'Code PIN atelier incorrect pour ce canal.' };
 }
 
-function checkAndBindRoomPin(room: SyncRoomState, providedPinRaw: unknown): boolean {
+function checkAndBindRoomPin(room: SyncRoomState, providedPinRaw: unknown): PinCheckOutcome {
   const providedPin = typeof providedPinRaw === 'string' ? providedPinRaw.trim().slice(0, 32) : '';
   if (!room.pinHashHex || !room.pinSalt) {
+    if (isSyncPinRequired() && providedPin.length < MIN_SYNC_PIN_LENGTH) {
+      return {
+        ok: false,
+        code: 'PIN_REQUIRED',
+        error: `Un code PIN atelier (min ${MIN_SYNC_PIN_LENGTH} caractères) est requis en production pour ouvrir ce canal.`,
+      };
+    }
     if (providedPin && room.peers.size === 0) {
       const salt = crypto.randomBytes(16).toString('hex');
       room.pinSalt = salt;
       room.pinHashHex = hashPin(providedPin, salt);
     }
-    return true;
+    return { ok: true };
   }
-  if (!providedPin) return false;
-  return verifyPinMatch(providedPin, room.pinSalt, room.pinHashHex);
+  if (!providedPin) {
+    return { ok: false, code: 'PIN_INVALID', error: 'Code PIN atelier refusé pour ce canal.' };
+  }
+  return verifyPinMatch(providedPin, room.pinSalt, room.pinHashHex)
+    ? { ok: true }
+    : { ok: false, code: 'PIN_INVALID', error: 'Code PIN atelier refusé pour ce canal.' };
 }
 
 function extractPinFromHeaders(req: express.Request): string {
@@ -389,16 +527,46 @@ function ensureWssHandlers(defaultPort: number) {
         if (activeRoom && activeRoom.roomCode !== roomCode) {
           detachFromCurrentRoom();
         }
-        const room = getOrCreateRoom(roomCode);
-        if (!checkAndBindRoomPin(room, msg.roomPin)) {
+        const throttle = getPinThrottleStatus(clientIp, roomCode);
+        if (throttle.blocked) {
           ws.send(
             JSON.stringify({
               type: 'auth:error',
-              error: 'Code PIN atelier refusé pour ce canal.',
+              code: 'RATE_LIMITED',
+              retryAfterSec: throttle.retryAfterSec,
+              error: `Trop de tentatives PIN échouées. Réessayez dans ${throttle.retryAfterSec}s.`,
             })
           );
           return;
         }
+
+        const room = getOrCreateRoom(roomCode);
+        const pinOutcome = checkAndBindRoomPin(room, msg.roomPin);
+        if (pinOutcome.ok === false) {
+          if (pinOutcome.code === 'PIN_INVALID') {
+            const failure = recordPinFailure(clientIp, roomCode);
+            if (failure.locked) {
+              ws.send(
+                JSON.stringify({
+                  type: 'auth:error',
+                  code: 'RATE_LIMITED',
+                  retryAfterSec: failure.retryAfterSec,
+                  error: `Canal temporairement verrouillé après ${MAX_PIN_FAILED_ATTEMPTS} tentatives PIN invalides.`,
+                })
+              );
+              return;
+            }
+          }
+          ws.send(
+            JSON.stringify({
+              type: 'auth:error',
+              code: pinOutcome.code,
+              error: pinOutcome.error,
+            })
+          );
+          return;
+        }
+        clearPinFailures(clientIp, roomCode);
 
         const nowIso = new Date().toISOString();
         const deviceId = sanitizeShortText(
@@ -506,8 +674,25 @@ function ensureWssHandlers(defaultPort: number) {
       }
     });
 
-    ws.on('close', detachFromCurrentRoom);
-    ws.on('error', detachFromCurrentRoom);
+    const releaseWsIpSlot = () => {
+      const current = activeWsCountByIp.get(clientIp) || 0;
+      if (current <= 1) {
+        activeWsCountByIp.delete(clientIp);
+      } else {
+        activeWsCountByIp.set(clientIp, current - 1);
+      }
+    };
+
+    let cleanedUp = false;
+    const handleDisconnect = () => {
+      if (cleanedUp) return;
+      cleanedUp = true;
+      detachFromCurrentRoom();
+      releaseWsIpSlot();
+    };
+
+    ws.on('close', handleDisconnect);
+    ws.on('error', handleDisconnect);
   });
 }
 
@@ -554,11 +739,39 @@ export function attachSoloSyncRoutes(app: express.Application, port = 3000): voi
       return;
     }
 
-    const pinHeader = extractPinFromHeaders(req);
-    if (!verifyExistingRoomPinOnly(room, pinHeader)) {
-      res.status(403).json({ ok: false, error: 'Code PIN atelier incorrect pour ce canal.' });
+    const clientIp = resolveClientIp(req);
+    const throttle = getPinThrottleStatus(clientIp, roomCode);
+    if (throttle.blocked) {
+      res.setHeader('Retry-After', String(throttle.retryAfterSec));
+      res.status(429).json({
+        ok: false,
+        code: 'RATE_LIMITED',
+        retryAfterSec: throttle.retryAfterSec,
+        error: `Trop de tentatives PIN échouées. Réessayez dans ${throttle.retryAfterSec}s.`,
+      });
       return;
     }
+
+    const pinHeader = extractPinFromHeaders(req);
+    const pinOutcome = verifyExistingRoomPinOnly(room, pinHeader);
+    if (pinOutcome.ok === false) {
+      if (pinOutcome.code === 'PIN_INVALID') {
+        const failure = recordPinFailure(clientIp, roomCode);
+        if (failure.locked) {
+          res.setHeader('Retry-After', String(failure.retryAfterSec));
+          res.status(429).json({
+            ok: false,
+            code: 'RATE_LIMITED',
+            retryAfterSec: failure.retryAfterSec,
+            error: `Canal temporairement verrouillé après ${MAX_PIN_FAILED_ATTEMPTS} tentatives PIN invalides.`,
+          });
+          return;
+        }
+      }
+      res.status(403).json({ ok: false, code: pinOutcome.code, error: pinOutcome.error });
+      return;
+    }
+    clearPinFailures(clientIp, roomCode);
 
     const sinceSeqRaw = Number(req.query.sinceSeq);
     const sinceSeq = Number.isFinite(sinceSeqRaw) && sinceSeqRaw > 0 ? sinceSeqRaw : 0;
@@ -581,12 +794,40 @@ export function attachSoloSyncRoutes(app: express.Application, port = 3000): voi
       res.status(400).json({ ok: false, error: 'Code canal invalide.' });
       return;
     }
-    const room = getOrCreateRoom(roomCode);
-    const pinHeader = extractPinFromHeaders(req);
-    if (!checkAndBindRoomPin(room, pinHeader)) {
-      res.status(403).json({ ok: false, error: 'Code PIN atelier incorrect pour ce canal.' });
+    const clientIp = resolveClientIp(req);
+    const throttle = getPinThrottleStatus(clientIp, roomCode);
+    if (throttle.blocked) {
+      res.setHeader('Retry-After', String(throttle.retryAfterSec));
+      res.status(429).json({
+        ok: false,
+        code: 'RATE_LIMITED',
+        retryAfterSec: throttle.retryAfterSec,
+        error: `Trop de tentatives PIN échouées. Réessayez dans ${throttle.retryAfterSec}s.`,
+      });
       return;
     }
+
+    const room = getOrCreateRoom(roomCode);
+    const pinHeader = extractPinFromHeaders(req);
+    const pinOutcome = checkAndBindRoomPin(room, pinHeader);
+    if (pinOutcome.ok === false) {
+      if (pinOutcome.code === 'PIN_INVALID') {
+        const failure = recordPinFailure(clientIp, roomCode);
+        if (failure.locked) {
+          res.setHeader('Retry-After', String(failure.retryAfterSec));
+          res.status(429).json({
+            ok: false,
+            code: 'RATE_LIMITED',
+            retryAfterSec: failure.retryAfterSec,
+            error: `Canal temporairement verrouillé après ${MAX_PIN_FAILED_ATTEMPTS} tentatives PIN invalides.`,
+          });
+          return;
+        }
+      }
+      res.status(403).json({ ok: false, code: pinOutcome.code, error: pinOutcome.error });
+      return;
+    }
+    clearPinFailures(clientIp, roomCode);
 
     const body = req.body as { packet?: unknown; targetDeviceId?: unknown };
     const validated = sanitizeIncomingPacket(body?.packet ?? req.body);
@@ -640,8 +881,16 @@ export function handleSoloSyncWsUpgrade(
       socket.destroy();
       return true;
     }
+    const clientIp = resolveClientIp(req);
+    const currentCount = activeWsCountByIp.get(clientIp) || 0;
+    if (currentCount >= MAX_WS_CONNECTIONS_PER_IP) {
+      socket.write('HTTP/1.1 429 Too Many Requests\r\n\r\n');
+      socket.destroy();
+      return true;
+    }
     ensureWssHandlers(port);
     wss.handleUpgrade(req, socket, head, (ws) => {
+      activeWsCountByIp.set(clientIp, (activeWsCountByIp.get(clientIp) || 0) + 1);
       wss.emit('connection', ws, req);
     });
     return true;

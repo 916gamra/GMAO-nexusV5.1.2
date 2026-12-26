@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { Logger } from '../core/logger/LoggerService';
+import { randomBytesHex } from '../core/security/nativeCrypto';
 import { SparePartApplicationService } from '../application/services/SparePartApplicationService';
 import { MachineApplicationService } from '../application/services/MachineApplicationService';
 import { TaskApplicationService } from '../application/services/TaskApplicationService';
@@ -30,7 +31,7 @@ export function useEnterpriseDbSync(state) {
       if (idbParts.length === 0 && rawStock.length > 0) {
         const partsToCreate = rawStock.map(p => ({
           ...p,
-          id: p.id || p.ref || `part_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`
+          id: p.id || p.ref || `part_${Date.now()}_${randomBytesHex(4)}`
         }));
         await Promise.all(partsToCreate.map((p) => sparePartService.createSparePart(p)));
       }
@@ -39,7 +40,7 @@ export function useEnterpriseDbSync(state) {
       if (idbMachines.length === 0 && machines.length > 0) {
         const machinesToCreate = machines.map(m => ({
           ...m,
-          id: m.id || m.id_machine_registered || `mch_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+          id: m.id || m.id_machine_registered || `mch_${Date.now()}_${randomBytesHex(4)}`,
           id_machine_registered: m.id_machine_registered || m.id
         }));
         await Promise.all(machinesToCreate.map((m) => machineService.createMachine(m)));
@@ -49,7 +50,7 @@ export function useEnterpriseDbSync(state) {
       if (idbTasks.length === 0 && mouvements.length > 0) {
         const tasksToCreate = mouvements.map(t => ({
           ...t,
-          id: t.id || t.code_bon || `task_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`
+          id: t.id || t.code_bon || `task_${Date.now()}_${randomBytesHex(4)}`
         }));
         await Promise.all(tasksToCreate.map((t) => taskService.createTask(t)));
       }

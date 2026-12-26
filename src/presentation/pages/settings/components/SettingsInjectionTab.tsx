@@ -22,6 +22,7 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { SettingsSectionCard, SETTINGS_BUTTON_STYLES } from './settingsUi';
+import StreamingBulkImportCard from './StreamingBulkImportCard';
 import { confirmAction } from '../../../../utils/confirmAction';
 import {
   exportAssetsMachinesBundle,
@@ -953,6 +954,12 @@ export default function SettingsInjectionTab({
           </div>
         )}
       </SettingsSectionCard>
+
+      {/* 0B. Enterprise Chunked Streaming Bulk Import (NDJSON / JSON -> SQLite Staging ACID) */}
+      <StreamingBulkImportCard
+        currentUser={currentUser}
+        showToast={showToast}
+      />
 
       {/* 1. Global & Targeted Demo Mode Control (tone="warning") */}
       <SettingsSectionCard

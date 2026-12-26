@@ -414,28 +414,73 @@ export function stripSensitiveAccountFields(entityKey: string, data: any): any {
   });
 }
 
-function sanitizeIncomingAccountItem(item: any): any {
+const PROHIBITED_INCOMING_SECRET_FIELDS = [
+  'defaultPass',
+  'pin',
+  'pinHash',
+  'resetToken',
+  'securityAnswer',
+  'secret',
+  'apiKey',
+  'password',
+  'plainPassword',
+] as const;
+
+const VALID_PBKDF2_HASH_REGEX = /^pbkdf2:v1:[0-9a-f]{16,128}:(\d{4,7}):[0-9a-f]{64}$/i;
+
+/**
+ * Validates that a persisted `passwordHash` matches the canonical strong PBKDF2-SHA256
+ * format (`pbkdf2:v1:<saltHex>:<iterations>=1000..1000000:<64-hex-hash>`) and is not an init-seed marker.
+ */
+export function isValidStoredPasswordHash(value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.includes('_init_seed')) return false;
+  const match = VALID_PBKDF2_HASH_REGEX.exec(trimmed);
+  if (!match) return false;
+  const iterations = Number.parseInt(match[1], 10);
+  return Number.isFinite(iterations) && iterations >= 1_000 && iterations <= 1_000_000;
+}
+
+function sanitizeIncomingAccountItem(item: any, entityKey?: string): any {
   if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
   const copy: Record<string, any> = { ...item };
-  if ('defaultPass' in copy) {
-    delete copy.defaultPass;
+
+  for (const field of PROHIBITED_INCOMING_SECRET_FIELDS) {
+    if (field in copy) {
+      delete copy[field];
+    }
   }
-  if (typeof copy.passwordHash === 'string' && copy.passwordHash.includes('_init_seed')) {
-    copy.passwordHash = null;
+
+  // Field Roster (`technicians`) must NEVER store authentication credential hashes
+  if (entityKey === 'technicians') {
+    if ('passwordHash' in copy) {
+      delete copy.passwordHash;
+    }
+    return copy;
   }
+
+  if ('passwordHash' in copy && copy.passwordHash !== null && copy.passwordHash !== undefined) {
+    if (!isValidStoredPasswordHash(copy.passwordHash)) {
+      copy.passwordHash = null;
+    }
+  }
+
   return copy;
 }
 
 /**
- * Strips prohibited `defaultPass` plaintext fields and legacy `*_init_seed` hashes
- * from incoming `users`, `technicians`, or `authAccounts` writes before persistence.
+ * Strips prohibited plaintext/transient secret fields (`defaultPass`, `pin`, `pinHash`,
+ * `resetToken`, `securityAnswer`, `secret`, `apiKey`, `password`), removes any credential
+ * hash from the `technicians` field roster, and rejects malformed or legacy `_init_seed`
+ * `passwordHash` values on incoming `users` / `authAccounts` writes before persistence.
  */
 export function sanitizeIncomingAccountFields(entityKey: string, payload: any): any {
   if (!ACCOUNT_SENSITIVE_ENTITIES.has(entityKey)) return payload;
   if (Array.isArray(payload)) {
-    return payload.map(sanitizeIncomingAccountItem);
+    return payload.map((entry) => sanitizeIncomingAccountItem(entry, entityKey));
   }
-  return sanitizeIncomingAccountItem(payload);
+  return sanitizeIncomingAccountItem(payload, entityKey);
 }
 
 /**

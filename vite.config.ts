@@ -47,6 +47,7 @@ export default defineConfig(({ command }) => ({
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: false,
+      manifestFilename: 'manifest.json',
       includeAssets: [
         'apple-touch-icon.png',
         'icon.svg',
@@ -54,16 +55,17 @@ export default defineConfig(({ command }) => ({
         'pwa-512x512.png',
         'pwa-maskable-512x512.png',
         'offline.html',
-        'manifest.json',
+        'sw-custom-events.js',
       ],
       manifest: {
         id: '/',
         name: 'GMAO/EAM Nexus — Maintenance Industrielle',
-        short_name: 'GMAO/EAM Nexus',
+        short_name: 'NEXUS GMAO',
         description: 'Plateforme GMAO/EAM Nexus de maintenance industrielle, gestion PDR et jumeau numérique 100% Offline',
         theme_color: '#3c8ce0',
         background_color: '#f8fafc',
         display: 'standalone',
+        orientation: 'any',
         start_url: '/',
         scope: '/',
         icons: [
@@ -89,10 +91,32 @@ export default defineConfig(({ command }) => ({
       },
       workbox: {
         maximumFileSizeToCacheInBytes: 20 * 1024 * 1024,
+        cleanupOutdatedCaches: true,
+        skipWaiting: true,
+        clientsClaim: true,
         navigateFallback: null,
-        globPatterns: ['**/*.{js,css,ico,png,svg,woff,woff2,json,webp}'],
+        importScripts: ['/sw-custom-events.js'],
+        globPatterns: ['**/*.{js,css,ico,png,svg,woff,woff2,json,webp}', 'offline.html'],
         globIgnores: ['**/index.html', '**/service-worker.js', '**/assets/aistudio/**'],
         runtimeCaching: [
+          {
+            urlPattern: ({ request, url }) =>
+              request.mode === 'navigate' &&
+              !url.pathname.startsWith('/api/') &&
+              !url.pathname.startsWith('/solo-mobile'),
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'gmao-nexus-pages-v5.1.3',
+              networkTimeoutSeconds: 5,
+              expiration: {
+                maxEntries: 8,
+                maxAgeSeconds: 60 * 60 * 24 * 7,
+              },
+              cacheableResponse: {
+                statuses: [200],
+              },
+            },
+          },
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
             handler: 'CacheFirst',
@@ -122,7 +146,7 @@ export default defineConfig(({ command }) => ({
             },
           },
           {
-            urlPattern: /\/api\/gmao\/.*/i,
+            urlPattern: /\/api\/(gmao|health|network|docs|sync)(\/|$)/i,
             handler: 'NetworkOnly',
           },
         ],
