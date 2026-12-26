@@ -6,6 +6,8 @@ import {
   clearClientServerSessionToken,
 } from '../core/security/serverSession';
 import type {
+  HostRuntimeConfig,
+  HostRuntimeConfigUpdateInput,
   MdnsAdvertiserStatus,
   MdnsConfigUpdateInput,
   ServerSecurityEnvStatus,
@@ -73,6 +75,7 @@ export interface NetworkHostInfo {
     mobile: string;
   };
   mdns?: MdnsAdvertiserStatus;
+  hostConfig?: HostRuntimeConfig;
   version: number;
   updatedAt: string | null;
   connectedClients: number;
@@ -256,6 +259,9 @@ export const networkConfigService = {
         ...(data.mdns && typeof data.mdns === 'object'
           ? { mdns: data.mdns as MdnsAdvertiserStatus }
           : {}),
+        ...(data.hostConfig && typeof data.hostConfig === 'object'
+          ? { hostConfig: data.hostConfig as HostRuntimeConfig }
+          : {}),
         version: typeof data.version === 'number' ? data.version : 1,
         updatedAt: data.updatedAt || null,
         connectedClients: typeof data.connectedClients === 'number' ? data.connectedClients : 0,
@@ -313,6 +319,35 @@ export const networkConfigService = {
       throw new Error(json?.message || `HTTP ${response.status}`);
     }
     return json.data as MdnsAdvertiserStatus;
+  },
+
+  /**
+   * Updates LAN Host runtime settings (`backupRetention`, `requireSyncPin`) on the Host (`ADMIN` required).
+   * Persists to SQLite `gmao_meta` and applies immediately without server restart.
+   */
+  async updateHostConfig(input: HostRuntimeConfigUpdateInput): Promise<HostRuntimeConfig> {
+    const payload: HostRuntimeConfigUpdateInput = {};
+    if (input.backupRetention !== undefined) {
+      payload.backupRetention = Number(input.backupRetention);
+    }
+    if (input.requireSyncPin !== undefined) {
+      payload.requireSyncPin = Boolean(input.requireSyncPin);
+    }
+    const response = await fetch(this.resolveApiUrl('/api/network/host-config'), {
+      method: 'PUT',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        'x-gmao-client-origin': 'gmao-web-client',
+        ...getSessionActorHeaders(),
+      },
+      body: JSON.stringify(payload),
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok || !json?.success || !json?.data) {
+      throw new Error(json?.message || `HTTP ${response.status}`);
+    }
+    return json.data as HostRuntimeConfig;
   },
 
   /**

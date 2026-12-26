@@ -143,6 +143,26 @@ export interface MdnsConfigUpdateInput {
   hostname?: string;
 }
 
+export type SyncPinPolicySource =
+  | 'RUNTIME_OVERRIDE'
+  | 'ENV_REQUIRE'
+  | 'ENV_ALLOW_OPEN'
+  | 'PRODUCTION_DEFAULT'
+  | 'DEV_DEFAULT';
+
+export interface HostRuntimeConfig {
+  backupRetention: number;
+  minBackupRetention: number;
+  maxBackupRetention: number;
+  requireSyncPin: boolean;
+  requireSyncPinSource: SyncPinPolicySource;
+}
+
+export interface HostRuntimeConfigUpdateInput {
+  backupRetention?: number;
+  requireSyncPin?: boolean;
+}
+
 export type ServerSecretStatusValue = 'CONFIGURED' | 'WEAK' | 'MISSING';
 
 export interface ServerSecurityEnvStatus {
@@ -161,6 +181,7 @@ export interface ServerSecurityEnvStatus {
       | 'MISSING_PRODUCTION_SECRET';
   };
   mdns: MdnsAdvertiserStatus;
+  hostConfig?: HostRuntimeConfig;
   clientViteKeysNote: string;
 }
 
@@ -217,6 +238,7 @@ export interface CreateGmaoApiAppOptions {
   distDir?: string;
   enableMdns?: boolean;
   mdnsHostname?: string;
+  requireSyncPin?: boolean;
 }
 
 export interface SseTicketEntry {

@@ -511,5 +511,30 @@ test.describe('Unified Coordinator, Field-Ledger, Media, RCM & mDNS Smoke Suite'
     expect(netInfoRes.status()).toBe(200);
     const netInfoJson = await netInfoRes.json();
     expect(netInfoJson.mdns.hostname).toBe('nexus-atelier-e2e');
+
+    // 7. Save LAN Host runtime config (backupRetention & requireSyncPin — ADMIN only)
+    const coordHostCfgRes = await request.put(`${apiBaseUrl}/api/network/host-config`, {
+      headers: coordHeaders,
+      data: { backupRetention: 15, requireSyncPin: true },
+    });
+    expect(coordHostCfgRes.status()).toBe(403);
+
+    const adminHostCfgRes = await request.put(`${apiBaseUrl}/api/network/host-config`, {
+      headers: adminHeaders,
+      data: { backupRetention: 15, requireSyncPin: true },
+    });
+    expect(adminHostCfgRes.status()).toBe(200);
+    const hostCfgJson = await adminHostCfgRes.json();
+    expect(hostCfgJson.success).toBe(true);
+    expect(hostCfgJson.data.backupRetention).toBe(15);
+    expect(hostCfgJson.data.requireSyncPin).toBe(true);
+
+    const netInfoAfterHostCfg = await request.get(`${apiBaseUrl}/api/network/info`, {
+      headers: adminHeaders,
+    });
+    expect(netInfoAfterHostCfg.status()).toBe(200);
+    const netInfoAfterJson = await netInfoAfterHostCfg.json();
+    expect(netInfoAfterJson.hostConfig.backupRetention).toBe(15);
+    expect(netInfoAfterJson.hostConfig.requireSyncPin).toBe(true);
   });
 });

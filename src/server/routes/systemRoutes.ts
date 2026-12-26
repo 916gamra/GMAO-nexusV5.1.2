@@ -12,6 +12,8 @@ import { getPrimaryLanIpv4, listLanIpv4Interfaces } from '../network/mdnsAdverti
 import type {
   GmaoApiRequest,
   GmaoDbState,
+  HostRuntimeConfig,
+  HostRuntimeConfigUpdateInput,
   MdnsAdvertiserStatus,
   MdnsConfigUpdateInput,
   ServerSecurityEnvStatus,
@@ -40,6 +42,11 @@ export function createSystemRoutesController(deps: {
     input: MdnsConfigUpdateInput,
     actor: string
   ) => Promise<MdnsAdvertiserStatus>;
+  getHostConfig?: () => HostRuntimeConfig;
+  updateHostConfig?: (
+    input: HostRuntimeConfigUpdateInput,
+    actor: string
+  ) => Promise<HostRuntimeConfig>;
   getSecurityEnvStatus?: () => ServerSecurityEnvStatus;
 }) {
   const {
@@ -55,6 +62,8 @@ export function createSystemRoutesController(deps: {
     createHotBackup,
     getMdnsStatus,
     updateMdnsConfig,
+    getHostConfig,
+    updateHostConfig,
     getSecurityEnvStatus,
   } = deps;
 
@@ -147,6 +156,9 @@ export function createSystemRoutesController(deps: {
       const mdnsStatus: MdnsAdvertiserStatus | undefined = getMdnsStatus
         ? getMdnsStatus()
         : undefined;
+      const hostConfig: HostRuntimeConfig | undefined = getHostConfig
+        ? getHostConfig()
+        : undefined;
 
       return res.json({
         success: true,
@@ -159,6 +171,7 @@ export function createSystemRoutesController(deps: {
           mobile: `${baseHostUrl}/#mobile`,
         },
         ...(mdnsStatus ? { mdns: mdnsStatus } : {}),
+        ...(hostConfig ? { hostConfig } : {}),
         version: dbState.version,
         updatedAt: dbState.updatedAt,
         connectedClients: sseClients.size,
@@ -231,6 +244,75 @@ export function createSystemRoutesController(deps: {
         success: false,
         code: 'MDNS_UPDATE_FAILED',
         message: 'Failed to update mDNS configuration.',
+      });
+    }
+  };
+
+  const updateHostConfigHandler: express.RequestHandler = async (req, res) => {
+    const actor = requireVerifiedAdmin(req, res);
+    if (!actor) return;
+    if (!updateHostConfig) {
+      return res.status(501).json({
+        success: false,
+        code: 'HOST_CONFIG_UNAVAILABLE',
+        message: 'Live host configuration update is not available.',
+      });
+    }
+
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+    const hasBackupRetention = body.backupRetention !== undefined;
+    const hasRequireSyncPin = body.requireSyncPin !== undefined;
+    if (!hasBackupRetention && !hasRequireSyncPin) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_HOST_CONFIG',
+        message: 'At least one field ("backupRetention" or "requireSyncPin") is required.',
+      });
+    }
+
+    const currentLimits = getHostConfig?.();
+    const minRetention = currentLimits?.minBackupRetention ?? 1;
+    const maxRetention = currentLimits?.maxBackupRetention ?? 100;
+
+    if (
+      hasBackupRetention &&
+      (typeof body.backupRetention !== 'number' ||
+        !Number.isInteger(body.backupRetention) ||
+        body.backupRetention < minRetention ||
+        body.backupRetention > maxRetention)
+    ) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_BACKUP_RETENTION',
+        message: `Field "backupRetention" must be an integer between ${minRetention} and ${maxRetention}.`,
+      });
+    }
+
+    if (hasRequireSyncPin && typeof body.requireSyncPin !== 'boolean') {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_REQUIRE_SYNC_PIN',
+        message: 'Field "requireSyncPin" must be a boolean.',
+      });
+    }
+
+    try {
+      const updated = await updateHostConfig(
+        {
+          ...(hasBackupRetention ? { backupRetention: body.backupRetention as number } : {}),
+          ...(hasRequireSyncPin ? { requireSyncPin: body.requireSyncPin as boolean } : {}),
+        },
+        actor
+      );
+      return res.json({
+        success: true,
+        data: updated,
+      });
+    } catch {
+      return res.status(500).json({
+        success: false,
+        code: 'HOST_CONFIG_UPDATE_FAILED',
+        message: 'Failed to update host runtime configuration.',
       });
     }
   };
@@ -320,6 +402,7 @@ export function createSystemRoutesController(deps: {
     app.get('/api/gmao/health', healthHandler);
     app.get('/api/network/info', authenticateApi, networkInfoHandler);
     app.put('/api/network/mdns', authenticateApi, updateMdnsHandler);
+    app.put('/api/network/host-config', authenticateApi, updateHostConfigHandler);
     app.get('/api/security/env-status', authenticateApi, securityEnvStatusHandler);
     app.get('/api/gmao/revision', revisionHandler);
     app.get('/api/gmao/db/info', dbInfoHandler);

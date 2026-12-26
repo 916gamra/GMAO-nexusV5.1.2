@@ -30,6 +30,10 @@ GMAO_MDNS_HOSTNAME=nexus-gmao
 ```
 *(معطل افتراضياً حتى لا يُصدر الخادم حركة Multicast في بيئات التطوير والحاويات والاختبارات الآلية).*
 
+- **ضبط حوكمة المضيف الحي (`PUT /api/network/host-config` — `ADMIN` فقط):** من نفس لوحة `LAN Host` (`Settings ➔ Dossier Partagé & Sync`) يمكن ضبط:
+  - **`backupRetention`** (`1..100`، الافتراضي `10`): عدد النسخ الاحتياطية الساخنة (`SQLite VACUUM INTO`) المحتفظ بها تلقائياً.
+  - **`requireSyncPin`** (`true / false`): فرض رمز `PIN` (`>= 4` أحرف) لحظياً على قنوات المزامنة الميدانية للهواتف (`/api/sync/room/*` و`/ws/peer-sync`).
+  - تُحفظ الإعدادات في `gmao_meta` (`backup_retention`, `sync_require_pin`) وتُسجَّل عبر حدث التدقيق المتسلسل `HOST_CONFIG_UPDATED`، وتُعرض قراءتها ضمن `GET /api/network/info` و`GET /api/security/env-status`.
 - **مراقبة حالة الأسرار للقراءة فقط (`GET /api/security/env-status` — `ADMIN` فقط):** يعرض فقط حالة القوة (`CONFIGURED | WEAK | MISSING`) لمتغيرات `GMAO_API_TOKEN` و`GMAO_SESSION_SECRET` ولا يكشف أو يعدّل أي قيمة سرية مطلقاً.
 
 ---

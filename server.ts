@@ -13,6 +13,8 @@ import {
   ALLOWED_ENTITIES,
   MAX_STATE_PAYLOAD_LIMIT,
   type CreateGmaoApiAppOptions,
+  type HostRuntimeConfig,
+  type HostRuntimeConfigUpdateInput,
   type MdnsConfigUpdateInput,
   type ServerSecretStatusValue,
   type ServerSecurityEnvStatus,
@@ -46,7 +48,10 @@ import { createMdnsAdvertiser } from './src/server/network/mdnsAdvertiser.ts';
 import { createSystemRoutesController } from './src/server/routes/systemRoutes.ts';
 import {
   attachSoloSyncRoutes,
+  getSyncPinPolicyStatus,
+  getSyncPinRequiredOverride,
   handleSoloSyncWsUpgrade,
+  setSyncPinRequiredOverride,
 } from './solo-field-ledger/syncServerCore.ts';
 
 export { ALLOWED_ENTITIES, buildCspHeaderValue, renderHtmlWithCspNonce };
@@ -118,8 +123,21 @@ export function createGmaoApiApp(options: CreateGmaoApiAppOptions = {}) {
   const envEngine = String(process.env.GMAO_STORAGE_ENGINE || '').trim().toLowerCase();
   const storageEngine: ServerStorageEngine =
     options.storageEngine || (envEngine === 'json' ? 'json' : 'sqlite');
-  const backupRetention =
-    options.backupRetention ?? (Number(process.env.GMAO_BACKUP_RETENTION) || 10);
+  const MIN_BACKUP_RETENTION = 1;
+  const MAX_BACKUP_RETENTION = 100;
+  const DEFAULT_BACKUP_RETENTION = 10;
+  const parseBackupRetentionValue = (raw: unknown): number | null => {
+    if (raw === null || raw === undefined || raw === '') return null;
+    const parsed = Number(raw);
+    if (!Number.isInteger(parsed) || parsed < MIN_BACKUP_RETENTION || parsed > MAX_BACKUP_RETENTION) {
+      return null;
+    }
+    return parsed;
+  };
+  let backupRetention =
+    parseBackupRetentionValue(options.backupRetention) ??
+    parseBackupRetentionValue(process.env.GMAO_BACKUP_RETENTION) ??
+    DEFAULT_BACKUP_RETENTION;
 
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -254,6 +272,72 @@ export function createGmaoApiApp(options: CreateGmaoApiAppOptions = {}) {
     return updated;
   };
 
+  // Hydrate persisted LAN Host runtime config (backupRetention & requireSyncPin) from SQLite gmao_meta.
+  // Explicit options take precedence; otherwise SQLite persisted settings override env defaults.
+  const persistedBackupRetention = parseBackupRetentionValue(
+    sqliteStore?.getMetaValue('backup_retention')
+  );
+  if (options.backupRetention === undefined && persistedBackupRetention !== null) {
+    backupRetention = persistedBackupRetention;
+  }
+
+  const previousSyncPinOverride = getSyncPinRequiredOverride();
+  let touchedSyncPinOverride = false;
+  const persistedRequireSyncPinRaw = sqliteStore?.getMetaValue('sync_require_pin');
+  const persistedRequireSyncPin =
+    persistedRequireSyncPinRaw === 'true'
+      ? true
+      : persistedRequireSyncPinRaw === 'false'
+      ? false
+      : null;
+
+  if (typeof options.requireSyncPin === 'boolean') {
+    setSyncPinRequiredOverride(options.requireSyncPin);
+    touchedSyncPinOverride = true;
+  } else if (persistedRequireSyncPin !== null) {
+    setSyncPinRequiredOverride(persistedRequireSyncPin);
+    touchedSyncPinOverride = true;
+  }
+
+  const getHostConfig = (): HostRuntimeConfig => {
+    const pinPolicy = getSyncPinPolicyStatus();
+    return {
+      backupRetention,
+      minBackupRetention: MIN_BACKUP_RETENTION,
+      maxBackupRetention: MAX_BACKUP_RETENTION,
+      requireSyncPin: pinPolicy.requireSyncPin,
+      requireSyncPinSource: pinPolicy.source,
+    };
+  };
+
+  const updateHostConfig = async (
+    input: HostRuntimeConfigUpdateInput,
+    actor: string
+  ): Promise<HostRuntimeConfig> => {
+    const changes: string[] = [];
+    if (input.backupRetention !== undefined) {
+      backupRetention = input.backupRetention;
+      sqliteStore?.setMetaValue('backup_retention', String(backupRetention));
+      changes.push(`backupRetention=${backupRetention}`);
+    }
+    if (input.requireSyncPin !== undefined) {
+      setSyncPinRequiredOverride(input.requireSyncPin);
+      touchedSyncPinOverride = true;
+      sqliteStore?.setMetaValue('sync_require_pin', String(input.requireSyncPin));
+      changes.push(`requireSyncPin=${input.requireSyncPin}`);
+    }
+    const updated = getHostConfig();
+    if (sqliteStore && changes.length > 0) {
+      await sqliteStore.appendAuditEvent({
+        actor,
+        action: 'HOST_CONFIG_UPDATED',
+        entity: 'network_host_config',
+        summary: `Host config updated: ${changes.join(', ')}`,
+      });
+    }
+    return updated;
+  };
+
   // Strictly read-only secret strength status — NEVER returns secret values, prefixes, or lengths.
   const getSecurityEnvStatus = (): ServerSecurityEnvStatus => {
     const rawApiToken = String(process.env.GMAO_API_TOKEN || '').trim();
@@ -284,6 +368,7 @@ export function createGmaoApiApp(options: CreateGmaoApiAppOptions = {}) {
         source: sessionInfo.source,
       },
       mdns: mdnsAdvertiser.getStatus(),
+      hostConfig: getHostConfig(),
       clientViteKeysNote:
         'Les variables VITE_* sont intégrées au bundle navigateur à la compilation : elles ne constituent pas des secrets serveur et ne sont jamais modifiables depuis cette interface.',
     };
@@ -305,6 +390,8 @@ export function createGmaoApiApp(options: CreateGmaoApiAppOptions = {}) {
       : undefined,
     getMdnsStatus: mdnsAdvertiser.getStatus,
     updateMdnsConfig,
+    getHostConfig,
+    updateHostConfig,
     getSecurityEnvStatus,
   });
   broadcastStateEvent = systemRoutes.broadcastSseEvent;
@@ -371,6 +458,9 @@ export function createGmaoApiApp(options: CreateGmaoApiAppOptions = {}) {
 
   const cleanup = () => {
     void mdnsAdvertiser.stop();
+    if (touchedSyncPinOverride) {
+      setSyncPinRequiredOverride(previousSyncPinOverride);
+    }
     securityCache.dispose();
     sessionStore.clearMemoryOnly();
     systemRoutes.closeAllSseClients();
@@ -386,6 +476,7 @@ export function createGmaoApiApp(options: CreateGmaoApiAppOptions = {}) {
     dbFile: sqliteStore ? sqliteStore.dbFile : STATE_FILE,
     getStorageInfo,
     getMdnsStatus: mdnsAdvertiser.getStatus,
+    getHostConfig,
     startMdns: mdnsAdvertiser.start,
     stopMdns: mdnsAdvertiser.stop,
     sessionStore,

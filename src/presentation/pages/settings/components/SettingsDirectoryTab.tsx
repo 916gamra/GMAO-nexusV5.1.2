@@ -15,6 +15,8 @@ import {
   Link2,
   ShieldCheck,
   AlertTriangle,
+  Database,
+  Lock,
 } from 'lucide-react';
 import SyncButtons from '../../../components/common/SyncButtons';
 import Action3DButton from '../../../components/common/Action3DButton';
@@ -58,6 +60,9 @@ export default function SettingsDirectoryTab({
   const [mdnsEnabledDraft, setMdnsEnabledDraft] = useState(false);
   const [mdnsHostnameDraft, setMdnsHostnameDraft] = useState('nexus-gmao');
   const [savingMdns, setSavingMdns] = useState(false);
+  const [backupRetentionDraft, setBackupRetentionDraft] = useState('10');
+  const [requireSyncPinDraft, setRequireSyncPinDraft] = useState(false);
+  const [savingHostConfig, setSavingHostConfig] = useState(false);
 
   const refreshHostInfo = async () => {
     setLoadingNetInfo(true);
@@ -75,6 +80,11 @@ export default function SettingsDirectoryTab({
           setMdnsEnabledDraft(info.mdns.enabled);
           setMdnsHostnameDraft(info.mdns.hostname);
         }
+      }
+      const effectiveHostConfig = info?.hostConfig || envStatus?.hostConfig;
+      if (effectiveHostConfig) {
+        setBackupRetentionDraft(String(effectiveHostConfig.backupRetention));
+        setRequireSyncPinDraft(Boolean(effectiveHostConfig.requireSyncPin));
       }
       setSecurityEnvStatus(envStatus);
     } finally {
@@ -108,6 +118,50 @@ export default function SettingsDirectoryTab({
       );
     } finally {
       setSavingMdns(false);
+    }
+  };
+
+  const handleApplyHostConfig = async () => {
+    const parsedRetention = Number.parseInt(backupRetentionDraft.trim(), 10);
+    const minRetention = hostInfo?.hostConfig?.minBackupRetention ?? 1;
+    const maxRetention = hostInfo?.hostConfig?.maxBackupRetention ?? 100;
+    if (
+      !Number.isInteger(parsedRetention) ||
+      parsedRetention < minRetention ||
+      parsedRetention > maxRetention
+    ) {
+      showToast?.(
+        `La rétention doit être un entier entre ${minRetention} et ${maxRetention} sauvegardes.`,
+        'error'
+      );
+      return;
+    }
+
+    setSavingHostConfig(true);
+    try {
+      const updated = await networkConfigService.updateHostConfig({
+        backupRetention: parsedRetention,
+        requireSyncPin: requireSyncPinDraft,
+      });
+      setBackupRetentionDraft(String(updated.backupRetention));
+      setRequireSyncPinDraft(updated.requireSyncPin);
+      setHostInfo((prev) => (prev ? { ...prev, hostConfig: updated } : prev));
+      setSecurityEnvStatus((prev) => (prev ? { ...prev, hostConfig: updated } : prev));
+      showToast?.(
+        `Configuration Hôte appliquée : rétention ${updated.backupRetention} sauvegardes, PIN sync mobile ${
+          updated.requireSyncPin ? 'obligatoire' : 'optionnel'
+        }`,
+        'success'
+      );
+    } catch (err) {
+      showToast?.(
+        err instanceof Error
+          ? err.message
+          : 'Impossible de mettre à jour la configuration Hôte (rôle ADMIN requis)',
+        'error'
+      );
+    } finally {
+      setSavingHostConfig(false);
     }
   };
 
@@ -471,6 +525,87 @@ export default function SettingsDirectoryTab({
                       >
                         <Save className="w-3.5 h-3.5" />
                         <span>{savingMdns ? 'Application...' : 'Appliquer mDNS'}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Host Runtime Governance: SQLite Backup Retention & Mobile Field-Sync PIN Policy */}
+                <div
+                  className="mt-2 pt-3 border-t border-slate-200/70 space-y-2.5 text-[11px]"
+                  data-testid="lan-host-runtime-config-section"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-start gap-2 min-w-0">
+                      <Database className="w-3.5 h-3.5 shrink-0 mt-0.5 text-sky-700" />
+                      <div className="min-w-0 text-slate-600 leading-snug">
+                        <span className="font-bold text-slate-800">
+                          Gouvernance Hôte LAN (Sauvegardes &amp; Synchronisation Mobile) :{' '}
+                        </span>
+                        <span className="font-semibold text-slate-700 tabular-nums">
+                          {hostInfo?.hostConfig?.backupRetention ?? 10} sauvegardes conservées
+                        </span>
+                        {' • '}
+                        <span
+                          className={`font-semibold ${
+                            hostInfo?.hostConfig?.requireSyncPin
+                              ? 'text-emerald-700'
+                              : 'text-slate-600'
+                          }`}
+                        >
+                          PIN sync mobile{' '}
+                          {hostInfo?.hostConfig?.requireSyncPin ? 'obligatoire' : 'optionnel'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {securityEnvStatus && (
+                    <div className="p-3 rounded-xl bg-white border border-slate-200/80 flex flex-col sm:flex-row sm:items-center gap-3">
+                      <div className="flex items-center gap-2 shrink-0">
+                        <label
+                          htmlFor="lan-host-backup-retention-input"
+                          className="font-semibold text-slate-800 whitespace-nowrap"
+                        >
+                          Rétention SQLite
+                        </label>
+                        <input
+                          id="lan-host-backup-retention-input"
+                          data-testid="lan-host-backup-retention-input"
+                          type="number"
+                          min={hostInfo?.hostConfig?.minBackupRetention ?? 1}
+                          max={hostInfo?.hostConfig?.maxBackupRetention ?? 100}
+                          step={1}
+                          value={backupRetentionDraft}
+                          onChange={(e) => setBackupRetentionDraft(e.target.value)}
+                          aria-label="Nombre de sauvegardes SQLite conservées"
+                          className={`${SETTINGS_INPUT_CLASS} py-1.5 px-2.5 text-[11px] font-mono tabular-nums w-20 text-center`}
+                        />
+                      </div>
+
+                      <label className="inline-flex items-center gap-2 cursor-pointer flex-1 min-w-0 font-semibold text-slate-800">
+                        <input
+                          type="checkbox"
+                          data-testid="lan-host-require-sync-pin-checkbox"
+                          checked={requireSyncPinDraft}
+                          onChange={(e) => setRequireSyncPinDraft(e.target.checked)}
+                          className="rounded border-slate-300 text-sky-700 focus:ring-sky-600 w-4 h-4 cursor-pointer shrink-0"
+                        />
+                        <Lock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                        <span className="leading-snug">
+                          Exiger un code PIN pour la synchronisation mobile LAN
+                        </span>
+                      </label>
+
+                      <button
+                        type="button"
+                        data-testid="lan-host-apply-config-btn"
+                        onClick={handleApplyHostConfig}
+                        disabled={savingHostConfig}
+                        className={`${SETTINGS_BUTTON_STYLES.secondary} py-1.5 px-3 text-[11px] shrink-0`}
+                      >
+                        <Save className="w-3.5 h-3.5" />
+                        <span>{savingHostConfig ? 'Application...' : 'Appliquer Hôte'}</span>
                       </button>
                     </div>
                   )}

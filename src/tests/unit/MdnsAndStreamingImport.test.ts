@@ -7,6 +7,7 @@ import { EventEmitter } from 'node:events';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createGmaoApiApp } from '../../../server.ts';
+import { resetSyncServerStateForTests } from '../../../solo-field-ledger/syncServerCore.ts';
 import { pbkdf2Sha256Hex, randomBytesHex } from '../../core/security/nativeCrypto.ts';
 import {
   buildMdnsResponsePacket,
@@ -504,6 +505,175 @@ describe('Optional RFC 6762 mDNS Responder & QR/IP Fallback', () => {
     expect(['CONFIGURED', 'WEAK', 'MISSING']).toContain(json.data.apiToken.status);
     expect(json.data.sessionSecret.status).toBe('CONFIGURED');
     expect(json.data.sessionSecret.source).toBe('ENV_SESSION_SECRET');
+  });
+
+  it('enforces ADMIN-only PUT /api/network/host-config (backupRetention & requireSyncPin), persists across restarts, and enforces live PIN + retention cap', async () => {
+    resetSyncServerStateForTests();
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gmao-host-cfg-'));
+    const dbFile = path.join(tempDir, 'host_cfg_test.db');
+    const pass = 'Test_Admin_HostCfg_2026!';
+    const passHash = makePbkdf2Hash(pass);
+    const users = [
+      { id: 'U-A', username: 'admin', name: 'Admin', role: 'ADMIN', isActive: true, passwordHash: passHash },
+      { id: 'U-R', username: 'resp', name: 'Resp', role: 'RESPONSABLE_MAINTENANCE', isActive: true, passwordHash: passHash },
+    ];
+    const secret = 'unit-test-secret-key-at-least-32-chars-long';
+
+    const inst1 = createGmaoApiApp({
+      dataDir: tempDir,
+      dbFile,
+      storageEngine: 'sqlite',
+      sqliteJournalMode: 'DELETE',
+      sessionSecret: secret,
+      isProduction: false,
+      initialState: { users, authAccounts: users },
+    });
+    const srv1 = await new Promise<http.Server>((resolve) => {
+      const s = inst1.app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+    const port1 = (srv1.address() as { port: number }).port;
+    const base1 = `http://127.0.0.1:${port1}`;
+
+    try {
+      const login = async (username: string) => {
+        const r = await fetch(`${base1}/api/gmao/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password: pass }),
+        });
+        return ((await r.json()) as { token: string }).token;
+      };
+      const [adminToken, respToken] = await Promise.all([login('admin'), login('resp')]);
+
+      // Non-ADMIN blocked with 403
+      const denied = await fetch(`${base1}/api/network/host-config`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${respToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ backupRetention: 5, requireSyncPin: true }),
+      });
+      expect(denied.status).toBe(403);
+
+      // Invalid payloads rejected with 400
+      for (const badBody of [
+        {},
+        { backupRetention: 0 },
+        { backupRetention: 101 },
+        { backupRetention: 3.5 },
+        { backupRetention: '5' },
+        { requireSyncPin: 'yes' },
+      ]) {
+        const badRes = await fetch(`${base1}/api/network/host-config`, {
+          method: 'PUT',
+          headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify(badBody),
+        });
+        expect(badRes.status).toBe(400);
+      }
+
+      // ADMIN applies valid runtime settings
+      const okRes = await fetch(`${base1}/api/network/host-config`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ backupRetention: 2, requireSyncPin: true }),
+      });
+      expect(okRes.status).toBe(200);
+      const okJson = (await okRes.json()) as {
+        success: boolean;
+        data: { backupRetention: number; requireSyncPin: boolean; requireSyncPinSource: string };
+      };
+      expect(okJson.success).toBe(true);
+      expect(okJson.data.backupRetention).toBe(2);
+      expect(okJson.data.requireSyncPin).toBe(true);
+      expect(okJson.data.requireSyncPinSource).toBe('RUNTIME_OVERRIDE');
+
+      // Verify /api/network/info and /api/security/env-status expose live hostConfig
+      const netInfoRes = await fetch(`${base1}/api/network/info`, {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      const netInfoJson = (await netInfoRes.json()) as {
+        hostConfig?: { backupRetention: number; requireSyncPin: boolean };
+      };
+      expect(netInfoJson.hostConfig?.backupRetention).toBe(2);
+      expect(netInfoJson.hostConfig?.requireSyncPin).toBe(true);
+
+      const envRes = await fetch(`${base1}/api/security/env-status`, {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      const envJson = (await envRes.json()) as {
+        data: { hostConfig?: { backupRetention: number; requireSyncPin: boolean } };
+      };
+      expect(envJson.data.hostConfig?.backupRetention).toBe(2);
+      expect(envJson.data.hostConfig?.requireSyncPin).toBe(true);
+
+      // Live enforcement: open room packet without PIN is now rejected with 403 PIN_REQUIRED
+      const samplePacket = {
+        schema: 'GMAO_LAN_PEER_V1',
+        packetId: 'PKT-PIN-TEST-1',
+        kind: 'TECH_NOTE',
+        createdAtIso: new Date().toISOString(),
+        sender: { deviceId: 'DEV-1', technicianName: 'Karim' },
+        payload: { note: 'Test PIN policy' },
+      };
+      const blockedPacket = await fetch(`${base1}/api/sync/room/USINE-PIN/packet`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ packet: samplePacket }),
+      });
+      expect(blockedPacket.status).toBe(403);
+      const blockedJson = (await blockedPacket.json()) as { code?: string };
+      expect(blockedJson.code).toBe('PIN_REQUIRED');
+
+      // With valid >=4 char PIN, room packet succeeds
+      const allowedPacket = await fetch(`${base1}/api/sync/room/USINE-PIN/packet`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-sync-pin': '4829' },
+        body: JSON.stringify({ packet: samplePacket }),
+      });
+      expect(allowedPacket.status).toBe(200);
+
+      // Live backup retention cap: 3 consecutive backups retain at most 2 files
+      for (let i = 0; i < 3; i += 1) {
+        const bRes = await fetch(`${base1}/api/gmao/db/backup`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${adminToken}` },
+        });
+        expect(bRes.status).toBe(201);
+        await new Promise((r) => setTimeout(r, 15));
+      }
+      const backupsDir = path.join(tempDir, 'backups');
+      const retainedFiles = fs.readdirSync(backupsDir).filter((f) => f.endsWith('.db'));
+      expect(retainedFiles.length).toBeLessThanOrEqual(2);
+
+      // Chained audit log contains HOST_CONFIG_UPDATED
+      const rawDb = new DatabaseSync(dbFile);
+      const auditRow = rawDb
+        .prepare("SELECT action, entity FROM gmao_audit_log WHERE action = 'HOST_CONFIG_UPDATED' LIMIT 1")
+        .get() as { action?: string; entity?: string } | undefined;
+      rawDb.close();
+      expect(auditRow).toEqual({ action: 'HOST_CONFIG_UPDATED', entity: 'network_host_config' });
+    } finally {
+      await new Promise<void>((resolve) => srv1.close(() => resolve()));
+      inst1.cleanup();
+    }
+
+    // Restart server against same SQLite DB and verify persistence of backupRetention & requireSyncPin
+    const inst2 = createGmaoApiApp({
+      dataDir: tempDir,
+      dbFile,
+      storageEngine: 'sqlite',
+      sqliteJournalMode: 'DELETE',
+      sessionSecret: secret,
+      isProduction: false,
+    });
+    try {
+      expect(inst2.getHostConfig().backupRetention).toBe(2);
+      expect(inst2.getHostConfig().requireSyncPin).toBe(true);
+      expect(inst2.getHostConfig().requireSyncPinSource).toBe('RUNTIME_OVERRIDE');
+    } finally {
+      inst2.cleanup();
+      resetSyncServerStateForTests();
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
   });
 });
 

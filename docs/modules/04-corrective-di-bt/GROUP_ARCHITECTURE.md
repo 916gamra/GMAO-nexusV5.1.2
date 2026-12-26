@@ -169,3 +169,15 @@ Le fichier `src/domain/corrective/services/WorkOrderStateMachine.ts` gouverne to
 3. **Coffre Photos `WebP` Hors-Ligne & API LAN (`/api/gmao/media`) :**
    - Compression client `WebP` (`≤ 1280 px`, `≤ 450 Ko`) + coffre `IndexedDB` LRU (`src/infrastructure/persistence/workOrderMediaVault.ts`, `gmao_wo_media_vault_v1`, max `120` médias / `45 Mo`, reprise sur `QuotaExceededError`).
    - Transport LAN optionnel (`src/services/workOrderMediaClient.ts`) vers `src/server/routes/mediaRoutes.ts` (`POST /api/gmao/media`, `GET /api/gmao/media/:mediaId`, `DELETE /api/gmao/media/:mediaId`) monté avant `entityRoutes` dans `server.ts` et protégé fail-closed dans `authenticateApi.ts` (lectures médias exclues de `allowBootstrapRead`, vérification des magic bytes, `X-Content-Type-Options: nosniff`).
+
+---
+
+## 9. Modularisation du Store Correctif (`src/store/slices/corrective/*`)
+
+La tranche Zustand `src/store/slices/correctiveSlice.ts` agit comme façade légère (~50 lignes) orchestrant 6 sous-modules découplés sans dépendances circulaires :
+- `corrective/correctiveHelpers.ts` : types partagés (`CorrectiveSliceKeys`), gardes RBAC de session, normalisateurs et calculateurs stock/coût.
+- `corrective/correctiveCatalogActions.ts` : setters SSOT, codes personnalisés ISO 14224 et CRUD catalogues pannes/actions/travaux.
+- `corrective/correctiveIntakeActions.ts` : création `DI`, conversion `DI ➔ BT`, démarrage Live, mise à jour gardée, suppression sécurisée et reset démo.
+- `corrective/correctiveClosureActions.ts` : soumission terrain, revue Maker-Checker (`SoD`), clôture directe, déduction stock unique `1×`, boucle fermée `machineElementsLedger` et calcul `TCO`.
+- `corrective/correctiveBridgeActions.ts` : ponts Bons d'Atelier (`BR/RECT`) et Demandes de Besoin (`DB` + `Fast-Track`).
+- `corrective/correctiveGovernanceActions.ts` : permis `LOTO`, rapport technique `RCA`, fil `work_order_stream`, escalade `SLA` et sélecteurs `KPI/Pareto`.

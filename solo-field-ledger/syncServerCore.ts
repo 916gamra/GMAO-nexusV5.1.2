@@ -69,20 +69,53 @@ interface PinThrottleEntry {
 const pinThrottleMap = new Map<string, PinThrottleEntry>();
 const activeWsCountByIp = new Map<string, number>();
 
-export function isSyncPinRequired(): boolean {
+export type SyncPinPolicySource =
+  | 'RUNTIME_OVERRIDE'
+  | 'ENV_REQUIRE'
+  | 'ENV_ALLOW_OPEN'
+  | 'PRODUCTION_DEFAULT'
+  | 'DEV_DEFAULT';
+
+let syncPinRequiredRuntimeOverride: boolean | null = null;
+
+export function setSyncPinRequiredOverride(value: boolean | null): void {
+  syncPinRequiredRuntimeOverride = typeof value === 'boolean' ? value : null;
+}
+
+export function getSyncPinRequiredOverride(): boolean | null {
+  return syncPinRequiredRuntimeOverride;
+}
+
+export function getSyncPinPolicyStatus(): {
+  requireSyncPin: boolean;
+  source: SyncPinPolicySource;
+} {
+  if (syncPinRequiredRuntimeOverride !== null) {
+    return {
+      requireSyncPin: syncPinRequiredRuntimeOverride,
+      source: 'RUNTIME_OVERRIDE',
+    };
+  }
   const explicitRequire = String(process.env.GMAO_REQUIRE_SYNC_PIN || '')
     .trim()
     .toLowerCase();
   if (explicitRequire === 'true' || explicitRequire === '1') {
-    return true;
+    return { requireSyncPin: true, source: 'ENV_REQUIRE' };
   }
   const explicitAllowOpen = String(process.env.GMAO_ALLOW_OPEN_SYNC_ROOMS || '')
     .trim()
     .toLowerCase();
   if (explicitAllowOpen === 'true' || explicitAllowOpen === '1') {
-    return false;
+    return { requireSyncPin: false, source: 'ENV_ALLOW_OPEN' };
   }
-  return String(process.env.NODE_ENV || '').trim().toLowerCase() === 'production';
+  if (String(process.env.NODE_ENV || '').trim().toLowerCase() === 'production') {
+    return { requireSyncPin: true, source: 'PRODUCTION_DEFAULT' };
+  }
+  return { requireSyncPin: false, source: 'DEV_DEFAULT' };
+}
+
+export function isSyncPinRequired(): boolean {
+  return getSyncPinPolicyStatus().requireSyncPin;
 }
 
 function buildPinThrottleKey(clientIp: string, roomCode: string): string {
@@ -156,6 +189,7 @@ export function resetSyncServerStateForTests(): void {
   rooms.clear();
   pinThrottleMap.clear();
   activeWsCountByIp.clear();
+  syncPinRequiredRuntimeOverride = null;
 }
 
 function sanitizeShortText(value: unknown, maxLen: number, fallback: string): string {
