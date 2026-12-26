@@ -70,8 +70,9 @@ En plus du stockage navigateur **IndexedDB** et du serveur **LAN SQLite**, vous 
 
 ---
 
-## 6. Découverte Automatique `.local` (mDNS) et Secours Garanti (QR Code / IP)
+## 6. Découverte Automatique `.local` (mDNS), Secours Garanti & État Sécurité
 
-- Si l'administrateur active l'option `GMAO_ENABLE_MDNS=true`, le serveur s'annonce sur le Wi-Fi local sous le nom `http://nexus-gmao.local:3000` (sans saisie d'adresse IP).
-- **Important sur les réseaux d'usine :** certains routeurs ou VLANs industriels bloquent le protocole `mDNS` (`UDP 5353`). L'écran **Paramètres ➔ Dossier Partagé & Sync** affiche alors honnêtement l'état *Désactivé* ou *Indisponible*. Dans tous les cas, **scanner le QR Code** ou **saisir l'IP manuelle** reste garanti et immédiat.
+- Un administrateur (`ADMIN`) peut activer ou désactiver `mDNS` et choisir le nom d'hôte (ex. `nexus-gmao.local`) directement dans **Paramètres ➔ Dossier Partagé & Sync**, sans modifier de fichier ni redémarrer le serveur.
+- **Important sur les réseaux d'usine :** certains routeurs ou VLANs industriels bloquent le protocole `mDNS` (`UDP 5353`). L'écran affiche alors honnêtement l'état *Désactivé* ou *Indisponible*. Dans tous les cas, **scanner le QR Code** ou **saisir l'IP manuelle** reste garanti et immédiat.
+- La carte **État de Sécurité de l'Environnement Serveur (Lecture Seule)** indique uniquement si les clés serveur sont correctement configurées, sans jamais afficher ni permettre de modifier leurs valeurs secrètes.
 

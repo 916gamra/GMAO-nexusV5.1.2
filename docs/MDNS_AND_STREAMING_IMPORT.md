@@ -21,12 +21,16 @@
 - **`src/server/routes/systemRoutes.ts`**: يعيد كائن `mdns` الحي ضمن `GET /api/network/info` ويشارك نفس دالة اكتشاف واجهة الـ IPv4 (`listLanIpv4Interfaces` / `getPrimaryLanIpv4`).
 - **`src/services/networkConfigService.ts` + `src/presentation/pages/settings/components/SettingsDirectoryTab.tsx`**: يعرض حالة `mDNS` الفعلية (نشط / غير متاح / معطل افتراضياً) مع تذكير صريح بقيود `UDP 5353` وبقاء `QR Code` والـ `IP` اليدوي مضمونَين.
 
-### التفعيل الاختياري (متغيرات البيئة)
+### التفعيل والضبط (من الإعدادات أو عبر متغيرات البيئة)
+- **من داخل التطبيق (موصى به لصلاحية `ADMIN` فقط):** `Settings ➔ Dossier Partagé & Sync` عبر المسار **`PUT /api/network/mdns`**، حيث تُحفظ الإعدادات داخل `gmao_meta` (`mdns_enabled`, `mdns_hostname`) في `SQLite` ويُعاد ضبط المستجيب لحظياً دون إعادة تشغيل الخادم مع تسجيل `MDNS_CONFIG_UPDATED` في سجل التدقيق المتسلسل بالتجزئة.
+- **عبر متغيرات البيئة (قيم افتراضية عند أول تشغيل):**
 ```env
 GMAO_ENABLE_MDNS=true
 GMAO_MDNS_HOSTNAME=nexus-gmao
 ```
 *(معطل افتراضياً حتى لا يُصدر الخادم حركة Multicast في بيئات التطوير والحاويات والاختبارات الآلية).*
+
+- **مراقبة حالة الأسرار للقراءة فقط (`GET /api/security/env-status` — `ADMIN` فقط):** يعرض فقط حالة القوة (`CONFIGURED | WEAK | MISSING`) لمتغيرات `GMAO_API_TOKEN` و`GMAO_SESSION_SECRET` ولا يكشف أو يعدّل أي قيمة سرية مطلقاً.
 
 ---
 

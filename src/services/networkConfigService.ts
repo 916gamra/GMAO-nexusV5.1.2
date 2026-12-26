@@ -5,7 +5,11 @@ import {
   getClientServerSessionToken,
   clearClientServerSessionToken,
 } from '../core/security/serverSession';
-import type { MdnsAdvertiserStatus } from '../server/types';
+import type {
+  MdnsAdvertiserStatus,
+  MdnsConfigUpdateInput,
+  ServerSecurityEnvStatus,
+} from '../server/types';
 
 function getSessionActorHeaders(): Record<string, string> {
   try {
@@ -284,6 +288,54 @@ export const networkConfigService = {
 
   async fetchHostNetworkInfo(): Promise<NetworkHostInfo> {
     return this.fetchNetworkHostInfo();
+  },
+
+  /**
+   * Updates optional mDNS discovery settings on the LAN Host (`ADMIN` verified session required).
+   * Persists to SQLite `gmao_meta` and reconfigures the UDP 5353 responder immediately.
+   */
+  async updateMdnsConfig(input: MdnsConfigUpdateInput): Promise<MdnsAdvertiserStatus> {
+    const response = await fetch(this.resolveApiUrl('/api/network/mdns'), {
+      method: 'PUT',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        'x-gmao-client-origin': 'gmao-web-client',
+        ...getSessionActorHeaders(),
+      },
+      body: JSON.stringify({
+        enabled: Boolean(input.enabled),
+        ...(input.hostname !== undefined ? { hostname: String(input.hostname) } : {}),
+      }),
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok || !json?.success || !json?.data) {
+      throw new Error(json?.message || `HTTP ${response.status}`);
+    }
+    return json.data as MdnsAdvertiserStatus;
+  },
+
+  /**
+   * Fetches read-only server secret strength status (`CONFIGURED | WEAK | MISSING`).
+   * Returns `null` when unavailable or when the caller is not a verified `ADMIN`.
+   */
+  async fetchSecurityEnvStatus(): Promise<ServerSecurityEnvStatus | null> {
+    try {
+      const response = await fetch(this.resolveApiUrl('/api/security/env-status'), {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+          'x-gmao-client-origin': 'gmao-web-client',
+          ...getSessionActorHeaders(),
+        },
+      });
+      if (!response.ok) return null;
+      const json = await response.json().catch(() => null);
+      if (!json?.success || !json?.data) return null;
+      return json.data as ServerSecurityEnvStatus;
+    } catch {
+      return null;
+    }
   },
 
   /**

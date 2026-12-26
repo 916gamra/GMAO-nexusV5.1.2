@@ -138,6 +138,32 @@ export interface MdnsAdvertiserStatus {
   reason?: string;
 }
 
+export interface MdnsConfigUpdateInput {
+  enabled: boolean;
+  hostname?: string;
+}
+
+export type ServerSecretStatusValue = 'CONFIGURED' | 'WEAK' | 'MISSING';
+
+export interface ServerSecurityEnvStatus {
+  environment: 'production' | 'development';
+  storageEngine: ServerStorageEngine;
+  apiToken: {
+    status: ServerSecretStatusValue;
+    requiredForWrites: boolean;
+  };
+  sessionSecret: {
+    status: ServerSecretStatusValue;
+    source:
+      | 'ENV_SESSION_SECRET'
+      | 'DERIVED_FROM_API_TOKEN'
+      | 'EPHEMERAL_INSTANCE'
+      | 'MISSING_PRODUCTION_SECRET';
+  };
+  mdns: MdnsAdvertiserStatus;
+  clientViteKeysNote: string;
+}
+
 export type StreamImportMode = 'MERGE' | 'REPLACE';
 export type ImportBatchLifecycleStatus = 'OPEN' | 'COMMITTED' | 'ABORTED';
 

@@ -370,6 +370,7 @@ export interface MdnsAdvertiserOptions {
 export interface MdnsAdvertiser {
   start: () => Promise<MdnsAdvertiserStatus>;
   stop: () => Promise<void>;
+  reconfigure: (next: { enabled: boolean; hostname?: string }) => Promise<MdnsAdvertiserStatus>;
   getStatus: () => MdnsAdvertiserStatus;
 }
 
@@ -381,14 +382,15 @@ export interface MdnsAdvertiser {
  * Bind/multicast errors fail soft and never crash the HTTP LAN server.
  */
 export function createMdnsAdvertiser(options: MdnsAdvertiserOptions): MdnsAdvertiser {
-  const hostname = sanitizeMdnsHostname(options.hostname);
+  let enabled = Boolean(options.enabled);
+  let hostname = sanitizeMdnsHostname(options.hostname);
   const serviceType = String(options.serviceType || DEFAULT_MDNS_SERVICE_TYPE)
     .trim()
     .toLowerCase()
     .replace(/\.$/, '');
   const instanceLabel = String(options.instanceLabel || DEFAULT_MDNS_INSTANCE_LABEL).trim();
   const instanceFqdn = `${instanceLabel}.${serviceType}`.toLowerCase();
-  const fqdn = `${hostname}.local`;
+  let fqdn = `${hostname}.local`;
   const resolveIp = () => {
     const candidate = options.getPrimaryIp ? options.getPrimaryIp() : getPrimaryLanIpv4();
     return isValidIpv4(candidate) ? candidate : '127.0.0.1';
@@ -398,13 +400,13 @@ export function createMdnsAdvertiser(options: MdnsAdvertiserOptions): MdnsAdvert
 
   let socket: MdnsSocketLike | null = null;
   let active = false;
-  let startedOnce = false;
-  let reason: string | undefined = options.enabled
+  let opQueue: Promise<unknown> = Promise.resolve();
+  let reason: string | undefined = enabled
     ? 'Not started yet.'
-    : 'Disabled by default (set GMAO_ENABLE_MDNS=true to enable UDP 5353 discovery).';
+    : 'Disabled (enable in Settings → Réseau LAN or set GMAO_ENABLE_MDNS=true).';
 
   const getStatus = (): MdnsAdvertiserStatus => ({
-    enabled: Boolean(options.enabled),
+    enabled,
     active,
     hostname,
     fqdn,
@@ -481,14 +483,13 @@ export function createMdnsAdvertiser(options: MdnsAdvertiserOptions): MdnsAdvert
     }
   };
 
-  const start = async (): Promise<MdnsAdvertiserStatus> => {
-    if (!options.enabled) {
+  const startInner = async (): Promise<MdnsAdvertiserStatus> => {
+    if (!enabled) {
       return getStatus();
     }
-    if (active || startedOnce) {
+    if (active && socket) {
       return getStatus();
     }
-    startedOnce = true;
 
     let candidate: MdnsSocketLike;
     try {
@@ -575,7 +576,7 @@ export function createMdnsAdvertiser(options: MdnsAdvertiserOptions): MdnsAdvert
     });
   };
 
-  const stop = async (): Promise<void> => {
+  const stopInner = async (): Promise<void> => {
     const activeSocket = socket;
     const wasActive = active;
     socket = null;
@@ -604,12 +605,53 @@ export function createMdnsAdvertiser(options: MdnsAdvertiserOptions): MdnsAdvert
         resolve();
       }
     });
-    reason = options.enabled ? 'Stopped.' : reason;
+    reason = enabled
+      ? 'Stopped.'
+      : 'Disabled (enable in Settings → Réseau LAN or set GMAO_ENABLE_MDNS=true).';
   };
+
+  const enqueue = <T>(fn: () => Promise<T>): Promise<T> => {
+    const task = opQueue.then(fn, fn);
+    opQueue = task.then(
+      () => undefined,
+      () => undefined
+    );
+    return task;
+  };
+
+  const start = () => enqueue(startInner);
+  const stop = () => enqueue(stopInner);
+
+  const reconfigure = (next: { enabled: boolean; hostname?: string }): Promise<MdnsAdvertiserStatus> =>
+    enqueue(async () => {
+      const nextEnabled = Boolean(next.enabled);
+      const nextHostname =
+        next.hostname !== undefined ? sanitizeMdnsHostname(next.hostname) : hostname;
+      const changed = nextEnabled !== enabled || nextHostname !== hostname;
+
+      if (active || socket) {
+        if (!changed && nextEnabled) {
+          return getStatus();
+        }
+        await stopInner();
+      }
+
+      enabled = nextEnabled;
+      hostname = nextHostname;
+      fqdn = `${hostname}.local`;
+
+      if (!enabled) {
+        reason = 'Disabled (enable in Settings → Réseau LAN or set GMAO_ENABLE_MDNS=true).';
+        return getStatus();
+      }
+
+      return startInner();
+    });
 
   return {
     start,
     stop,
+    reconfigure,
     getStatus,
   };
 }

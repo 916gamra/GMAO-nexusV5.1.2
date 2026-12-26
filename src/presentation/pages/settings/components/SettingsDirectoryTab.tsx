@@ -13,6 +13,8 @@ import {
   Radio,
   Globe,
   Link2,
+  ShieldCheck,
+  AlertTriangle,
 } from 'lucide-react';
 import SyncButtons from '../../../components/common/SyncButtons';
 import Action3DButton from '../../../components/common/Action3DButton';
@@ -21,6 +23,7 @@ import {
   type NetworkHostInfo,
   type NetworkNodeMode,
 } from '../../../../services/networkConfigService';
+import type { ServerSecretStatusValue, ServerSecurityEnvStatus } from '../../../../server/types';
 import { SettingsSectionCard, SETTINGS_BUTTON_STYLES, SETTINGS_INPUT_CLASS } from './settingsUi';
 
 /**
@@ -51,20 +54,86 @@ export default function SettingsDirectoryTab({
   const [loadingNetInfo, setLoadingNetInfo] = useState(false);
   const [sseConnected, setSseConnected] = useState(false);
   const [qrTargetMode, setQrTargetMode] = useState<'mobile' | 'desktop'>('mobile');
+  const [securityEnvStatus, setSecurityEnvStatus] = useState<ServerSecurityEnvStatus | null>(null);
+  const [mdnsEnabledDraft, setMdnsEnabledDraft] = useState(false);
+  const [mdnsHostnameDraft, setMdnsHostnameDraft] = useState('nexus-gmao');
+  const [savingMdns, setSavingMdns] = useState(false);
 
   const refreshHostInfo = async () => {
     setLoadingNetInfo(true);
     try {
-      const info = await networkConfigService.fetchHostNetworkInfo();
+      const [info, envStatus] = await Promise.all([
+        networkConfigService.fetchHostNetworkInfo(),
+        networkConfigService.fetchSecurityEnvStatus(),
+      ]);
       if (info) {
         setHostInfo(info);
         if (info.online) {
           setSseConnected(true);
         }
+        if (info.mdns) {
+          setMdnsEnabledDraft(info.mdns.enabled);
+          setMdnsHostnameDraft(info.mdns.hostname);
+        }
       }
+      setSecurityEnvStatus(envStatus);
     } finally {
       setLoadingNetInfo(false);
     }
+  };
+
+  const handleApplyMdnsConfig = async () => {
+    setSavingMdns(true);
+    try {
+      const updated = await networkConfigService.updateMdnsConfig({
+        enabled: mdnsEnabledDraft,
+        hostname: mdnsHostnameDraft,
+      });
+      setMdnsEnabledDraft(updated.enabled);
+      setMdnsHostnameDraft(updated.hostname);
+      setHostInfo((prev) => (prev ? { ...prev, mdns: updated } : prev));
+      setSecurityEnvStatus((prev) => (prev ? { ...prev, mdns: updated } : prev));
+      showToast?.(
+        updated.active
+          ? `Découverte mDNS active sur http://${updated.fqdn}:${updated.port}`
+          : updated.enabled
+          ? `mDNS enregistré mais indisponible (UDP 5353 bloqué) — QR Code & IP restent actifs`
+          : 'Découverte automatique mDNS désactivée',
+        updated.active ? 'success' : 'info'
+      );
+    } catch (err) {
+      showToast?.(
+        err instanceof Error ? err.message : 'Impossible de mettre à jour mDNS (rôle ADMIN requis)',
+        'error'
+      );
+    } finally {
+      setSavingMdns(false);
+    }
+  };
+
+  const renderSecretStatusBadge = (status: ServerSecretStatusValue) => {
+    if (status === 'CONFIGURED') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+          <CheckCircle2 className="w-3 h-3" />
+          Configuré (Fort)
+        </span>
+      );
+    }
+    if (status === 'WEAK') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+          <AlertTriangle className="w-3 h-3" />
+          Faible / Repli Dev
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+        <AlertTriangle className="w-3 h-3" />
+        Manquant
+      </span>
+    );
   };
 
   useEffect(() => {
@@ -322,50 +391,86 @@ export default function SettingsDirectoryTab({
                   </div>
                 </div>
 
-                {/* Optional mDNS (UDP 5353) Discovery Status + Guaranteed QR/IP Fallback */}
-                <div className="mt-2 pt-3 border-t border-slate-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px]">
-                  <div className="flex items-start gap-2 min-w-0">
-                    <Radio
-                      className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${
-                        hostInfo?.mdns?.active ? 'text-emerald-600' : 'text-slate-400'
-                      }`}
-                    />
-                    <div className="min-w-0 text-slate-600 leading-snug">
-                      <span className="font-bold text-slate-800">
-                        Découverte automatique mDNS (.local / UDP 5353) :{' '}
-                      </span>
-                      {hostInfo?.mdns?.active ? (
-                        <span className="text-emerald-700 font-semibold font-mono">
-                          Actif — http://{hostInfo.mdns.fqdn}:{hostInfo.mdns.port}
+                {/* Optional mDNS (UDP 5353) Discovery Status + ADMIN Live Control + Guaranteed QR/IP Fallback */}
+                <div className="mt-2 pt-3 border-t border-slate-200/70 space-y-2.5 text-[11px]">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="flex items-start gap-2 min-w-0">
+                      <Radio
+                        className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${
+                          hostInfo?.mdns?.active ? 'text-emerald-600' : 'text-slate-400'
+                        }`}
+                      />
+                      <div className="min-w-0 text-slate-600 leading-snug">
+                        <span className="font-bold text-slate-800">
+                          Découverte automatique mDNS (.local / UDP 5353) :{' '}
                         </span>
-                      ) : hostInfo?.mdns?.enabled ? (
-                        <span className="text-amber-700 font-semibold">
-                          Indisponible (UDP 5353 bloqué ou occupé)
-                        </span>
-                      ) : (
-                        <span className="text-slate-600 font-semibold">
-                          Désactivé (optionnel — GMAO_ENABLE_MDNS=true)
-                        </span>
-                      )}
-                      <div className="text-[10.5px] text-slate-500 mt-0.5">
-                        Certains VLANs industriels bloquent UDP 5353 : le <b>QR Code</b> et l&apos;<b>IP manuelle</b> ci-contre restent le mode garanti.
+                        {hostInfo?.mdns?.active ? (
+                          <span className="text-emerald-700 font-semibold font-mono">
+                            Actif — http://{hostInfo.mdns.fqdn}:{hostInfo.mdns.port}
+                          </span>
+                        ) : hostInfo?.mdns?.enabled ? (
+                          <span className="text-amber-700 font-semibold">
+                            Indisponible (UDP 5353 bloqué ou occupé)
+                          </span>
+                        ) : (
+                          <span className="text-slate-600 font-semibold">
+                            Désactivé (optionnel)
+                          </span>
+                        )}
+                        <div className="text-[10.5px] text-slate-500 mt-0.5">
+                          Certains VLANs industriels bloquent UDP 5353 : le <b>QR Code</b> et l&apos;<b>IP manuelle</b> ci-contre restent le mode garanti.
+                        </div>
                       </div>
                     </div>
+                    {hostInfo?.mdns?.active && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleCopyUrl(
+                            `http://${hostInfo.mdns!.fqdn}:${hostInfo.mdns!.port}`,
+                            'mDNS (.local)'
+                          )
+                        }
+                        className="px-2.5 py-1 rounded-full text-[11px] font-mono bg-white border border-emerald-200 text-emerald-700 hover:bg-emerald-50 cursor-pointer shrink-0 inline-flex items-center gap-1"
+                      >
+                        <Copy className="w-3 h-3" />
+                        <span>{hostInfo.mdns.fqdn}</span>
+                      </button>
+                    )}
                   </div>
-                  {hostInfo?.mdns?.active && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleCopyUrl(
-                          `http://${hostInfo.mdns!.fqdn}:${hostInfo.mdns!.port}`,
-                          'mDNS (.local)'
-                        )
-                      }
-                      className="px-2.5 py-1 rounded-full text-[11px] font-mono bg-white border border-emerald-200 text-emerald-700 hover:bg-emerald-50 cursor-pointer shrink-0 inline-flex items-center gap-1"
-                    >
-                      <Copy className="w-3 h-3" />
-                      <span>{hostInfo.mdns.fqdn}</span>
-                    </button>
+
+                  {securityEnvStatus && (
+                    <div className="p-3 rounded-xl bg-white border border-slate-200/80 flex flex-col sm:flex-row sm:items-center gap-2.5">
+                      <label className="inline-flex items-center gap-2 cursor-pointer shrink-0 font-semibold text-slate-800">
+                        <input
+                          type="checkbox"
+                          checked={mdnsEnabledDraft}
+                          onChange={(e) => setMdnsEnabledDraft(e.target.checked)}
+                          className="rounded border-slate-300 text-sky-700 focus:ring-sky-600 w-4 h-4 cursor-pointer"
+                        />
+                        <span>Activer mDNS</span>
+                      </label>
+                      <div className="flex items-center gap-1 flex-1 min-w-0">
+                        <input
+                          type="text"
+                          value={mdnsHostnameDraft}
+                          onChange={(e) => setMdnsHostnameDraft(e.target.value)}
+                          placeholder="nexus-gmao"
+                          aria-label="Nom d'hôte mDNS"
+                          className={`${SETTINGS_INPUT_CLASS} py-1.5 px-2.5 text-[11px] font-mono flex-1 min-w-0`}
+                        />
+                        <span className="text-[11px] font-mono text-slate-500 shrink-0">.local</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleApplyMdnsConfig}
+                        disabled={savingMdns}
+                        className={`${SETTINGS_BUTTON_STYLES.secondary} py-1.5 px-3 text-[11px] shrink-0`}
+                      >
+                        <Save className="w-3.5 h-3.5" />
+                        <span>{savingMdns ? 'Application...' : 'Appliquer mDNS'}</span>
+                      </button>
+                    </div>
                   )}
                 </div>
               </div>
@@ -601,6 +706,45 @@ export default function SettingsDirectoryTab({
           </div>
         </div>
       </SettingsSectionCard>
+
+      {/* 4. Read-Only Server Security Environment Diagnostics (ADMIN Verified Only — Never Displays or Edits Secrets) */}
+      {securityEnvStatus && (
+        <SettingsSectionCard
+          title="État de Sécurité de l'Environnement Serveur (Lecture Seule)"
+          description="Indicateur de conformité des clés serveur réservé à l'ADMIN. Aucune valeur secrète n'est jamais affichée ni modifiable depuis l'interface."
+          icon={<ShieldCheck />}
+          headerRight={
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200 uppercase">
+              {securityEnvStatus.environment} • {securityEnvStatus.storageEngine}
+            </span>
+          }
+        >
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+            <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/80 flex items-center justify-between gap-3">
+              <div>
+                <div className="font-mono font-bold text-slate-900">GMAO_API_TOKEN</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">
+                  Jeton serveur de protection des écritures LAN
+                </div>
+              </div>
+              {renderSecretStatusBadge(securityEnvStatus.apiToken.status)}
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/80 flex items-center justify-between gap-3">
+              <div>
+                <div className="font-mono font-bold text-slate-900">GMAO_SESSION_SECRET</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">
+                  Signature des sessions ({securityEnvStatus.sessionSecret.source})
+                </div>
+              </div>
+              {renderSecretStatusBadge(securityEnvStatus.sessionSecret.status)}
+            </div>
+          </div>
+          <p className="mt-3 text-[11px] text-slate-500 leading-relaxed">
+            {securityEnvStatus.clientViteKeysNote}
+          </p>
+        </SettingsSectionCard>
+      )}
     </div>
   );
 }

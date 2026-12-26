@@ -240,6 +240,9 @@ export interface SqliteStateStore {
   getImportBatchStatus: (batchId: string) => ImportBatchStatus | null;
   getImportBatchOwnerId: (batchId: string) => string | null;
   purgeExpiredImportBatches: () => number;
+  getMetaValue: (key: string) => string | null;
+  setMetaValue: (key: string, value: string) => void;
+  appendAuditEvent: (auditContext: AuditWriteContext) => Promise<void>;
   close: () => void;
 }
 
@@ -370,6 +373,7 @@ export function createSqliteStateStore(params: {
     ON CONFLICT(key) DO UPDATE SET value = excluded.value
   `);
   const selectMetaStmt = db.prepare('SELECT key, value FROM gmao_meta');
+  const selectMetaByKeyStmt = db.prepare('SELECT value FROM gmao_meta WHERE key = ?');
   const upsertEntityStmt = db.prepare(`
     INSERT INTO gmao_entities (entity_key, payload_json, item_count, updated_at)
     VALUES (?, ?, ?, ?)
@@ -1401,6 +1405,72 @@ export function createSqliteStateStore(params: {
     return mapBatchRow(updated ?? { ...row, status: 'ABORTED', updated_at: nowIso });
   };
 
+  const getMetaValue = (key: string): string | null => {
+    if (isClosed) return null;
+    const cleanKey = String(key || '').trim();
+    if (!cleanKey) return null;
+    const row = selectMetaByKeyStmt.get(cleanKey) as unknown as { value?: string } | undefined;
+    return typeof row?.value === 'string' ? row.value : null;
+  };
+
+  const setMetaValue = (key: string, value: string): void => {
+    assertDbOpen();
+    const cleanKey = String(key || '').trim();
+    if (!cleanKey) {
+      throw new Error('Meta key must not be empty.');
+    }
+    upsertMetaStmt.run(cleanKey, String(value));
+  };
+
+  const appendAuditEvent = (auditContext: AuditWriteContext): Promise<void> => {
+    const task = writeQueue.then(async () => {
+      if (isClosed) return;
+      const nowIso = new Date().toISOString();
+      const auditRow = createChainedServerAuditEntry(
+        {
+          id: `aud_${Date.now()}_${randomUUID().slice(0, 8)}`,
+          timestamp: nowIso,
+          version: typeof dbState.version === 'number' ? dbState.version : 1,
+          actor: String(auditContext.actor || 'system').trim().slice(0, 120) || 'system',
+          action: String(auditContext.action || 'CONFIG_UPDATED').trim().slice(0, 80),
+          entity: String(auditContext.entity || 'settings').trim().slice(0, 80),
+          summary: String(auditContext.summary || '').slice(0, 500),
+        },
+        lastAuditHash
+      );
+      let inTx = false;
+      try {
+        db.exec('BEGIN IMMEDIATE');
+        inTx = true;
+        insertAuditStmt.run(
+          auditRow.id,
+          auditRow.timestamp,
+          auditRow.version,
+          auditRow.actor,
+          auditRow.action,
+          auditRow.entity,
+          auditRow.summary,
+          auditRow.previous_hash,
+          auditRow.current_hash
+        );
+        db.exec('COMMIT');
+        inTx = false;
+        lastAuditHash = auditRow.current_hash;
+      } catch (err) {
+        if (inTx) {
+          try {
+            db.exec('ROLLBACK');
+          } catch {
+            // ignore
+          }
+        }
+        throw err;
+      }
+    });
+    writeQueue = task.catch(() => undefined);
+    return task;
+  };
+
   return {
     dbState,
     dbFile: resolvedDbFile,
@@ -1417,6 +1487,9 @@ export function createSqliteStateStore(params: {
     getImportBatchStatus,
     getImportBatchOwnerId,
     purgeExpiredImportBatches,
+    getMetaValue,
+    setMetaValue,
+    appendAuditEvent,
     close,
   };
 }

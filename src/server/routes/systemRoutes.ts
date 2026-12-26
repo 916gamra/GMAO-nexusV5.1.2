@@ -13,6 +13,8 @@ import type {
   GmaoApiRequest,
   GmaoDbState,
   MdnsAdvertiserStatus,
+  MdnsConfigUpdateInput,
+  ServerSecurityEnvStatus,
   SqliteBackupResult,
   SqliteStorageInfo,
   SseTicketEntry,
@@ -34,6 +36,11 @@ export function createSystemRoutesController(deps: {
   getStorageInfo?: () => SqliteStorageInfo;
   createHotBackup?: () => Promise<SqliteBackupResult>;
   getMdnsStatus?: () => MdnsAdvertiserStatus;
+  updateMdnsConfig?: (
+    input: MdnsConfigUpdateInput,
+    actor: string
+  ) => Promise<MdnsAdvertiserStatus>;
+  getSecurityEnvStatus?: () => ServerSecurityEnvStatus;
 }) {
   const {
     app,
@@ -47,6 +54,8 @@ export function createSystemRoutesController(deps: {
     getStorageInfo,
     createHotBackup,
     getMdnsStatus,
+    updateMdnsConfig,
+    getSecurityEnvStatus,
   } = deps;
 
   const sseClients = new Set<express.Response>();
@@ -162,6 +171,85 @@ export function createSystemRoutesController(deps: {
     }
   };
 
+  const requireVerifiedAdmin = (req: express.Request, res: express.Response): string | null => {
+    const gmaoReq = req as GmaoApiRequest;
+    const role = normalizeServerRole(gmaoReq.resolvedServerActor?.effectiveRole);
+    if (!gmaoReq.resolvedServerActor?.sessionVerified || role !== 'ADMIN') {
+      res.status(403).json({
+        success: false,
+        code: 'ADMIN_REQUIRED',
+        message: 'Verified ADMIN session required.',
+      });
+      return null;
+    }
+    const actorName = String(gmaoReq.resolvedServerActor?.actorName || 'admin').trim();
+    const actorId = String(gmaoReq.resolvedServerActor?.actorId || '').trim();
+    return (actorId ? `${actorName} (${actorId})` : actorName).slice(0, 120);
+  };
+
+  const updateMdnsHandler: express.RequestHandler = async (req, res) => {
+    const actor = requireVerifiedAdmin(req, res);
+    if (!actor) return;
+    if (!updateMdnsConfig) {
+      return res.status(501).json({
+        success: false,
+        code: 'MDNS_RECONFIGURE_UNAVAILABLE',
+        message: 'Live mDNS reconfiguration is not available.',
+      });
+    }
+
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+    if (typeof body.enabled !== 'boolean') {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_MDNS_CONFIG',
+        message: 'Field "enabled" must be a boolean.',
+      });
+    }
+    if (body.hostname !== undefined && typeof body.hostname !== 'string') {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_MDNS_HOSTNAME',
+        message: 'Field "hostname" must be a string.',
+      });
+    }
+
+    try {
+      const updated = await updateMdnsConfig(
+        {
+          enabled: body.enabled,
+          ...(typeof body.hostname === 'string' ? { hostname: body.hostname } : {}),
+        },
+        actor
+      );
+      return res.json({
+        success: true,
+        data: updated,
+      });
+    } catch {
+      return res.status(500).json({
+        success: false,
+        code: 'MDNS_UPDATE_FAILED',
+        message: 'Failed to update mDNS configuration.',
+      });
+    }
+  };
+
+  const securityEnvStatusHandler: express.RequestHandler = (req, res) => {
+    const actor = requireVerifiedAdmin(req, res);
+    if (!actor) return;
+    if (!getSecurityEnvStatus) {
+      return res.status(404).json({
+        success: false,
+        message: 'Security environment diagnostics unavailable.',
+      });
+    }
+    return res.json({
+      success: true,
+      data: getSecurityEnvStatus(),
+    });
+  };
+
   const revisionHandler: express.RequestHandler = (_req, res) => {
     res.setHeader('ETag', `W/"v${dbState.version}"`);
     return res.json({
@@ -231,6 +319,8 @@ export function createSystemRoutesController(deps: {
     app.get('/api/health', healthHandler);
     app.get('/api/gmao/health', healthHandler);
     app.get('/api/network/info', authenticateApi, networkInfoHandler);
+    app.put('/api/network/mdns', authenticateApi, updateMdnsHandler);
+    app.get('/api/security/env-status', authenticateApi, securityEnvStatusHandler);
     app.get('/api/gmao/revision', revisionHandler);
     app.get('/api/gmao/db/info', dbInfoHandler);
     app.post('/api/gmao/db/backup', dbBackupHandler);

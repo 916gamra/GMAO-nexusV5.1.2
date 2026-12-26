@@ -100,7 +100,8 @@ Lorsque la connexion Wi-Fi d'atelier est interrompue, `serverSyncService.ts` met
 
 ## 6. Découverte LAN Optionnelle `mDNS` (`UDP 5353`) & Repli Garanti `QR / IP`
 
-- Le module `src/server/network/mdnsAdvertiser.ts` implémente un répondeur `RFC 6762 / RFC 6763` sans dépendance externe (`node:dgram`), **désactivé par défaut** et activable uniquement via `GMAO_ENABLE_MDNS=true` (nom d'hôte configurable par `GMAO_MDNS_HOSTNAME`, défaut `nexus-gmao.local`).
+- Le module `src/server/network/mdnsAdvertiser.ts` implémente un répondeur `RFC 6762 / RFC 6763` sans dépendance externe (`node:dgram`), **désactivé par défaut** et configurable soit via les variables d'environnement initiales (`GMAO_ENABLE_MDNS`, `GMAO_MDNS_HOSTNAME`), soit à chaud par un `ADMIN` via `PUT /api/network/mdns` (persisté dans `gmao_meta` avec trace `MDNS_CONFIG_UPDATED` dans le journal d'audit chaîné).
+- L'endpoint `GET /api/security/env-status` (`ADMIN` vérifié uniquement) expose l'état de conformité en **lecture seule** (`CONFIGURED | WEAK | MISSING`) de `GMAO_API_TOKEN` et `GMAO_SESSION_SECRET`, sans jamais divulguer ni modifier aucune valeur secrète.
 - En cas de VLAN industriel bloquant `UDP 5353`, le bind échoue en douceur (`active: false`) sans jamais interrompre le serveur HTTP, et `GET /api/network/info` retourne l'état réel `mdns` avec `fallbackMode: 'qr-and-manual-ip'`.
 - Le **QR Code hors-ligne** (`qrcode`) et la saisie **IP manuelle** demeurent la voie principale garantie dans `SettingsDirectoryTab.tsx`.
 - **Référence complète :** `docs/MDNS_AND_STREAMING_IMPORT.md`.

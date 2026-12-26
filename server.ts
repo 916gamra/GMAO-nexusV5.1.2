@@ -13,6 +13,9 @@ import {
   ALLOWED_ENTITIES,
   MAX_STATE_PAYLOAD_LIMIT,
   type CreateGmaoApiAppOptions,
+  type MdnsConfigUpdateInput,
+  type ServerSecretStatusValue,
+  type ServerSecurityEnvStatus,
   type ServerStorageEngine,
   type SqliteStorageInfo,
 } from './src/server/types.ts';
@@ -215,14 +218,77 @@ export function createGmaoApiApp(options: CreateGmaoApiAppOptions = {}) {
     ? `SQLite Single-File ACID Engine (${sqliteStore.journalMode})`
     : 'Atomic JSON File + Serialized Memory Engine';
 
-  // Optional RFC 6762/6763 mDNS responder (opt-in via GMAO_ENABLE_MDNS=true; QR & manual IP remain primary fallback)
+  // Optional RFC 6762/6763 mDNS responder (persisted in SQLite gmao_meta when updated via ADMIN Settings;
+  // env vars provide initial defaults). QR Code & manual IP remain the guaranteed primary fallback.
+  const persistedMdnsEnabled = sqliteStore?.getMetaValue('mdns_enabled');
+  const persistedMdnsHostname = sqliteStore?.getMetaValue('mdns_hostname');
   const mdnsEnabled =
-    options.enableMdns ?? String(process.env.GMAO_ENABLE_MDNS || '').trim().toLowerCase() === 'true';
+    options.enableMdns ??
+    (persistedMdnsEnabled !== null && persistedMdnsEnabled !== undefined
+      ? persistedMdnsEnabled === 'true'
+      : String(process.env.GMAO_ENABLE_MDNS || '').trim().toLowerCase() === 'true');
+  const mdnsHostname =
+    options.mdnsHostname ??
+    (persistedMdnsHostname && persistedMdnsHostname.trim()
+      ? persistedMdnsHostname.trim()
+      : process.env.GMAO_MDNS_HOSTNAME);
   const mdnsAdvertiser = createMdnsAdvertiser({
     enabled: mdnsEnabled,
-    hostname: options.mdnsHostname ?? process.env.GMAO_MDNS_HOSTNAME,
+    hostname: mdnsHostname,
     port: PORT,
   });
+
+  const updateMdnsConfig = async (input: MdnsConfigUpdateInput, actor: string) => {
+    const updated = await mdnsAdvertiser.reconfigure({
+      enabled: input.enabled,
+      hostname: input.hostname,
+    });
+    if (sqliteStore) {
+      sqliteStore.setMetaValue('mdns_enabled', String(updated.enabled));
+      sqliteStore.setMetaValue('mdns_hostname', updated.hostname);
+      await sqliteStore.appendAuditEvent({
+        actor,
+        action: 'MDNS_CONFIG_UPDATED',
+        entity: 'network_mdns',
+        summary: `mDNS set to enabled=${updated.enabled}, fqdn=${updated.fqdn}, active=${updated.active}`,
+      });
+    }
+    return updated;
+  };
+
+  // Strictly read-only secret strength status — NEVER returns secret values, prefixes, or lengths.
+  const getSecurityEnvStatus = (): ServerSecurityEnvStatus => {
+    const rawApiToken = String(process.env.GMAO_API_TOKEN || '').trim();
+    const apiTokenStatus: ServerSecretStatusValue = !rawApiToken
+      ? 'MISSING'
+      : isWeakOrEmptyApiToken(rawApiToken)
+      ? 'WEAK'
+      : 'CONFIGURED';
+
+    const sessionInfo = getSessionSecretInfo();
+    const sessionSecretStatus: ServerSecretStatusValue =
+      sessionInfo.source === 'ENV_SESSION_SECRET'
+        ? 'CONFIGURED'
+        : sessionInfo.source === 'MISSING_PRODUCTION_SECRET'
+        ? 'MISSING'
+        : 'WEAK';
+
+    return {
+      environment: isProduction ? 'production' : 'development',
+      storageEngine,
+      apiToken: {
+        status: apiTokenStatus,
+        requiredForWrites: isProduction,
+      },
+      sessionSecret: {
+        status: sessionSecretStatus,
+        source: sessionInfo.source,
+      },
+      mdns: mdnsAdvertiser.getStatus(),
+      clientViteKeysNote:
+        'Les variables VITE_* sont intégrées au bundle navigateur à la compilation : elles ne constituent pas des secrets serveur et ne sont jamais modifiables depuis cette interface.',
+    };
+  };
 
   // System, LAN discovery, DB diagnostics/backup & SSE routes
   const systemRoutes = createSystemRoutesController({
@@ -239,6 +305,8 @@ export function createGmaoApiApp(options: CreateGmaoApiAppOptions = {}) {
       ? () => sqliteStore!.createHotBackup(BACKUP_DIR, backupRetention)
       : undefined,
     getMdnsStatus: mdnsAdvertiser.getStatus,
+    updateMdnsConfig,
+    getSecurityEnvStatus,
   });
   broadcastStateEvent = systemRoutes.broadcastSseEvent;
   systemRoutes.mountRoutes();

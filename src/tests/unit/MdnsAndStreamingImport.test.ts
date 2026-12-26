@@ -358,6 +358,153 @@ describe('Optional RFC 6762 mDNS Responder & QR/IP Fallback', () => {
       fallbackMode: 'qr-and-manual-ip',
     });
   });
+
+  it('reconfigures mDNS live across enabled/disabled and hostname changes', async () => {
+    const sockets: ReturnType<typeof createFakeUdpSocket>[] = [];
+    const adv = createMdnsAdvertiser({
+      enabled: false,
+      hostname: 'initial',
+      port: 3000,
+      getPrimaryIp: () => '192.168.1.40',
+      createSocket: () => {
+        const fake = createFakeUdpSocket();
+        sockets.push(fake);
+        return fake.socket;
+      },
+    });
+
+    expect(adv.getStatus().active).toBe(false);
+    const enabledStatus = await adv.reconfigure({ enabled: true, hostname: 'Hall_Nord.local' });
+    expect(enabledStatus.active).toBe(true);
+    expect(enabledStatus.fqdn).toBe('hall-nord.local');
+    expect(sockets).toHaveLength(1);
+
+    const renamedStatus = await adv.reconfigure({ enabled: true, hostname: 'Hall_Sud' });
+    expect(renamedStatus.active).toBe(true);
+    expect(renamedStatus.fqdn).toBe('hall-sud.local');
+    expect(sockets[0]!.isClosed()).toBe(true);
+    expect(sockets).toHaveLength(2);
+
+    const disabledStatus = await adv.reconfigure({ enabled: false });
+    expect(disabledStatus.enabled).toBe(false);
+    expect(disabledStatus.active).toBe(false);
+    expect(sockets[1]!.isClosed()).toBe(true);
+  });
+
+  it('enforces ADMIN-only PUT /api/network/mdns with SQLite persistence and chained audit log', async () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gmao-mdns-persist-'));
+    const dbFile = path.join(tempDir, 'persist_test.db');
+    const pass = 'Test_Admin_2026!';
+    const passHash = makePbkdf2Hash(pass);
+    const users = [
+      { id: 'U-A', username: 'admin', name: 'Admin', role: 'ADMIN', isActive: true, passwordHash: passHash },
+      { id: 'U-R', username: 'resp', name: 'Resp', role: 'RESPONSABLE_MAINTENANCE', isActive: true, passwordHash: passHash },
+    ];
+    const secret = 'unit-test-secret-key-at-least-32-chars-long';
+
+    const inst1 = createGmaoApiApp({
+      dataDir: tempDir,
+      dbFile,
+      storageEngine: 'sqlite',
+      sqliteJournalMode: 'DELETE',
+      sessionSecret: secret,
+      isProduction: false,
+      initialState: { users, authAccounts: users },
+    });
+    const srv1 = await new Promise<http.Server>((resolve) => {
+      const s = inst1.app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+    const port1 = (srv1.address() as { port: number }).port;
+    const base1 = `http://127.0.0.1:${port1}`;
+
+    const login = async (username: string) => {
+      const r = await fetch(`${base1}/api/gmao/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password: pass }),
+      });
+      return ((await r.json()) as { token: string }).token;
+    };
+    const [adminToken, respToken] = await Promise.all([login('admin'), login('resp')]);
+
+    // Non-admin blocked
+    const denied = await fetch(`${base1}/api/network/mdns`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${respToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: false, hostname: 'hacked' }),
+    });
+    expect(denied.status).toBe(403);
+
+    // Invalid payload rejected
+    const bad = await fetch(`${base1}/api/network/mdns`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: 'yes' }),
+    });
+    expect(bad.status).toBe(400);
+
+    // ADMIN updates settings (keep enabled=false so CI/container never binds UDP 5353)
+    const ok = await fetch(`${base1}/api/network/mdns`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: false, hostname: ' Atelier_Sud.local ' }),
+    });
+    expect(ok.status).toBe(200);
+    const okJson = (await ok.json()) as { data: { hostname: string; fqdn: string; enabled: boolean } };
+    expect(okJson.data.hostname).toBe('atelier-sud');
+    expect(okJson.data.fqdn).toBe('atelier-sud.local');
+
+    // Verify audit chain contains MDNS_CONFIG_UPDATED and remains cryptographically valid
+    const rawDb = new DatabaseSync(dbFile);
+    const auditRow = rawDb
+      .prepare("SELECT action, entity FROM gmao_audit_log WHERE action = 'MDNS_CONFIG_UPDATED' LIMIT 1")
+      .get() as { action?: string; entity?: string } | undefined;
+    rawDb.close();
+    expect(auditRow).toEqual({ action: 'MDNS_CONFIG_UPDATED', entity: 'network_mdns' });
+
+    await new Promise<void>((resolve) => srv1.close(() => resolve()));
+    inst1.cleanup();
+
+    // Restart server against same SQLite DB and verify gmao_meta persisted the hostname
+    const inst2 = createGmaoApiApp({
+      dataDir: tempDir,
+      dbFile,
+      storageEngine: 'sqlite',
+      sqliteJournalMode: 'DELETE',
+      sessionSecret: secret,
+      isProduction: false,
+    });
+    expect(inst2.getMdnsStatus().hostname).toBe('atelier-sud');
+    expect(inst2.getMdnsStatus().fqdn).toBe('atelier-sud.local');
+    inst2.cleanup();
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  it('exposes read-only GET /api/security/env-status only to ADMIN and never leaks secret values', async () => {
+    const srv = await startTestApiServer();
+    for (const token of [srv.respToken, srv.techToken, srv.viewerToken]) {
+      const denied = await fetch(`${srv.baseUrl}/api/security/env-status`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      expect(denied.status).toBe(403);
+    }
+
+    const res = await fetch(`${srv.baseUrl}/api/security/env-status`, {
+      headers: { Authorization: `Bearer ${srv.adminToken}` },
+    });
+    expect(res.status).toBe(200);
+    const rawText = await res.text();
+    expect(rawText).not.toContain('unit-test-secret-key');
+    const json = JSON.parse(rawText) as {
+      data: {
+        apiToken: { status: string };
+        sessionSecret: { status: string; source: string };
+      };
+    };
+    expect(['CONFIGURED', 'WEAK', 'MISSING']).toContain(json.data.apiToken.status);
+    expect(json.data.sessionSecret.status).toBe('CONFIGURED');
+    expect(json.data.sessionSecret.source).toBe('ENV_SESSION_SECRET');
+  });
 });
 
 describe('SQLite Staged Streaming Bulk Import (JSON + NDJSON)', () => {
