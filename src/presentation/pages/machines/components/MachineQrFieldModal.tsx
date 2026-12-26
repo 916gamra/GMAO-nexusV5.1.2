@@ -91,7 +91,7 @@ export default function MachineQrFieldModal({
     if (typeof window !== 'undefined' && window.location?.origin) {
       return window.location.origin;
     }
-    return 'http://192.168.1.100:3000';
+    return '';
   });
   const [copiedUrl, setCopiedUrl] = useState(false);
 

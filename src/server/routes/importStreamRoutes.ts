@@ -165,14 +165,14 @@ function isNdjsonContentType(req: express.Request): boolean {
 function parseChunkIndexFromRequest(req: express.Request, bodyChunkIndex?: unknown): number {
   const headerVal = req.headers['x-chunk-index'];
   const queryVal = req.query?.chunkIndex;
-  const raw =
-    typeof headerVal === 'string' && headerVal.trim() !== ''
-      ? headerVal.trim()
-      : typeof queryVal === 'string' && queryVal.trim() !== ''
-      ? queryVal.trim()
-      : bodyChunkIndex;
+  let raw: unknown = bodyChunkIndex;
+  if (typeof headerVal === 'string' && headerVal.trim() !== '') {
+    raw = headerVal.trim();
+  } else if (typeof queryVal === 'string' && queryVal.trim() !== '') {
+    raw = queryVal.trim();
+  }
   const num = Number(raw);
-  return Number.isInteger(num) ? num : NaN;
+  return Number.isInteger(num) ? num : Number.NaN;
 }
 
 /**
@@ -228,7 +228,8 @@ export function mountImportStreamRoutes(
     const actor = resolveActorIdentity(req);
     const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
     const entity = typeof body.entity === 'string' ? body.entity.trim() : '';
-    const requestedMode = String(body.mode || 'MERGE').trim().toUpperCase();
+    const requestedMode =
+      typeof body.mode === 'string' ? body.mode.trim().toUpperCase() : 'MERGE';
     const mode: StreamImportMode = requestedMode === 'REPLACE' ? 'REPLACE' : 'MERGE';
 
     if (mode === 'REPLACE' && !actor.isAdmin) {

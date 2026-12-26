@@ -227,11 +227,9 @@ export function createGmaoApiApp(options: CreateGmaoApiAppOptions = {}) {
     (persistedMdnsEnabled !== null && persistedMdnsEnabled !== undefined
       ? persistedMdnsEnabled === 'true'
       : String(process.env.GMAO_ENABLE_MDNS || '').trim().toLowerCase() === 'true');
+  const trimmedPersistedMdnsHostname = persistedMdnsHostname?.trim();
   const mdnsHostname =
-    options.mdnsHostname ??
-    (persistedMdnsHostname && persistedMdnsHostname.trim()
-      ? persistedMdnsHostname.trim()
-      : process.env.GMAO_MDNS_HOSTNAME);
+    options.mdnsHostname ?? (trimmedPersistedMdnsHostname || process.env.GMAO_MDNS_HOSTNAME);
   const mdnsAdvertiser = createMdnsAdvertiser({
     enabled: mdnsEnabled,
     hostname: mdnsHostname,
@@ -259,19 +257,20 @@ export function createGmaoApiApp(options: CreateGmaoApiAppOptions = {}) {
   // Strictly read-only secret strength status — NEVER returns secret values, prefixes, or lengths.
   const getSecurityEnvStatus = (): ServerSecurityEnvStatus => {
     const rawApiToken = String(process.env.GMAO_API_TOKEN || '').trim();
-    const apiTokenStatus: ServerSecretStatusValue = !rawApiToken
-      ? 'MISSING'
-      : isWeakOrEmptyApiToken(rawApiToken)
-      ? 'WEAK'
-      : 'CONFIGURED';
+    let apiTokenStatus: ServerSecretStatusValue = 'CONFIGURED';
+    if (!rawApiToken) {
+      apiTokenStatus = 'MISSING';
+    } else if (isWeakOrEmptyApiToken(rawApiToken)) {
+      apiTokenStatus = 'WEAK';
+    }
 
     const sessionInfo = getSessionSecretInfo();
-    const sessionSecretStatus: ServerSecretStatusValue =
-      sessionInfo.source === 'ENV_SESSION_SECRET'
-        ? 'CONFIGURED'
-        : sessionInfo.source === 'MISSING_PRODUCTION_SECRET'
-        ? 'MISSING'
-        : 'WEAK';
+    let sessionSecretStatus: ServerSecretStatusValue = 'WEAK';
+    if (sessionInfo.source === 'ENV_SESSION_SECRET') {
+      sessionSecretStatus = 'CONFIGURED';
+    } else if (sessionInfo.source === 'MISSING_PRODUCTION_SECRET') {
+      sessionSecretStatus = 'MISSING';
+    }
 
     return {
       environment: isProduction ? 'production' : 'development',

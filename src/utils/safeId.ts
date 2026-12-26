@@ -1,3 +1,5 @@
+let fallbackIdSeq = 0;
+
 /**
  * SEC-HARDENING-P1 (Batch E): Cryptographically strong unique ID generator
  * Uses Web Crypto API `crypto.randomUUID()` with CSPRNG `crypto.getRandomValues` fallback.
@@ -16,7 +18,10 @@ export function safeId(prefix?: string): string {
     const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
     uuid = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
   } else {
-    uuid = `${Date.now().toString(16)}-4000-8000-${Math.random().toString(16).slice(2, 14).padEnd(12, '0')}`;
+    fallbackIdSeq = (fallbackIdSeq + 1) >>> 0;
+    const tsPart = Date.now().toString(16).padStart(12, '0').slice(-12);
+    const seqPart = fallbackIdSeq.toString(16).padStart(12, '0');
+    uuid = `${tsPart.slice(0, 8)}-${tsPart.slice(8, 12)}-4000-8000-${seqPart}`;
   }
 
   const cleanPrefix = typeof prefix === 'string' ? prefix.trim().replace(/-+$/, '') : '';

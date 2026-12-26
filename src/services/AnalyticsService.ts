@@ -7,6 +7,7 @@ import { Logger } from '../core/logger/LoggerService';
 import { storageService } from '../utils/storageService';
 import { STORAGE_KEYS } from '../infrastructure/persistence/storageKeys';
 import { SecurityService } from '../core/security/SecurityService';
+import { safeId } from '../utils/safeId';
 
 export interface AnalyticsEvent {
   id: string;
@@ -41,13 +42,13 @@ export class AnalyticsService {
       const existing = SecurityService.getSessionSecure('gmao_session_id');
       let id = typeof existing === 'string' && existing ? existing : '';
       if (!id) {
-        id = `sess-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
+        id = safeId('sess');
         SecurityService.saveSessionSecure('gmao_session_id', id);
       }
       this.sessionId = id;
       return id;
     } catch {
-      this.sessionId = `sess-${Date.now()}`;
+      this.sessionId = safeId('sess');
       return this.sessionId;
     }
   }
@@ -60,7 +61,7 @@ export class AnalyticsService {
     if (!this.isEnabled) return;
 
     const event: AnalyticsEvent = {
-      id: `ev-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      id: safeId('ev'),
       name,
       category,
       timestamp: new Date().toISOString(),

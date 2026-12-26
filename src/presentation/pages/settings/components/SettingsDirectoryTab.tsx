@@ -93,14 +93,14 @@ export default function SettingsDirectoryTab({
       setMdnsHostnameDraft(updated.hostname);
       setHostInfo((prev) => (prev ? { ...prev, mdns: updated } : prev));
       setSecurityEnvStatus((prev) => (prev ? { ...prev, mdns: updated } : prev));
-      showToast?.(
-        updated.active
-          ? `Découverte mDNS active sur http://${updated.fqdn}:${updated.port}`
-          : updated.enabled
-          ? `mDNS enregistré mais indisponible (UDP 5353 bloqué) — QR Code & IP restent actifs`
-          : 'Découverte automatique mDNS désactivée',
-        updated.active ? 'success' : 'info'
-      );
+      let mdnsToastMsg = 'Découverte automatique mDNS désactivée';
+      if (updated.active) {
+        mdnsToastMsg = `Découverte mDNS active sur http://${updated.fqdn}:${updated.port}`;
+      } else if (updated.enabled) {
+        mdnsToastMsg =
+          'mDNS enregistré mais indisponible (UDP 5353 bloqué) — QR Code & IP restent actifs';
+      }
+      showToast?.(mdnsToastMsg, updated.active ? 'success' : 'info');
     } catch (err) {
       showToast?.(
         err instanceof Error ? err.message : 'Impossible de mettre à jour mDNS (rôle ADMIN requis)',
@@ -404,15 +404,17 @@ export default function SettingsDirectoryTab({
                         <span className="font-bold text-slate-800">
                           Découverte automatique mDNS (.local / UDP 5353) :{' '}
                         </span>
-                        {hostInfo?.mdns?.active ? (
+                        {hostInfo?.mdns?.active && (
                           <span className="text-emerald-700 font-semibold font-mono">
                             Actif — http://{hostInfo.mdns.fqdn}:{hostInfo.mdns.port}
                           </span>
-                        ) : hostInfo?.mdns?.enabled ? (
+                        )}
+                        {!hostInfo?.mdns?.active && hostInfo?.mdns?.enabled && (
                           <span className="text-amber-700 font-semibold">
                             Indisponible (UDP 5353 bloqué ou occupé)
                           </span>
-                        ) : (
+                        )}
+                        {!hostInfo?.mdns?.active && !hostInfo?.mdns?.enabled && (
                           <span className="text-slate-600 font-semibold">
                             Désactivé (optionnel)
                           </span>

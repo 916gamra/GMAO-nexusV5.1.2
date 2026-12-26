@@ -62,19 +62,26 @@ export function getPrimaryLanIpv4(interfaces: LanIpv4Interface[] = listLanIpv4In
   return preferred?.address || interfaces[0]?.address || '127.0.0.1';
 }
 
+function trimHyphens(value: string): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && value.charCodeAt(start) === 45) start += 1;
+  while (end > start && value.charCodeAt(end - 1) === 45) end -= 1;
+  return value.slice(start, end);
+}
+
 /**
  * Normalizes a requested hostname into a strict RFC 1035 / RFC 6762 single label (<= 63 chars).
  */
 export function sanitizeMdnsHostname(raw?: string): string {
-  const stripped = String(raw || '')
+  const normalized = String(raw || '')
     .trim()
     .toLowerCase()
     .replace(/\.local\.?$/i, '')
     .replace(/[^a-z0-9-]+/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^-+|-+$/g, '');
-
-  const truncated = stripped.slice(0, 63).replace(/-+$/g, '');
+    .replace(/-+/g, '-');
+  const stripped = trimHyphens(normalized);
+  const truncated = trimHyphens(stripped.slice(0, 63));
   return truncated || DEFAULT_MDNS_HOSTNAME;
 }
 
@@ -93,7 +100,7 @@ export function encodeIpv4Bytes(ip: string): Buffer {
   if (!isValidIpv4(ip)) {
     return Buffer.from([127, 0, 0, 1]);
   }
-  return Buffer.from(ip.split('.').map((octet) => Number(octet)));
+  return Buffer.from(ip.split('.').map(Number));
 }
 
 /**
@@ -171,7 +178,7 @@ export function buildMdnsResponsePacket(input: MdnsPacketInput): Buffer {
   const fqdn = String(input.fqdn || `${DEFAULT_MDNS_HOSTNAME}.local`).replace(/\.$/, '');
   const serviceType = String(input.serviceType || DEFAULT_MDNS_SERVICE_TYPE).replace(/\.$/, '');
   const instanceLabel = String(input.instanceLabel || DEFAULT_MDNS_INSTANCE_LABEL)
-    .replace(/\./g, ' ')
+    .replaceAll('.', ' ')
     .trim()
     .slice(0, 63) || DEFAULT_MDNS_INSTANCE_LABEL;
   const instanceFqdn = `${instanceLabel}.${serviceType}`;
@@ -417,6 +424,12 @@ export function createMdnsAdvertiser(options: MdnsAdvertiserOptions): MdnsAdvert
     ...(reason ? { reason } : {}),
   });
 
+  const formatErrMsg = (err: unknown): string => {
+    if (err instanceof Error) return err.message;
+    if (typeof err === 'string') return err;
+    return 'unknown error';
+  };
+
   const safeSend = (targetSocket: MdnsSocketLike, packet: Buffer, port: number, addr: string) => {
     try {
       targetSocket.send(packet, port, addr, (err) => {
@@ -425,9 +438,7 @@ export function createMdnsAdvertiser(options: MdnsAdvertiserOptions): MdnsAdvert
         }
       });
     } catch (err) {
-      serverLogger.warn(
-        `[mDNS] UDP send error: ${err instanceof Error ? err.message : String(err)}`
-      );
+      serverLogger.warn(`[mDNS] UDP send error: ${formatErrMsg(err)}`);
     }
   };
 
@@ -495,7 +506,7 @@ export function createMdnsAdvertiser(options: MdnsAdvertiserOptions): MdnsAdvert
     try {
       candidate = socketFactory();
     } catch (err) {
-      reason = `Unable to create UDP socket for mDNS: ${err instanceof Error ? err.message : String(err)}`;
+      reason = `Unable to create UDP socket for mDNS: ${formatErrMsg(err)}`;
       serverLogger.warn(`[mDNS] ${reason}`);
       return getStatus();
     }
@@ -507,7 +518,7 @@ export function createMdnsAdvertiser(options: MdnsAdvertiserOptions): MdnsAdvert
         settled = true;
         active = false;
         socket = null;
-        reason = `mDNS UDP ${MDNS_PORT} unavailable (${err instanceof Error ? err.message : String(err)}). Use QR Code or manual IP.`;
+        reason = `mDNS UDP ${MDNS_PORT} unavailable (${formatErrMsg(err)}). Use QR Code or manual IP.`;
         serverLogger.warn(`[mDNS] ${reason}`);
         try {
           candidate.close();

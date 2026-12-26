@@ -63,6 +63,8 @@ export function isValidWorkOrderMediaId(mediaId: string): boolean {
   return /^[A-Za-z0-9_-]{6,64}$/.test(String(mediaId || '').trim());
 }
 
+let fallbackMediaSeq = 0;
+
 export function generateWorkOrderMediaId(prefix = 'WOM'): string {
   const cleanPrefix = prefix.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 8) || 'WOM';
   const ts = Date.now().toString(36);
@@ -72,7 +74,8 @@ export function generateWorkOrderMediaId(prefix = 'WOM'): string {
     crypto.getRandomValues(bytes);
     rand = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
   } else {
-    rand = Math.random().toString(36).slice(2, 12);
+    fallbackMediaSeq = (fallbackMediaSeq + 1) >>> 0;
+    rand = fallbackMediaSeq.toString(36).padStart(6, '0');
   }
   return `${cleanPrefix}_${ts}_${rand}`.slice(0, 64);
 }

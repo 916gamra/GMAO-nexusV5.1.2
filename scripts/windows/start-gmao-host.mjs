@@ -121,7 +121,8 @@ function openDesktopWindow(url) {
     return;
   }
 
-  spawn('cmd', ['/c', 'start', '', url], {
+  const cmdExe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe');
+  spawn(cmdExe, ['/c', 'start', '', url], {
     detached: true,
     stdio: 'ignore',
   }).unref();
