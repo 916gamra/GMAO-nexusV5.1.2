@@ -23,6 +23,31 @@ import {
   SEED_WORK_LOGS,
   SEED_ZONES,
 } from '../domain/profileAndZonesLogic';
+import {
+  ALLOWED_LEDGER_LS_KEYS,
+  isValidAuditMirrorItem,
+  isValidMachineMirrorItem,
+  isValidRecordMirrorItem,
+  isValidSparePartMirrorItem,
+  isValidStockMovementMirrorItem,
+  isValidTechNoteMirrorItem,
+  isValidWorkLogMirrorItem,
+  isValidZoneMirrorItem,
+  LS_AUDIT_KEY,
+  LS_EMPTY_FACTORY_KEY,
+  LS_LOCAL_SYNC_KEY,
+  LS_MACHINES_KEY,
+  LS_PROFILE_KEY,
+  LS_RECORDS_KEY,
+  LS_SEEDED_KEY,
+  LS_SPARE_PARTS_KEY,
+  LS_STOCK_MOVEMENTS_KEY,
+  LS_TECH_NOTES_KEY,
+  LS_WORK_LOGS_KEY,
+  LS_ZONES_KEY,
+  parseValidatedStorageJson,
+  prepareValidatedMirrorEntries,
+} from './localStorageMirrorGuard';
 
 const DB_NAME = 'gmao_field_ledger_idb_v2';
 // v1 -> v2 (audit + status index) -> v3 (eCl@ss spare_parts) -> v4 (zones, tech_notes, work_logs, profile, documents) -> v5 (stock_movements) -> v6 (nexus_return_outbox)
@@ -39,20 +64,6 @@ const STORE_PROFILE = 'profile';
 const STORE_DOCUMENTS = 'documents';
 const STORE_STOCK_MOVEMENTS = 'stock_movements';
 export const STORE_NEXUS_OUTBOX = 'nexus_return_outbox';
-
-const LS_MACHINES_KEY = 'gmao_eng_machines_v2';
-const LS_RECORDS_KEY = 'gmao_eng_records_v2';
-const LS_AUDIT_KEY = 'gmao_eng_audit_v2';
-const LS_SPARE_PARTS_KEY = 'gmao_spare_parts_catalogue_v2';
-const LS_ZONES_KEY = 'gmao_plant_zones_v4';
-const LS_TECH_NOTES_KEY = 'gmao_tech_notes_v4';
-const LS_WORK_LOGS_KEY = 'gmao_work_logs_v4';
-const LS_PROFILE_KEY = 'gmao_tech_profile_v4';
-const LS_LOCAL_SYNC_KEY = 'gmao_local_sync_cfg_v4';
-const LS_STOCK_MOVEMENTS_KEY = 'gmao_stock_movements_v5';
-const LS_SEEDED_KEY = 'gmao_eng_seeded_v2';
-const LS_EMPTY_FACTORY_KEY = 'gmao_eng_empty_factory_v1';
-const MAX_LOCALSTORAGE_MIRROR_BYTES = 2 * 1024 * 1024; // 2 MB safety ceiling
 
 export type StorageBackendType = 'IndexedDB' | 'localStorage';
 
@@ -324,66 +335,43 @@ function mirrorToLocalStorage(payload: {
   localSyncConfig?: LocalPeerSyncConfig;
 }): void {
   try {
-    const mJson = JSON.stringify(payload.machines);
-    const rJson = JSON.stringify(payload.records);
-    const aJson = JSON.stringify(payload.auditLogs.slice(0, 250));
-    const sJson = JSON.stringify(payload.spareParts);
-    const smJson = JSON.stringify((payload.stockMovements || []).slice(0, 250));
-    const zJson = JSON.stringify(payload.zones || []);
-    const nJson = JSON.stringify(payload.techNotes || []);
-    const wJson = JSON.stringify(payload.workLogs || []);
-    const pJson = payload.profile ? JSON.stringify(payload.profile) : '';
-    const cJson = payload.localSyncConfig ? JSON.stringify(payload.localSyncConfig) : '';
-
-    const totalBytes =
-      mJson.length +
-      rJson.length +
-      aJson.length +
-      sJson.length +
-      smJson.length +
-      zJson.length +
-      nJson.length +
-      wJson.length +
-      pJson.length +
-      cJson.length;
-
-    if (totalBytes > MAX_LOCALSTORAGE_MIRROR_BYTES) {
-      localStorage.setItem(LS_SEEDED_KEY, 'true');
+    if (typeof localStorage === 'undefined') return;
+    // Validate shallow schema, fixed key allowlist, and size ceiling before writing mirror.
+    // On invalid payload, skip mirror cleanly (IndexedDB + LAN API remain the SSOT).
+    const validated = prepareValidatedMirrorEntries(payload);
+    if (!validated.ok) {
+      if (validated.reason === 'OVER_SIZE_LIMIT') {
+        localStorage.setItem(LS_SEEDED_KEY, 'true');
+      }
       return;
     }
-    localStorage.setItem(LS_MACHINES_KEY, mJson);
-    localStorage.setItem(LS_RECORDS_KEY, rJson);
-    localStorage.setItem(LS_AUDIT_KEY, aJson);
-    localStorage.setItem(LS_SPARE_PARTS_KEY, sJson);
-    if (payload.stockMovements) localStorage.setItem(LS_STOCK_MOVEMENTS_KEY, smJson);
-    if (payload.zones) localStorage.setItem(LS_ZONES_KEY, zJson);
-    if (payload.techNotes) localStorage.setItem(LS_TECH_NOTES_KEY, nJson);
-    if (payload.workLogs) localStorage.setItem(LS_WORK_LOGS_KEY, wJson);
-    if (payload.profile) localStorage.setItem(LS_PROFILE_KEY, pJson);
-    if (payload.localSyncConfig) localStorage.setItem(LS_LOCAL_SYNC_KEY, cJson);
+    for (const entry of validated.entries) {
+      if (ALLOWED_LEDGER_LS_KEYS.has(entry.key)) {
+        localStorage.setItem(entry.key, entry.serialized);
+      }
+    }
     localStorage.setItem(LS_SEEDED_KEY, 'true');
   } catch {
     // Ignore storage quota errors on mirror when IndexedDB is primary
   }
 }
 
-function readJsonFromLs<T>(key: string): T | null {
+function readJsonFromLs<T>(key: string, expectedKind: 'array' | 'object'): T | null {
   try {
+    if (typeof localStorage === 'undefined' || !ALLOWED_LEDGER_LS_KEYS.has(key)) {
+      return null;
+    }
     const raw = localStorage.getItem(key);
-    if (!raw) return null;
-    return JSON.parse(raw) as T;
+    return parseValidatedStorageJson<T>(key, raw, expectedKind);
   } catch {
     return null;
   }
 }
 
 function readLegacySparePartsFromLocalStorage(): SparePartCatalogueItem[] | null {
-  const parsed = readJsonFromLs<unknown>(LS_SPARE_PARTS_KEY);
+  const parsed = readJsonFromLs<unknown[]>(LS_SPARE_PARTS_KEY, 'array');
   if (!Array.isArray(parsed)) return null;
-  return parsed.filter(
-    (p): p is SparePartCatalogueItem =>
-      Boolean(p && typeof p === 'object' && typeof (p as SparePartCatalogueItem).sku === 'string')
-  );
+  return parsed.filter(isValidSparePartMirrorItem);
 }
 
 function normalizeTechnicianProfile(raw: unknown): TechnicianProfile {
@@ -469,26 +457,17 @@ function readValidatedLocalStorageFallback(): Omit<
   'backend' | 'documentsMeta'
 > | null {
   try {
-    const parsedM = readJsonFromLs<unknown>(LS_MACHINES_KEY);
-    const parsedR = readJsonFromLs<unknown>(LS_RECORDS_KEY);
+    const parsedM = readJsonFromLs<unknown[]>(LS_MACHINES_KEY, 'array');
+    const parsedR = readJsonFromLs<unknown[]>(LS_RECORDS_KEY, 'array');
     if (!Array.isArray(parsedM) || !Array.isArray(parsedR)) return null;
 
     const alreadySeeded = localStorage.getItem(LS_SEEDED_KEY) === 'true';
     const emptyMode = isEmptyFactoryModeActive();
 
-    const validMachines = parsedM.filter(
-      (m): m is Machine => Boolean(m && typeof m === 'object' && m.id && m.code && m.name)
-    );
-    const validRecords = parsedR.filter(
-      (r): r is EngineeringRecord =>
-        Boolean(r && typeof r === 'object' && r.id && r.machineId && r.title)
-    );
-    const parsedA = readJsonFromLs<unknown>(LS_AUDIT_KEY);
-    const validAudit = Array.isArray(parsedA)
-      ? parsedA.filter(
-          (a): a is AuditLogEntry => Boolean(a && typeof a === 'object' && a.id && a.summary)
-        )
-      : [];
+    const validMachines = parsedM.filter(isValidMachineMirrorItem);
+    const validRecords = parsedR.filter(isValidRecordMirrorItem);
+    const parsedA = readJsonFromLs<unknown[]>(LS_AUDIT_KEY, 'array');
+    const validAudit = Array.isArray(parsedA) ? parsedA.filter(isValidAuditMirrorItem) : [];
     const legacySpares = readLegacySparePartsFromLocalStorage();
     const validSpareParts =
       legacySpares !== null
@@ -496,19 +475,33 @@ function readValidatedLocalStorageFallback(): Omit<
         : alreadySeeded || emptyMode
         ? []
         : [...INITIAL_SPARE_PARTS_CATALOGUE];
-    const stockMovements = readJsonFromLs<StockMovementEntry[]>(LS_STOCK_MOVEMENTS_KEY) || [];
-    const zones =
-      readJsonFromLs<PlantZone[]>(LS_ZONES_KEY) ??
-      (alreadySeeded || emptyMode ? [] : [...SEED_ZONES]);
-    const techNotes =
-      readJsonFromLs<TechKnowledgeNote[]>(LS_TECH_NOTES_KEY) ??
-      (alreadySeeded || emptyMode ? [] : [...SEED_TECH_NOTES]);
-    const workLogs =
-      readJsonFromLs<WorkShiftLog[]>(LS_WORK_LOGS_KEY) ??
-      (alreadySeeded || emptyMode ? [] : [...SEED_WORK_LOGS]);
-    const profile = normalizeTechnicianProfile(readJsonFromLs<TechnicianProfile>(LS_PROFILE_KEY));
+    const parsedMovs = readJsonFromLs<unknown[]>(LS_STOCK_MOVEMENTS_KEY, 'array');
+    const stockMovements = Array.isArray(parsedMovs)
+      ? parsedMovs.filter(isValidStockMovementMirrorItem)
+      : [];
+    const parsedZones = readJsonFromLs<unknown[]>(LS_ZONES_KEY, 'array');
+    const zones = Array.isArray(parsedZones)
+      ? parsedZones.filter(isValidZoneMirrorItem)
+      : alreadySeeded || emptyMode
+      ? []
+      : [...SEED_ZONES];
+    const parsedNotes = readJsonFromLs<unknown[]>(LS_TECH_NOTES_KEY, 'array');
+    const techNotes = Array.isArray(parsedNotes)
+      ? parsedNotes.filter(isValidTechNoteMirrorItem)
+      : alreadySeeded || emptyMode
+      ? []
+      : [...SEED_TECH_NOTES];
+    const parsedWorkLogs = readJsonFromLs<unknown[]>(LS_WORK_LOGS_KEY, 'array');
+    const workLogs = Array.isArray(parsedWorkLogs)
+      ? parsedWorkLogs.filter(isValidWorkLogMirrorItem)
+      : alreadySeeded || emptyMode
+      ? []
+      : [...SEED_WORK_LOGS];
+    const profile = normalizeTechnicianProfile(
+      readJsonFromLs<TechnicianProfile>(LS_PROFILE_KEY, 'object')
+    );
     const localSyncConfig = normalizeLocalSyncConfig(
-      readJsonFromLs<LocalPeerSyncConfig>(LS_LOCAL_SYNC_KEY)
+      readJsonFromLs<LocalPeerSyncConfig>(LS_LOCAL_SYNC_KEY, 'object')
     );
 
     return {
@@ -682,12 +675,14 @@ export async function loadLedgerData(
         needsPersist = true;
       }
       if (!profile) {
-        profile = normalizeTechnicianProfile(readJsonFromLs<TechnicianProfile>(LS_PROFILE_KEY));
+        profile = normalizeTechnicianProfile(
+          readJsonFromLs<TechnicianProfile>(LS_PROFILE_KEY, 'object')
+        );
         needsPersist = true;
       }
       if (!localSyncConfig) {
         localSyncConfig = normalizeLocalSyncConfig(
-          readJsonFromLs<LocalPeerSyncConfig>(LS_LOCAL_SYNC_KEY)
+          readJsonFromLs<LocalPeerSyncConfig>(LS_LOCAL_SYNC_KEY, 'object')
         );
         needsPersist = true;
       }

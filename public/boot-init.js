@@ -39,10 +39,47 @@
     } catch {}
   })();
 
+  // Allowlist of internal one-shot recovery query params (never derived from user input)
+  var ALLOWED_RETRY_PARAMS = {
+    __mod_retry: '__mod_retry',
+    __sw_healed: '__sw_healed',
+  };
+
+  function buildSameOriginRetryPath(paramName) {
+    var safeParam = Object.prototype.hasOwnProperty.call(ALLOWED_RETRY_PARAMS, paramName)
+      ? ALLOWED_RETRY_PARAMS[paramName]
+      : null;
+    if (!safeParam) {
+      return null;
+    }
+    // Rebuild strictly from current same-origin pathname + search; never allow external origin or //host
+    var normalizedPath = '/' + String(window.location.pathname || '/').replace(/^\/+/, '');
+    var retryUrl = new URL(normalizedPath, window.location.origin);
+    if (retryUrl.origin !== window.location.origin) {
+      return null;
+    }
+    var params = new URLSearchParams(window.location.search || '');
+    if (params.has(safeParam)) {
+      return null;
+    }
+    params.set(safeParam, String(Date.now()));
+    var safeHash = /^#[A-Za-z0-9_-]{1,64}$/.test(window.location.hash || '')
+      ? window.location.hash
+      : '';
+    return retryUrl.pathname + '?' + params.toString() + safeHash;
+  }
+
   // Emergency recovery helper: only invoked if module loading fails or times out
   function healAndRetryOnce(paramName) {
     try {
-      if (window.__GMAO_BOOTED__ || window.location.search.indexOf(paramName + '=') !== -1) {
+      var safeParam = Object.prototype.hasOwnProperty.call(ALLOWED_RETRY_PARAMS, paramName)
+        ? ALLOWED_RETRY_PARAMS[paramName]
+        : null;
+      if (
+        !safeParam ||
+        window.__GMAO_BOOTED__ ||
+        window.location.search.includes(safeParam + '=')
+      ) {
         return;
       }
       var tasks = [];
@@ -74,13 +111,22 @@
             .catch(function () {})
         );
       }
-      Promise.all(tasks).finally(function () {
-        if (!window.__GMAO_BOOTED__) {
-          var retryUrl = new URL(window.location.href);
-          retryUrl.searchParams.set(paramName, String(Date.now()));
-          window.location.replace(retryUrl.toString());
-        }
-      });
+      void Promise.all(tasks)
+        .catch(function () {})
+        .finally(function () {
+          try {
+            if (!window.__GMAO_BOOTED__) {
+              var nextRelativePath = buildSameOriginRetryPath(safeParam);
+              if (
+                nextRelativePath &&
+                nextRelativePath.startsWith('/') &&
+                !nextRelativePath.startsWith('//')
+              ) {
+                window.location.replace(nextRelativePath);
+              }
+            }
+          } catch {}
+        });
     } catch {}
   }
 

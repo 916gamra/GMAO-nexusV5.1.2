@@ -308,7 +308,7 @@ export function createGmaoApiApp(options: CreateGmaoApiAppOptions = {}) {
   const persistedLastBackupVersion =
     persistedLastBackupVersionRaw !== null && persistedLastBackupVersionRaw !== undefined
       ? Number.parseInt(persistedLastBackupVersionRaw, 10)
-      : NaN;
+      : Number.NaN;
 
   const backupScheduler: BackupScheduler | null = sqliteStore
     ? createBackupScheduler({
@@ -316,9 +316,11 @@ export function createGmaoApiApp(options: CreateGmaoApiAppOptions = {}) {
         intervalMinutes: autoBackupIntervalMinutes,
         initialLastSuccessAt: sqliteStore.getMetaValue('last_auto_backup_at'),
         initialLastBackupFile: sqliteStore.getMetaValue('last_auto_backup_file'),
-        initialLastBackupVersion: Number.isInteger(persistedLastBackupVersion)
-          ? persistedLastBackupVersion
-          : null,
+        initialLastBackupVersion:
+          !Number.isNaN(persistedLastBackupVersion) &&
+          Number.isInteger(persistedLastBackupVersion)
+            ? persistedLastBackupVersion
+            : null,
         getDbVersion: () => dbState.version,
         getExistingBackupsCount: () => sqliteStore!.getStorageInfo(BACKUP_DIR).backupsCount,
         executeHotBackup: () => sqliteStore!.createHotBackup(BACKUP_DIR, backupRetention),
