@@ -159,6 +159,47 @@ export function normalizeNexusHostUrl(
   };
 }
 
+export type NexusHostUrlSource = 'saved' | 'origin_auto' | 'unconfigured';
+
+/**
+ * Classifies where the active LAN Host URL came from so the operator UI
+ * can clearly distinguish a custom saved host URL from automatic same-origin detection.
+ */
+export function resolveHostUrlSource(
+  currentHostUrl: string,
+  defaultOrigin: string
+): NexusHostUrlSource {
+  const normalizedCurrent = normalizeNexusHostUrl(currentHostUrl);
+  if (!normalizedCurrent.ok) {
+    return 'unconfigured';
+  }
+  const normalizedDefault = normalizeNexusHostUrl(defaultOrigin);
+  if (normalizedDefault.ok && normalizedCurrent.origin === normalizedDefault.origin) {
+    return 'origin_auto';
+  }
+  return 'saved';
+}
+
+/**
+ * Determines whether an HTTP 401/403 error means the in-memory session token itself
+ * is expired/missing (clear session and require re-login) vs a pure 403 permission/PIN refusal
+ * where the authenticated identity remains valid.
+ */
+export function shouldInvalidateSessionOnAuthError(
+  httpStatus: number,
+  code?: string
+): boolean {
+  if (httpStatus === 401) return true;
+  if (httpStatus !== 403) return false;
+  const upperCode = String(code || '').trim().toUpperCase();
+  return (
+    upperCode.includes('SESSION') ||
+    upperCode.includes('TOKEN_EXPIRED') ||
+    upperCode.includes('TOKEN_INVALID') ||
+    upperCode === 'UNAUTHORIZED'
+  );
+}
+
 /**
  * Deterministic exponential backoff with bounded jitter (±20% around base delay).
  * Passing jitterRatio in [0, 1] makes retry scheduling fully unit-testable.

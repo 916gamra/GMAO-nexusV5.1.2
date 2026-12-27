@@ -304,33 +304,33 @@ export const SETTINGS_TAB_META: Record<string, TabMetaEntry> = {
     category: 'advanced',
     icon: FileSpreadsheet,
     fr: {
-      title: 'Inspecteur & Éditeur JSON Brut (Maintenance Avancée)',
+      title: 'Inspecteur JSON Brut (Lecture seule & Export)',
       subtitle:
-        'Inspection directe et modification assistée des collections JSON du magasin de données SSOT.',
+        'Consultation et export en lecture seule des collections JSON du magasin de données SSOT (écrasement brut bloqué).',
     },
     ar: {
-      title: 'فاحص ومحرر JSON الخام (صيانة متقدمة)',
-      subtitle: 'فحص مباشر وتعديل حذر لمجموعات بيانات المصدر الموحد SSOT بصيغة JSON.',
+      title: 'فاحص JSON الخام (قراءة فقط وتصدير)',
+      subtitle: 'فحص وتصدير للقراءة فقط لمجموعات بيانات المصدر الموحد SSOT (الكتابة المباشرة محظورة).',
     },
     en: {
-      title: 'Raw JSON Inspector & Editor (Advanced Maintenance)',
-      subtitle: 'Direct inspection and guarded editing of underlying SSOT JSON data collections.',
+      title: 'Raw JSON Inspector (Read-Only & Export)',
+      subtitle: 'Read-only inspection and export of underlying SSOT JSON data collections (direct overwrite blocked).',
     },
   },
   performance: {
     category: 'advanced',
     icon: Gauge,
     fr: {
-      title: 'Diagnostic de Performance & Cache Multi-Niveaux',
+      title: 'Diagnostics Avancés & Cache Multi-Niveaux',
       subtitle:
         'Supervision de la fluidité (FPS), de la latence du moteur de calcul de stock et des caches L1/L2/L3.',
     },
     ar: {
-      title: 'تشخيص الأداء وذاكرة التخزين المؤقت متعددة المستويات',
+      title: 'التشخيص المتقدم وذاكرة التخزين المؤقت متعددة المستويات',
       subtitle: 'مراقبة سلاسة الواجهة (FPS)، زمن استجابة محرك حساب المخزون وذاكرة الكاش L1/L2/L3.',
     },
     en: {
-      title: 'Performance Diagnostics & Multi-Level Cache',
+      title: 'Advanced Diagnostics & Multi-Level Cache',
       subtitle: 'Monitor UI frame rate (FPS), stock calculation engine latency, and L1/L2/L3 cache layers.',
     },
   },

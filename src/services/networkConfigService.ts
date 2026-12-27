@@ -1,6 +1,7 @@
 import QRCode from 'qrcode';
 import { storageService } from '../utils/storageService';
 import { SecurityService } from '../core/security/SecurityService';
+import { buildLanShareUrls } from './networkShareUrls';
 import {
   getClientServerSessionToken,
   clearClientServerSessionToken,
@@ -196,17 +197,7 @@ export const networkConfigService = {
     ipOrHost: string,
     port = 3000
   ): { desktop: string; mobile: string; soloMobile: string } {
-    const cleanHost = String(ipOrHost || '127.0.0.1')
-      .trim()
-      .replace(/^https?:\/\//i, '')
-      .replace(/\/+$/, '');
-    const hasPort = /:\d+$/.test(cleanHost);
-    const baseUrl = hasPort ? `http://${cleanHost}` : `http://${cleanHost}:${port}`;
-    return {
-      desktop: baseUrl,
-      mobile: `${baseUrl}/#mobile`,
-      soloMobile: `${baseUrl}/solo-mobile/`,
-    };
+    return buildLanShareUrls(ipOrHost, port);
   },
 
   /**

@@ -316,9 +316,13 @@ export default function SettingsDirectoryTab({
     return 3000;
   }, [hostInfo]);
 
-  const desktopLanUrl = `http://${effectiveLanIp}:${effectivePort}`;
-  const mobileLanUrl = `http://${effectiveLanIp}:${effectivePort}/#mobile`;
-  const soloMobileLanUrl = `http://${effectiveLanIp}:${effectivePort}/solo-mobile/`;
+  const shareUrls = useMemo(
+    () => networkConfigService.buildShareUrls(effectiveLanIp, effectivePort),
+    [effectiveLanIp, effectivePort]
+  );
+  const desktopLanUrl = shareUrls.desktop;
+  const mobileLanUrl = shareUrls.mobile;
+  const soloMobileLanUrl = shareUrls.soloMobile;
   const activeQrUrl =
     qrTargetMode === 'mobile'
       ? mobileLanUrl
@@ -698,6 +702,9 @@ export default function SettingsDirectoryTab({
                             Session serveur LAN non connectée (connectez-vous en ADMIN sur l&apos;hôte pour piloter l&apos;auto-sauvegarde)
                           </span>
                         )}
+                        <div className="text-[10.5px] text-slate-500 dark:text-slate-400 mt-1">
+                          Écrit directement des copies SQLite atomiques sur le <b>disque du serveur Hôte</b> (<code className="font-mono">data/backups/*.db</code>) — indépendant des snapshots navigateur (<code className="font-mono">localStorage</code> / IndexedDB).
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -936,7 +943,7 @@ export default function SettingsDirectoryTab({
                 <span>Accès Rapide Techniciens (Wi-Fi Local)</span>
               </div>
               <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-                Scannez sur le Wi-Fi usine pour ouvrir l&apos;interface <b className="text-slate-900 dark:text-slate-100">Compagnon Mobile</b>, le carnet hors-ligne <b className="text-slate-900 dark:text-slate-100">Solo Field PWA</b> ou la vue PC.
+                Scannez sur le Wi-Fi usine pour ouvrir l&apos;interface <b className="text-slate-900 dark:text-slate-100">Mobile Shell (/#mobile)</b>, le carnet hors-ligne <b className="text-slate-900 dark:text-slate-100">Field Ledger (/solo-mobile/)</b> ou la <b className="text-slate-900 dark:text-slate-100">Vue PC</b>.
               </p>
 
               <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5">
@@ -958,7 +965,7 @@ export default function SettingsDirectoryTab({
                         : 'text-slate-400 dark:text-slate-500'
                     }`}
                   />
-                  <span>Mobile (#mobile)</span>
+                  <span>Mobile Shell (/#mobile)</span>
                 </button>
                 <button
                   type="button"
@@ -978,7 +985,7 @@ export default function SettingsDirectoryTab({
                         : 'text-slate-400 dark:text-slate-500'
                     }`}
                   />
-                  <span>Solo PWA (/solo-mobile/)</span>
+                  <span>Field Ledger (/solo-mobile/)</span>
                 </button>
                 <button
                   type="button"
@@ -1002,11 +1009,37 @@ export default function SettingsDirectoryTab({
                 </button>
               </div>
 
-              <div
-                data-testid="lan-qr-active-url"
-                className="text-[11px] font-mono text-sky-900 dark:text-sky-300 font-semibold truncate bg-white dark:bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700"
-              >
-                {activeQrUrl}
+              <div className="flex items-center gap-1.5">
+                <div
+                  data-testid="lan-qr-active-url"
+                  className="flex-1 min-w-0 text-[11px] font-mono text-sky-900 dark:text-sky-300 font-semibold truncate bg-white dark:bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700"
+                >
+                  {activeQrUrl}
+                </div>
+                <button
+                  type="button"
+                  data-testid="lan-qr-copy-active-url"
+                  onClick={() =>
+                    handleCopyUrl(
+                      activeQrUrl,
+                      qrTargetMode === 'solo'
+                        ? 'Field Ledger (/solo-mobile/)'
+                        : qrTargetMode === 'mobile'
+                          ? 'Mobile Shell (/#mobile)'
+                          : 'Vue PC'
+                    )
+                  }
+                  title="Copier cette URL"
+                  aria-label="Copier l'URL du QR actif"
+                  className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-sky-700 dark:hover:text-sky-400 hover:border-sky-300 dark:hover:border-sky-700 cursor-pointer shrink-0 transition-colors"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug">
+                Compatibilité shell : <code className="font-mono">/#mobile</code> et{' '}
+                <code className="font-mono">/?shell=mobile</code> ouvrent le Compagnon Mobile ;{' '}
+                <code className="font-mono">/solo-mobile/</code> ouvre le Carnet Terrain Field Ledger.
               </div>
             </div>
           </div>
@@ -1068,9 +1101,14 @@ export default function SettingsDirectoryTab({
       >
         <div className="max-w-3xl space-y-5">
           <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider mb-1.5">
-              Libellé Indicatif du Dossier Partagé Usine (Mémo Équipe — Non écrit par le navigateur)
-            </label>
+            <div className="flex flex-wrap items-center gap-2 mb-1.5">
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider">
+                Libellé Indicatif du Dossier Partagé Usine
+              </label>
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/70">
+                Mémo indicatif OS (non monté par le navigateur)
+              </span>
+            </div>
             <div className="flex flex-col sm:flex-row gap-2.5">
               <input
                 type="text"

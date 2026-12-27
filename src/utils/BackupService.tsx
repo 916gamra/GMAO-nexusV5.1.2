@@ -203,7 +203,7 @@ export class BackupService {
     }
     this.autoBackupTimer = setInterval(() => {
       try {
-        AutoBackupService.createSnapshot('Sauvegarde automatique périodique', false);
+        AutoBackupService.createSnapshot('Snapshot navigateur périodique (localStorage)', false);
       } catch (e) {
         Logger.warn('Auto backup interval failed', e);
       }

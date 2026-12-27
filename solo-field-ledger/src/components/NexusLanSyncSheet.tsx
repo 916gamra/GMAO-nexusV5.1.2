@@ -192,13 +192,31 @@ export const NexusLanSyncSheet: React.FC<NexusLanSyncSheetProps> = ({
 
           {/* Block 1: LAN Host URL */}
           <div className="rounded-[22px] border border-slate-200/80 bg-[#F8FAFC] p-3.5 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <label
-                htmlFor="nexus-lan-host-url"
-                className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600"
-              >
-                Adresse du Hôte Nexus LAN
-              </label>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <label
+                  htmlFor="nexus-lan-host-url"
+                  className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600"
+                >
+                  Adresse du Hôte Nexus LAN
+                </label>
+                <span
+                  data-testid="nexus-host-url-source-badge"
+                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                    lanSync.hostUrlSource === 'saved'
+                      ? 'bg-sky-50 text-[#0369A1] border-sky-200'
+                      : lanSync.hostUrlSource === 'origin_auto'
+                        ? 'bg-emerald-50 text-[#047857] border-emerald-200'
+                        : 'bg-amber-50 text-[#B45309] border-amber-200'
+                  }`}
+                >
+                  {lanSync.hostUrlSource === 'saved'
+                    ? 'URL personnalisée'
+                    : lanSync.hostUrlSource === 'origin_auto'
+                      ? 'Origine courante (auto)'
+                      : 'Non configurée'}
+                </span>
+              </div>
               {lanSync.defaultOrigin && lanSync.hostUrl !== lanSync.defaultOrigin && (
                 <button
                   type="button"

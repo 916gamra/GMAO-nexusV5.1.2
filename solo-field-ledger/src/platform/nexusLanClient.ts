@@ -240,16 +240,24 @@ export async function fetchNexusFieldSnapshot(params: {
 
     const body = await safeParseJson(res);
     if (!res.ok || body.success !== true) {
+      const defaultMsg =
+        res.status === 401
+          ? 'Session Nexus expirée (401). Veuillez vous reconnecter.'
+          : res.status === 403
+            ? 'Accès refusé (403) : rôle insuffisant ou autorisation requise sur l’hôte Nexus.'
+            : `Échec récupération snapshot Nexus (HTTP ${res.status}).`;
       return {
         ok: false,
         status: res.status,
-        code: typeof body.code === 'string' ? body.code : `HTTP_${res.status}`,
-        error:
-          typeof body.message === 'string' && body.message
-            ? body.message
-            : res.status === 401 || res.status === 403
-            ? 'Session expirée ou non autorisée. Reconnectez-vous.'
-            : `Échec récupération snapshot Nexus (HTTP ${res.status}).`,
+        code:
+          typeof body.code === 'string'
+            ? body.code
+            : res.status === 401
+              ? 'SESSION_EXPIRED'
+              : res.status === 403
+                ? 'FORBIDDEN'
+                : `HTTP_${res.status}`,
+        error: typeof body.message === 'string' && body.message ? body.message : defaultMsg,
       };
     }
 
@@ -359,14 +367,16 @@ export async function pushNexusFieldReturn(params: {
     }
 
     if (res.status === 401 || res.status === 403) {
+      const defaultCode = res.status === 401 ? 'SESSION_EXPIRED' : 'FORBIDDEN';
+      const defaultMsg =
+        res.status === 401
+          ? 'Session Nexus expirée (401). Reconnectez-vous pour transmettre la file.'
+          : 'Accès refusé (403) : droits insuffisants ou PIN Sync requis sur l’hôte Nexus.';
       return {
         kind: 'auth_required',
         httpStatus: res.status,
-        code: typeof body.code === 'string' ? body.code : 'SERVER_SESSION_REQUIRED',
-        message:
-          typeof body.message === 'string' && body.message
-            ? body.message
-            : 'Session Nexus expirée ou droits insuffisants. Reconnectez-vous.',
+        code: typeof body.code === 'string' ? body.code : defaultCode,
+        message: typeof body.message === 'string' && body.message ? body.message : defaultMsg,
       };
     }
 

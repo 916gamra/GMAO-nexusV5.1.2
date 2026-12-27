@@ -108,6 +108,28 @@ const BUNDLE_META: Record<
   },
 };
 
+export interface SettingsInjectionTabProps {
+  handleInjectAll?: () => Promise<boolean> | void;
+  initialStock?: unknown[];
+  handleInjectGroup?: (groupName: string) => Promise<boolean> | void;
+  handleClearGroup?: (groupName: string) => Promise<boolean> | void;
+  initialMachines?: unknown[];
+  initialZones?: unknown[];
+  initialTechnicians?: unknown[];
+  initialMouvements?: unknown[];
+  initialCorrectiveInterventions?: unknown[];
+  warehouseCount?: number;
+  preventiveCount?: number;
+  isDemoMode?: boolean;
+  onToggleDemoMode?: (nextActive: boolean, targetSection?: string) => Promise<boolean> | void;
+  onDownloadBlankTemplate?: () => void;
+  showToast?: (msg: string, type?: 'success' | 'error' | 'info' | 'warning') => void;
+  handleSaveSettings?: () => void;
+  handleResetToZero?: () => Promise<boolean> | void;
+  currentUser?: { role?: string; [key: string]: unknown } | null;
+  onNavigateToUsers?: () => void;
+}
+
 /**
  * Data Injection Hub:
  * 1) Mode B — Structured Bundle Ingestion & Reverse Export (UnifiedImportPipeline: JSON & Excel Type A)
@@ -127,7 +149,6 @@ export default function SettingsInjectionTab({
   warehouseCount = 0,
   preventiveCount = 0,
   isDemoMode,
-  setIsDemoMode,
   onToggleDemoMode,
   onDownloadBlankTemplate,
   showToast,
@@ -135,7 +156,7 @@ export default function SettingsInjectionTab({
   handleResetToZero,
   currentUser,
   onNavigateToUsers,
-}: any) {
+}: SettingsInjectionTabProps) {
   const [selectedDemoSection, setSelectedDemoSection] = useState('all');
 
   const actorRole = String(currentUser?.role || '').trim().toUpperCase();
@@ -427,22 +448,20 @@ export default function SettingsInjectionTab({
 
   const handleApplyDemoSwitch = (nextActive: boolean) => {
     if (typeof onToggleDemoMode === 'function') {
-      onToggleDemoMode(nextActive, selectedDemoSection);
+      void onToggleDemoMode(nextActive, selectedDemoSection);
       return;
     }
-    setIsDemoMode?.(nextActive);
+    // Never mutate `isDemoMode` directly here; route strictly through guarded confirm actions.
     if (nextActive) {
       if (selectedDemoSection === 'all') {
-        handleInjectAll?.();
+        void handleInjectAll?.();
       } else {
-        handleInjectGroup?.(selectedDemoSection);
+        void handleInjectGroup?.(selectedDemoSection);
       }
+    } else if (selectedDemoSection === 'all') {
+      void handleResetToZero?.();
     } else {
-      if (selectedDemoSection === 'all') {
-        handleResetToZero?.();
-      } else {
-        handleClearGroup?.(selectedDemoSection);
-      }
+      void handleClearGroup?.(selectedDemoSection);
     }
   };
 
@@ -1106,9 +1125,11 @@ export default function SettingsInjectionTab({
                 onChange={(e) => {
                   const next = e.target.checked;
                   if (typeof onToggleDemoMode === 'function') {
-                    onToggleDemoMode(next);
+                    void onToggleDemoMode(next, 'all');
+                  } else if (next) {
+                    void handleInjectAll?.();
                   } else {
-                    setIsDemoMode?.(next);
+                    void handleResetToZero?.();
                   }
                 }}
                 className="w-4 h-4 rounded text-sky-700 border-slate-300 dark:border-slate-600 focus:ring-sky-600 cursor-pointer"

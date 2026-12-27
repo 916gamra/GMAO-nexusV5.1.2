@@ -125,9 +125,9 @@ const SETTINGS_TABS_LIST: SettingsTabItem[] = [
       en: 'Movement Rules',
     },
     sub: {
-      fr: '5 flux magasin usine',
-      ar: 'قواعد تدفقات المخزن',
-      en: '5 warehouse flows',
+      fr: 'Documentation · 5 flux',
+      ar: 'توثيق · 5 تدفقات (قراءة فقط)',
+      en: 'Read-only · 5 flows guide',
     },
   },
   {
@@ -166,13 +166,13 @@ const SETTINGS_TABS_LIST: SettingsTabItem[] = [
     icon: FileSpreadsheet,
     title: {
       fr: 'Inspecteur JSON',
-      ar: 'محرر JSON الخام',
+      ar: 'فاحص JSON (قراءة فقط)',
       en: 'Raw JSON Inspector',
     },
     sub: {
-      fr: 'Maintenance directe SSOT',
-      ar: 'فحص وتعديل مباشر',
-      en: 'Direct SSOT inspection',
+      fr: 'Lecture seule & Export SSOT',
+      ar: 'فحص وتصدير فقط',
+      en: 'Read-only SSOT export',
     },
   },
   {
@@ -180,14 +180,14 @@ const SETTINGS_TABS_LIST: SettingsTabItem[] = [
     category: 'advanced',
     icon: Gauge,
     title: {
-      fr: 'Performance & Cache',
-      ar: 'الأداء وذاكرة الكاش',
-      en: 'Performance & Cache',
+      fr: 'Diagnostics avancés',
+      ar: 'التشخيص المتقدم والكاش',
+      en: 'Advanced Diagnostics',
     },
     sub: {
-      fr: 'FPS & Cache L1/L2/L3',
+      fr: 'FPS, Latence & Cache L1/L2/L3',
       ar: 'سرعة الحساب والكاش',
-      en: 'FPS & L1/L2/L3 Cache',
+      en: 'FPS, Latency & L1/L2/L3 Cache',
     },
   },
 ];

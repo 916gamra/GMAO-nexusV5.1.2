@@ -655,8 +655,8 @@ export default function SettingsBackupAuditTab({
           />
 
           <SettingsSectionCard
-            title="Points de Restauration Locaux"
-            description="Snapshots locaux complets permettant de restaurer l'état de l'usine ou d'exporter une archive JSON."
+            title="Points de Restauration Navigateur (localStorage / IndexedDB)"
+            description="Snapshots locaux conservés dans ce navigateur pour restauration rapide ou export JSON. Distincts de l'auto-sauvegarde disque SQLite Hôte (VACUUM INTO) et du dossier PC GMAO_Data/."
             icon={<Database className="w-4 h-4" />}
             headerRight={
               <div className="flex items-center gap-2">

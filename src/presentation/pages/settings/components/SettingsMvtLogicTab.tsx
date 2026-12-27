@@ -1,10 +1,15 @@
-import { RotateCcw, ShieldCheck } from 'lucide-react';
-import { SettingsSectionCard } from './settingsUi';
+import { BookOpen, RotateCcw, ShieldCheck } from 'lucide-react';
+import { SettingsSectionCard, SETTINGS_BUTTON_STYLES } from './settingsUi';
+
+export interface SettingsMvtLogicTabProps {
+  onNavigateToGuide?: () => void;
+}
 
 /**
  * Movement & Stock Business Logic reference panel (3 Categories & 5 Operational Flows).
+ * Read-only reference documentation — operational rules are enforced by StockCalculationService.
  */
-export default function SettingsMvtLogicTab() {
+export default function SettingsMvtLogicTab({ onNavigateToGuide }: SettingsMvtLogicTabProps) {
   const cardCls =
     'p-4 rounded-2xl border border-slate-200/90 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-800/40 space-y-2.5 flex flex-col justify-between';
   const boxCls =
@@ -16,6 +21,28 @@ export default function SettingsMvtLogicTab() {
         title="Logique des Mouvements de Stock (Référentiel des 5 Flux Usine)"
         description="Cartographie officielle des flux magasin : distinction entre flux Interne, Externe (Sous-traitance/Achat) et Commandes en Attente avec traçabilité #INCONNU."
         icon={<RotateCcw />}
+        headerRight={
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              data-testid="mvt-logic-readonly-badge"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
+              <span>Documentation (Lecture seule)</span>
+            </span>
+            {onNavigateToGuide && (
+              <button
+                type="button"
+                data-testid="mvt-logic-open-guide-btn"
+                onClick={onNavigateToGuide}
+                className={SETTINGS_BUTTON_STYLES.secondary}
+              >
+                <BookOpen className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
+                <span>Ouvrir le Guide Complet</span>
+              </button>
+            )}
+          </div>
+        }
       >
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {/* Card 1: Sortie Interne */}

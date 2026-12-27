@@ -7,7 +7,9 @@ import {
   isSessionExpired,
   normalizeNexusHostUrl,
   requeueAuthBlockedEntries,
+  resolveHostUrlSource,
   selectNextFlushableEntry,
+  shouldInvalidateSessionOnAuthError,
   summarizeOutboxCounts,
   transitionOutboxEntryOnResult,
   type NexusLanSession,
@@ -196,3 +198,28 @@ test('isSessionExpired and isCoordinatorRole enforce session lifetime and RBAC l
   assert.equal(isCoordinatorRole('TECHNICIEN'), false);
   assert.equal(isCoordinatorRole('VIEWER'), false);
 });
+
+test('resolveHostUrlSource distinguishes saved custom URL, same-origin auto, and unconfigured state', () => {
+  assert.equal(
+    resolveHostUrlSource('http://192.168.1.40:3000', 'http://192.168.1.40:3000'),
+    'origin_auto'
+  );
+  assert.equal(
+    resolveHostUrlSource('http://192.168.1.99:3000/solo-mobile/', 'http://192.168.1.40:3000'),
+    'saved'
+  );
+  assert.equal(resolveHostUrlSource('', 'http://192.168.1.40:3000'), 'unconfigured');
+  assert.equal(resolveHostUrlSource('ftp://bad.host', 'http://192.168.1.40:3000'), 'unconfigured');
+});
+
+test('shouldInvalidateSessionOnAuthError separates 401/session expiry from pure 403 role or PIN denials', () => {
+  assert.equal(shouldInvalidateSessionOnAuthError(401), true);
+  assert.equal(shouldInvalidateSessionOnAuthError(401, 'SESSION_EXPIRED'), true);
+  assert.equal(shouldInvalidateSessionOnAuthError(403, 'SERVER_SESSION_REQUIRED'), true);
+  assert.equal(shouldInvalidateSessionOnAuthError(403, 'SERVER_SESSION_INVALID'), true);
+  assert.equal(shouldInvalidateSessionOnAuthError(403, 'FORBIDDEN'), false);
+  assert.equal(shouldInvalidateSessionOnAuthError(403, 'SYNC_PIN_REQUIRED'), false);
+  assert.equal(shouldInvalidateSessionOnAuthError(403), false);
+  assert.equal(shouldInvalidateSessionOnAuthError(409, 'STOCK_NEGATIVE_PREVENTED'), false);
+});
+

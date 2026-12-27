@@ -15,9 +15,12 @@ import {
   isSessionExpired,
   normalizeNexusHostUrl,
   requeueAuthBlockedEntries,
+  resolveHostUrlSource,
   selectNextFlushableEntry,
+  shouldInvalidateSessionOnAuthError,
   summarizeOutboxCounts,
   transitionOutboxEntryOnResult,
+  type NexusHostUrlSource,
   type NexusLanSession,
   type NexusOutboxEntry,
   type OutboxCountsSummary,
@@ -80,6 +83,7 @@ export interface UseNexusLanSyncOptions {
 export interface UseNexusLanSyncReturn {
   hostUrl: string;
   defaultOrigin: string;
+  hostUrlSource: NexusHostUrlSource;
   hostUrlError: string | null;
   session: NexusLanSession | null;
   isAuthenticated: boolean;
@@ -360,7 +364,7 @@ export function useNexusLanSync({
 
           if (outcome.kind === 'auth_required') {
             if (mountedRef.current) {
-              if (outcome.httpStatus === 401 || outcome.code?.includes('SESSION')) {
+              if (shouldInvalidateSessionOnAuthError(outcome.httpStatus, outcome.code)) {
                 sessionRef.current = null;
                 setSession(null);
               }
@@ -545,7 +549,7 @@ export function useNexusLanSync({
     setIsPulling(false);
 
     if (!res.ok || !res.data) {
-      if (res.status === 401 || res.status === 403) {
+      if (shouldInvalidateSessionOnAuthError(res.status, res.code)) {
         sessionRef.current = null;
         setSession(null);
       }
@@ -633,6 +637,21 @@ export function useNexusLanSync({
         lastError: undefined,
       };
       await persistAndSetEntry(reset);
+      if (!isOnlineRef.current) {
+        if (mountedRef.current) {
+          setLastError(
+            'Hors-ligne : l’enveloppe a été réarmée en file IndexedDB et partira dès le retour du réseau.'
+          );
+        }
+        return;
+      }
+      const active = sessionRef.current;
+      if (!active || isSessionExpired(active)) {
+        if (mountedRef.current) {
+          setLastError('Connectez-vous au routeur Nexus LAN avant de relancer cette enveloppe.');
+        }
+        return;
+      }
       await flushOutbox({ force: true });
     },
     [flushOutbox, persistAndSetEntry]
@@ -665,10 +684,15 @@ export function useNexusLanSync({
   );
 
   const isAuthenticated = Boolean(session && !isSessionExpired(session));
+  const hostUrlSource = useMemo(
+    () => resolveHostUrlSource(hostUrl, defaultOrigin),
+    [hostUrl, defaultOrigin]
+  );
 
   return {
     hostUrl,
     defaultOrigin,
+    hostUrlSource,
     hostUrlError,
     session,
     isAuthenticated,
