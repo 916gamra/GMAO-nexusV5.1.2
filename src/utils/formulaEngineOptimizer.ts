@@ -82,7 +82,7 @@ export class FormulaEngineOptimizer {
    */
   static clearMemoCache() {
     this.memoCache.clear();
-    multiLevelCacheManager.invalidateByTag('formula');
+    void multiLevelCacheManager.invalidateByTag('formula');
     Logger.info('🧹 Formula Engine memo cache cleared', null, 'FormulaOptimizer');
   }
 }

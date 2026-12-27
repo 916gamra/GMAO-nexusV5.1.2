@@ -10,12 +10,19 @@ import { Logger } from '../core/logger/LoggerService';
 class MultiLevelStorageService {
   memoryCache: Map<string, any>;
   activeStorageLevel: string;
-  initPromise: Promise<string>;
+  initPromise: Promise<string> | null;
 
   constructor() {
     this.memoryCache = new Map();
     this.activeStorageLevel = 'unknown'; // 'indexeddb' | 'localstorage' | 'memory'
-    this.initPromise = this.initStorageLevel();
+    this.initPromise = null;
+  }
+
+  private ensureInitialized(): Promise<string> {
+    if (!this.initPromise) {
+      this.initPromise = this.initStorageLevel();
+    }
+    return this.initPromise;
   }
 
   /**
@@ -79,7 +86,7 @@ class MultiLevelStorageService {
    * Set item with multi-level fallback
    */
   async setItem(key: string, value: any) {
-    await this.initPromise;
+    await this.ensureInitialized();
 
     // Always mirror in memory for fast sync access if needed
     this.memoryCache.set(key, value);
@@ -111,7 +118,7 @@ class MultiLevelStorageService {
    * Get item with multi-level fallback
    */
   async getItem(key: string, fallback: any = null) {
-    await this.initPromise;
+    await this.ensureInitialized();
 
     if (this.activeStorageLevel === 'indexeddb') {
       const val = await indexedDBService.getItem(key, undefined);
@@ -145,7 +152,7 @@ class MultiLevelStorageService {
    * Remove item from all levels
    */
   async removeItem(key: string) {
-    await this.initPromise;
+    await this.ensureInitialized();
 
     this.memoryCache.delete(key);
 
@@ -164,7 +171,7 @@ class MultiLevelStorageService {
    * Clear items from all storage engines
    */
   async clear() {
-    await this.initPromise;
+    await this.ensureInitialized();
 
     this.memoryCache.clear();
 

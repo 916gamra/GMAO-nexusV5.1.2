@@ -255,7 +255,7 @@ export default function MachineQrFieldModal({
   if (!machine) return null;
 
   const handleCopyUrl = () => {
-    navigator.clipboard?.writeText(qrUrl);
+    void navigator.clipboard?.writeText(qrUrl).catch(() => {});
     setCopiedUrl(true);
     setTimeout(() => setCopiedUrl(false), 2000);
   };

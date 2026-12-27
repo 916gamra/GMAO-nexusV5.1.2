@@ -137,7 +137,7 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
       }
     };
 
-    runBootInspection();
+    void runBootInspection();
 
     return () => {
       isCancelled = true;

@@ -133,7 +133,7 @@ export default function AnalyseCorrectiveTab({
     (interventions || []).forEach((i: any) => {
       if (i.type_panne) set.add(String(i.type_panne));
     });
-    return Array.from(set).sort();
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'fr'));
   }, [interventions]);
 
   // Scoped active machines for accurate OEE / MTBF scheduled hours

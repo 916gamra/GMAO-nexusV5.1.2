@@ -324,11 +324,16 @@ export function useNexusLanSync({
             payload: nextEntry.payload,
           });
 
+          const jitterBytes = new Uint32Array(1);
+          const jitterFraction =
+            typeof globalThis.crypto?.getRandomValues === 'function'
+              ? globalThis.crypto.getRandomValues(jitterBytes)[0] / 0x100000000
+              : 0.5;
           const transitioned = transitionOutboxEntryOnResult(
             sendingEntry,
             outcome,
             Date.now(),
-            Math.random()
+            jitterFraction
           );
           await persistAndSetEntry(transitioned);
 

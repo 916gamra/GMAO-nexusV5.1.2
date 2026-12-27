@@ -133,7 +133,7 @@ export default function SettingsOverviewTab({
         // Ignore fallback
       }
     };
-    loadIdbStats();
+    void loadIdbStats();
     const refreshDiag = () => {
       if (mounted) {
         setPersistenceDiag(storageService.getPersistenceDiagnostics());

@@ -107,7 +107,7 @@ export async function authenticateServerSession(
 }
 
 export async function refreshServerSession(): Promise<ServerSessionAuthResult> {
-  if (inFlightRefreshPromise) {
+  if (inFlightRefreshPromise !== null) {
     return inFlightRefreshPromise;
   }
 

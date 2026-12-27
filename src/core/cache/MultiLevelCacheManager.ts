@@ -198,7 +198,7 @@ export class MultiLevelCacheManager {
         mvtIndex[refKey].push(m);
       }
 
-      this.set('mvt_indexed_map', mvtIndex, 10 * 60 * 1000, ['movements', 'index']);
+      await this.set('mvt_indexed_map', mvtIndex, 10 * 60 * 1000, ['movements', 'index']);
       count++;
 
       // Pre-calculate stock balances
@@ -225,7 +225,7 @@ export class MultiLevelCacheManager {
         else if (stockActuel <= seuil) alerte = 'ALERTE';
 
         const calcData = { stockActuel, entrees, sorties, alerte, ref: art.ref };
-        this.set(`stock_calc_${refKey}`, calcData, 10 * 60 * 1000, ['stock', 'formula']);
+        await this.set(`stock_calc_${refKey}`, calcData, 10 * 60 * 1000, ['stock', 'formula']);
         count++;
       }
     }

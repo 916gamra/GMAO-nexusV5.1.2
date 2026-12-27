@@ -229,9 +229,9 @@ export default function ReferentielPannesTravauxTab({
   }, [resolvedIntervenants, searchQuery]);
 
   // Handlers
-  const handleCopyText = (text, idx) => {
+  const handleCopyText = async (text: string, idx: string | number) => {
     try {
-      navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(text);
       setCopiedIndex(idx);
       setTimeout(() => setCopiedIndex(null), 2000);
       showToast?.(t('corrective.catalogue.toast_copied', 'Texte copié dans le presse-papier !'), 'success');

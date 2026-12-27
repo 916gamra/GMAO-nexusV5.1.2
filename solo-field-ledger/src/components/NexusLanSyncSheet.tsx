@@ -116,6 +116,9 @@ export const NexusLanSyncSheet: React.FC<NexusLanSyncSheetProps> = ({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onClose();
+      }}
     >
       <div className="oneui-sheet-up w-full max-w-[430px] max-h-[88dvh] flex flex-col rounded-t-[28px] sm:rounded-[28px] bg-white border border-slate-900/[0.08] shadow-2xl overflow-hidden">
         {/* One UI Grab Handle & Sheet Header */}
@@ -213,7 +216,7 @@ export const NexusLanSyncSheet: React.FC<NexusLanSyncSheetProps> = ({
               inputMode="url"
               value={lanSync.hostUrl}
               onChange={(e) => lanSync.setHostUrl(e.target.value)}
-              placeholder="http://192.168.1.50:3000"
+              placeholder="nexus-host.local:3000"
               className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-[#0284C7] focus:outline-none"
             />
             {lanSync.hostUrlError && (

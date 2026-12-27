@@ -158,7 +158,12 @@ export function AuditZoneModal({
   return (
     <div
       className="fixed inset-0 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs flex items-center justify-center z-50 p-4"
-      onClick={onClose}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onClose();
+      }}
     >
       <div
         ref={dialogRef}
@@ -167,7 +172,6 @@ export function AuditZoneModal({
         aria-labelledby={titleId}
         tabIndex={-1}
         className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-700 shadow-2xl max-w-md w-full p-6 space-y-4 focus:outline-none"
-        onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3.5">
           <div className="flex items-center gap-3 min-w-0">
@@ -273,7 +277,12 @@ export function AuditUserModal({
   return (
     <div
       className="fixed inset-0 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs flex items-center justify-center z-50 p-4"
-      onClick={onClose}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onClose();
+      }}
     >
       <div
         ref={dialogRef}
@@ -282,7 +291,6 @@ export function AuditUserModal({
         aria-labelledby={titleId}
         tabIndex={-1}
         className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-700 shadow-2xl max-w-md w-full p-6 space-y-4 focus:outline-none"
-        onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3.5">
           <div className="flex items-center gap-3 min-w-0">
@@ -482,7 +490,12 @@ export function AuditArticleModal({
   return (
     <div
       className="fixed inset-0 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs flex items-center justify-center z-50 p-4"
-      onClick={onClose}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onClose();
+      }}
     >
       <div
         ref={dialogRef}
@@ -491,7 +504,6 @@ export function AuditArticleModal({
         aria-labelledby={titleId}
         tabIndex={-1}
         className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-700 shadow-2xl max-w-md w-full p-6 space-y-4 focus:outline-none"
-        onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3.5">
           <div className="flex items-center gap-3 min-w-0">
@@ -710,7 +722,12 @@ export function AuditRelinkModal({
   return (
     <div
       className="fixed inset-0 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs flex items-center justify-center z-50 p-4"
-      onClick={onClose}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onClose();
+      }}
     >
       <div
         ref={dialogRef}
@@ -719,7 +736,6 @@ export function AuditRelinkModal({
         aria-labelledby={titleId}
         tabIndex={-1}
         className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-700 shadow-2xl max-w-md w-full p-6 space-y-4 focus:outline-none"
-        onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3.5">
           <div className="flex items-center gap-3 min-w-0">
@@ -863,7 +879,12 @@ export function BulkRelinkModal({
   return (
     <div
       className="fixed inset-0 z-50 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
-      onClick={closeModal}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) closeModal();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') closeModal();
+      }}
     >
       <div
         ref={dialogRef}
@@ -872,7 +893,6 @@ export function BulkRelinkModal({
         aria-labelledby={titleId}
         tabIndex={-1}
         className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-700 shadow-2xl w-full max-w-md overflow-hidden focus:outline-none"
-        onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 py-4 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800 text-slate-900 dark:text-slate-100 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">

@@ -56,10 +56,13 @@ export default function RuntimeErrorModal() {
 
   const handleCopyReport = () => {
     const text = `[RAPPORT ANOMALIE GMAO]\nModule: ${errorNotice.section}\nHeure: ${errorNotice.timestamp}\nMessage: ${errorNotice.message}\nStack: ${errorNotice.stack || 'N/A'}`;
-    navigator.clipboard.writeText(text).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    });
+    void navigator.clipboard
+      .writeText(text)
+      .then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      })
+      .catch(() => {});
   };
 
   return (

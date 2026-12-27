@@ -516,7 +516,15 @@ export default function CbmIoTSensorPanel({
                 return (
                   <div
                     key={rule.id}
+                    role="button"
+                    tabIndex={0}
                     onClick={() => setSelectedSensorId(rule.id)}
+                    onKeyDown={(e) => {
+                      if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                        e.preventDefault();
+                        setSelectedSensorId(rule.id);
+                      }
+                    }}
                     className={`p-3.5 rounded-xl border transition-all ${
                       activeSensor?.id === rule.id
                         ? 'bg-indigo-50/30 border-indigo-300 shadow-2xs'

@@ -121,7 +121,7 @@ export function areSamePdrLists(
   const sortKey = (list: CorrectivePdrConsumedItem[]) =>
     list
       .map((x) => `${String(x.ref).trim().toUpperCase()}:${Number(x.quantite) || 0}`)
-      .sort()
+      .sort((x, y) => x.localeCompare(y))
       .join('|');
   return sortKey(a) === sortKey(b);
 }

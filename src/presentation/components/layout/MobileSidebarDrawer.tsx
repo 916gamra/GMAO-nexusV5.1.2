@@ -616,8 +616,10 @@ export default function MobileSidebarDrawer({
     <>
       {/* Mobile Backdrop */}
       {mobileMenuOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-xs lg:hidden"
+        <button
+          type="button"
+          aria-label="Fermer le menu de navigation"
+          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-xs lg:hidden border-0 p-0 cursor-default"
           onClick={() => setMobileMenuOpen(false)}
         />
       )}

@@ -491,7 +491,7 @@ export class AutoBackupService {
   static createSnapshot(reason = 'Point de restauration automatique', isManual = false) {
     try {
       this.sanitizeLegacyStorage();
-      this.requestPersistentStorage();
+      void this.requestPersistentStorage();
 
       const data = this.collectStorageDataForKeys(CRITICAL_KEYS);
       const counts = this.summarizeCounts(data);
@@ -735,7 +735,7 @@ export class AutoBackupService {
 
     const payload = this.buildOperationalSnapshotPayload(partitionType);
     const fileName = `CIOB_GMAO_${label}_${new Date().toISOString().split('T')[0]}.json`;
-    this.exportBackupToFileSystem(payload, fileName);
+    void this.exportBackupToFileSystem(payload, fileName);
     return payload;
   }
 
@@ -913,6 +913,6 @@ export class AutoBackupService {
 if (typeof window !== 'undefined') {
   setTimeout(() => {
     AutoBackupService.sanitizeLegacyStorage();
-    AutoBackupService.requestPersistentStorage();
+    void AutoBackupService.requestPersistentStorage();
   }, 100);
 }

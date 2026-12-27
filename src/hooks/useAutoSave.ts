@@ -62,7 +62,7 @@ export function useAutoSave(state, debounceMs = 1000, onStateChange = null) {
 
   // Request persistent storage protection on mount
   useEffect(() => {
-    AutoBackupService.requestPersistentStorage();
+    void AutoBackupService.requestPersistentStorage();
   }, []);
 
   const saveAllState = useCallback(() => {
@@ -117,7 +117,7 @@ export function useAutoSave(state, debounceMs = 1000, onStateChange = null) {
     lastSavedState.current = currentStateStr;
 
     try {
-      AutoBackupService.checkStorageQuota();
+      void AutoBackupService.checkStorageQuota();
 
       // Build unified canonical key-value batch (committed to RAM + tiered localStorage + ONE atomic IndexedDB transaction)
       const canonicalBatch: Record<string, unknown> = {

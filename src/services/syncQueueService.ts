@@ -689,7 +689,7 @@ class SyncQueueService {
       return;
     }
 
-    if (this.activeProcessPromise) {
+    if (this.activeProcessPromise !== null) {
       this.rerunRequested = true;
       if (options.ignoreBackoff) {
         this.rerunIgnoreBackoff = true;

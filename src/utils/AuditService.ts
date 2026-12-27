@@ -34,7 +34,7 @@ export class AuditService {
     this.auditLog.push(auditEntry);
 
     // حفظ في IndexedDB
-    this.saveToIndexedDB(auditEntry);
+    void this.saveToIndexedDB(auditEntry);
   }
 
   /**

@@ -712,8 +712,9 @@ export default function DemandesInterventionModals({
 
                     <div className="max-h-36 overflow-y-auto space-y-1 pr-1 divide-y divide-blue-100">
                       {filteredStandardTravaux.map((trv, tIdx) => (
-                        <div
+                        <button
                           key={tIdx}
+                          type="button"
                           onClick={() => {
                             setNewForm((prev) => ({
                               ...prev,
@@ -722,11 +723,11 @@ export default function DemandesInterventionModals({
                             setShowTravauxSelector(false);
                             showToast?.('Travail standard inséré !', 'success');
                           }}
-                          className="pt-1.5 pb-1 px-1.5 text-[11px] text-slate-800 hover:bg-blue-100/70 rounded-md cursor-pointer transition flex items-start justify-between gap-2"
+                          className="w-full text-left pt-1.5 pb-1 px-1.5 text-[11px] text-slate-800 hover:bg-blue-100/70 rounded-md cursor-pointer transition flex items-start justify-between gap-2"
                         >
                           <span className="font-medium leading-relaxed">{trv}</span>
                           <span className="text-[9.5px] font-mono text-blue-600 font-bold shrink-0 mt-0.5">+ Insérer</span>
-                        </div>
+                        </button>
                       ))}
                     </div>
                   </div>

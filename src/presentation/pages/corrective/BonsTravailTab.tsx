@@ -450,19 +450,19 @@ export default function BonsTravailTab({
 
   // All technicians present in BTs + configured intervenants
   const availableTechs = useMemo(() => {
-    const set = new Set();
+    const set = new Set<string>();
     bts.forEach((b) => {
-      if (b.intervenant) set.add(b.intervenant);
+      if (b.intervenant) set.add(String(b.intervenant));
     });
     (intervenants || []).forEach((i) => {
       const nom = i.nom || i.name;
-      if (nom) set.add(nom);
+      if (nom) set.add(String(nom));
     });
     (technicians || []).forEach((t) => {
       const nom = t.nom || t.name;
-      if (nom) set.add(nom);
+      if (nom) set.add(String(nom));
     });
-    return Array.from(set).sort();
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'fr'));
   }, [bts, intervenants, technicians]);
 
   // All machines present in BTs + registered machines from SSOT (excluding archived for creation/selection)
@@ -497,7 +497,7 @@ export default function BonsTravailTab({
     bts.forEach((b: any) => {
       if (b.type_panne) set.add(String(b.type_panne));
     });
-    return Array.from(set).sort();
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'fr'));
   }, [bts]);
 
   // KPI Metrics

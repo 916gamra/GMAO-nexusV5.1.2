@@ -291,9 +291,14 @@ const WizardModalDialogInner: React.FC<{
           onClose();
         }
       }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && !isSubmitting) {
+          onClose();
+        }
+      }}
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-900/50 backdrop-blur-xs animate-fade-in"
     >
-      <div className="relative w-full max-w-5xl" onClick={(e) => e.stopPropagation()}>
+      <div className="relative w-full max-w-5xl">
         <WizardShellInner
           isCompact={isCompact}
           className="h-[82vh] max-h-[760px] shadow-2xl"

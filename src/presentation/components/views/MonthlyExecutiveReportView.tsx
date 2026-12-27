@@ -197,7 +197,7 @@ export default function MonthlyExecutiveReportView({
       }
     });
 
-    return Array.from(months).sort().reverse();
+    return Array.from(months).sort((a, b) => b.localeCompare(a));
   }, [mouvements, correctiveInterventions, preventiveExecutions]);
 
   const [selectedMonth, setSelectedMonth] = useState<string>(() => {

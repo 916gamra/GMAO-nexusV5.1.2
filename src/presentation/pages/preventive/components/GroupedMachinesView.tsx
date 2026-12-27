@@ -252,7 +252,15 @@ export default function GroupedMachinesView({
               >
                 {/* Machine Summary Row (Header) */}
                 <div
+                  role="button"
+                  tabIndex={0}
                   onClick={() => toggleExpand(group.id_machine)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      toggleExpand(group.id_machine);
+                    }
+                  }}
                   className="p-4 bg-slate-50/70 hover:bg-indigo-50/40 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-4 cursor-pointer transition select-none"
                 >
                   {/* Left: Machine Identification */}

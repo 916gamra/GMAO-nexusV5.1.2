@@ -254,17 +254,18 @@ export function InterventionLiveDiagnosticStep({
                 Suggestions Base Usine ({filteredSuggestions.length} phrases types) :
               </div>
               {filteredSuggestions.map((item, idx) => (
-                <div
+                <button
                   key={idx}
+                  type="button"
                   onClick={() => {
                     setFormState((p) => ({ ...p, action_realisee: item, travail_a_faire: item }));
                     setTravailSearch(item);
                     setShowTravailSuggestions(false);
                   }}
-                  className="p-2 text-xs rounded-lg hover:bg-amber-50 text-slate-800 cursor-pointer font-medium transition"
+                  className="w-full text-left p-2 text-xs rounded-lg hover:bg-amber-50 text-slate-800 cursor-pointer font-medium transition"
                 >
                   {item}
-                </div>
+                </button>
               ))}
             </div>
           )}

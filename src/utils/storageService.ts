@@ -908,11 +908,9 @@ export const storageService = {
 
     // Primary durable commit to IndexedDB for all canonical GMAO keys
     if (key.startsWith('gmao_') && !skipIdbWrite) {
-      try {
-        void trackIdbWrite([key], indexedDBService.setItem(key, value));
-      } catch (err) {
+      void trackIdbWrite([key], indexedDBService.setItem(key, value)).catch((err) => {
         Logger.warn(`[StorageService] IndexedDB primary write error for '${key}':`, err, 'storageService');
-      }
+      });
     }
 
     // Return false only if neither localStorage nor IndexedDB can persist the value durably
@@ -1000,11 +998,9 @@ export const storageService = {
     }
 
     if (key.startsWith('gmao_')) {
-      try {
-        void trackIdbWrite([key], indexedDBService.removeItem(key));
-      } catch (err) {
+      void trackIdbWrite([key], indexedDBService.removeItem(key)).catch((err) => {
         Logger.warn(`[StorageService] removeItem IndexedDB mirror error for '${key}':`, err, 'storageService');
-      }
+      });
     }
 
     notifyKeyChangeListeners([key]);

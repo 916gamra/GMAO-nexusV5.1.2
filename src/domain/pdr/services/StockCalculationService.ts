@@ -134,8 +134,8 @@ export class StockCalculationService {
    */
   static clearCache(): void {
     this.cache.clear();
-    multiLevelCacheManager.invalidateByTag('stock');
-    multiLevelCacheManager.invalidateByTag('formula');
+    void multiLevelCacheManager.invalidateByTag('stock');
+    void multiLevelCacheManager.invalidateByTag('formula');
   }
 
   /**
@@ -414,7 +414,7 @@ export class StockCalculationService {
     movementTaskFn: () => Promise<T> | T
   ): Promise<T> {
     const key = String(ref || 'global').toLowerCase().trim();
-    const currentQueue = this.movementQueue.get(key) || Promise.resolve();
+    const currentQueue = this.movementQueue.get(key) ?? Promise.resolve();
 
     const nextTask: Promise<T> = currentQueue
       .then(async () => {

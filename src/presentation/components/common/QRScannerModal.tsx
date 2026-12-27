@@ -88,7 +88,7 @@ export const QRScannerModal = ({
 
   useEffect(() => {
     if (isOpen) {
-      startCamera();
+      void startCamera();
     } else {
       stopCamera();
       setScannedResult(null);

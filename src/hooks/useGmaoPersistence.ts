@@ -36,7 +36,7 @@ export function useGmaoPersistence({
       return;
     }
 
-    (async () => {
+    void (async () => {
       try {
         // First check if Server has authoritative persisted state
         const serverCheck = await serverSyncService.fetchServerState();

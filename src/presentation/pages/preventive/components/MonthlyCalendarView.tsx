@@ -116,7 +116,7 @@ export default function MonthlyCalendarView({
         set.add(String(t.responsable));
       }
     });
-    return Array.from(set).sort();
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'fr'));
   }, [tasks]);
 
   // Filter tasks based on local calendar filters
@@ -590,8 +590,17 @@ export default function MonthlyCalendarView({
                 return (
                   <div
                     key={cell.key}
+                    role={hasMachines ? 'button' : undefined}
+                    tabIndex={hasMachines ? 0 : undefined}
                     onClick={() => {
                       if (hasMachines) {
+                        setActiveDayDetail(cell);
+                        setExpandedMachineInDrawer({});
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (hasMachines && (e.key === 'Enter' || e.key === ' ')) {
+                        e.preventDefault();
                         setActiveDayDetail(cell);
                         setExpandedMachineInDrawer({});
                       }
@@ -654,7 +663,7 @@ export default function MonthlyCalendarView({
                             <span className="flex items-center gap-1 truncate">
                               <Factory className="w-3.5 h-3.5 shrink-0 text-teal-700" />
                               <span className="text-[11px] font-black">
-                                {cell.totalMachinesCount} {cell.totalMachinesCount > 1 ? 'Mach.' : 'Mach.'}
+                                {cell.totalMachinesCount} Mach.
                               </span>
                             </span>
                             <span className="px-1.5 py-0.2 rounded-md bg-white/90 text-teal-950 font-mono text-[10px] font-bold border border-teal-200/50">
@@ -936,7 +945,15 @@ export default function MonthlyCalendarView({
                   >
                     {/* Machine Accordion Header */}
                     <div
+                      role="button"
+                      tabIndex={0}
                       onClick={() => toggleMachineDrawer(mach.id_machine)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          toggleMachineDrawer(mach.id_machine);
+                        }
+                      }}
                       className="p-3.5 bg-slate-50/90 hover:bg-teal-50/40 border-b border-slate-100 flex items-center justify-between gap-3 cursor-pointer transition select-none"
                     >
                       <div className="flex items-center gap-3">

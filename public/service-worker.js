@@ -125,11 +125,12 @@ async function cacheFirstWithNetworkUpdate(request, cacheName) {
   const cachedResponse = await cache.match(request);
 
   if (cachedResponse && isValidStaticAssetResponse(request, cachedResponse)) {
-    fetch(request.clone())
+    void fetch(request.clone())
       .then((networkResponse) => {
         if (isValidStaticAssetResponse(request, networkResponse)) {
-          cache.put(request, networkResponse.clone());
+          return cache.put(request, networkResponse.clone());
         }
+        return undefined;
       })
       .catch(() => {});
     return cachedResponse;
@@ -139,7 +140,7 @@ async function cacheFirstWithNetworkUpdate(request, cacheName) {
     const networkResponse = await fetch(request.clone());
     if (isValidStaticAssetResponse(request, networkResponse)) {
       await cache.put(request, networkResponse.clone());
-      cleanupCache(cacheName, MAX_ASSET_CACHE_SIZE);
+      await cleanupCache(cacheName, MAX_ASSET_CACHE_SIZE);
     }
     return networkResponse;
   } catch {

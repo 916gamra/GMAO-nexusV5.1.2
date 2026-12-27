@@ -233,9 +233,9 @@ export class CacheService {
 
   static getInstance(options?: { ttl?: number }): CacheService {
     if (!CacheService.instance) {
-      new CacheService(options);
+      CacheService.instance = new CacheService(options);
     }
-    return CacheService.instance!;
+    return CacheService.instance;
   }
 
   static get(key: string) {

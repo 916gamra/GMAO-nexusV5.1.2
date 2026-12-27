@@ -794,7 +794,12 @@ export default function SettingsAdminTab({
       {vaultModal.isOpen && (
         <div
           className="fixed inset-0 z-50 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
-          onClick={closeVaultModal}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeVaultModal();
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') closeVaultModal();
+          }}
         >
           <div
             ref={vaultDialogRef}
@@ -803,7 +808,6 @@ export default function SettingsAdminTab({
             aria-labelledby={vaultTitleId}
             tabIndex={-1}
             className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-700 shadow-2xl w-full max-w-md overflow-hidden focus:outline-none"
-            onClick={(e) => e.stopPropagation()}
           >
             <div
               className={`px-5 py-4 border-b flex items-center justify-between gap-3 ${

@@ -47,7 +47,7 @@ export class MemoryOptimizer {
   static purgeMemory() {
     Logger.info('🧹 Memory purge executed: Cleaning caches...', null, 'MemoryOptimizer');
     FormulaEngineOptimizer.clearMemoCache();
-    multiLevelCacheManager.invalidateByTag('transient');
+    void multiLevelCacheManager.invalidateByTag('transient');
   }
 
   /**

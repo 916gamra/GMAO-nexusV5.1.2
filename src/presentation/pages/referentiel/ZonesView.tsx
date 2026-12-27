@@ -223,7 +223,7 @@ export default function ZonesView({
       const tp = String(z?.type || '').trim().toUpperCase();
       if (tp) set.add(tp);
     });
-    return Array.from(set).sort();
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'fr'));
   }, [safeZones]);
 
   const filtered = safeZones.filter((z) => {
@@ -360,7 +360,7 @@ export default function ZonesView({
         summary?.zoneStatus || 'NOMINAL',
       ];
     });
-    exportTypeBWorkbook({
+    void exportTypeBWorkbook({
       filename: `Zones_Ateliers_${new Date().toISOString().slice(0, 10)}.xlsx`,
       screenName: 'Zones & Ateliers',
       sheets: [

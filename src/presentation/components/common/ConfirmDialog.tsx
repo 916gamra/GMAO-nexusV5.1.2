@@ -73,12 +73,14 @@ export default function ConfirmDialog() {
       aria-labelledby="confirm-dialog-title"
       aria-describedby="confirm-dialog-description"
       className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs select-none animate-in fade-in duration-150"
-      onClick={() => resolveConfirm(false)}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) resolveConfirm(false);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') resolveConfirm(false);
+      }}
     >
-      <div
-        className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-5 md:p-6 relative overflow-hidden transition-all scale-in-95 duration-150"
-        onClick={(e) => e.stopPropagation()}
-      >
+      <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-5 md:p-6 relative overflow-hidden transition-all scale-in-95 duration-150">
         {/* Close Button */}
         <button
           onClick={() => resolveConfirm(false)}

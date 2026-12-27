@@ -973,6 +973,11 @@ export default function AddMachineModal({
           handleSafeClose();
         }
       }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && !isSubmittingMachine) {
+          handleSafeClose();
+        }
+      }}
       className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-150"
     >
       <div
@@ -981,7 +986,6 @@ export default function AddMachineModal({
         aria-modal="true"
         aria-labelledby="add-machine-modal-title"
         tabIndex={-1}
-        onClick={(e) => e.stopPropagation()}
         className={`bg-white rounded-3xl shadow-2xl w-full ${
           isWizardMode ? 'max-w-2xl' : 'max-w-lg'
         } border border-slate-200 overflow-hidden flex flex-col max-h-[92vh] transition-all duration-200 focus:outline-none`}

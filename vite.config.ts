@@ -56,6 +56,8 @@ export default defineConfig(({ command }) => ({
         'pwa-maskable-512x512.png',
         'offline.html',
         'sw-custom-events.js',
+        'boot-init.js',
+        'boot-init.css',
       ],
       manifest: {
         id: '/',

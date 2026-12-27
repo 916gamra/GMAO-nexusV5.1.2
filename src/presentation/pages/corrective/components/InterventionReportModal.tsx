@@ -593,7 +593,12 @@ export default function InterventionReportModal({
       aria-modal="true"
       aria-label="Rapport Technique d’Intervention et de Maintenance"
       className="fixed inset-0 z-50 flex flex-col bg-slate-900/65 backdrop-blur-xs"
-      onClick={onClose}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onClose();
+      }}
     >
       <style>{`
         #gmao-report-print-portal .print-only {
@@ -794,10 +799,7 @@ export default function InterventionReportModal({
       `}</style>
 
       {/* Top Modal Action Bar (hidden during print) */}
-      <div
-        className="no-print bg-white border-b border-slate-200 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm shrink-0"
-        onClick={(e) => e.stopPropagation()}
-      >
+      <div className="no-print bg-white border-b border-slate-200 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm shrink-0">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs">
             <FileText className="w-4 h-4 text-white" />
@@ -881,10 +883,7 @@ export default function InterventionReportModal({
       </div>
 
       {/* Scrollable Document Desk Surface */}
-      <div
-        className="rpt-scroll-area flex-1 overflow-y-auto bg-slate-200/90 p-3 sm:p-6 md:p-8"
-        onClick={(e) => e.stopPropagation()}
-      >
+      <div className="rpt-scroll-area flex-1 overflow-y-auto bg-slate-200/90 p-3 sm:p-6 md:p-8">
         {btTargetId !== null && !hasSavedDraft && (
           <div
             data-testid="report-empty-state-hint"
@@ -906,6 +905,14 @@ export default function InterventionReportModal({
           <h1 className="rpt-h1">Rapport Technique d’Intervention et de Maintenance</h1>
 
           <table className="rpt-table rpt-meta">
+            <thead className="sr-only">
+              <tr>
+                <th scope="col">Libellé</th>
+                <th scope="col">Valeur</th>
+                <th scope="col">Libellé</th>
+                <th scope="col">Valeur</th>
+              </tr>
+            </thead>
             <tbody>
               <tr>
                 <td className="lbl">Date de l’intervention</td>

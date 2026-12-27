@@ -457,7 +457,15 @@ export default function GmaoIndustrialDataGrid({
                   <div
                     key={col.key}
                     style={colStyle}
-                    onClick={() => isSortable && onSort(col.key)}
+                    role={isSortable ? 'button' : undefined}
+                    tabIndex={isSortable ? 0 : undefined}
+                    onClick={() => isSortable && onSort?.(col.key)}
+                    onKeyDown={(e) => {
+                      if (isSortable && (e.key === 'Enter' || e.key === ' ')) {
+                        e.preventDefault();
+                        onSort?.(col.key);
+                      }
+                    }}
                     className={`py-3 px-3.5 select-none transition border-r border-slate-300 last:border-r-0 ${isSortable ? 'cursor-pointer hover:bg-slate-200/80 group' : ''} ${col.headerClassName || ''}`}
                   >
                     <div className="flex items-center gap-1.5">

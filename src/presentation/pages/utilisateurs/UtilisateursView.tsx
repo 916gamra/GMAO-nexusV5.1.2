@@ -972,7 +972,7 @@ export default function UtilisateursView({
           : []),
       ];
     });
-    exportTypeBWorkbook({
+    void exportTypeBWorkbook({
       filename: `Utilisateurs_Equipes_${new Date().toISOString().slice(0, 10)}.xlsx`,
       screenName: 'Utilisateurs & Équipes GMAO',
       sheets: [

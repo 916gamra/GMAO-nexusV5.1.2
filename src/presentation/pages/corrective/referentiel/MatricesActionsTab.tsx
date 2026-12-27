@@ -75,7 +75,7 @@ export default function MatricesActionsTab({
       }
     });
     filteredActionsMatrix.forEach(([key]: any) => list.add(String(key)));
-    return Array.from(list).sort();
+    return Array.from(list).sort((a, b) => a.localeCompare(b, 'fr'));
   }, [panneCategories, filteredActionsMatrix]);
 
   // Reset to page 1 whenever filter changes

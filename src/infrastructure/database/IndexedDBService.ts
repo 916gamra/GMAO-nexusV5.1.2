@@ -50,7 +50,7 @@ class IndexedDBService {
    */
   async init() {
     if (this.db) return this.db;
-    if (this.initPromise) return this.initPromise;
+    if (this.initPromise !== null) return this.initPromise;
 
     if (!this.isSupported()) {
       return null;

@@ -351,7 +351,7 @@ export default function AuthenticatedApp() {
 
   useEffect(() => {
     Logger.info('Authenticated GMAO workspace started');
-    monitor.measure('App_Init', () => {
+    void monitor.measure('App_Init', () => {
       // Delegates to AutoBackupService.createSnapshot across all canonical STORAGE_KEYS
       backupService.startAutoBackup(null, currentUserNameRef.current);
     });

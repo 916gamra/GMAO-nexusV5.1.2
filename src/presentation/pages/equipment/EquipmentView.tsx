@@ -1092,7 +1092,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
           : normalizeEquipStatus(m.status || m.statut),
       };
     });
-    exportTypeBWorkbook({
+    void exportTypeBWorkbook({
       filename: `GMAO_Equipements_Systeme_General_${new Date().toISOString().slice(0, 10)}.xlsx`,
       screenName: 'Équipements & Système Général',
       sheets: [

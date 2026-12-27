@@ -659,7 +659,7 @@ export function computePreventiveAnalytics(
         shortageQty: demand.requiredQty,
         status: 'NON_REFERENCE',
         impactedTaskCount: demand.impactedTaskCount,
-        impactedMachines: Array.from(demand.machines).sort(),
+        impactedMachines: Array.from(demand.machines).sort((a, b) => a.localeCompare(b)),
       });
       continue;
     }
@@ -673,7 +673,7 @@ export function computePreventiveAnalytics(
         shortageQty: Math.max(0, demand.requiredQty - stockMatch.stockActuel),
         status: stockMatch.stockActuel <= 0 ? 'RUPTURE' : 'INSUFFISANT',
         impactedTaskCount: demand.impactedTaskCount,
-        impactedMachines: Array.from(demand.machines).sort(),
+        impactedMachines: Array.from(demand.machines).sort((a, b) => a.localeCompare(b)),
       });
     }
   }

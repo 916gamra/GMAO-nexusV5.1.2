@@ -97,7 +97,7 @@ export const DEFAULT_LOCAL_SYNC_CONFIG: LocalPeerSyncConfig = {
   syncChannelCode: 'CIOB-ATELIER-01',
   syncChannelPin: '',
   autoMergeIncomingPackets: true,
-  lanHostIp: '192.168.1.50',
+  lanHostIp: 'nexus-gmao.local',
   lanPort: 3000,
   ftpSubPath: '/ws/peer-sync',
   autoSyncOnWifi: true,

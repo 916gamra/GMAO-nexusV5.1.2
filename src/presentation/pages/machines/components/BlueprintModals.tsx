@@ -1252,7 +1252,7 @@ export function BlueprintFormModal({
                                   PDR: {item.pdr_refs.join(', ')}
                                 </span>
                               )}
-                              {item.duree_min && (
+                              {Number(item.duree_min) > 0 && (
                                 <span className="font-mono text-[11px] text-slate-500">
                                   {item.duree_min} min
                                 </span>

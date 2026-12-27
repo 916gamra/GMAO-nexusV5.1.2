@@ -137,7 +137,7 @@ export const PreventiveMetersView: React.FC<PreventiveMetersViewProps> = ({
       const z = m.id_zone_default || m.id_zone || m.zone;
       if (z) set.add(String(z).trim());
     });
-    return Array.from(set).sort();
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'fr'));
   }, [activeMachines]);
 
   // Enrich machines with counter data and evaluations

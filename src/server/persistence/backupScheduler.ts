@@ -124,7 +124,7 @@ export function createBackupScheduler(deps: BackupSchedulerDependencies) {
     reason?: BackupTriggerReason;
     actor?: string;
   }): Promise<BackupRunOutcome> => {
-    if (inFlightPromise) {
+    if (inFlightPromise !== null) {
       return inFlightPromise;
     }
 

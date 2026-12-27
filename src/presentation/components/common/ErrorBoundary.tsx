@@ -66,10 +66,13 @@ export default class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBo
   handleCopyError = () => {
     if (this.state.error) {
       const details = `[Erreur GMAO - ${this.props.sectionName || 'Module'}]\nMessage: ${this.state.error.message}\nStack: ${this.state.error.stack || 'N/A'}`;
-      navigator.clipboard.writeText(details).then(() => {
-        this.setState({ copied: true });
-        setTimeout(() => this.setState({ copied: false }), 2000);
-      });
+      void navigator.clipboard
+        .writeText(details)
+        .then(() => {
+          this.setState({ copied: true });
+          setTimeout(() => this.setState({ copied: false }), 2000);
+        })
+        .catch(() => {});
     }
   };
 

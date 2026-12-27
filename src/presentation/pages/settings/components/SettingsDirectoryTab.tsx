@@ -281,7 +281,7 @@ export default function SettingsDirectoryTab({
   };
 
   useEffect(() => {
-    refreshHostInfo();
+    void refreshHostInfo();
     const unsub = networkConfigService.subscribeToRevisionStream((payload) => {
       setSseConnected(true);
       if (payload.type === 'STATE_UPDATED') {
@@ -305,7 +305,7 @@ export default function SettingsDirectoryTab({
     if (typeof window !== 'undefined' && window.location?.hostname) {
       return window.location.hostname;
     }
-    return '192.168.1.100';
+    return 'localhost';
   }, [customIpInput, hostInfo]);
 
   const effectivePort = useMemo(() => {
@@ -345,7 +345,7 @@ export default function SettingsDirectoryTab({
   const handleSaveLanClientUrl = () => {
     const normalized = networkConfigService.setRemoteHostUrl(remoteHostInput);
     setRemoteHostInput(normalized);
-    refreshHostInfo();
+    void refreshHostInfo();
     showToast?.(
       normalized
         ? `Serveur Hôte LAN configuré sur : ${normalized}`
@@ -871,7 +871,7 @@ export default function SettingsDirectoryTab({
                 <p className="text-[11px] text-slate-600 dark:text-slate-300">
                   Indiquez l&apos;adresse IP et le port du PC Principal de l&apos;usine (ex:{' '}
                   <code className="font-mono text-sky-800 dark:text-sky-300 font-semibold">
-                    http://192.168.1.50:3000
+                    nexus-host.local:3000
                   </code>
                   ). Toutes les synchronisations pointeront vers cet hôte.
                 </p>
@@ -880,7 +880,7 @@ export default function SettingsDirectoryTab({
                     type="text"
                     value={remoteHostInput}
                     onChange={(e) => setRemoteHostInput(e.target.value)}
-                    placeholder="http://192.168.1.50:3000"
+                    placeholder="nexus-host.local:3000"
                     className={`${SETTINGS_INPUT_CLASS} flex-1 bg-white dark:bg-slate-900 font-mono`}
                   />
                   <button

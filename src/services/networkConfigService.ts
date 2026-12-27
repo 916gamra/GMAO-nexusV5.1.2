@@ -278,7 +278,7 @@ export const networkConfigService = {
         customIp ||
         (typeof window !== 'undefined' && window.location?.hostname
           ? window.location.hostname
-          : '192.168.1.100');
+          : 'localhost');
       const fallbackPort =
         typeof window !== 'undefined' && window.location?.port
           ? Number(window.location.port) || 3000

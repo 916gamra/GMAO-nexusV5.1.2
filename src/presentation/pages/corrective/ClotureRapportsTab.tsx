@@ -216,7 +216,7 @@ export default function ClotureRapportsTab({
     interventions.forEach((item: any) => {
       if (item.intervenant) set.add(String(item.intervenant));
     });
-    return Array.from(set).sort();
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'fr'));
   }, [interventions]);
 
   // Types Panne
@@ -225,7 +225,7 @@ export default function ClotureRapportsTab({
     interventions.forEach((item: any) => {
       if (item.type_panne) set.add(String(item.type_panne));
     });
-    return Array.from(set).sort();
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'fr'));
   }, [interventions]);
 
   // KPI Metrics

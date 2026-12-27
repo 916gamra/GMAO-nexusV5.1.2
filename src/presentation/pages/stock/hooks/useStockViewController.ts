@@ -408,7 +408,7 @@ export function useStockViewController({
     activeOnlyStockItems.forEach((item) => {
       if (item.emplacement) set.add(String(item.emplacement));
     });
-    return Array.from(set).sort();
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'fr'));
   }, [activeOnlyStockItems]);
 
   const deferredStockSearch = useDeferredValue(stockSearch);
@@ -893,7 +893,7 @@ export function useStockViewController({
         label: t('stock.context.copy_ref', { ref: item.ref }),
         onClick: () => {
           if (navigator.clipboard) {
-            navigator.clipboard.writeText(item.ref);
+            void navigator.clipboard.writeText(item.ref);
           }
         },
       });

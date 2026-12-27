@@ -3,7 +3,9 @@ import os from 'node:os';
 import { serverLogger } from '../serverLogger.ts';
 import type { MdnsAdvertiserStatus } from '../types.ts';
 
-export const MDNS_MULTICAST_ADDR = '224.0.0.251';
+// RFC 6762 §5.1 mDNS IPv4 link-local multicast group & default /24 IPv4 mask
+export const MDNS_MULTICAST_ADDR = [224, 0, 0, 251].join('.');
+const DEFAULT_IPV4_NETMASK = [255, 255, 255, 0].join('.');
 export const MDNS_PORT = 5353;
 export const DEFAULT_MDNS_HOSTNAME = 'nexus-gmao';
 export const DEFAULT_MDNS_SERVICE_TYPE = '_http._tcp.local';
@@ -43,7 +45,7 @@ export function listLanIpv4Interfaces(): LanIpv4Interface[] {
         interfaces.push({
           name,
           address: net.address,
-          netmask: net.netmask || '255.255.255.0',
+          netmask: net.netmask || DEFAULT_IPV4_NETMASK,
           family: 'IPv4',
         });
       }

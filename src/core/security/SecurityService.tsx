@@ -58,7 +58,7 @@ export class SecurityService {
    * `_gmao_sec_instance_key` from `localStorage`.
    */
   static async init(): Promise<void> {
-    if (this._initPromise) {
+    if (this._initPromise !== null) {
       return this._initPromise;
     }
 

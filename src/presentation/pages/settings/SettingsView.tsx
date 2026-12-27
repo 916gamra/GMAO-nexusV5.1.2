@@ -285,11 +285,14 @@ export default function SettingsView({
 
   useEffect(() => {
     let mounted = true;
-    indexedDBService.getStorageQuotaInfo(allocatedCacheCeilingMB).then((info) => {
-      if (mounted && info) {
-        setIdbQuotaInfo(info);
-      }
-    });
+    void indexedDBService
+      .getStorageQuotaInfo(allocatedCacheCeilingMB)
+      .then((info) => {
+        if (mounted && info) {
+          setIdbQuotaInfo(info);
+        }
+      })
+      .catch(() => {});
     return () => {
       mounted = false;
     };
@@ -300,7 +303,7 @@ export default function SettingsView({
     setAllocatedCacheCeilingMB(val);
     storageService.setItem(STORAGE_KEYS.STORAGE_CEILING_MB, val);
     storageService.removeItem(STORAGE_KEYS.CACHE_CEILING_MB);
-    indexedDBService.requestPersistentStorage();
+    void indexedDBService.requestPersistentStorage();
     showToast?.(
       `Capacité Cache Navigateur (IndexedDB L2) configurée sur ${val >= 1024 ? `${val / 1024} GB` : `${val} MB`}`,
       'success'
@@ -506,7 +509,7 @@ export default function SettingsView({
         setFileDetails({ size: '—', lastModified: 'Non lié' });
       }
     }
-    fetchFileDetails();
+    void fetchFileDetails();
   }, [linkedFileHandle]);
 
   const handleSaveSettings = () => {

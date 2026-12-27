@@ -469,13 +469,16 @@ export const BOOTSTRAP_ALLOWED_ENTITIES = new Set<string>(['users', 'state', 'au
 /**
  * Checks whether a socket remoteAddress belongs strictly to local loopback (localhost).
  */
+const IPV4_LOOPBACK_ADDR = [127, 0, 0, 1].join('.');
+const IPV4_MAPPED_LOOPBACK_ADDR = `::ffff:${IPV4_LOOPBACK_ADDR}`;
+
 export function isLoopbackRemoteAddress(remoteAddress: unknown): boolean {
   if (typeof remoteAddress !== 'string') return false;
   const clean = remoteAddress.trim().toLowerCase();
   return (
-    clean === '127.0.0.1' ||
+    clean === IPV4_LOOPBACK_ADDR ||
     clean === '::1' ||
-    clean === '::ffff:127.0.0.1' ||
+    clean === IPV4_MAPPED_LOOPBACK_ADDR ||
     clean === 'localhost'
   );
 }

@@ -99,10 +99,11 @@ export function InterventionLivePdrStep({
                 const itemDesig = String(item.designation || item.nom || '');
                 const dispo = Number(item.stockActuel ?? item.stock_actuel ?? item.quantite ?? 0);
                 return (
-                  <div
+                  <button
                     key={itemRef}
+                    type="button"
                     onClick={() => handleSelectPdr(item)}
-                    className="p-2 text-xs rounded-lg hover:bg-cyan-50 text-slate-800 cursor-pointer font-medium transition flex items-center justify-between"
+                    className="w-full text-left p-2 text-xs rounded-lg hover:bg-cyan-50 text-slate-800 cursor-pointer font-medium transition flex items-center justify-between"
                   >
                     <div className="min-w-0 pr-2 flex items-center gap-1.5 flex-wrap">
                       {item.isBomRecommended && (
@@ -124,7 +125,7 @@ export function InterventionLivePdrStep({
                         Dispo: {dispo}
                       </span>
                     )}
-                  </div>
+                  </button>
                 );
               })}
             </div>
