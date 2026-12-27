@@ -50,6 +50,26 @@ export function parseShellQueryParam(search?: string): ShellMode | null {
 }
 
 /**
+ * 1b) Parse #mobile | #desktop from URL hash (e.g. LAN Host QR code `http://IP:3000/#mobile`
+ * or printed machine stickers `/?machine_qr=CODE#mobile`).
+ */
+export function parseShellHashParam(hash?: string): ShellMode | null {
+  const rawHash =
+    typeof hash === 'string'
+      ? hash
+      : typeof window !== 'undefined' && window.location
+      ? window.location.hash
+      : '';
+
+  if (!rawHash) return null;
+  const normalized = rawHash.trim().replace(/^#/, '').toLowerCase();
+  if (normalized === 'mobile' || normalized === 'desktop') {
+    return normalized;
+  }
+  return null;
+}
+
+/**
  * 2) Read persisted override from localStorage ('gmao_shell_override', fallback to canonical DEVICE_MODE)
  */
 export function readShellOverrideFromStorage(
@@ -137,11 +157,13 @@ export function detectAutoShell(env?: Partial<ShellEnvironmentSnapshot>): Resolv
 /**
  * Resolve effective ShellPolicy with strict precedence:
  * a) URL query string (?shell=mobile|desktop|auto)
- * b) localStorage ('gmao_shell_override')
- * c) Default ('auto')
+ * b) URL hash (#mobile | #desktop — used by LAN QR codes and machine QR stickers)
+ * c) localStorage ('gmao_shell_override')
+ * d) Default ('auto')
  */
 export function resolveShellPolicy(options?: {
   search?: string;
+  hash?: string;
   storage?: Pick<Storage, 'getItem'> | null;
   env?: Partial<ShellEnvironmentSnapshot>;
 }): ShellPolicyState {
@@ -150,6 +172,15 @@ export function resolveShellPolicy(options?: {
     return {
       mode: queryMode,
       resolved: queryMode === 'auto' ? detectAutoShell(options?.env) : queryMode,
+      source: 'query',
+    };
+  }
+
+  const hashMode = parseShellHashParam(options?.hash);
+  if (hashMode) {
+    return {
+      mode: hashMode,
+      resolved: hashMode === 'auto' ? detectAutoShell(options?.env) : hashMode,
       source: 'query',
     };
   }
@@ -174,8 +205,17 @@ function cleanUrlShellQueryParamIfPresent(): void {
   if (typeof window === 'undefined' || !window.location || !window.history?.replaceState) return;
   try {
     const url = new URL(window.location.href);
+    let dirty = false;
     if (url.searchParams.has('shell')) {
       url.searchParams.delete('shell');
+      dirty = true;
+    }
+    const cleanHash = url.hash.trim().replace(/^#/, '').toLowerCase();
+    if (cleanHash === 'mobile' || cleanHash === 'desktop') {
+      url.hash = '';
+      dirty = true;
+    }
+    if (dirty) {
       const nextUrl = `${url.pathname}${url.search}${url.hash}`;
       window.history.replaceState({}, '', nextUrl);
     }
@@ -308,12 +348,14 @@ export function useAppShell() {
 
     window.addEventListener('resize', handleResize);
     window.addEventListener('popstate', handleResize);
+    window.addEventListener('hashchange', handleResize);
     window.addEventListener(SHELL_POLICY_CHANGED_EVENT, handleShellChanged);
     window.addEventListener('gmao_appearance_changed', handleAppearanceChanged);
 
     return () => {
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('popstate', handleResize);
+      window.removeEventListener('hashchange', handleResize);
       window.removeEventListener(SHELL_POLICY_CHANGED_EVENT, handleShellChanged);
       window.removeEventListener('gmao_appearance_changed', handleAppearanceChanged);
     };

@@ -73,6 +73,7 @@ export interface NetworkHostInfo {
   urls: {
     desktop: string;
     mobile: string;
+    soloMobile?: string;
   };
   mdns?: MdnsAdvertiserStatus;
   hostConfig?: HostRuntimeConfig;
@@ -191,7 +192,10 @@ export const networkConfigService = {
   /**
    * Builds canonical Desktop & Mobile URLs for a given IPv4/host and port.
    */
-  buildShareUrls(ipOrHost: string, port = 3000): { desktop: string; mobile: string } {
+  buildShareUrls(
+    ipOrHost: string,
+    port = 3000
+  ): { desktop: string; mobile: string; soloMobile: string } {
     const cleanHost = String(ipOrHost || '127.0.0.1')
       .trim()
       .replace(/^https?:\/\//i, '')
@@ -201,6 +205,7 @@ export const networkConfigService = {
     return {
       desktop: baseUrl,
       mobile: `${baseUrl}/#mobile`,
+      soloMobile: `${baseUrl}/solo-mobile/`,
     };
   },
 

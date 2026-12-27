@@ -521,7 +521,7 @@ export default function SettingsInjectionTab({
       kind: 'REF_PARC',
       title: '1. Paquet Référentiel Parc (REF_PARC — Niveau 2)',
       badge: 'ZONES ➔ FAMILIES ➔ TEMPLATES',
-      badgeClass: 'bg-sky-100 text-sky-800',
+      badgeClass: 'bg-sky-100 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300',
       subtitle: (
         <>
           Clés stables : <code className="font-mono">code_zone</code>,{' '}
@@ -539,7 +539,7 @@ export default function SettingsInjectionTab({
       kind: 'REF_PERSONNEL',
       title: '2. Paquet Équipes & Intervenants (REF_PERSONNEL — Niveau 2)',
       badge: '02_PERSONNEL',
-      badgeClass: 'bg-emerald-100 text-emerald-800',
+      badgeClass: 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300',
       subtitle: (
         <>
           Clés stables : <code className="font-mono">code_technician</code>,{' '}
@@ -556,7 +556,7 @@ export default function SettingsInjectionTab({
       kind: 'ASSETS_MACHINES',
       title: '3. Paquet Machines Enregistrées (ASSETS_MACHINES — Niveau 1)',
       badge: '03_MACHINES',
-      badgeClass: 'bg-indigo-100 text-indigo-800',
+      badgeClass: 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300',
       subtitle: (
         <>
           Validation <code className="font-mono">PRODUCTION</code> vs{' '}
@@ -574,7 +574,7 @@ export default function SettingsInjectionTab({
       kind: 'REF_PDR',
       title: '4. Paquet Catalogue Stock PDR (REF_PDR — Niveau 2)',
       badge: '04_PDR (GROUPS ➔ TYPES ➔ ITEMS)',
-      badgeClass: 'bg-amber-100 text-amber-800',
+      badgeClass: 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300',
       subtitle: (
         <>
           Clés stables : <code className="font-mono">code_group</code>,{' '}
@@ -591,7 +591,7 @@ export default function SettingsInjectionTab({
       kind: 'PM_CATALOG',
       title: '5. Paquet Catalogue Préventif (PM_CATALOG — Niveau 2 Uniquement)',
       badge: '05_PM_ACTIONS ➔ 05_PM_GUIDES',
-      badgeClass: 'bg-purple-100 text-purple-800',
+      badgeClass: 'bg-purple-100 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300',
       subtitle: (
         <>
           Clés stables : <code className="font-mono">code_action</code>,{' '}
@@ -607,7 +607,7 @@ export default function SettingsInjectionTab({
       kind: 'ENTREPOT_BOM',
       title: '6. Paquet Référentiels Organes & Pièces (ENTREPOT_BOM — Niveau 2)',
       badge: 'COMP (3) + PART (3)',
-      badgeClass: 'bg-teal-100 text-teal-800',
+      badgeClass: 'bg-teal-100 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300',
       subtitle: (
         <>
           Classification <code className="font-mono">code_comp_group/family/template</code> &amp;{' '}
@@ -623,7 +623,7 @@ export default function SettingsInjectionTab({
       kind: 'CM_CATALOG',
       title: '7. Paquet Catalogue Pannes & Actions (CM_CATALOG — Niveau 2)',
       badge: '07_CATEGORIES ➔ 07_FAULTS',
-      badgeClass: 'bg-rose-100 text-rose-800',
+      badgeClass: 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300',
       subtitle: (
         <>
           Clés stables : <code className="font-mono">code_category</code>,{' '}
@@ -646,19 +646,24 @@ export default function SettingsInjectionTab({
         description="Téléchargez le modèle officiel (.json ou .xlsx), remplissez vos lignes, validez (dryRun), puis importez (MERGE ou REPLACE_CATALOG réservé ADMIN). Les exports externes d'écrans (Type B) ne sont jamais réimportables."
         icon={<ShieldCheck />}
         headerRight={
-          <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
-            <span className="text-[11px] font-bold text-slate-700">Mode d&apos;import :</span>
+          <div className="flex items-center gap-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5">
+            <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
+              Mode d&apos;import :
+            </span>
             <select
+              aria-label="Mode d'import structuré"
               value={effectiveMode}
               onChange={(e) =>
                 setImportMode(e.target.value === 'REPLACE_CATALOG' ? 'REPLACE_CATALOG' : 'MERGE')
               }
               data-testid="select-import-mode"
-              className="text-xs font-extrabold text-slate-900 bg-transparent focus:outline-none cursor-pointer"
+              className="text-xs font-extrabold text-slate-900 dark:text-white bg-transparent focus:outline-none cursor-pointer"
               title="MERGE fusionne sans suppression ; REPLACE_CATALOG (ADMIN uniquement) remplace le catalogue en bloquant toute suppression référencée."
             >
-              <option value="MERGE">MERGE (Fusion sécurisée)</option>
-              <option value="REPLACE_CATALOG" disabled={!isAdmin}>
+              <option value="MERGE" className="dark:bg-slate-900">
+                MERGE (Fusion sécurisée)
+              </option>
+              <option value="REPLACE_CATALOG" disabled={!isAdmin} className="dark:bg-slate-900">
                 REPLACE_CATALOG {isAdmin ? '(ADMIN — Remplacement)' : '(Réservé ADMIN)'}
               </option>
             </select>
@@ -667,32 +672,32 @@ export default function SettingsInjectionTab({
       >
         <div
           data-testid="ingestion-order-banner"
-          className="mb-3.5 px-3.5 py-3 rounded-xl bg-sky-50/85 border border-sky-200/90 text-[11px] text-slate-800 space-y-2"
+          className="mb-3.5 px-3.5 py-3 rounded-xl bg-sky-50/85 dark:bg-sky-950/35 border border-sky-200/90 dark:border-sky-800/70 text-[11px] text-slate-800 dark:text-slate-200 space-y-2"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-extrabold text-sky-950">
+            <span className="font-extrabold text-sky-950 dark:text-sky-200">
               Ordre d&apos;ingestion recommandé (Initialisation Usine · Contrat Type A .JSON &amp; .XLSX) :
             </span>
-            <span className="font-mono text-[10px] text-slate-500">
+            <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
               Type B (Exports tableaux/mouvements) = Consultation externe uniquement
             </span>
           </div>
-          <div className="flex flex-wrap items-center gap-1 font-mono text-[10.5px] font-bold text-slate-900">
-            <span className="px-2 py-0.5 rounded bg-white border border-sky-200">1. REF_PARC</span>
-            <span className="text-sky-700">➔</span>
-            <span className="px-2 py-0.5 rounded bg-white border border-sky-200">2. REF_PERSONNEL</span>
-            <span className="text-sky-700">➔</span>
-            <span className="px-2 py-0.5 rounded bg-white border border-sky-200">3. ASSETS_MACHINES</span>
-            <span className="text-sky-700">➔</span>
-            <span className="px-2 py-0.5 rounded bg-white border border-sky-200">4. REF_PDR</span>
-            <span className="text-sky-700">➔</span>
-            <span className="px-2 py-0.5 rounded bg-white border border-sky-200">5. ENTREPOT_BOM</span>
-            <span className="text-sky-700">➔</span>
-            <span className="px-2 py-0.5 rounded bg-white border border-sky-200">6. PM_CATALOG</span>
-            <span className="text-sky-700">➔</span>
-            <span className="px-2 py-0.5 rounded bg-white border border-sky-200">7. CM_CATALOG</span>
+          <div className="flex flex-wrap items-center gap-1 font-mono text-[10.5px] font-bold text-slate-900 dark:text-slate-100">
+            <span className="px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-800/70">1. REF_PARC</span>
+            <span className="text-sky-700 dark:text-sky-400">➔</span>
+            <span className="px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-800/70">2. REF_PERSONNEL</span>
+            <span className="text-sky-700 dark:text-sky-400">➔</span>
+            <span className="px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-800/70">3. ASSETS_MACHINES</span>
+            <span className="text-sky-700 dark:text-sky-400">➔</span>
+            <span className="px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-800/70">4. REF_PDR</span>
+            <span className="text-sky-700 dark:text-sky-400">➔</span>
+            <span className="px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-800/70">5. ENTREPOT_BOM</span>
+            <span className="text-sky-700 dark:text-sky-400">➔</span>
+            <span className="px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-800/70">6. PM_CATALOG</span>
+            <span className="text-sky-700 dark:text-sky-400">➔</span>
+            <span className="px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-800/70">7. CM_CATALOG</span>
           </div>
-          <p className="text-[11px] text-slate-700">
+          <p className="text-[11px] text-slate-700 dark:text-slate-300">
             <b>Règle fermée :</b> Les mouvements de stock (<code className="font-mono">Sortie / Entrée / Ajustement</code>),{' '}
             <code className="font-mono">Sortie rapide</code>, les Bons de Travail (<code className="font-mono">BT</code>) et les exécutions terrain ne sont <b>jamais</b> importés comme paquets catalogue : ils sont créés uniquement depuis les écrans opérationnels.
           </p>
@@ -701,9 +706,9 @@ export default function SettingsInjectionTab({
         {effectiveMode === 'REPLACE_CATALOG' && (
           <div
             data-testid="replace-catalog-warning"
-            className="mb-3.5 px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-[11px] font-semibold text-rose-900 flex items-center gap-2"
+            className="mb-3.5 px-3.5 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/70 text-[11px] font-semibold text-rose-900 dark:text-rose-200 flex items-center gap-2"
           >
-            <AlertTriangle className="w-4 h-4 shrink-0 text-rose-700" />
+            <AlertTriangle className="w-4 h-4 shrink-0 text-rose-700 dark:text-rose-400" />
             <span>
               <b>Mode REPLACE_CATALOG actif (ADMIN) :</b> les éléments absents du paquet seront supprimés du catalogue s&apos;ils ne sont liés à aucun enregistrement actif (sinon blocage{' '}
               <code className="font-mono">REFERENCED_BY_ACTIVE_RECORDS</code>). Exécutez{' '}
@@ -718,28 +723,29 @@ export default function SettingsInjectionTab({
               key={card.kind}
               className={`${
                 card.fullSpan ? 'lg:col-span-2 ' : ''
-              }p-4 rounded-2xl border border-slate-200 bg-slate-50/70 flex flex-col justify-between gap-3`}
+              }p-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50 flex flex-col justify-between gap-3`}
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <h4 className="text-xs font-extrabold text-slate-900">{card.title}</h4>
+                  <h4 className="text-xs font-extrabold text-slate-900 dark:text-white">{card.title}</h4>
                   <span
                     className={`px-2 py-0.5 text-[10px] font-mono font-bold rounded ${card.badgeClass}`}
                   >
                     {card.badge}
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-600 mt-1">{card.subtitle}</p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-1">{card.subtitle}</p>
                 <textarea
+                  aria-label={`Contenu JSON du paquet ${card.kind}`}
                   value={bundleTextByKind[card.kind]}
                   onChange={(e) => setCardText(card.kind, e.target.value, 'JSON_BUNDLE')}
                   rows={4}
                   placeholder={card.placeholder}
-                  className="mt-2 w-full rounded-xl border border-slate-200 bg-white p-2.5 text-[11px] font-mono text-slate-800 focus:outline-none focus:border-sky-600"
+                  className="mt-2 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 p-2.5 text-[11px] font-mono text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-sky-600 dark:focus:border-sky-500"
                 />
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200/80">
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200/80 dark:border-slate-700">
                 <input
                   ref={card.inputRef}
                   type="file"
@@ -831,15 +837,15 @@ export default function SettingsInjectionTab({
         {showPersonnelAuthHint && (
           <div
             data-testid="personnel-auth-hint"
-            className="mt-3 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-3"
+            className="mt-3 p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 text-xs text-amber-950 dark:text-amber-200 flex flex-wrap items-center justify-between gap-3"
           >
             <div className="flex items-start gap-2.5">
-              <KeyRound className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              <KeyRound className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
               <div>
                 <div className="font-extrabold">
                   Rappel Sécurité Auth — Équipes engagées sans identifiants de connexion
                 </div>
-                <p className="text-[11px] text-amber-900 mt-0.5">
+                <p className="text-[11px] text-amber-900 dark:text-amber-300 mt-0.5">
                   Les techniciens et responsables importés via <code className="font-mono">REF_PERSONNEL</code> n&apos;ont aucun PIN ni mot de passe par sécurité. Si certains intervenants doivent se connecter à l&apos;application, activez leurs accès dans <b>Utilisateurs &amp; Accès</b>.
                 </p>
               </div>
@@ -868,7 +874,7 @@ export default function SettingsInjectionTab({
         )}
 
         {parseError && (
-          <div className="mt-3 px-4 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800 flex items-center gap-2">
+          <div className="mt-3 px-4 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/70 text-xs font-semibold text-rose-800 dark:text-rose-200 flex items-center gap-2">
             <XCircle className="w-4 h-4 shrink-0" />
             <span>{parseError}</span>
           </div>
@@ -879,28 +885,28 @@ export default function SettingsInjectionTab({
             data-testid="unified-import-report"
             className={`mt-4 p-4 rounded-2xl border ${
               lastImportReport.success
-                ? 'bg-emerald-50/60 border-emerald-200'
-                : 'bg-rose-50/60 border-rose-200'
+                ? 'bg-emerald-50/60 dark:bg-emerald-950/35 border-emerald-200 dark:border-emerald-800/70'
+                : 'bg-rose-50/60 dark:bg-rose-950/35 border-rose-200 dark:border-rose-800/70'
             }`}
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-200/80">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-200/80 dark:border-slate-700">
               <div className="flex items-center gap-2">
                 {lastImportReport.success ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-700" />
+                  <CheckCircle2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
                 ) : (
-                  <XCircle className="w-4 h-4 text-rose-700" />
+                  <XCircle className="w-4 h-4 text-rose-700 dark:text-rose-400" />
                 )}
-                <span className="text-xs font-extrabold text-slate-900">
+                <span className="text-xs font-extrabold text-slate-900 dark:text-white">
                   Rapport {lastImportReport.bundleType} ({lastImportReport.mode} ·{' '}
                   {lastImportReport.origin}) —{' '}
                   {lastImportReport.dryRun
                     ? 'Simulation (dryRun)'
                     : lastImportReport.committed
-                    ? 'Engagé dans DataGateway'
-                    : 'Annulé (0 écriture)'}
+                      ? 'Engagé dans DataGateway'
+                      : 'Annulé (0 écriture)'}
                 </span>
               </div>
-              <span className="text-[11px] font-mono text-slate-600">
+              <span className="text-[11px] font-mono tabular-nums text-slate-600 dark:text-slate-300">
                 Rejets: {lastImportReport.rejected.length} | Avertissements:{' '}
                 {lastImportReport.warnings.length} | {lastImportReport.durationMs} ms
               </span>
@@ -911,7 +917,7 @@ export default function SettingsInjectionTab({
                 {lastImportReport.accepted.map((acc) => (
                   <span
                     key={`${acc.stage}-${acc.entity}`}
-                    className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-mono text-slate-700"
+                    className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-mono tabular-nums text-slate-700 dark:text-slate-200"
                   >
                     <b>{acc.entity}</b>: +{acc.created} créés, ~{acc.updated} maj, ={acc.unchanged}{' '}
                     inchangés
@@ -922,13 +928,13 @@ export default function SettingsInjectionTab({
 
             {lastImportReport.warnings.length > 0 && (
               <div className="mt-3 space-y-1">
-                <div className="text-[11px] font-bold text-amber-900">
+                <div className="text-[11px] font-bold text-amber-900 dark:text-amber-300">
                   Avertissements de compatibilité ({lastImportReport.warnings.length}) :
                 </div>
                 {lastImportReport.warnings.map((w, idx) => (
                   <div
                     key={`warn-${idx}`}
-                    className="text-[11px] font-mono text-amber-900 bg-amber-100/70 px-2.5 py-1 rounded-lg"
+                    className="text-[11px] font-mono text-amber-900 dark:text-amber-200 bg-amber-100/70 dark:bg-amber-950/60 px-2.5 py-1 rounded-lg"
                   >
                     [{w.code}] ({w.stage}) {w.message}
                   </div>
@@ -938,13 +944,13 @@ export default function SettingsInjectionTab({
 
             {lastImportReport.rejected.length > 0 && (
               <div className="mt-3 space-y-1">
-                <div className="text-[11px] font-bold text-rose-900">
+                <div className="text-[11px] font-bold text-rose-900 dark:text-rose-300">
                   Erreurs bloquantes ({lastImportReport.rejected.length}) :
                 </div>
                 {lastImportReport.rejected.map((r, idx) => (
                   <div
                     key={`rej-${idx}`}
-                    className="text-[11px] font-mono text-rose-900 bg-rose-100/70 px-2.5 py-1 rounded-lg"
+                    className="text-[11px] font-mono text-rose-900 dark:text-rose-200 bg-rose-100/70 dark:bg-rose-950/60 px-2.5 py-1 rounded-lg"
                   >
                     [{r.code}] ({r.stage} — Ligne {r.row}) {r.message}
                   </div>
@@ -956,10 +962,7 @@ export default function SettingsInjectionTab({
       </SettingsSectionCard>
 
       {/* 0B. Enterprise Chunked Streaming Bulk Import (NDJSON / JSON -> SQLite Staging ACID) */}
-      <StreamingBulkImportCard
-        currentUser={currentUser}
-        showToast={showToast}
-      />
+      <StreamingBulkImportCard currentUser={currentUser} showToast={showToast} />
 
       {/* 1. Global & Targeted Demo Mode Control (tone="warning") */}
       <SettingsSectionCard
@@ -970,8 +973,8 @@ export default function SettingsInjectionTab({
             <span
               className={`px-2.5 py-0.5 text-[10px] font-bold rounded-full border ${
                 isDemoMode
-                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                  : 'bg-slate-100 text-slate-700 border-slate-200'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
               }`}
             >
               {isDemoMode ? 'MODE DÉMO ACTIF' : 'MODE USINE VIERGE'}
@@ -983,13 +986,14 @@ export default function SettingsInjectionTab({
         headerRight={
           <div className="flex flex-wrap items-center gap-2">
             <select
+              aria-label="Choisir la section démo cible"
               value={selectedDemoSection}
               onChange={(e) => setSelectedDemoSection(e.target.value)}
-              className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-100 cursor-pointer"
+              className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:border-sky-600 dark:focus:border-sky-500 focus:ring-2 focus:ring-sky-100 dark:focus:ring-sky-500/20 cursor-pointer"
               title="Choisir la section cible"
             >
               {Object.entries(sectionLabels).map(([key, label]) => (
-                <option key={key} value={key}>
+                <option key={key} value={key} className="dark:bg-slate-900">
                   Cible : {label}
                 </option>
               ))}
@@ -1015,11 +1019,11 @@ export default function SettingsInjectionTab({
           </div>
         }
       >
-        <div className="text-xs text-slate-600 bg-white/80 px-4 py-3 rounded-xl border border-amber-200/60 flex flex-wrap items-center justify-between gap-2">
+        <div className="text-xs text-slate-600 dark:text-slate-300 bg-white/80 dark:bg-slate-900/70 px-4 py-3 rounded-xl border border-amber-200/60 dark:border-amber-800/50 flex flex-wrap items-center justify-between gap-2">
           <span>
             Règle SSOT : Aucune donnée de démonstration n&apos;est réinjectée silencieusement au rechargement (F5) lorsque le mode usine vierge est actif.
           </span>
-          <span className="font-mono text-[11px] text-slate-500">
+          <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
             DataGateway.loadDemoData / clearDemoSection
           </span>
         </div>
@@ -1047,18 +1051,20 @@ export default function SettingsInjectionTab({
             return (
               <div
                 key={mod.key}
-                className={`p-4 rounded-2xl border border-slate-200/90 bg-slate-50/50 hover:border-slate-300 hover:bg-white transition-all flex flex-col justify-between gap-3 ${
+                className={`p-4 rounded-2xl border border-slate-200/90 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-white dark:hover:bg-slate-800 transition-all flex flex-col justify-between gap-3 ${
                   mod.fullSpan ? 'col-span-1 sm:col-span-2 lg:col-span-3' : ''
                 }`}
               >
                 <div>
-                  <h4 className="text-xs font-extrabold text-slate-900 flex items-center gap-2">
-                    <Icon className="w-4 h-4 text-sky-700 shrink-0" />
+                  <h4 className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                    <Icon className="w-4 h-4 text-sky-700 dark:text-sky-400 shrink-0" />
                     <span>{mod.title}</span>
                   </h4>
-                  <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed">{mod.desc}</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
+                    {mod.desc}
+                  </p>
                 </div>
-                <div className="flex items-center gap-2 pt-2.5 border-t border-slate-200/70">
+                <div className="flex items-center gap-2 pt-2.5 border-t border-slate-200/70 dark:border-slate-700">
                   <button
                     type="button"
                     onClick={() => handleInjectGroup?.(mod.key)}
@@ -1092,16 +1098,20 @@ export default function SettingsInjectionTab({
         icon={<AlertTriangle />}
         footer={
           <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-            <label className="inline-flex items-center gap-2.5 cursor-pointer text-xs font-semibold text-slate-700">
+            <label className="inline-flex items-center gap-2.5 cursor-pointer text-xs font-semibold text-slate-700 dark:text-slate-200">
               <input
                 type="checkbox"
+                data-testid="settings-demo-startup-checkbox"
                 checked={Boolean(isDemoMode)}
                 onChange={(e) => {
                   const next = e.target.checked;
-                  setIsDemoMode?.(next);
-                  onToggleDemoMode?.(next);
+                  if (typeof onToggleDemoMode === 'function') {
+                    onToggleDemoMode(next);
+                  } else {
+                    setIsDemoMode?.(next);
+                  }
                 }}
-                className="w-4 h-4 rounded text-sky-700 border-slate-300 focus:ring-sky-600 cursor-pointer"
+                className="w-4 h-4 rounded text-sky-700 border-slate-300 dark:border-slate-600 focus:ring-sky-600 cursor-pointer"
               />
               <span>Afficher les maquettes et fiches d&apos;exemples au démarrage</span>
             </label>
@@ -1143,7 +1153,7 @@ export default function SettingsInjectionTab({
           </div>
         }
       >
-        <div className="text-xs text-rose-900 bg-rose-50/60 px-4 py-3 rounded-xl border border-rose-200/80">
+        <div className="text-xs text-rose-900 dark:text-rose-200 bg-rose-50/60 dark:bg-rose-950/35 px-4 py-3 rounded-xl border border-rose-200/80 dark:border-rose-800/70">
           <b>Attention :</b> L&apos;action « Effacer tout et démarrer à vide » purge toutes les tables transactionnelles et référentielles (0 enregistrement) et verrouille <code className="font-mono">START_MODE = &apos;empty&apos;</code>. Exportez un Snapshot JSON au préalable si nécessaire.
         </div>
       </SettingsSectionCard>

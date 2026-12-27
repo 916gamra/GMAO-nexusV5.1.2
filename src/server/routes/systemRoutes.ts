@@ -169,6 +169,7 @@ export function createSystemRoutesController(deps: {
         urls: {
           desktop: baseHostUrl,
           mobile: `${baseHostUrl}/#mobile`,
+          soloMobile: `${baseHostUrl}/solo-mobile/`,
         },
         ...(mdnsStatus ? { mdns: mdnsStatus } : {}),
         ...(hostConfig ? { hostConfig } : {}),

@@ -1,5 +1,4 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
 import AnimatedPage from '../../components/common/AnimatedPage';
 import PageHeaderIcon from '../../components/common/PageHeaderIcon';
 import Action3DButton from '../../components/common/Action3DButton';
@@ -14,21 +13,9 @@ import {
 import { storageService } from '../../../utils/storageService';
 import { indexedDBService } from '../../../infrastructure/database/IndexedDBService';
 import { STORAGE_KEYS } from '../../../infrastructure/persistence/storageKeys';
-import { backupService } from '../../../utils/BackupService';
-import { auditService } from '../../../utils/AuditService';
-import { accessLogService } from '../../../utils/AccessLogService';
-import { logger } from '../../../utils/Logger';
 import { Logger } from '../../../core/logger/LoggerService';
-import { dataIntegrityService } from '../../../services/dataIntegrityService';
-import { performanceService } from '../../../services/performanceService';
-import { syncQueueService } from '../../../services/syncQueueService';
-import { errorTracker } from '../../../services/ErrorTrackingService';
-import { analytics } from '../../../services/AnalyticsService';
 import { useAuth } from '../../../context/AuthContext';
 import { AuthorizationService, type AuthActor } from '../../../core/security/AuthorizationService';
-import { filterActiveMachines } from '../../../utils/activeMachines';
-import { StockCalculationService } from '../../../domain/pdr/services/StockCalculationService';
-import { stockIndex } from '../../../application/IncrementalStockIndex';
 import { useGmaoStore } from '../../../store/useGmaoStore';
 import { confirmAction } from '../../../utils/confirmAction';
 import { useTranslation } from '../../../i18n/I18nContext';
@@ -77,8 +64,13 @@ import {
   type AuditOperationRecord,
   type AuditStockRecord,
   type AuditMachineRecord,
-  type AuditRelinkDataState,
 } from './components/AuditModals';
+import type { DiscoveredAuditItem } from './components/settingsAuditDiscovery';
+import { useSettingsAuditMatching } from './hooks/useSettingsAuditMatching';
+import { useSettingsDataLifecycle } from './hooks/useSettingsDataLifecycle';
+
+/** Policy invariant: direct raw JSON overwrites are permanently disabled in Settings. */
+export const RAW_JSON_OVERWRITE_POLICY = 'RAW_JSON_OVERWRITE_BLOCKED' as const;
 
 export interface LinkedFileHandleLike {
   getFile: () => Promise<{ size: number; lastModified: number }>;
@@ -113,37 +105,7 @@ interface SettingsAuthContextShape {
   setupMasterPin?: (pin: string) => Promise<boolean>;
 }
 
-import {
-  computeDiscoveredAuditItems,
-  getNextUserIdFromCatalog,
-  getNextZoneIdFromCatalog,
-  type DiscoveredAuditItem,
-} from './components/settingsAuditDiscovery';
-
 export type { DiscoveredAuditItem };
-
-interface BackupSnapshotSummary {
-  id: string;
-  timestamp: string | number;
-  userId: string;
-  reason?: string;
-}
-
-interface RestoredBackupPayload {
-  Stock_Actuel?: IStockItem[];
-  Mouvement?: IMouvement[];
-  Machines_Registered?: IMachine[];
-  Families?: IMachineFamily[];
-  Templates?: IMachineTemplate[];
-  Zones?: IZone[];
-  Technicians?: ITechnician[];
-  Operations?: IOperation[];
-}
-
-interface SettingsPerformanceStats {
-  heapMB: number | string;
-  recalcStats: ReturnType<typeof performanceService.getStats>;
-}
 
 export interface SettingsViewProps {
   rawStock?: IStockItem[];
@@ -209,9 +171,9 @@ export default function SettingsView({
   machines = EMPTY_ARRAY,
   setMachines,
   families = EMPTY_ARRAY,
-  setFamilies,
+  setFamilies: _setFamilies,
   templates = EMPTY_ARRAY,
-  setTemplates,
+  setTemplates: _setTemplates,
   zones = EMPTY_ARRAY,
   setZones,
   technicians = EMPTY_ARRAY,
@@ -249,21 +211,15 @@ export default function SettingsView({
   const headerCopy = {
     fr: {
       title: 'Configuration & Paramètres',
-      subTitle: '/ Settings & Twin Engine',
       desc: 'Supervision du stockage local, diffusion LAN / QR, injection de maquettes, appairage automatique et liaison dossier réseau.',
-      badge: 'Mode Hybride LAN & Offline Actif',
     },
     ar: {
       title: 'الإعدادات وتكوين النظام',
-      subTitle: '/ Settings & Twin Engine',
       desc: 'إشراف التخزين المحلي، البث عبر الشبكة المحلية ورموز QR، حقن البيانات، المطابقة المرجعية التلقائية وربط مجلد الشبكة.',
-      badge: 'الوضع الهجين LAN وبدون اتصال نشط',
     },
     en: {
       title: 'System Configuration & Settings',
-      subTitle: '/ Settings & Twin Engine',
       desc: 'Local storage supervision, LAN / QR broadcasting, dataset injection, automatic referential matching, and network folder linking.',
-      badge: 'Hybrid LAN & Offline Mode Active',
     },
   }[langKey];
 
@@ -362,7 +318,7 @@ export default function SettingsView({
     return Math.min(100, (usedMB / allocatedCacheCeilingMB) * 100).toFixed(2);
   }, [totalUsedMB, allocatedCacheCeilingMB]);
 
-  // Shared working directory path
+  // Shared working directory path & startup preferences
   const [sharedFolderPath, setSharedFolderPath] = useState(() => {
     return (storageService.getItem(STORAGE_KEYS.SHARED_FOLDER_PATH) as string) || 'Z:\\Partage\\CIOB_GMAO';
   });
@@ -446,6 +402,7 @@ export default function SettingsView({
   });
   const [masterPinSetup, setMasterPinSetup] = useState('');
   const [currentMasterPin, setCurrentMasterPin] = useState('');
+  const [tempPin, setTempPin] = useState('');
 
   useEffect(() => {
     if (getAvailableAccounts) {
@@ -475,185 +432,60 @@ export default function SettingsView({
     }
   };
 
-  const [tempPin, setTempPin] = useState('');
-
-  const [auditTarget, setAuditTarget] = useState('machines');
-  const [showAuditUserModal, setShowAuditUserModal] = useState(false);
-  const [auditUserForm, setAuditUserForm] = useState({
-    type: 'TECHNICIEN',
-    nom: '',
-    id_zone: '',
-    specialite: '',
-  });
-  const [showAuditZoneModal, setShowAuditZoneModal] = useState(false);
-  const [auditZoneForm, setAuditZoneForm] = useState({ libelle: '' });
-  const [showAuditArticleModal, setShowAuditArticleModal] = useState(false);
-  const [auditArticleForm, setAuditArticleForm] = useState({
-    ref: '',
-    designation: '',
-    type: '',
-    emplacement: 'Magasin PDR',
-    stockInitial: 0,
-    seuil: 5,
-  });
-  const [showRelinkModal, setShowRelinkModal] = useState(false);
-  const [relinkData, setRelinkData] = useState<AuditRelinkDataState>({
-    entityType: 'machine',
-    oldKey: '',
-    targetKey: '',
-    occurrencesCount: 0,
-  });
-
-  // Sequential ID Generator Helpers for audit manual registration
-  const getNextUserId = (type: string) => getNextUserIdFromCatalog(type, technicians, operations);
-  const getNextZoneId = () => getNextZoneIdFromCatalog(zones);
-
-  // AUDIT & VERIFICATION ENGINE (Multi-Entity Strict Relational Matching)
-  const discoveredItems = useMemo<DiscoveredAuditItem[]>(() => {
-    return computeDiscoveredAuditItems({
-      auditTarget,
-      mouvements,
-      rawStock,
-      machines,
-      zones,
-      technicians,
-      operations,
-      correctiveInterventions,
-      preventiveTasks,
-    });
-  }, [
-    auditTarget,
-    mouvements,
-    rawStock,
-    machines,
-    zones,
-    technicians,
-    operations,
-    correctiveInterventions,
-    preventiveTasks,
-  ]);
-
-  const [auditCurrentPage, setAuditCurrentPage] = useState(1);
-  const [auditPageSize, setAuditPageSize] = useState(25);
-
-  useEffect(() => {
-    setAuditCurrentPage(1);
-  }, [auditTarget]);
-
-  const auditTotalItems = discoveredItems.length;
-  const auditTotalPages = auditPageSize === 0 ? 1 : Math.ceil(auditTotalItems / auditPageSize) || 1;
-  const auditEffectivePageSize = auditPageSize === 0 ? auditTotalItems : auditPageSize;
-  const auditStartIndex = (auditCurrentPage - 1) * auditEffectivePageSize;
-
-  const rawAuditDisplayedData = useMemo(() => {
-    return auditPageSize === 0
-      ? discoveredItems
-      : discoveredItems.slice(auditStartIndex, auditStartIndex + auditEffectivePageSize);
-  }, [discoveredItems, auditPageSize, auditStartIndex, auditEffectivePageSize]);
-
-  const auditDisplayedItems = rawAuditDisplayedData;
-
-  // JSON Advanced Editor States
-  const [jsonTarget, setJsonTarget] = useState('rawStock');
-  const [jsonText, setJsonText] = useState('');
-  const [jsonError, setJsonError] = useState<string | null>(null);
-
-  const originalJsonText = useMemo(() => {
-    if (activeTab !== 'json-editor') return '';
-    let targetData: unknown[] = [];
-    if (jsonTarget === 'rawStock') targetData = rawStock;
-    else if (jsonTarget === 'mouvements') targetData = mouvements;
-    else if (jsonTarget === 'machines') targetData = machines;
-    else if (jsonTarget === 'preventiveTasks' || jsonTarget === 'preventive')
-      targetData = preventiveTasks;
-    else if (jsonTarget === 'correctiveInterventions') targetData = correctiveInterventions;
-    else if (jsonTarget === 'warehouseItems') targetData = warehouseItems;
-    else if (jsonTarget === 'sortiesExterne') targetData = sortiesExterne;
-    else if (jsonTarget === 'machineElementsLedger') targetData = machineElementsLedger;
-    else if (jsonTarget === 'families') targetData = families;
-    else if (jsonTarget === 'templates') targetData = templates;
-    else if (jsonTarget === 'zones') targetData = zones;
-    else if (jsonTarget === 'technicians') targetData = technicians;
-    else if (jsonTarget === 'operations') targetData = operations;
-    else if (jsonTarget === 'types') targetData = types;
-    else if (jsonTarget === 'users')
-      targetData = (accountsList || []).map((u: SettingsAccountSummary) => ({
-        id: u.id,
-        username: u.username || u.code,
-        name: u.name || u.libelle,
-        role: u.role,
-        personnelId: u.personnelId || null,
-        isActive: u.isActive !== false,
-      }));
-    return JSON.stringify(targetData, null, 2);
-  }, [
+  // Modular Lifecycle Hook (Backups, Audit, Integrity, Telemetry, Perf, Read-Only JSON Inspector)
+  const lifecycle = useSettingsDataLifecycle({
     activeTab,
-    jsonTarget,
+    canManageSettings,
+    canBackupSettings,
     rawStock,
+    setRawStock,
     mouvements,
     machines,
-    preventiveTasks,
-    correctiveInterventions,
-    warehouseItems,
-    sortiesExterne,
-    machineElementsLedger,
     families,
     templates,
     zones,
     technicians,
     operations,
     types,
+    warehouseItems,
+    sortiesExterne,
+    preventiveTasks,
+    setPreventiveTasks,
+    correctiveInterventions,
+    setCorrectiveInterventions,
+    machineElementsLedger,
+    setMachineElementsLedger,
     accountsList,
-  ]);
+    showToast,
+  });
 
-  const isJsonModified = useMemo(() => {
-    return jsonText !== originalJsonText;
-  }, [jsonText, originalJsonText]);
+  // Modular Audit & Referential Matching Hook
+  const auditMatching = useSettingsAuditMatching({
+    canManageSettings,
+    rawStock,
+    setRawStock,
+    mouvements,
+    setMouvements,
+    machines,
+    setMachines,
+    families,
+    templates,
+    zones,
+    technicians,
+    setTechnicians,
+    operations,
+    setOperations,
+    types,
+    preventiveTasks,
+    setPreventiveTasks,
+    correctiveInterventions,
+    setCorrectiveInterventions,
+    preventiveOrphans: lifecycle.preventiveOrphans,
+    correctiveOrphans: lifecycle.correctiveOrphans,
+    showToast,
+  });
 
-  useEffect(() => {
-    setJsonText(originalJsonText);
-    setJsonError(null);
-  }, [originalJsonText, activeTab]);
-
-  const handleSaveJSON = () => {
-    const blockedMsg =
-      'RAW_JSON_OVERWRITE_BLOCKED : Écriture JSON brute désactivée. Utilisez Paramètres ➔ Ingestion Structurée (Mode B — Type A) ou le Centre de Sauvegarde pour les snapshots.';
-    setJsonError(blockedMsg);
-    showToast?.(blockedMsg, 'error');
-  };
-
-  const handleDownloadJSON = () => {
-    try {
-      const blob = new Blob([jsonText], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `gmao_typeB_${jsonTarget}_${new Date().toISOString().split('T')[0]}.json`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-      showToast?.('Export JSON (Type B — consultation externe, non réimportable) téléchargé.', 'success');
-    } catch {
-      showToast?.('Erreur lors du téléchargement.', 'error');
-    }
-  };
-
-  const handleUploadJSON = (e: React.ChangeEvent<HTMLInputElement>) => {
-    e.target.value = '';
-    const blockedMsg =
-      'RAW_JSON_OVERWRITE_BLOCKED : Import JSON brut désactivé. Utilisez Paramètres ➔ Ingestion Structurée (Type A).';
-    setJsonError(blockedMsg);
-    showToast?.(blockedMsg, 'error');
-  };
-
-  const handleCancelEdits = () => {
-    setJsonText(originalJsonText);
-    setJsonError(null);
-    showToast?.("Retour à l'état SSOT d'origine.", 'info');
-  };
-
-  // Directory details
+  // Linked Excel file metadata
   const [fileDetails, setFileDetails] = useState({ size: '—', lastModified: 'Non lié' });
   useEffect(() => {
     async function fetchFileDetails() {
@@ -814,1035 +646,322 @@ export default function SettingsView({
       } else {
         await handleResetToZero();
       }
+    } else if (nextActive) {
+      await handleInjectGroup(targetSection);
     } else {
-      if (nextActive) {
-        await handleInjectGroup(targetSection);
-      } else {
-        await handleClearGroup(targetSection);
-      }
-    }
-  };
-
-  // Orphan calculations & handlers
-  const preventiveOrphans = useMemo(
-    () =>
-      dataIntegrityService
-        .annotatePreventiveOrphans(preventiveTasks, machines)
-        .filter((t) => Boolean(t._isOrphan)),
-    [preventiveTasks, machines]
-  );
-  const correctiveOrphans = useMemo(
-    () =>
-      dataIntegrityService
-        .annotateCorrectiveOrphans(correctiveInterventions, machines)
-        .filter((i) => Boolean(i._isOrphan)),
-    [correctiveInterventions, machines]
-  );
-  const systemGeneralBomLeaks = useMemo(
-    () => dataIntegrityService.getSystemGeneralBomLeaks(machineElementsLedger, machines),
-    [machineElementsLedger, machines]
-  );
-
-  const handlePurgeSystemGeneralBomLeaks = async () => {
-    if (!canManageSettings) {
-      showToast?.('Accès refusé : privilèges Administrateur requis.', 'error');
-      return;
-    }
-    if (systemGeneralBomLeaks.length === 0) {
-      showToast?.('Aucune fuite BOM sur Système Général détectée.', 'info');
-      return;
-    }
-    if (
-      await confirmAction({
-        title: 'Détacher les éléments BOM de Système Général',
-        message: `Supprimer ${systemGeneralBomLeaks.length} liaison(s) BOM de production rattachée(s) par erreur à un équipement Système Général ?`,
-        variant: 'danger',
-      })
-    ) {
-      const { kept, removedCount } = dataIntegrityService.purgeSystemGeneralBomLeaks(
-        machineElementsLedger,
-        machines
-      );
-      if (setMachineElementsLedger) {
-        setMachineElementsLedger(kept as MachineElement[]);
-      } else {
-        useGmaoStore.getState().setMachineElementsLedger(kept as MachineElement[]);
-      }
-      runIntegrityCheck();
-      showToast?.(
-        `${removedCount} élément(s) BOM détaché(s) des équipements Système Général avec succès.`,
-        'success'
-      );
-    }
-  };
-
-  const handlePurgePreventiveOrphans = async () => {
-    if (!canManageSettings) {
-      showToast?.('Accès refusé : privilèges Administrateur requis.', 'error');
-      return;
-    }
-    const impact = dataIntegrityService.previewClearImpact({
-      action: 'CLEAR_PREVENTIVE',
-      machines,
-      preventiveTasks,
-      correctiveInterventions,
-    });
-    if (preventiveOrphans.length === 0) {
-      showToast?.('Aucune tâche préventive orpheline à purger.', 'info');
-      return;
-    }
-    if (
-      await confirmAction({
-        title: 'Purger les tâches orphelines',
-        message: `Supprimer définitivement ${preventiveOrphans.length} tâche(s) préventive(s) orpheline(s) ?\n\n${impact.warnings[0] || ''}`,
-        variant: 'danger',
-      })
-    ) {
-      const { kept } = dataIntegrityService.purgeOrphanPreventiveTasks(preventiveTasks, machines);
-      setPreventiveTasks?.(kept as PreventiveTaskItem[]);
-      showToast?.(`${preventiveOrphans.length} tâche(s) orpheline(s) purgée(s) avec succès.`, 'success');
-    }
-  };
-
-  const handlePurgeCorrectiveOrphans = async () => {
-    if (!canManageSettings) {
-      showToast?.('Accès refusé : privilèges Administrateur requis.', 'error');
-      return;
-    }
-    const impact = dataIntegrityService.previewClearImpact({
-      action: 'CLEAR_CORRECTIVE',
-      machines,
-      preventiveTasks,
-      correctiveInterventions,
-    });
-    if (correctiveOrphans.length === 0) {
-      showToast?.('Aucune intervention corrective orpheline à purger.', 'info');
-      return;
-    }
-    if (
-      await confirmAction({
-        title: 'Purger les interventions orphelines',
-        message: `Supprimer définitivement ${correctiveOrphans.length} intervention(s) corrective(s) orpheline(s) ?\n\n${impact.warnings[0] || ''}`,
-        variant: 'danger',
-      })
-    ) {
-      const { kept } = dataIntegrityService.purgeOrphanCorrectiveInterventions(
-        correctiveInterventions,
-        machines
-      );
-      setCorrectiveInterventions?.(kept as CorrectiveInterventionItem[]);
-      showToast?.(
-        `${correctiveOrphans.length} intervention(s) orpheline(s) purgée(s) avec succès.`,
-        'success'
-      );
-    }
-  };
-
-  const [bulkRelinkModal, setBulkRelinkModal] = useState<{
-    isOpen: boolean;
-    entityType: string;
-    targetMachineId: string;
-  }>({
-    isOpen: false,
-    entityType: 'preventive',
-    targetMachineId: '',
-  });
-
-  useEffect(() => {
-    if (!bulkRelinkModal.isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setBulkRelinkModal((prev) => ({ ...prev, isOpen: false }));
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [bulkRelinkModal.isOpen]);
-
-  const handleBulkRelink = (entityType: string) => {
-    const orphans = entityType === 'preventive' ? preventiveOrphans : correctiveOrphans;
-    if (orphans.length === 0) {
-      showToast?.('Aucun élément orphelin à réassigner.', 'info');
-      return;
-    }
-    const activeMachinesList = filterActiveMachines(machines);
-    if (activeMachinesList.length === 0) {
-      showToast?.('Aucune machine active disponible pour la réassignation.', 'error');
-      return;
-    }
-    const firstId = String(
-      activeMachinesList[0]?.id_machine_registered ||
-        activeMachinesList[0]?.id ||
-        activeMachinesList[0]?.code ||
-        ''
-    );
-    setBulkRelinkModal({
-      isOpen: true,
-      entityType,
-      targetMachineId: firstId,
-    });
-  };
-
-  const handleConfirmBulkRelink = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!canManageSettings) {
-      showToast?.('Accès refusé : privilèges Administrateur requis.', 'error');
-      return;
-    }
-    const target = bulkRelinkModal.targetMachineId.trim();
-    if (!target) return;
-    const entityType = bulkRelinkModal.entityType;
-    if (entityType === 'preventive') {
-      const { updated, changedCount, error } = dataIntegrityService.bulkRelinkOrphans({
-        entityType: 'preventive',
-        items: preventiveTasks,
-        machines,
-        newMachineId: target,
-      });
-      if (error) {
-        showToast?.('Erreur: Machine cible invalide ou archivée.', 'error');
-        return;
-      }
-      setPreventiveTasks?.(updated as PreventiveTaskItem[]);
-      setBulkRelinkModal({ isOpen: false, entityType: 'preventive', targetMachineId: '' });
-      showToast?.(`${changedCount} élément(s) réassigné(s) avec succès à ${target}.`, 'success');
-    } else {
-      const { updated, changedCount, error } = dataIntegrityService.bulkRelinkOrphans({
-        entityType: 'corrective',
-        items: correctiveInterventions,
-        machines,
-        newMachineId: target,
-      });
-      if (error) {
-        showToast?.('Erreur: Machine cible invalide ou archivée.', 'error');
-        return;
-      }
-      setCorrectiveInterventions?.(updated as CorrectiveInterventionItem[]);
-      setBulkRelinkModal({ isOpen: false, entityType: 'preventive', targetMachineId: '' });
-      showToast?.(`${changedCount} élément(s) réassigné(s) avec succès à ${target}.`, 'success');
-    }
-  };
-
-  const handleRegisterDiscovered = () => {
-    if (!canManageSettings) {
-      showToast?.('Accès refusé : privilèges Administrateur requis.', 'error');
-      return;
-    }
-    if (discoveredItems.length === 0) return;
-
-    if (auditTarget === 'machines') {
-      const defaultFamily = families[0]?.id_family || '';
-      const defaultTemplate = templates[0]?.id_templates || '';
-      const defaultZone = zones[0]?.id_zone || '';
-      const defaultTech = technicians[0]?.nom || '';
-
-      const newMachines: IMachine[] = discoveredItems.map((dm: DiscoveredAuditItem) => ({
-        id_machine_registered: dm.code,
-        designation: `Machine Auto-Détectée ${dm.code}`,
-        id_family: defaultFamily,
-        id_templates: defaultTemplate,
-        id_zone_default: defaultZone,
-        technician: defaultTech,
-        status: 'En service',
-      }));
-      setMachines?.((prev: IMachine[]) => [...prev, ...newMachines]);
-      showToast?.(`${newMachines.length} machines enregistrées avec succès.`, 'success');
-    } else if (auditTarget === 'utilisateurs') {
-      let regTech = 0;
-      let regChef = 0;
-      let regOp = 0;
-
-      const nextTechs: ITechnician[] = [...technicians];
-      const nextOps: IOperation[] = [...operations];
-
-      discoveredItems.forEach((item: DiscoveredAuditItem) => {
-        const name = item.code;
-        const role = item.inferredRole || 'TECHNICIEN';
-
-        if (role === 'TECHNICIEN') {
-          const nums = nextTechs
-            .map((t: ITechnician) => {
-              const m = String(t.id_technician || '').match(/TECH-(\d+)/i);
-              return m ? parseInt(m[1], 10) : 0;
-            })
-            .filter((n: number) => !isNaN(n));
-          const max = nums.length > 0 ? Math.max(...nums) : 0;
-          const nextId = `TECH-${String(max + 1).padStart(2, '0')}`;
-
-          nextTechs.push({
-            id_technician: nextId,
-            nom: name,
-            specialite: 'GMAO & Maintenance',
-            contact: '',
-            avatar: '',
-          });
-          regTech++;
-        } else if (role === 'CHEF') {
-          const nums = nextOps
-            .filter((o: IOperation) => o.type_profil === 'CHEF' || String(o.id_operation).startsWith('CHEF'))
-            .map((o: IOperation) => {
-              const m = String(o.id_operation || '').match(/CHEF-(\d+)/i);
-              return m ? parseInt(m[1], 10) : 0;
-            })
-            .filter((n: number) => !isNaN(n));
-          const max = nums.length > 0 ? Math.max(...nums) : 0;
-          const nextId = `CHEF-${String(max + 1).padStart(2, '0')}`;
-
-          nextOps.push({
-            id_operation: nextId,
-            nom: name,
-            id_zone: zones[0]?.id_zone || '',
-            type_profil: 'CHEF',
-            avatar: '',
-          });
-          regChef++;
-        } else {
-          const nums = nextOps
-            .filter(
-              (o: IOperation) => o.type_profil === 'OPERATEUR' || !String(o.id_operation).startsWith('CHEF')
-            )
-            .map((o: IOperation) => {
-              const m = String(o.id_operation || '').match(/OP-(\d+)/i);
-              return m ? parseInt(m[1], 10) : 0;
-            })
-            .filter((n: number) => !isNaN(n));
-          const max = nums.length > 0 ? Math.max(...nums) : 0;
-          const nextId = `OP-${String(max + 1).padStart(2, '0')}`;
-
-          nextOps.push({
-            id_operation: nextId,
-            nom: name,
-            id_zone: zones[0]?.id_zone || '',
-            type_profil: 'OPERATEUR',
-            avatar: '',
-          });
-          regOp++;
-        }
-      });
-
-      setTechnicians?.(nextTechs);
-      setOperations?.(nextOps);
-      showToast?.(
-        `${discoveredItems.length} utilisateur(s) enregistrés automatiquement (${regTech} Techs, ${regChef} Chefs, ${regOp} Opérateurs) avec identifiants séquentiels uniques.`,
-        'success'
-      );
-    } else if (auditTarget === 'articles') {
-      const firstType = types[0];
-      const defaultType =
-        typeof firstType === 'string'
-          ? firstType
-          : firstType?.id_type || firstType?.libelle || 'MECANIQUE';
-      const newArticles: IStockItem[] = discoveredItems.map((item: DiscoveredAuditItem) => {
-        const baseArticle: IStockItem = {
-          ref: item.code,
-          designation: `Pièce PDR ${item.code}`,
-          type: defaultType,
-          stockInitial: 0,
-          seuil: 5,
-          emplacement: 'Magasin PDR',
-        };
-        const calc = StockCalculationService.calculateStockByRef(baseArticle, mouvements);
-        return {
-          ...baseArticle,
-          entrees: calc?.entrees ?? 0,
-          sorties: calc?.sorties ?? 0,
-          stockActuel: calc?.stockActuel ?? 0,
-          alerte: calc?.alerte ?? 'RUPTURE',
-        };
-      });
-      if (setRawStock) {
-        setRawStock((prev: IStockItem[]) => [...prev, ...newArticles]);
-      } else {
-        useGmaoStore.getState().setRawStock((prev: IStockItem[]) => [...prev, ...newArticles]);
-      }
-      showToast?.(`${newArticles.length} article(s) de stock enregistrés et calculés avec succès.`, 'success');
-    } else {
-      showToast?.(
-        'Veuillez enregistrer les éléments manuellement pour attribuer leurs libellés ou utilisez le bouton Rattacher.',
-        'info'
-      );
-    }
-  };
-
-  const handleExecuteRelink = () => {
-    if (!canManageSettings) {
-      showToast?.('Accès refusé : privilèges Administrateur requis.', 'error');
-      return;
-    }
-    if (!relinkData.oldKey || !relinkData.targetKey) {
-      showToast?.('Veuillez sélectionner un élément cible valide.', 'error');
-      return;
-    }
-    const result = dataIntegrityService.relinkForeignKey({
-      entityType: relinkData.entityType,
-      oldKey: relinkData.oldKey,
-      newKey: relinkData.targetKey,
-      datasets: {
-        mouvements,
-        correctiveInterventions,
-        preventiveTasks,
-        machines,
-      },
-    });
-
-    if (result.success) {
-      if (setMouvements && result.nextMouvements) setMouvements(result.nextMouvements as IMouvement[]);
-      if (setCorrectiveInterventions && result.nextInterventions)
-        setCorrectiveInterventions(result.nextInterventions as CorrectiveInterventionItem[]);
-      if (setPreventiveTasks && result.nextPreventiveTasks)
-        setPreventiveTasks(result.nextPreventiveTasks as PreventiveTaskItem[]);
-      if (setMachines && result.nextMachines) setMachines(result.nextMachines as IMachine[]);
-
-      showToast?.(
-        `${result.affectedCount} occurrence(s) rattachée(s) et corrigée(s) vers "${relinkData.targetKey}".`,
-        'success'
-      );
-      setShowRelinkModal(false);
-      setRelinkData({ entityType: 'machine', oldKey: '', targetKey: '', occurrencesCount: 0 });
-    }
-  };
-
-  const [backupsList, setBackupsList] = useState<BackupSnapshotSummary[]>([]);
-  const [showBackupManagerModal, setShowBackupManagerModal] = useState(false);
-  const [auditLogs, setAuditLogs] = useState<Array<Record<string, unknown>>>([]);
-  const [loadingAudit, setLoadingAudit] = useState(false);
-  const [accessLogs, setAccessLogs] = useState<Array<Record<string, unknown>>>([]);
-  const [auditSubTab, setAuditSubTab] = useState('access');
-  const [integrityReport, setIntegrityReport] = useState<ReturnType<typeof dataIntegrityService.getIntegrityReport> | null>(null);
-  const [checkingIntegrity, setCheckingIntegrity] = useState(false);
-  const [currentChecksum, setCurrentChecksum] = useState('');
-  const [syncQueueState, setSyncQueueState] = useState(() => syncQueueService.getState());
-  const [perfStats, setPerfStats] = useState<SettingsPerformanceStats>({
-    heapMB: 0,
-    recalcStats: null,
-  });
-  const [errorReports, setErrorReports] = useState(() => errorTracker.getReports());
-  const [analyticsEvents, setAnalyticsEvents] = useState(() => analytics.getEvents());
-
-  const refreshTelemetry = () => {
-    setErrorReports(errorTracker.getReports());
-    setAnalyticsEvents(analytics.getEvents());
-  };
-
-  const handleExportErrorReports = () => {
-    const jsonStr = errorTracker.exportReportsAsJson();
-    const blob = new Blob([jsonStr], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `ciob_gmao_error_reports_${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast?.("Rapport d'erreurs exporté en JSON", 'success');
-  };
-
-  const handleClearErrorReports = () => {
-    errorTracker.clearReports();
-    refreshTelemetry();
-    showToast?.('Journal des erreurs vidé avec succès', 'success');
-  };
-
-  const handleClearAnalytics = () => {
-    analytics.clearEvents();
-    refreshTelemetry();
-    showToast?.('Journal des événements analytics réinitialisé', 'success');
-  };
-
-  const runIntegrityCheck = () => {
-    setCheckingIntegrity(true);
-    setTimeout(() => {
-      try {
-        const rep = dataIntegrityService.getIntegrityReport({
-          stock: rawStock,
-          movements: mouvements,
-          machines,
-          zones,
-          technicians,
-          operations,
-          preventiveTasks,
-          correctiveInterventions,
-          machineElementsLedger,
-        });
-        const cs = dataIntegrityService.calculateChecksum({
-          rawStock,
-          mouvements,
-          machines,
-          families,
-          zones,
-          technicians,
-        });
-        setIntegrityReport(rep);
-        setCurrentChecksum(cs);
-      } catch (err) {
-        Logger.error('Erreur diagnostic intégrité:', err, 'SettingsView');
-      } finally {
-        setCheckingIntegrity(false);
-      }
-    }, 120);
-  };
-
-  const handleRepairData = async () => {
-    if (!canManageSettings) {
-      showToast?.('Accès refusé : privilèges Administrateur requis pour réparer la base.', 'error');
-      return;
-    }
-    if (
-      !(await confirmAction({
-        title: 'Auto-réparation des anomalies',
-        message: 'Voulez-vous corriger automatiquement les anomalies de stocks négatifs, décalages de calculs Excel et valeurs manquantes ?',
-        variant: 'warning',
-      }))
-    )
-      return;
-    const { repairedStock, fixedCount } = dataIntegrityService.autoHealData({
-      rawStock,
-      mouvements,
-    });
-    if (setRawStock) {
-      setRawStock(repairedStock as IStockItem[]);
-    } else {
-      useGmaoStore.getState().setRawStock(repairedStock as IStockItem[]);
-    }
-    runIntegrityCheck();
-    showToast?.(
-      `${fixedCount} correction(s) et alignement(s) de formules appliqués avec succès.`,
-      'success'
-    );
-  };
-
-  const runPerformanceBenchmark = async () => {
-    try {
-      await performanceService.measure('Calcul_Formules_Twin_Stock', async () => {
-        const mvtsMap = new Map<string, { in: number; out: number }>();
-        for (const m of mouvements) {
-          const r = String(m.ref || '').trim().toUpperCase();
-          if (!r) continue;
-          if (!mvtsMap.has(r)) mvtsMap.set(r, { in: 0, out: 0 });
-          const item = mvtsMap.get(r)!;
-          const normType: string = StockCalculationService.normalizeType(m.type);
-          const qty = Math.max(0, Number(m.quantite) || 0);
-          if (normType === 'ENTREE' || normType === 'RETOUR') {
-            item.in += qty;
-          } else if (normType === 'SORTIE') {
-            item.out += qty;
-          }
-        }
-        return rawStock.map((s: IStockItem) => {
-          const r = String(s.ref || '').trim().toUpperCase();
-          const mvt = mvtsMap.get(r);
-          return {
-            ...s,
-            calc: (Number(s.stockInitial) || 0) + (mvt?.in || 0) - (mvt?.out || 0),
-          };
-        });
-      });
-      refreshPerformanceMetrics();
-      showToast?.('Benchmark de performance calculé avec succès.', 'success');
-    } catch (e) {
-      Logger.error('Performance benchmark error:', e, 'SettingsView');
-    }
-  };
-
-  const refreshPerformanceMetrics = () => {
-    setPerfStats({
-      heapMB: performanceService.getMemoryUsage(),
-      recalcStats: performanceService.getStats('Calcul_Formules_Twin_Stock'),
-    });
-    setSyncQueueState(syncQueueService.getState());
-  };
-
-  const loadAccessLogs = () => {
-    const logs = accessLogService.getLogs();
-    setAccessLogs(Array.isArray(logs) ? (logs as Array<Record<string, unknown>>) : []);
-  };
-
-  const handleClearAccessLogs = async () => {
-    if (!canManageSettings) {
-      showToast?.('Accès refusé : privilèges Administrateur requis pour vider le journal des accès.', 'error');
-      return;
-    }
-    if (
-      await confirmAction({
-        title: 'Vider le journal des accès',
-        message: 'Êtes-vous sûr de vouloir vider le journal des connexions et sessions ?',
-        variant: 'danger',
-      })
-    ) {
-      accessLogService.clearLogs();
-      setAccessLogs([]);
-      showToast?.('Journal des accès réinitialisé.', 'info');
-    }
-  };
-
-  const loadBackups = async () => {
-    try {
-      const list = await backupService.getBackupsList();
-      setBackupsList(list || []);
-    } catch (e) {
-      Logger.error('Failed to load backups list:', e, 'SettingsView');
-    }
-  };
-
-  const loadAuditLogs = async () => {
-    try {
-      setLoadingAudit(true);
-      const list = await auditService.getLog();
-      setAuditLogs(Array.isArray(list) ? (list as Array<Record<string, unknown>>) : []);
-    } catch (e) {
-      Logger.error('Failed to load audit logs:', e, 'SettingsView');
-    } finally {
-      setLoadingAudit(false);
-    }
-  };
-
-  useEffect(() => {
-    if (activeTab === 'backup-audit') {
-      loadBackups();
-      loadAuditLogs();
-      loadAccessLogs();
-      runIntegrityCheck();
-      refreshPerformanceMetrics();
-    }
-  }, [activeTab]);
-
-  const handleRestoreBackup = async (id: string) => {
-    if (!canManageSettings && !canBackupSettings) {
-      showToast?.('Accès refusé : privilèges Administrateur ou Sauvegarde requis.', 'error');
-      return;
-    }
-    if (
-      !(await confirmAction({
-        title: 'Restaurer une sauvegarde',
-        message: 'Attention : Cette action va écraser toutes vos données actuelles. Confirmer ?',
-        variant: 'danger',
-      }))
-    )
-      return;
-    try {
-      const beforeSummary = {
-        rawStockCount: rawStock.length,
-        mouvementsCount: mouvements.length,
-        machinesCount: machines.length,
-      };
-      const result: unknown = await backupService.restoreBackup(id);
-      if (!result) {
-        showToast?.('Sauvegarde introuvable ou impossible à restaurer.', 'error');
-        return;
-      }
-      if (typeof result === 'object' && result !== null) {
-        const payload = result as RestoredBackupPayload;
-        if (payload.Stock_Actuel) setRawStock?.(payload.Stock_Actuel);
-        if (payload.Mouvement) setMouvements?.(payload.Mouvement);
-        if (payload.Machines_Registered) setMachines?.(payload.Machines_Registered);
-        if (payload.Families) setFamilies?.(payload.Families);
-        if (payload.Templates) setTemplates?.(payload.Templates);
-        if (payload.Zones) setZones?.(payload.Zones);
-        if (payload.Technicians) setTechnicians?.(payload.Technicians);
-        if (payload.Operations) setOperations?.(payload.Operations);
-      }
-      // Read freshly hydrated SSOT store and rebuild incremental stock index cleanly
-      const store = useGmaoStore.getState();
-      const restoredStock: IStockItem[] = Array.isArray(store.rawStock) ? store.rawStock : [];
-      const restoredMvts: IMouvement[] = Array.isArray(store.mouvements) ? store.mouvements : [];
-      const calcMap = new Map(
-        StockCalculationService.calculateAllStocks(restoredStock, restoredMvts).map((c) => [
-          String(c.ref || '').trim().toUpperCase(),
-          c,
-        ])
-      );
-      const recalculatedStock: IStockItem[] = restoredStock.map((art: IStockItem) => {
-        const k = String(art?.ref || '').trim().toUpperCase();
-        const c = calcMap.get(k);
-        if (!c) return art;
-        return {
-          ...art,
-          entrees: c.entrees,
-          sorties: c.sorties,
-          stockActuel: c.stockActuel,
-          alerte: c.alerte,
-        };
-      });
-      const initMap = new Map<string, number>();
-      recalculatedStock.forEach((art: IStockItem) => {
-        if (art?.ref) initMap.set(String(art.ref).trim().toUpperCase(), Number(art.stockInitial) || 0);
-      });
-      stockIndex.rebuild(restoredMvts, initMap);
-      if (setRawStock) {
-        setRawStock(recalculatedStock);
-      } else {
-        store.setRawStock(recalculatedStock);
-      }
-      store.appendAuditEvent?.({
-        actionType: 'BACKUP_RESTORED',
-        entityType: 'BACKUP_RESTORE',
-        entityId: id,
-        before: beforeSummary,
-        after: {
-          rawStockCount: recalculatedStock.length,
-          mouvementsCount: restoredMvts.length,
-          machinesCount: Array.isArray(store.machines) ? store.machines.length : 0,
-        },
-        meta: { summary: `Restauration du point de sauvegarde ${id}` },
-      });
-      await loadBackups();
-
-      showToast?.('Restauration complète (SSOT + Stock recalculé) réussie !', 'success');
-      logger.info('Backup restored manually', { backupId: id });
-    } catch {
-      showToast?.('Erreur lors de la restauration.', 'error');
-    }
-  };
-
-  const handleExportBackup = async (id: string) => {
-    try {
-      await backupService.exportBackup(id);
-      showToast?.('Export réussi !', 'success');
-    } catch {
-      showToast?.("Erreur lors de l'export.", 'error');
-    }
-  };
-
-  const getAuditLabel = () => {
-    switch (auditTarget) {
-      case 'machines':
-        return 'Machines';
-      case 'articles':
-        return 'Articles PDR';
-      case 'zones':
-        return 'Zones';
-      case 'utilisateurs':
-        return 'Utilisateurs';
-      case 'correctif':
-        return 'Liaisons Correctif';
-      case 'preventif':
-        return 'Liaisons Préventif';
-      default:
-        return 'Éléments';
+      await handleClearGroup(targetSection);
     }
   };
 
   return (
     <>
-    <AnimatedPage className="space-y-5 pb-10 settings-excel-ui">
-      {/* Executive Header Card (Shared BDR Light GMAO + Obsidian Dark Mode + Industrial Steel-Blue Theme) */}
-      <div className="bg-white dark:bg-slate-900 px-5 py-4 md:px-6 md:py-5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out flex flex-col md:flex-row md:items-center justify-between gap-4 relative overflow-hidden group/header">
-        <div className="absolute -top-12 -right-12 w-48 h-48 bg-sky-600/5 dark:bg-sky-400/5 rounded-full blur-2xl pointer-events-none group-hover/header:bg-sky-600/10 transition-colors duration-500" />
-        <div className="min-w-0 flex-1 flex items-start sm:items-center gap-3.5 relative">
-          <PageHeaderIcon icon={SettingsIcon} colorClass="text-accent-main" />
-          <div className="min-w-0">
-            <h1 className="text-lg md:text-xl font-black text-slate-900 dark:text-slate-100 tracking-tight truncate">
-              {headerCopy.title}
-            </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-2xl leading-snug">
-              {headerCopy.desc}
-            </p>
+      <AnimatedPage className="space-y-5 pb-10 settings-excel-ui" data-json-policy={RAW_JSON_OVERWRITE_POLICY}>
+        {/* Executive Header Card */}
+        <div className="bg-white dark:bg-slate-900 px-5 py-4 md:px-6 md:py-5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.12),0_4px_12px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.16),0_6px_16px_-3px_rgba(0,0,0,0.08)] hover:-translate-y-0.5 transition-all duration-300 ease-out flex flex-col md:flex-row md:items-center justify-between gap-4 relative overflow-hidden group/header">
+          <div className="absolute -top-12 -right-12 w-48 h-48 bg-sky-600/5 dark:bg-sky-400/5 rounded-full blur-2xl pointer-events-none group-hover/header:bg-sky-600/10 transition-colors duration-500" />
+          <div className="min-w-0 flex-1 flex items-start sm:items-center gap-3.5 relative">
+            <PageHeaderIcon icon={SettingsIcon} colorClass="text-accent-main" />
+            <div className="min-w-0">
+              <h1 className="text-lg md:text-xl font-black text-slate-900 dark:text-slate-100 tracking-tight truncate">
+                {headerCopy.title}
+              </h1>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-2xl leading-snug">
+                {headerCopy.desc}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2.5 shrink-0 relative">
+            {(canBackupSettings || canManageSettings) && (
+              <>
+                <Action3DButton
+                  variant="circle"
+                  color="sky"
+                  icon={Download}
+                  onClick={() => {
+                    const ok = AutoBackupService.exportFullBackupJSON();
+                    showToast?.(
+                      ok ? 'Snapshot JSON opérationnel téléchargé.' : "Erreur lors de l'export Snapshot.",
+                      ok ? 'success' : 'error'
+                    );
+                  }}
+                  title="Exporter Snapshot JSON complet"
+                  ariaLabel="Exporter Snapshot JSON complet"
+                  className="shadow-[0_8px_20px_-4px_rgba(15,23,42,0.14),0_3px_8px_-2px_rgba(15,23,42,0.08),inset_0_1px_1px_rgba(255,255,255,0.95)]"
+                />
+                <Action3DButton
+                  variant="circle"
+                  color="slate"
+                  icon={Database}
+                  onClick={() => lifecycle.setShowBackupManagerModal(true)}
+                  title="Gestionnaire des sauvegardes et restauration"
+                  ariaLabel="Gestionnaire des sauvegardes et restauration"
+                  className="shadow-[0_8px_20px_-4px_rgba(15,23,42,0.14),0_3px_8px_-2px_rgba(15,23,42,0.08),inset_0_1px_1px_rgba(255,255,255,0.95)]"
+                />
+              </>
+            )}
+            {onExportExcel && (canViewSettings || canBackupSettings || canManageSettings) && (
+              <Action3DButton
+                variant="circle"
+                color="emerald"
+                icon={FileSpreadsheet}
+                onClick={onExportExcel}
+                title="Exporter Classeur Miroir Excel (.xlsx)"
+                ariaLabel="Exporter Classeur Miroir Excel"
+                className="shadow-[0_8px_20px_-4px_rgba(16,185,129,0.22),0_3px_8px_-2px_rgba(15,23,42,0.08),inset_0_1px_1px_rgba(255,255,255,0.95)]"
+              />
+            )}
           </div>
         </div>
-        <div className="flex items-center gap-2.5 shrink-0 relative">
-          {(canBackupSettings || canManageSettings) && (
-            <>
-              <Action3DButton
-                variant="circle"
-                color="sky"
-                icon={Download}
-                onClick={() => {
-                  const ok = AutoBackupService.exportFullBackupJSON();
-                  showToast?.(
-                    ok ? 'Snapshot JSON opérationnel téléchargé.' : "Erreur lors de l'export Snapshot.",
-                    ok ? 'success' : 'error'
-                  );
-                }}
-                title="Exporter Snapshot JSON complet"
-                ariaLabel="Exporter Snapshot JSON complet"
-                className="shadow-[0_8px_20px_-4px_rgba(15,23,42,0.14),0_3px_8px_-2px_rgba(15,23,42,0.08),inset_0_1px_1px_rgba(255,255,255,0.95)]"
-              />
-              <Action3DButton
-                variant="circle"
-                color="slate"
-                icon={Database}
-                onClick={() => setShowBackupManagerModal(true)}
-                title="Gestionnaire des sauvegardes et restauration"
-                ariaLabel="Gestionnaire des sauvegardes et restauration"
-                className="shadow-[0_8px_20px_-4px_rgba(15,23,42,0.14),0_3px_8px_-2px_rgba(15,23,42,0.08),inset_0_1px_1px_rgba(255,255,255,0.95)]"
-              />
-            </>
-          )}
-          {onExportExcel && (canViewSettings || canBackupSettings || canManageSettings) && (
-            <Action3DButton
-              variant="circle"
-              color="emerald"
-              icon={FileSpreadsheet}
-              onClick={onExportExcel}
-              title="Exporter Classeur Miroir Excel (.xlsx)"
-              ariaLabel="Exporter Classeur Miroir Excel"
-              className="shadow-[0_8px_20px_-4px_rgba(16,185,129,0.22),0_3px_8px_-2px_rgba(15,23,42,0.08),inset_0_1px_1px_rgba(255,255,255,0.95)]"
-            />
-          )}
+
+        {/* Modular Navigation Tabs */}
+        <SettingsNavTabs
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+          discoveredItemsCount={auditMatching.discoveredItems.length}
+          allowedTabIds={allowedTabIds}
+        />
+
+        {/* Modular Tab Panels */}
+        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-[0_12px_32px_-8px_rgba(15,23,42,0.08),0_4px_12px_-2px_rgba(15,23,42,0.04)] p-5 sm:p-7 w-full max-w-full overflow-hidden">
+          <SettingsPageHeader tabId={activeTab} />
+          <div key={activeTab}>
+              {activeTab === 'overview' && allowedTabIds.includes('overview') && (
+                <SettingsOverviewTab
+                  storageUsage={{ kb: localStorageSizeKB }}
+                  localStorageSizeKB={localStorageSizeKB}
+                  totalUsedMB={totalUsedMB}
+                  allocatedCacheCeilingMB={allocatedCacheCeilingMB}
+                  idbQuotaInfo={idbQuotaInfo}
+                  handleCeilingChange={handleCeilingChange}
+                  storagePercentage={storagePercentage}
+                  rawStock={rawStock}
+                  rawStockCount={rawStock.length}
+                  machines={machines}
+                  machinesCount={machines.length}
+                  mouvements={mouvements}
+                  mouvementsCount={mouvements.length}
+                  zones={zones}
+                  zonesCount={zones.length}
+                  technicians={technicians}
+                  techniciansCount={technicians.length}
+                  operations={operations}
+                  warehouseItems={warehouseItems}
+                  sortiesExterne={sortiesExterne}
+                  preventiveTasks={preventiveTasks}
+                  preventiveCount={preventiveTasks.length}
+                  correctiveInterventions={correctiveInterventions}
+                  linkedFileName={linkedFileName}
+                  fileDetails={fileDetails}
+                  linkedFileHandle={linkedFileHandle}
+                  onDownloadBlankTemplate={onDownloadBlankTemplate}
+                  onExportExcel={onExportExcel}
+                  onOpenBackupManager={() => lifecycle.setShowBackupManagerModal(true)}
+                  onOpenIntegrityTab={() => {
+                    setActiveTab('backup-audit');
+                    lifecycle.setAuditSubTab('integrity');
+                    lifecycle.runIntegrityCheck();
+                  }}
+                  showToast={showToast}
+                />
+              )}
+
+              {activeTab === 'mvt-logic' && allowedTabIds.includes('mvt-logic') && (
+                <SettingsMvtLogicTab />
+              )}
+
+              {activeTab === 'injection' && allowedTabIds.includes('injection') && (
+                <SettingsInjectionTab
+                  handleInjectAll={handleInjectAll}
+                  initialStock={rawStock}
+                  handleInjectGroup={handleInjectGroup}
+                  handleClearGroup={handleClearGroup}
+                  initialMachines={machines}
+                  initialZones={zones}
+                  initialTechnicians={technicians}
+                  initialMouvements={mouvements}
+                  initialCorrectiveInterventions={correctiveInterventions}
+                  warehouseCount={warehouseItems.length}
+                  preventiveCount={preventiveTasks.length}
+                  isDemoMode={isDemoMode}
+                  setIsDemoMode={setIsDemoMode}
+                  onToggleDemoMode={handleToggleDemoMode}
+                  onDownloadBlankTemplate={onDownloadBlankTemplate}
+                  showToast={showToast}
+                  handleSaveSettings={handleSaveSettings}
+                  handleResetToZero={handleResetToZero}
+                  currentUser={currentUser}
+                  onNavigateToUsers={
+                    onNavigateToTab ? () => onNavigateToTab('utilisateurs') : undefined
+                  }
+                />
+              )}
+
+              {activeTab === 'directory' && allowedTabIds.includes('directory') && (
+                <SettingsDirectoryTab
+                  sharedFolderPath={sharedFolderPath}
+                  setSharedFolderPath={setSharedFolderPath}
+                  onDirectLink={onDirectLink}
+                  autoWriteExcel={autoWriteExcel}
+                  setAutoWriteExcel={setAutoWriteExcel}
+                  pollingInterval={pollingInterval}
+                  setPollingInterval={setPollingInterval}
+                  linkedFileHandle={linkedFileHandle}
+                  linkedFileName={linkedFileName}
+                  handleSaveSettings={handleSaveSettings}
+                  showToast={showToast}
+                />
+              )}
+
+              {activeTab === 'matching' && allowedTabIds.includes('matching') && (
+                <SettingsMatchingTab
+                  auditTarget={auditMatching.auditTarget}
+                  setAuditTarget={auditMatching.setAuditTarget}
+                  discoveredItems={auditMatching.discoveredItems}
+                  handleRegisterDiscovered={auditMatching.handleRegisterDiscovered}
+                  getAuditLabel={auditMatching.getAuditLabel}
+                  auditDisplayedItems={auditMatching.auditDisplayedItems}
+                  auditStartIndex={auditMatching.auditStartIndex}
+                  getNextUserId={auditMatching.getNextUserId}
+                  setRelinkData={auditMatching.setRelinkData}
+                  setShowRelinkModal={auditMatching.setShowRelinkModal}
+                  setMachines={setMachines}
+                  families={families}
+                  templates={templates}
+                  zones={zones}
+                  technicians={technicians}
+                  showToast={showToast}
+                  setAuditArticleForm={auditMatching.setAuditArticleForm}
+                  types={types}
+                  setShowAuditArticleModal={auditMatching.setShowAuditArticleModal}
+                  setAuditZoneForm={auditMatching.setAuditZoneForm}
+                  setShowAuditZoneModal={auditMatching.setShowAuditZoneModal}
+                  setAuditUserForm={auditMatching.setAuditUserForm}
+                  setShowAuditUserModal={auditMatching.setShowAuditUserModal}
+                  auditPageSize={auditMatching.auditPageSize}
+                  setAuditPageSize={auditMatching.setAuditPageSize}
+                  setAuditCurrentPage={auditMatching.setAuditCurrentPage}
+                  auditTotalItems={auditMatching.auditTotalItems}
+                  rawAuditDisplayedData={auditMatching.rawAuditDisplayedData}
+                  auditTotalPages={auditMatching.auditTotalPages}
+                  auditCurrentPage={auditMatching.auditCurrentPage}
+                  canManageSettings={canManageSettings}
+                />
+              )}
+
+              {activeTab === 'json-editor' && allowedTabIds.includes('json-editor') && (
+                <SettingsJsonEditorTab
+                  jsonTarget={lifecycle.jsonTarget}
+                  setJsonTarget={lifecycle.setJsonTarget}
+                  handleDownloadJSON={lifecycle.handleDownloadJSON}
+                  jsonError={lifecycle.jsonError}
+                  jsonText={lifecycle.jsonText}
+                />
+              )}
+
+              {activeTab === 'backup-audit' && allowedTabIds.includes('backup-audit') && (
+                <SettingsBackupAuditTab
+                  auditSubTab={lifecycle.auditSubTab}
+                  setAuditSubTab={lifecycle.setAuditSubTab}
+                  accessLogs={lifecycle.accessLogs}
+                  auditLogs={lifecycle.auditLogs}
+                  backupsList={lifecycle.backupsList}
+                  errorReports={lifecycle.errorReports}
+                  analyticsEvents={lifecycle.analyticsEvents}
+                  loadAccessLogs={lifecycle.loadAccessLogs}
+                  handleClearAccessLogs={lifecycle.handleClearAccessLogs}
+                  loadAuditLogs={lifecycle.loadAuditLogs}
+                  loadingAudit={lifecycle.loadingAudit}
+                  loadBackups={lifecycle.loadBackups}
+                  setShowBackupManagerModal={lifecycle.setShowBackupManagerModal}
+                  handleExportBackup={lifecycle.handleExportBackup}
+                  handleRestoreBackup={lifecycle.handleRestoreBackup}
+                  runIntegrityCheck={lifecycle.runIntegrityCheck}
+                  checkingIntegrity={lifecycle.checkingIntegrity}
+                  handleRepairData={lifecycle.handleRepairData}
+                  integrityReport={lifecycle.integrityReport}
+                  rawStock={rawStock}
+                  mouvements={mouvements}
+                  currentChecksum={lifecycle.currentChecksum}
+                  preventiveOrphans={lifecycle.preventiveOrphans}
+                  correctiveOrphans={lifecycle.correctiveOrphans}
+                  systemGeneralBomLeaks={lifecycle.systemGeneralBomLeaks}
+                  handlePurgePreventiveOrphans={lifecycle.handlePurgePreventiveOrphans}
+                  handlePurgeCorrectiveOrphans={lifecycle.handlePurgeCorrectiveOrphans}
+                  handlePurgeSystemGeneralBomLeaks={lifecycle.handlePurgeSystemGeneralBomLeaks}
+                  handleBulkRelink={auditMatching.handleBulkRelink}
+                  refreshPerformanceMetrics={lifecycle.refreshPerformanceMetrics}
+                  runPerformanceBenchmark={lifecycle.runPerformanceBenchmark}
+                  perfStats={lifecycle.perfStats}
+                  syncQueueState={lifecycle.syncQueueState}
+                  refreshTelemetry={lifecycle.refreshTelemetry}
+                  handleExportErrorReports={lifecycle.handleExportErrorReports}
+                  handleClearErrorReports={lifecycle.handleClearErrorReports}
+                  handleClearAnalytics={lifecycle.handleClearAnalytics}
+                  onOpenPerformanceTab={() => setActiveTab('performance')}
+                  showToast={showToast}
+                />
+              )}
+
+              {activeTab === 'admin' && allowedTabIds.includes('admin') && (
+                <SettingsAdminTab
+                  currentUser={currentUser}
+                  isVaultUnlocked={isVaultUnlocked}
+                  isVaultExists={isVaultExists}
+                  masterPinSetup={masterPinSetup}
+                  setMasterPinSetup={setMasterPinSetup}
+                  setupMasterPin={setupMasterPin}
+                  showToast={showToast}
+                  getAvailableAccounts={getAvailableAccounts}
+                  setAccountsList={setAccountsList}
+                  currentMasterPin={currentMasterPin}
+                  setCurrentMasterPin={setCurrentMasterPin}
+                  tempPin={tempPin}
+                  setTempPin={setTempPin}
+                  handleResetAllAccounts={handleResetAllAccounts}
+                  accountsList={accountsList}
+                  updateUserPassword={updateUserPassword}
+                  switchSessionToUser={switchSessionToUser}
+                  technicians={technicians}
+                  onNavigateToUsers={
+                    onNavigateToTab ? () => onNavigateToTab('utilisateurs') : undefined
+                  }
+                />
+              )}
+
+              {activeTab === 'performance' && allowedTabIds.includes('performance') && (
+                <PerformanceDashboardPanel
+                  rawStock={rawStock}
+                  mouvements={mouvements}
+                  showToast={showToast}
+                />
+              )}
+
+              {activeTab === 'appearance' && <AppearanceLayoutSelector showToast={showToast} />}
+
+              {activeTab === 'currency' && allowedTabIds.includes('currency') && (
+                <SettingsCurrencyTab showToast={showToast} />
+              )}
+          </div>
         </div>
-      </div>
-
-      {/* Modular Navigation Tabs */}
-      <SettingsNavTabs
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
-        discoveredItemsCount={discoveredItems.length}
-        allowedTabIds={allowedTabIds}
-      />
-
-      {/* Modular Tab Panels */}
-      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-[0_12px_32px_-8px_rgba(15,23,42,0.08),0_4px_12px_-2px_rgba(15,23,42,0.04)] p-5 sm:p-7 w-full max-w-full overflow-hidden">
-        <SettingsPageHeader tabId={activeTab} />
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={activeTab}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-          >
-
-        {activeTab === 'overview' && allowedTabIds.includes('overview') && (
-          <SettingsOverviewTab
-            storageUsage={{ kb: localStorageSizeKB }}
-            localStorageSizeKB={localStorageSizeKB}
-            totalUsedMB={totalUsedMB}
-            allocatedCacheCeilingMB={allocatedCacheCeilingMB}
-            idbQuotaInfo={idbQuotaInfo}
-            handleCeilingChange={handleCeilingChange}
-            storagePercentage={storagePercentage}
-            rawStock={rawStock}
-            rawStockCount={rawStock.length}
-            machines={machines}
-            machinesCount={machines.length}
-            mouvements={mouvements}
-            mouvementsCount={mouvements.length}
-            zones={zones}
-            zonesCount={zones.length}
-            technicians={technicians}
-            techniciansCount={technicians.length}
-            operations={operations}
-            warehouseItems={warehouseItems}
-            sortiesExterne={sortiesExterne}
-            preventiveTasks={preventiveTasks}
-            preventiveCount={preventiveTasks.length}
-            correctiveInterventions={correctiveInterventions}
-            linkedFileName={linkedFileName}
-            fileDetails={fileDetails}
-            linkedFileHandle={linkedFileHandle}
-            onDownloadBlankTemplate={onDownloadBlankTemplate}
-            onExportExcel={onExportExcel}
-            onOpenBackupManager={() => setShowBackupManagerModal(true)}
-            onOpenIntegrityTab={() => {
-              setActiveTab('backup-audit');
-              setAuditSubTab('integrity');
-              runIntegrityCheck();
-            }}
-            showToast={showToast}
-          />
-        )}
-
-        {activeTab === 'mvt-logic' && allowedTabIds.includes('mvt-logic') && <SettingsMvtLogicTab />}
-
-        {activeTab === 'injection' && allowedTabIds.includes('injection') && (
-          <SettingsInjectionTab
-            handleInjectAll={handleInjectAll}
-            initialStock={rawStock}
-            handleInjectGroup={handleInjectGroup}
-            handleClearGroup={handleClearGroup}
-            initialMachines={machines}
-            initialZones={zones}
-            initialTechnicians={technicians}
-            initialMouvements={mouvements}
-            initialCorrectiveInterventions={correctiveInterventions}
-            warehouseCount={warehouseItems.length}
-            preventiveCount={preventiveTasks.length}
-            isDemoMode={isDemoMode}
-            setIsDemoMode={setIsDemoMode}
-            onToggleDemoMode={handleToggleDemoMode}
-            onDownloadBlankTemplate={onDownloadBlankTemplate}
-            showToast={showToast}
-            handleSaveSettings={handleSaveSettings}
-            handleResetToZero={handleResetToZero}
-            currentUser={currentUser}
-            onNavigateToUsers={
-              onNavigateToTab ? () => onNavigateToTab('utilisateurs') : undefined
-            }
-          />
-        )}
-
-        {activeTab === 'directory' && allowedTabIds.includes('directory') && (
-          <SettingsDirectoryTab
-            sharedFolderPath={sharedFolderPath}
-            setSharedFolderPath={setSharedFolderPath}
-            onDirectLink={onDirectLink}
-            autoWriteExcel={autoWriteExcel}
-            setAutoWriteExcel={setAutoWriteExcel}
-            pollingInterval={pollingInterval}
-            setPollingInterval={setPollingInterval}
-            linkedFileHandle={linkedFileHandle}
-            linkedFileName={linkedFileName}
-            handleSaveSettings={handleSaveSettings}
-            showToast={showToast}
-          />
-        )}
-
-        {activeTab === 'matching' && allowedTabIds.includes('matching') && (
-          <SettingsMatchingTab
-            auditTarget={auditTarget}
-            setAuditTarget={setAuditTarget}
-            discoveredItems={discoveredItems}
-            handleRegisterDiscovered={handleRegisterDiscovered}
-            getAuditLabel={getAuditLabel}
-            auditDisplayedItems={auditDisplayedItems}
-            auditStartIndex={auditStartIndex}
-            getNextUserId={getNextUserId}
-            setRelinkData={setRelinkData}
-            setShowRelinkModal={setShowRelinkModal}
-            setMachines={setMachines}
-            families={families}
-            templates={templates}
-            zones={zones}
-            technicians={technicians}
-            showToast={showToast}
-            setAuditArticleForm={setAuditArticleForm}
-            types={types}
-            setShowAuditArticleModal={setShowAuditArticleModal}
-            setAuditZoneForm={setAuditZoneForm}
-            setShowAuditZoneModal={setShowAuditZoneModal}
-            setAuditUserForm={setAuditUserForm}
-            setShowAuditUserModal={setShowAuditUserModal}
-            auditPageSize={auditPageSize}
-            setAuditPageSize={setAuditPageSize}
-            setAuditCurrentPage={setAuditCurrentPage}
-            auditTotalItems={auditTotalItems}
-            rawAuditDisplayedData={rawAuditDisplayedData}
-            auditTotalPages={auditTotalPages}
-            auditCurrentPage={auditCurrentPage}
-            canManageSettings={canManageSettings}
-          />
-        )}
-
-        {activeTab === 'json-editor' && allowedTabIds.includes('json-editor') && (
-          <SettingsJsonEditorTab
-            jsonTarget={jsonTarget}
-            setJsonTarget={setJsonTarget}
-            handleUploadJSON={handleUploadJSON}
-            handleDownloadJSON={handleDownloadJSON}
-            jsonError={jsonError}
-            setJsonError={setJsonError}
-            jsonText={jsonText}
-            setJsonText={setJsonText}
-            handleCancelEdits={handleCancelEdits}
-            isJsonModified={isJsonModified}
-            handleSaveJSON={handleSaveJSON}
-          />
-        )}
-
-        {activeTab === 'backup-audit' && allowedTabIds.includes('backup-audit') && (
-          <SettingsBackupAuditTab
-            auditSubTab={auditSubTab}
-            setAuditSubTab={setAuditSubTab}
-            accessLogs={accessLogs}
-            auditLogs={auditLogs}
-            backupsList={backupsList}
-            errorReports={errorReports}
-            analyticsEvents={analyticsEvents}
-            loadAccessLogs={loadAccessLogs}
-            handleClearAccessLogs={handleClearAccessLogs}
-            loadAuditLogs={loadAuditLogs}
-            loadingAudit={loadingAudit}
-            loadBackups={loadBackups}
-            setShowBackupManagerModal={setShowBackupManagerModal}
-            handleExportBackup={handleExportBackup}
-            handleRestoreBackup={handleRestoreBackup}
-            runIntegrityCheck={runIntegrityCheck}
-            checkingIntegrity={checkingIntegrity}
-            handleRepairData={handleRepairData}
-            integrityReport={integrityReport}
-            rawStock={rawStock}
-            mouvements={mouvements}
-            currentChecksum={currentChecksum}
-            preventiveOrphans={preventiveOrphans}
-            correctiveOrphans={correctiveOrphans}
-            systemGeneralBomLeaks={systemGeneralBomLeaks}
-            handlePurgePreventiveOrphans={handlePurgePreventiveOrphans}
-            handlePurgeCorrectiveOrphans={handlePurgeCorrectiveOrphans}
-            handlePurgeSystemGeneralBomLeaks={handlePurgeSystemGeneralBomLeaks}
-            handleBulkRelink={handleBulkRelink}
-            refreshPerformanceMetrics={refreshPerformanceMetrics}
-            runPerformanceBenchmark={runPerformanceBenchmark}
-            perfStats={perfStats}
-            syncQueueState={syncQueueState}
-            refreshTelemetry={refreshTelemetry}
-            handleExportErrorReports={handleExportErrorReports}
-            handleClearErrorReports={handleClearErrorReports}
-            handleClearAnalytics={handleClearAnalytics}
-            showToast={showToast}
-          />
-        )}
-
-        {activeTab === 'admin' && allowedTabIds.includes('admin') && (
-          <SettingsAdminTab
-            currentUser={currentUser}
-            isVaultUnlocked={isVaultUnlocked}
-            isVaultExists={isVaultExists}
-            masterPinSetup={masterPinSetup}
-            setMasterPinSetup={setMasterPinSetup}
-            setupMasterPin={setupMasterPin}
-            showToast={showToast}
-            getAvailableAccounts={getAvailableAccounts}
-            setAccountsList={setAccountsList}
-            currentMasterPin={currentMasterPin}
-            setCurrentMasterPin={setCurrentMasterPin}
-            tempPin={tempPin}
-            setTempPin={setTempPin}
-            handleResetAllAccounts={handleResetAllAccounts}
-            accountsList={accountsList}
-            updateUserPassword={updateUserPassword}
-            switchSessionToUser={switchSessionToUser}
-            technicians={technicians}
-            onNavigateToUsers={
-              onNavigateToTab ? () => onNavigateToTab('utilisateurs') : undefined
-            }
-          />
-        )}
-
-        {activeTab === 'performance' && allowedTabIds.includes('performance') && (
-          <PerformanceDashboardPanel
-            rawStock={rawStock}
-            mouvements={mouvements}
-            showToast={showToast}
-          />
-        )}
-
-        {activeTab === 'appearance' && <AppearanceLayoutSelector showToast={showToast} />}
-
-        {activeTab === 'currency' && allowedTabIds.includes('currency') && (
-          <SettingsCurrencyTab showToast={showToast} />
-        )}
-          </motion.div>
-        </AnimatePresence>
-      </div>
-
       </AnimatedPage>
 
       {/* Modular Audit & Relink Modals (Mounted outside AnimatedPage to preserve fixed positioning) */}
       <AuditZoneModal
-        isOpen={showAuditZoneModal}
-        onClose={() => setShowAuditZoneModal(false)}
-        auditZoneForm={auditZoneForm}
-        setAuditZoneForm={setAuditZoneForm}
-        getNextZoneId={getNextZoneId}
+        isOpen={auditMatching.showAuditZoneModal}
+        onClose={() => auditMatching.setShowAuditZoneModal(false)}
+        auditZoneForm={auditMatching.auditZoneForm}
+        setAuditZoneForm={auditMatching.setAuditZoneForm}
+        getNextZoneId={auditMatching.getNextZoneId}
         setZones={(setZones || (() => {})) as unknown as React.Dispatch<React.SetStateAction<AuditZoneRecord[]>>}
         showToast={showToast}
       />
 
       <AuditUserModal
-        isOpen={showAuditUserModal}
-        onClose={() => setShowAuditUserModal(false)}
-        auditUserForm={auditUserForm}
-        setAuditUserForm={setAuditUserForm}
-        getNextUserId={getNextUserId}
+        isOpen={auditMatching.showAuditUserModal}
+        onClose={() => auditMatching.setShowAuditUserModal(false)}
+        auditUserForm={auditMatching.auditUserForm}
+        setAuditUserForm={auditMatching.setAuditUserForm}
+        getNextUserId={auditMatching.getNextUserId}
         zones={zones as unknown as AuditZoneRecord[]}
         setTechnicians={(setTechnicians || (() => {})) as unknown as React.Dispatch<React.SetStateAction<AuditTechnicianRecord[]>>}
         setOperations={(setOperations || (() => {})) as unknown as React.Dispatch<React.SetStateAction<AuditOperationRecord[]>>}
@@ -1850,10 +969,10 @@ export default function SettingsView({
       />
 
       <AuditArticleModal
-        isOpen={showAuditArticleModal}
-        onClose={() => setShowAuditArticleModal(false)}
-        auditArticleForm={auditArticleForm}
-        setAuditArticleForm={setAuditArticleForm}
+        isOpen={auditMatching.showAuditArticleModal}
+        onClose={() => auditMatching.setShowAuditArticleModal(false)}
+        auditArticleForm={auditMatching.auditArticleForm}
+        setAuditArticleForm={auditMatching.setAuditArticleForm}
         types={types}
         setRawStock={setRawStock as unknown as React.Dispatch<React.SetStateAction<AuditStockRecord[]>>}
         rawStock={rawStock as unknown as AuditStockRecord[]}
@@ -1863,32 +982,32 @@ export default function SettingsView({
       />
 
       <AuditRelinkModal
-        isOpen={showRelinkModal}
-        onClose={() => setShowRelinkModal(false)}
-        relinkData={relinkData}
-        setRelinkData={setRelinkData}
+        isOpen={auditMatching.showRelinkModal}
+        onClose={() => auditMatching.setShowRelinkModal(false)}
+        relinkData={auditMatching.relinkData}
+        setRelinkData={auditMatching.setRelinkData}
         machines={machines as unknown as AuditMachineRecord[]}
         rawStock={rawStock as unknown as AuditStockRecord[]}
         zones={zones as unknown as AuditZoneRecord[]}
         technicians={technicians as unknown as AuditTechnicianRecord[]}
         operations={operations as unknown as AuditOperationRecord[]}
-        handleExecuteRelink={handleExecuteRelink}
+        handleExecuteRelink={auditMatching.handleExecuteRelink}
       />
 
       <BulkRelinkModal
-        modalState={bulkRelinkModal}
-        setModalState={setBulkRelinkModal}
+        modalState={auditMatching.bulkRelinkModal}
+        setModalState={auditMatching.setBulkRelinkModal}
         machines={machines}
-        onConfirm={handleConfirmBulkRelink}
+        onConfirm={auditMatching.handleConfirmBulkRelink}
       />
 
-      {showBackupManagerModal && (
+      {lifecycle.showBackupManagerModal && (
         <BackupManagerModal
-          isOpen={showBackupManagerModal}
-          onClose={() => setShowBackupManagerModal(false)}
+          isOpen={lifecycle.showBackupManagerModal}
+          onClose={() => lifecycle.setShowBackupManagerModal(false)}
           onDataRestored={() => {
             if (showToast) showToast('Données restaurées avec succès !', 'success');
-            loadBackups();
+            lifecycle.loadBackups();
             setTimeout(() => {
               window.location.reload();
             }, 700);

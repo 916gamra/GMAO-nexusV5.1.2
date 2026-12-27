@@ -204,20 +204,22 @@ export default function SyncButtons({
       <>
         <div className="p-3.5 space-y-3">
           {/* Header status */}
-          <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
+          <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-800">
             <div className="flex items-center gap-2">
               <div
                 className={`w-7 h-7 rounded-lg flex items-center justify-center ${
-                  serverOnline ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'
+                  serverOnline
+                    ? 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-rose-100 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300'
                 }`}
               >
                 <Server className="w-4 h-4" />
               </div>
               <div>
-                <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                <div className="text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
                   <span>{t('server_sync.card_title_short')}</span>
                 </div>
-                <div className="text-[10px] text-slate-500 font-mono flex items-center gap-1">
+                <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono flex items-center gap-1">
                   <span
                     className={`w-1.5 h-1.5 rounded-full ${
                       serverOnline ? 'bg-emerald-500' : 'bg-rose-500'
@@ -225,7 +227,9 @@ export default function SyncButtons({
                   />
                   <span>{serverOnline ? t('server_sync.status_online') : t('server_sync.status_offline')}</span>
                   {serverSummary && (
-                    <span className="text-slate-400">• {serverSummary.totalItems} {t('server_sync.total_records')}</span>
+                    <span className="text-slate-400 dark:text-slate-500">
+                      • {serverSummary.totalItems} {t('server_sync.total_records')}
+                    </span>
                   )}
                 </div>
               </div>
@@ -234,36 +238,42 @@ export default function SyncButtons({
               type="button"
               onClick={checkServerStatusOnce}
               disabled={actionLoading !== null}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
               title={t('server_sync.check_tooltip')}
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${actionLoading === 'check' ? 'animate-spin text-emerald-600' : ''}`} />
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${
+                  actionLoading === 'check' ? 'animate-spin text-emerald-600 dark:text-emerald-400' : ''
+                }`}
+              />
             </button>
           </div>
 
           {/* Last Sync Info */}
-          <div className="px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center justify-between text-[11px]">
-            <span className="text-slate-500 flex items-center gap-1">
-              <Clock className="w-3 h-3 text-slate-400" />
+          <div className="px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700 flex items-center justify-between text-[11px]">
+            <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1">
+              <Clock className="w-3 h-3 text-slate-400 dark:text-slate-500" />
               <span>{t('server_sync.last_sync')}</span>
             </span>
-            <span className="font-mono font-bold text-slate-700">{formattedLastSync}</span>
+            <span className="font-mono font-bold text-slate-700 dark:text-slate-200">
+              {formattedLastSync}
+            </span>
           </div>
 
           {statusBanner && (
             <div
-              className={`px-3 py-2 rounded-xl text-[11px] font-bold flex items-center gap-1.5 ${
+              className={`px-3 py-2 rounded-xl text-[11px] font-bold flex items-center gap-1.5 border ${
                 statusBanner.type === 'success'
-                  ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 border-emerald-200 dark:border-emerald-800/70'
                   : statusBanner.type === 'error'
-                  ? 'bg-rose-50 text-rose-800 border border-rose-200'
-                  : 'bg-blue-50 text-blue-800 border border-blue-200'
+                    ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200 border-rose-200 dark:border-rose-800/70'
+                    : 'bg-blue-50 dark:bg-sky-950/40 text-blue-800 dark:text-sky-200 border-blue-200 dark:border-sky-800/70'
               }`}
             >
               {statusBanner.type === 'success' ? (
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
               ) : (
-                <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                <AlertCircle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
               )}
               <span className="truncate">{statusBanner.text}</span>
             </div>
@@ -294,23 +304,23 @@ export default function SyncButtons({
               type="button"
               onClick={() => handleRestoreFromServer(false)}
               disabled={actionLoading !== null}
-              className="w-full py-2.5 px-4 rounded-full bg-white hover:bg-slate-50 text-slate-800 hover:text-slate-950 border border-slate-300/95 hover:border-slate-400 text-xs font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.05),inset_0_1px_0_rgba(255,255,255,0.9)] hover:shadow-[0_2px_6px_-1px_rgba(15,23,42,0.08)] active:bg-slate-100 active:scale-[0.99] transition-all duration-150 flex items-center justify-between cursor-pointer disabled:opacity-50"
+              className="w-full py-2.5 px-4 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 hover:text-slate-950 dark:hover:text-white border border-slate-300/95 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600 text-xs font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.05),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-none hover:shadow-[0_2px_6px_-1px_rgba(15,23,42,0.08)] active:bg-slate-100 active:scale-[0.99] transition-all duration-150 flex items-center justify-between cursor-pointer disabled:opacity-50"
             >
               <span className="flex items-center gap-2">
                 {actionLoading === 'pull' ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-sky-700" />
+                  <Loader2 className="w-4 h-4 animate-spin text-sky-700 dark:text-sky-400" />
                 ) : (
-                  <DownloadCloud className="w-4 h-4 text-sky-700" />
+                  <DownloadCloud className="w-4 h-4 text-sky-700 dark:text-sky-400" />
                 )}
                 <span>{actionLoading === 'pull' ? t('server_sync.restoring') : t('server_sync.pull_button')}</span>
               </span>
-              <span className="text-[10px] font-mono text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full">
+              <span className="text-[10px] font-mono text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded-full">
                 {t('server_sync.pull_badge')}
               </span>
             </button>
           </div>
 
-          <div className="text-[10px] text-slate-400 text-center leading-tight pt-0.5">
+          <div className="text-[10px] text-slate-400 dark:text-slate-500 text-center leading-tight pt-0.5">
             {t('server_sync.explicit_notice')}
           </div>
         </div>
@@ -330,24 +340,24 @@ export default function SyncButtons({
 
   return (
     <>
-      <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-xs space-y-3.5 w-full">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-3.5 w-full">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-start sm:items-center gap-3.5 min-w-0">
             <Cloud
               className={`w-6 h-6 shrink-0 ${
-                serverOnline ? 'text-sky-700' : 'text-rose-600'
+                serverOnline ? 'text-sky-700 dark:text-sky-400' : 'text-rose-600 dark:text-rose-400'
               }`}
             />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
-                <h4 className="text-sm font-bold text-slate-900">
+                <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                   {t('server_sync.card_title')}
                 </h4>
                 <span
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
                     serverOnline
-                      ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                      : 'bg-rose-100 text-rose-800 border border-rose-300'
+                      ? 'bg-emerald-100 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800/70'
+                      : 'bg-rose-100 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800/70'
                   }`}
                 >
                   <span
@@ -358,9 +368,9 @@ export default function SyncButtons({
                   {serverOnline ? t('server_sync.status_online') : t('server_sync.status_offline')}
                 </span>
               </div>
-              <p className="text-xs text-slate-500 mt-1 flex items-center gap-2 flex-wrap leading-relaxed">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-2 flex-wrap leading-relaxed">
                 <span>{t('server_sync.card_description')}</span>
-                <span className="font-mono text-[11px] text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200/80">
+                <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md border border-slate-200/80 dark:border-slate-700">
                   {t('server_sync.last_sync')} {formattedLastSync}
                 </span>
               </p>
@@ -386,12 +396,12 @@ export default function SyncButtons({
               type="button"
               onClick={() => handleRestoreFromServer(false)}
               disabled={actionLoading !== null}
-              className="flex items-center justify-center gap-2 px-4.5 py-2.5 rounded-full bg-white hover:bg-slate-50 text-slate-800 hover:text-slate-950 border border-slate-300/95 hover:border-slate-400 text-xs font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.05),inset_0_1px_0_rgba(255,255,255,0.9)] hover:shadow-[0_2px_6px_-1px_rgba(15,23,42,0.08)] active:bg-slate-100 active:scale-[0.99] transition-all duration-150 cursor-pointer disabled:opacity-50 min-h-[40px]"
+              className="flex items-center justify-center gap-2 px-4.5 py-2.5 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 hover:text-slate-950 dark:hover:text-white border border-slate-300/95 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600 text-xs font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.05),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-none hover:shadow-[0_2px_6px_-1px_rgba(15,23,42,0.08)] active:bg-slate-100 active:scale-[0.99] transition-all duration-150 cursor-pointer disabled:opacity-50 min-h-[40px]"
             >
               {actionLoading === 'pull' ? (
-                <Loader2 className="w-4 h-4 animate-spin shrink-0 text-sky-700" />
+                <Loader2 className="w-4 h-4 animate-spin shrink-0 text-sky-700 dark:text-sky-400" />
               ) : (
-                <DownloadCloud className="w-4 h-4 shrink-0 text-sky-700" />
+                <DownloadCloud className="w-4 h-4 shrink-0 text-sky-700 dark:text-sky-400" />
               )}
               <span>{actionLoading === 'pull' ? t('server_sync.restoring') : t('server_sync.pull_button')}</span>
             </button>
@@ -400,29 +410,33 @@ export default function SyncButtons({
               type="button"
               onClick={checkServerStatusOnce}
               disabled={actionLoading !== null}
-              className="w-10 h-10 rounded-full border border-slate-200/95 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-600 hover:text-sky-800 shadow-[0_6px_16px_-3px_rgba(15,23,42,0.12),0_2px_6px_-1px_rgba(15,23,42,0.06),inset_0_1px_1px_rgba(255,255,255,0.92)] hover:-translate-y-0.5 active:translate-y-0.5 active:scale-95 transition-all duration-200 cursor-pointer flex items-center justify-center shrink-0"
+              className="w-10 h-10 rounded-full border border-slate-200/95 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 hover:border-slate-300 dark:hover:border-slate-600 text-slate-600 dark:text-slate-300 hover:text-sky-800 dark:hover:text-sky-300 shadow-[0_6px_16px_-3px_rgba(15,23,42,0.12),0_2px_6px_-1px_rgba(15,23,42,0.06),inset_0_1px_1px_rgba(255,255,255,0.92)] dark:shadow-none hover:-translate-y-0.5 active:translate-y-0.5 active:scale-95 transition-all duration-200 cursor-pointer flex items-center justify-center shrink-0"
               title={t('server_sync.check_tooltip')}
               aria-label={t('server_sync.check_tooltip')}
             >
-              <RefreshCw className={`w-4 h-4 ${actionLoading === 'check' ? 'animate-spin text-sky-700' : ''}`} />
+              <RefreshCw
+                className={`w-4 h-4 ${
+                  actionLoading === 'check' ? 'animate-spin text-sky-700 dark:text-sky-400' : ''
+                }`}
+              />
             </button>
           </div>
         </div>
 
         {statusBanner && (
           <div
-            className={`px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 ${
+            className={`px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 border ${
               statusBanner.type === 'success'
-                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 border-emerald-200 dark:border-emerald-800/70'
                 : statusBanner.type === 'error'
-                ? 'bg-rose-50 text-rose-800 border border-rose-200'
-                : 'bg-blue-50 text-blue-800 border border-blue-200'
+                  ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200 border-rose-200 dark:border-rose-800/70'
+                  : 'bg-blue-50 dark:bg-sky-950/40 text-blue-800 dark:text-sky-200 border-blue-200 dark:border-sky-800/70'
             }`}
           >
             {statusBanner.type === 'success' ? (
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
             ) : (
-              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+              <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
             )}
             <span>{statusBanner.text}</span>
           </div>

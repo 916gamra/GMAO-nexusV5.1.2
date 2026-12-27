@@ -238,7 +238,8 @@ export default function StreamingBulkImportCard({
             onChange={(e) => setEntity(e.target.value)}
             disabled={isRunning}
             data-testid="stream-import-entity-select"
-            className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:border-sky-600 cursor-pointer"
+            aria-label="Entité d'import flux"
+            className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:border-sky-600 cursor-pointer"
           >
             {STREAMABLE_IMPORT_ENTITIES.map((item) => (
               <option key={item.value} value={item.value}>
@@ -252,7 +253,8 @@ export default function StreamingBulkImportCard({
             onChange={(e) => setMode(e.target.value === 'REPLACE' ? 'REPLACE' : 'MERGE')}
             disabled={isRunning}
             data-testid="stream-import-mode-select"
-            className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:border-sky-600 cursor-pointer"
+            aria-label="Mode d'import flux"
+            className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:border-sky-600 cursor-pointer"
           >
             <option value="MERGE">MERGE (Fusion)</option>
             <option value="REPLACE" disabled={!isAdmin}>
@@ -266,7 +268,7 @@ export default function StreamingBulkImportCard({
         data-testid="streaming-bulk-import-card"
         className="space-y-3"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70">
+        <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50">
           <div className="flex flex-wrap items-center gap-2.5">
             <input
               ref={fileInputRef}
@@ -283,12 +285,12 @@ export default function StreamingBulkImportCard({
               data-testid="btn-stream-select-file"
               className={SETTINGS_BUTTON_STYLES.secondary}
             >
-              <Upload className="w-3.5 h-3.5 text-sky-700" />
+              <Upload className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
               <span>Choisir fichier (.NDJSON / .JSONL / .JSON)</span>
             </button>
 
-            <div className="flex items-center gap-1.5 text-[11px] text-slate-600">
-              <Layers className="w-3.5 h-3.5 text-slate-400" />
+            <div className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+              <Layers className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
               <label htmlFor="stream-chunk-size" className="font-semibold">
                 Taille lot :
               </label>
@@ -298,7 +300,7 @@ export default function StreamingBulkImportCard({
                 disabled={isRunning}
                 onChange={(e) => setChunkSize(Number(e.target.value) || 500)}
                 data-testid="stream-import-chunk-size"
-                className="px-2 py-1 rounded-lg border border-slate-200 bg-white font-mono text-[11px] font-bold text-slate-800"
+                className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-[11px] font-bold text-slate-800 dark:text-slate-100"
               >
                 <option value={250}>250 lignes</option>
                 <option value={500}>500 lignes</option>
@@ -347,12 +349,12 @@ export default function StreamingBulkImportCard({
         {selectedFile && (
           <div
             data-testid="stream-selected-file-banner"
-            className="px-3.5 py-2 rounded-xl bg-sky-50/70 border border-sky-200 text-[11px] text-sky-950 flex flex-wrap items-center justify-between gap-2"
+            className="px-3.5 py-2 rounded-xl bg-sky-50/70 dark:bg-sky-950/35 border border-sky-200 dark:border-sky-800/70 text-[11px] text-sky-950 dark:text-sky-200 flex flex-wrap items-center justify-between gap-2"
           >
             <span className="font-mono font-bold">
               Fichier prêt : {selectedFile.name} ({(selectedFile.size / 1024).toFixed(1)} Ko)
             </span>
-            <span className="font-mono text-[10.5px] text-sky-800">
+            <span className="font-mono text-[10.5px] text-sky-800 dark:text-sky-300">
               Mode lecture :{' '}
               {isNdjsonFilename(selectedFile.name)
                 ? 'Flux NDJSON natif (mémoire constante)'
@@ -362,8 +364,8 @@ export default function StreamingBulkImportCard({
         )}
 
         {!canStreamImport && (
-          <div className="px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-900 flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 shrink-0 text-amber-700" />
+          <div className="px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/70 text-[11px] font-semibold text-amber-900 dark:text-amber-200 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-amber-700 dark:text-amber-400" />
             <span>
               Votre rôle actuel (<code className="font-mono">{actorRole}</code>) est en lecture seule pour les imports massifs serveur.
             </span>
@@ -373,34 +375,34 @@ export default function StreamingBulkImportCard({
         {progress && (
           <div
             data-testid="stream-import-progress"
-            className="p-3.5 rounded-xl bg-white border border-slate-200 space-y-2"
+            className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-2"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-extrabold text-slate-900">
-                Étape : <code className="font-mono text-sky-700">{progress.phase}</code>
+              <span className="font-extrabold text-slate-900 dark:text-slate-100">
+                Étape : <code className="font-mono text-sky-700 dark:text-sky-400">{progress.phase}</code>
               </span>
-              <span className="font-mono text-[11px] text-slate-600">
+              <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300">
                 Lots : {progress.chunkIndex} · Lignes diffusées : {progress.rowsSent.toLocaleString()}
                 {progress.duplicateChunks > 0
                   ? ` · Doublons ignorés : ${progress.duplicateChunks}`
                   : ''}
               </span>
             </div>
-            <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+            <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
               <div
                 className={`h-full transition-all duration-300 ${
                   progress.phase === 'DONE'
                     ? 'w-full bg-emerald-500'
                     : progress.phase === 'ABORTED'
-                    ? 'w-full bg-rose-500'
-                    : progress.phase === 'COMMITTING'
-                    ? 'w-11/12 bg-sky-600 animate-pulse'
-                    : 'w-2/3 bg-sky-500 animate-pulse'
+                      ? 'w-full bg-rose-500'
+                      : progress.phase === 'COMMITTING'
+                        ? 'w-11/12 bg-sky-600 animate-pulse'
+                        : 'w-2/3 bg-sky-500 animate-pulse'
                 }`}
               />
             </div>
             {progress.batchId && (
-              <div className="text-[10.5px] font-mono text-slate-500">
+              <div className="text-[10.5px] font-mono text-slate-500 dark:text-slate-400">
                 Lot SQLite : {progress.batchId}
               </div>
             )}
@@ -410,7 +412,7 @@ export default function StreamingBulkImportCard({
         {errorMessage && (
           <div
             data-testid="stream-import-error"
-            className="px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800 flex items-center gap-2"
+            className="px-3.5 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800/70 text-xs font-semibold text-rose-800 dark:text-rose-200 flex items-center gap-2"
           >
             <XCircle className="w-4 h-4 shrink-0" />
             <span>{errorMessage}</span>
@@ -420,16 +422,16 @@ export default function StreamingBulkImportCard({
         {lastCommit && (
           <div
             data-testid="stream-import-result"
-            className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-950 flex flex-wrap items-center justify-between gap-2"
+            className="p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800/70 text-xs text-emerald-950 dark:text-emerald-200 flex flex-wrap items-center justify-between gap-2"
           >
             <div className="flex items-center gap-2 font-extrabold">
-              <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
               <span>
                 Commit ACID réussi sur <code className="font-mono">{lastCommit.entity}</code> (
                 {lastCommit.mode})
               </span>
             </div>
-            <div className="font-mono text-[11px] text-emerald-900">
+            <div className="font-mono text-[11px] text-emerald-900 dark:text-emerald-300">
               +{lastCommit.insertedCount} créés · ~{lastCommit.updatedCount} maj · Total :{' '}
               {lastCommit.totalCount} · Rev v{lastCommit.version}
             </div>

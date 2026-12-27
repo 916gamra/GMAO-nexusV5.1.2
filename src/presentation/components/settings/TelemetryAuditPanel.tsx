@@ -17,6 +17,17 @@ import {
   SettingsSectionCard,
   SETTINGS_BUTTON_STYLES,
 } from '../../pages/settings/components/settingsUi';
+import type { ErrorReport } from '../../../services/ErrorTrackingService';
+import type { AnalyticsEvent } from '../../../services/AnalyticsService';
+
+export interface TelemetryAuditPanelProps {
+  errorReports?: ErrorReport[];
+  analyticsEvents?: AnalyticsEvent[];
+  onExportErrors?: () => void;
+  onClearErrors?: () => void;
+  onClearAnalytics?: () => void;
+  onRefresh?: () => void;
+}
 
 export default function TelemetryAuditPanel({
   errorReports = [],
@@ -25,17 +36,17 @@ export default function TelemetryAuditPanel({
   onClearErrors,
   onClearAnalytics,
   onRefresh,
-}: any) {
+}: TelemetryAuditPanelProps) {
   const [expandedErrorId, setExpandedErrorId] = useState<string | null>(null);
   const [filterCategory, setFilterCategory] = useState('all');
 
   const filteredEvents =
     filterCategory === 'all'
       ? analyticsEvents
-      : analyticsEvents.filter((e: any) => e.category === filterCategory);
+      : analyticsEvents.filter((e) => e.category === filterCategory);
 
-  const categoryCounts = analyticsEvents.reduce(
-    (acc: any, ev: any) => {
+  const categoryCounts = analyticsEvents.reduce<Record<string, number>>(
+    (acc, ev) => {
       acc[ev.category] = (acc[ev.category] || 0) + 1;
       return acc;
     },
@@ -66,6 +77,7 @@ export default function TelemetryAuditPanel({
               onClick={onRefresh}
               className={SETTINGS_BUTTON_STYLES.secondary}
               title="Rafraîchir les données"
+              aria-label="Rafraîchir les données de télémétrie"
             >
               <RefreshCw className="w-3.5 h-3.5" />
             </button>
@@ -73,59 +85,67 @@ export default function TelemetryAuditPanel({
         }
       >
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-          <div className="bg-slate-50/70 p-3.5 rounded-xl border border-slate-200">
-            <div className="flex items-center justify-between text-[11px] font-bold text-slate-500">
+          <div className="bg-slate-50/70 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700">
+            <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
               <span>Erreurs Capturées</span>
-              <Bug className="w-3.5 h-3.5 text-rose-500" />
+              <Bug className="w-3.5 h-3.5 text-rose-500 dark:text-rose-400" />
             </div>
-            <div className="text-xl font-black text-rose-600 mt-1 font-mono">
+            <div className="text-xl font-black text-rose-600 dark:text-rose-400 mt-1 font-mono tabular-nums">
               {errorReports.length}
             </div>
-            <div className="text-[10px] text-slate-400 mt-0.5">Buffer local (Max 50)</div>
+            <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
+              Buffer local (Max 50)
+            </div>
           </div>
 
-          <div className="bg-slate-50/70 p-3.5 rounded-2xl border border-slate-200">
-            <div className="flex items-center justify-between text-[11px] font-bold text-slate-500">
+          <div className="bg-slate-50/70 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700">
+            <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
               <span>Navigation</span>
-              <MousePointer className="w-3.5 h-3.5 text-sky-700" />
+              <MousePointer className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
             </div>
-            <div className="text-xl font-black text-sky-800 mt-1 font-mono">
+            <div className="text-xl font-black text-sky-800 dark:text-sky-300 mt-1 font-mono tabular-nums">
               {categoryCounts.navigation}
             </div>
-            <div className="text-[10px] text-slate-400 mt-0.5">Changements d&apos;onglets</div>
+            <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
+              Changements d&apos;onglets
+            </div>
           </div>
 
-          <div className="bg-slate-50/70 p-3.5 rounded-2xl border border-slate-200">
-            <div className="flex items-center justify-between text-[11px] font-bold text-slate-500">
+          <div className="bg-slate-50/70 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700">
+            <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
               <span>Actions Stock</span>
-              <Layers className="w-3.5 h-3.5 text-emerald-500" />
+              <Layers className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400" />
             </div>
-            <div className="text-xl font-black text-emerald-600 mt-1 font-mono">
+            <div className="text-xl font-black text-emerald-600 dark:text-emerald-400 mt-1 font-mono tabular-nums">
               {categoryCounts.stock}
             </div>
-            <div className="text-[10px] text-slate-400 mt-0.5">Entrées &amp; Sorties PDR</div>
+            <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
+              Entrées &amp; Sorties PDR
+            </div>
           </div>
 
-          <div className="bg-slate-50/70 p-3.5 rounded-2xl border border-slate-200">
-            <div className="flex items-center justify-between text-[11px] font-bold text-slate-500">
+          <div className="bg-slate-50/70 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700">
+            <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
               <span>Actions Excel</span>
-              <FileSpreadsheet className="w-3.5 h-3.5 text-sky-700" />
+              <FileSpreadsheet className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
             </div>
-            <div className="text-xl font-black text-sky-800 mt-1 font-mono">
+            <div className="text-xl font-black text-sky-800 dark:text-sky-300 mt-1 font-mono tabular-nums">
               {categoryCounts.excel}
             </div>
-            <div className="text-[10px] text-slate-400 mt-0.5">Export / Import / Save</div>
+            <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
+              Export / Import / Save
+            </div>
           </div>
 
-          <div className="bg-slate-50/70 p-3.5 rounded-2xl border border-slate-200">
-            <div className="flex items-center justify-between text-[11px] font-bold text-slate-500">
+          <div className="bg-slate-50/70 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700">
+            <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
               <span>Total Événements</span>
-              <Activity className="w-3.5 h-3.5 text-sky-700" />
+              <Activity className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
             </div>
-            <div className="text-xl font-black text-sky-800 mt-1 font-mono">
+            <div className="text-xl font-black text-sky-800 dark:text-sky-300 mt-1 font-mono tabular-nums">
               {analyticsEvents.length}
             </div>
-            <div className="text-[10px] text-slate-400 mt-0.5">Session active</div>
+            <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">Session active</div>
           </div>
         </div>
       </SettingsSectionCard>
@@ -151,67 +171,77 @@ export default function TelemetryAuditPanel({
       >
         {errorReports.length === 0 ? (
           <div className="p-8 text-center">
-            <div className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200 flex items-center justify-center mx-auto mb-2">
+            <div className="w-10 h-10 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/70 flex items-center justify-center mx-auto mb-2">
               <CheckCircle2 className="w-5 h-5" />
             </div>
-            <p className="text-xs font-bold text-slate-800">Aucune erreur d&apos;exécution enregistrée</p>
-            <p className="text-[11px] text-slate-400 mt-1">
+            <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
+              Aucune erreur d&apos;exécution enregistrée
+            </p>
+            <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
               Toutes les opérations s&apos;exécutent de façon stable et conforme.
             </p>
           </div>
         ) : (
-          <div className="divide-y divide-slate-100 max-h-96 overflow-y-auto">
-            {errorReports.map((report: any) => {
+          <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-96 overflow-y-auto">
+            {errorReports.map((report) => {
               const isExpanded = expandedErrorId === report.id;
               return (
-                <div key={report.id} className="p-3.5 hover:bg-slate-50/70 transition">
+                <div
+                  key={report.id}
+                  className="p-3.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition"
+                >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold font-mono bg-rose-50 text-rose-800 border border-rose-200">
+                        <span className="px-2 py-0.5 rounded text-[10px] font-bold font-mono bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-200 border border-rose-200 dark:border-rose-800/70">
                           {report.name}
                         </span>
-                        <span className="text-[11px] font-mono text-slate-400">
+                        <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
                           {new Date(report.timestamp).toLocaleTimeString()}
                         </span>
                       </div>
-                      <div className="text-xs font-bold text-slate-800 mt-1 break-words">
+                      <div className="text-xs font-bold text-slate-800 dark:text-slate-100 mt-1 break-words">
                         {report.message}
                       </div>
-                      <div className="text-[10px] text-slate-400 mt-0.5 truncate font-mono">
+                      <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5 truncate font-mono">
                         {report.url}
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => setExpandedErrorId(isExpanded ? null : report.id)}
-                      className="p-1.5 rounded-lg hover:bg-slate-200/60 text-slate-500 transition cursor-pointer shrink-0"
+                      className="p-1.5 rounded-lg hover:bg-slate-200/60 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 transition cursor-pointer shrink-0"
                       title={isExpanded ? 'Réduire' : 'Voir les détails de la pile'}
+                      aria-label={isExpanded ? 'Réduire la pile' : 'Voir les détails de la pile'}
                     >
                       {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                     </button>
                   </div>
 
                   {isExpanded && (
-                    <div className="mt-3 p-3 bg-slate-50 text-slate-800 border border-slate-200 rounded-xl font-mono text-[10px] space-y-2 overflow-x-auto">
+                    <div className="mt-3 p-3 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-800 rounded-xl font-mono text-[10px] space-y-2 overflow-x-auto">
                       <div>
-                        <span className="text-slate-500 font-bold">ID Rapport:</span> {report.id}
+                        <span className="text-slate-500 dark:text-slate-400 font-bold">ID Rapport:</span>{' '}
+                        {report.id}
                       </div>
                       <div>
-                        <span className="text-slate-500 font-bold">User Agent:</span> {report.userAgent}
+                        <span className="text-slate-500 dark:text-slate-400 font-bold">User Agent:</span>{' '}
+                        {report.userAgent}
                       </div>
                       {report.stack && (
                         <div>
-                          <span className="text-slate-500 font-bold">Stack Trace:</span>
-                          <pre className="mt-1 text-rose-800 bg-rose-50/50 p-2 rounded-lg border border-rose-200/60 whitespace-pre-wrap leading-relaxed max-h-48 overflow-y-auto">
+                          <span className="text-slate-500 dark:text-slate-400 font-bold">Stack Trace:</span>
+                          <pre className="mt-1 text-rose-800 dark:text-rose-300 bg-rose-50/50 dark:bg-rose-950/40 p-2 rounded-lg border border-rose-200/60 dark:border-rose-800/60 whitespace-pre-wrap leading-relaxed max-h-48 overflow-y-auto">
                             {report.stack}
                           </pre>
                         </div>
                       )}
                       {report.componentStack && (
                         <div>
-                          <span className="text-slate-500 font-bold">Component Stack:</span>
-                          <pre className="mt-1 text-amber-900 bg-amber-50/50 p-2 rounded-lg border border-amber-200/60 whitespace-pre-wrap leading-relaxed max-h-32 overflow-y-auto">
+                          <span className="text-slate-500 dark:text-slate-400 font-bold">
+                            Component Stack:
+                          </span>
+                          <pre className="mt-1 text-amber-900 dark:text-amber-300 bg-amber-50/50 dark:bg-amber-950/40 p-2 rounded-lg border border-amber-200/60 dark:border-amber-800/60 whitespace-pre-wrap leading-relaxed max-h-32 overflow-y-auto">
                             {report.componentStack}
                           </pre>
                         </div>
@@ -233,16 +263,29 @@ export default function TelemetryAuditPanel({
         headerRight={
           <div className="flex items-center gap-2">
             <select
+              aria-label="Filtrer les événements analytics par catégorie"
               value={filterCategory}
               onChange={(e) => setFilterCategory(e.target.value)}
-              className="text-xs font-bold px-3 py-1.5 bg-white rounded-xl border border-slate-200 text-slate-700 cursor-pointer focus:outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-100"
+              className="text-xs font-bold px-3 py-1.5 bg-white dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer focus:outline-none focus:border-sky-600 dark:focus:border-sky-500 focus:ring-2 focus:ring-sky-100 dark:focus:ring-sky-500/20"
             >
-              <option value="all">Toutes Catégories</option>
-              <option value="navigation">Navigation</option>
-              <option value="stock">Stock</option>
-              <option value="excel">Excel</option>
-              <option value="system">Système</option>
-              <option value="auth">Auth</option>
+              <option value="all" className="dark:bg-slate-900">
+                Toutes Catégories
+              </option>
+              <option value="navigation" className="dark:bg-slate-900">
+                Navigation
+              </option>
+              <option value="stock" className="dark:bg-slate-900">
+                Stock
+              </option>
+              <option value="excel" className="dark:bg-slate-900">
+                Excel
+              </option>
+              <option value="system" className="dark:bg-slate-900">
+                Système
+              </option>
+              <option value="auth" className="dark:bg-slate-900">
+                Auth
+              </option>
             </select>
 
             {analyticsEvents.length > 0 && (
@@ -260,40 +303,40 @@ export default function TelemetryAuditPanel({
         bodyClassName="p-0"
       >
         {filteredEvents.length === 0 ? (
-          <div className="p-8 text-center text-slate-400 text-xs font-semibold">
+          <div className="p-8 text-center text-slate-400 dark:text-slate-500 text-xs font-semibold">
             Aucun événement enregistré dans cette catégorie.
           </div>
         ) : (
-          <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
-            {filteredEvents.map((event: any) => (
+          <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-80 overflow-y-auto">
+            {filteredEvents.map((event) => (
               <div
                 key={event.id}
-                className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs hover:bg-slate-50/60 transition"
+                className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs hover:bg-slate-50/60 dark:hover:bg-slate-800/50 transition"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <span
                     className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
                       event.category === 'navigation'
-                        ? 'bg-slate-100 text-sky-900 border-slate-200'
+                        ? 'bg-slate-100 dark:bg-slate-800 text-sky-900 dark:text-sky-300 border-slate-200 dark:border-slate-700'
                         : event.category === 'stock'
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70'
                           : event.category === 'excel'
-                            ? 'bg-orange-50 text-orange-800 border-orange-200'
-                            : 'bg-slate-100 text-slate-700 border-slate-200'
+                            ? 'bg-orange-50 dark:bg-orange-950/50 text-orange-800 dark:text-orange-300 border-orange-200 dark:border-orange-800/70'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
                     }`}
                   >
                     {event.category}
                   </span>
-                  <span className="font-bold text-slate-800 font-mono text-[11px] truncate">
+                  <span className="font-bold text-slate-800 dark:text-slate-100 font-mono text-[11px] truncate">
                     {event.name}
                   </span>
                   {event.properties && Object.keys(event.properties).length > 0 && (
-                    <span className="text-[10px] text-slate-400 font-mono hidden md:inline truncate">
+                    <span className="text-[10px] text-slate-400 dark:text-slate-500 font-mono hidden md:inline truncate">
                       {JSON.stringify(event.properties)}
                     </span>
                   )}
                 </div>
-                <div className="text-[10px] font-mono text-slate-400 shrink-0">
+                <div className="text-[10px] font-mono tabular-nums text-slate-400 dark:text-slate-500 shrink-0">
                   {new Date(event.timestamp).toLocaleTimeString()}
                 </div>
               </div>

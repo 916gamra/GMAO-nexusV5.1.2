@@ -204,7 +204,7 @@ export default function SettingsAdminTab({
         title={
           <span className="flex items-center gap-2 flex-wrap">
             <span>Code d&apos;Activation Local &amp; Sécurité à Double Clé (LOGIN-LICENSE-P0)</span>
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
               {isLicenseActive ? 'POSTE ACTIVÉ (AND)' : 'ACTIVATION REQUISE'}
             </span>
           </span>
@@ -296,21 +296,21 @@ export default function SettingsAdminTab({
               value={initOrgLabel}
               onChange={(e) => setInitOrgLabel(e.target.value)}
               placeholder="Atelier / Organisation"
-              className={`${SETTINGS_INPUT_CLASS} font-mono bg-white`}
+              className={`${SETTINGS_INPUT_CLASS} font-mono`}
             />
             <input
               type="password"
               value={initLicenseKey}
               onChange={(e) => setInitLicenseKey(e.target.value)}
               placeholder="Code d'Activation Local (6+ car.)"
-              className={`${SETTINGS_INPUT_CLASS} font-mono font-bold bg-white`}
+              className={`${SETTINGS_INPUT_CLASS} font-mono font-bold`}
             />
             <input
               type="password"
               value={initAdminPass}
               onChange={(e) => setInitAdminPass(e.target.value)}
               placeholder="Mot de passe @admin (8+ car., lettre+chiffre)"
-              className={`${SETTINGS_INPUT_CLASS} font-mono font-bold bg-white`}
+              className={`${SETTINGS_INPUT_CLASS} font-mono font-bold`}
             />
           </div>
           <div className="mt-3 flex justify-end">
@@ -374,7 +374,7 @@ export default function SettingsAdminTab({
           <div className="space-y-3.5">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
                   Code d&apos;Activation Actuel
                 </label>
                 <input
@@ -387,7 +387,7 @@ export default function SettingsAdminTab({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
                   Mot de Passe @admin (Autorisation)
                 </label>
                 <input
@@ -402,7 +402,7 @@ export default function SettingsAdminTab({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
                   Nouveau Code d&apos;Activation
                 </label>
                 <input
@@ -415,7 +415,7 @@ export default function SettingsAdminTab({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
                   Confirmer le Nouveau Code
                 </label>
                 <input
@@ -429,7 +429,7 @@ export default function SettingsAdminTab({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">
                 Atelier / Organisation
               </label>
               <div className="relative">
@@ -646,22 +646,22 @@ export default function SettingsAdminTab({
             })}
 
             {systemAccounts.length === 0 && (
-              <div className="text-xs text-slate-400 text-center py-6 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+              <div className="text-xs text-slate-400 dark:text-slate-500 text-center py-6 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700">
                 Aucun compte système chargé.
               </div>
             )}
           </div>
 
           {/* Explicit Bridge Callout inside Box B */}
-          <div className="p-4 rounded-2xl bg-slate-50/70 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="text-xs text-slate-800">
+          <div className="p-4 rounded-2xl bg-slate-50/70 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="text-xs text-slate-800 dark:text-slate-100">
               <span className="font-bold block">
                 Accès Techniciens Individuels ({activeTechAccountsCount} actif
                 {activeTechAccountsCount > 1 ? 's' : ''})
               </span>
-              <span className="text-[11px] text-slate-500">
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
                 Les comptes techniciens sont rattachés aux fiches matricules (
-                <code className="font-mono font-bold text-sky-800">TECH-0X</code>) sans contenir la
+                <code className="font-mono font-bold text-sky-800 dark:text-sky-400">TECH-0X</code>) sans contenir la
                 clé de licence dans les exports RH.
               </span>
             </div>
@@ -684,15 +684,15 @@ export default function SettingsAdminTab({
         title={
           <span className="flex items-center gap-2 flex-wrap">
             <span>Comptes Techniciens Terrain — Liés au Personnel (SSOT AuthService)</span>
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono tabular-nums font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
               {activeTechAccountsCount} actif{activeTechAccountsCount > 1 ? 's' : ''}
             </span>
             {inactiveTechAccountsCount > 0 && (
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-100 text-slate-600 border border-slate-200">
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono tabular-nums font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                 {inactiveTechAccountsCount} désactivé{inactiveTechAccountsCount > 1 ? 's' : ''}
               </span>
             )}
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-100 text-sky-800 border border-slate-200">
+            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono tabular-nums font-bold bg-slate-100 dark:bg-slate-800 text-sky-800 dark:text-sky-300 border border-slate-200 dark:border-slate-700">
               {Array.isArray(technicians) ? technicians.length : 0} fiche(s) technicien
             </span>
           </span>
@@ -723,31 +723,31 @@ export default function SettingsAdminTab({
                   key={techAcc.id || loginId}
                   className={`p-3.5 rounded-2xl border transition-all flex items-center justify-between gap-3 ${
                     isActive
-                      ? 'bg-white border-slate-200/90 hover:border-slate-300 shadow-2xs'
-                      : 'bg-slate-50 border-slate-200/60 opacity-70'
+                      ? 'bg-white dark:bg-slate-800/80 border-slate-200/90 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 shadow-2xs'
+                      : 'bg-slate-50 dark:bg-slate-900/60 border-slate-200/60 dark:border-slate-800 opacity-70'
                   }`}
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs font-bold text-slate-900 truncate">
+                      <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
                         {techAcc.personnelName || techAcc.name}
                       </span>
-                      <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-100 text-sky-800 border border-slate-200">
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-100 dark:bg-slate-900 text-sky-800 dark:text-sky-300 border border-slate-200 dark:border-slate-700">
                         {code}
                       </span>
                       {isActive ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                          <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600" />
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                          <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600 dark:text-emerald-400" />
                           Actif
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-slate-100 text-slate-600">
-                          <XCircle className="w-2.5 h-2.5 text-slate-400" />
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
+                          <XCircle className="w-2.5 h-2.5 text-slate-400 dark:text-slate-500" />
                           Désactivé
                         </span>
                       )}
                     </div>
-                    <div className="text-[10.5px] text-slate-500 font-mono mt-1 truncate">
+                    <div className="text-[10.5px] text-slate-500 dark:text-slate-400 font-mono mt-1 truncate">
                       Login: <b>@{loginId}</b>
                       {techAcc.id_zone ? ` • Zone: ${techAcc.id_zone}` : ''}
                     </div>
@@ -778,11 +778,11 @@ export default function SettingsAdminTab({
             })}
           </div>
         ) : (
-          <div className="p-6 rounded-2xl bg-slate-50/70 border border-dashed border-slate-200 text-center space-y-2">
-            <p className="text-xs font-bold text-slate-700">
+          <div className="p-6 rounded-2xl bg-slate-50/70 dark:bg-slate-800/50 border border-dashed border-slate-200 dark:border-slate-700 text-center space-y-2">
+            <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
               Aucun compte de connexion technicien configuré (Mode Usine Vide ou accès non activés).
             </p>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
               Ouvrez <b>Équipe &amp; Utilisateurs</b> et cliquez sur l&apos;icône clé d&apos;un
               technicien pour activer son compte individuel.
             </p>

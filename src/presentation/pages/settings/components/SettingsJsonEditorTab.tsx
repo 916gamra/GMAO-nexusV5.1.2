@@ -7,6 +7,14 @@ import {
 } from 'lucide-react';
 import { SettingsSectionCard, SETTINGS_BUTTON_STYLES } from './settingsUi';
 
+export interface SettingsJsonEditorTabProps {
+  jsonTarget: string;
+  setJsonTarget: (target: string) => void;
+  jsonText?: string;
+  jsonContent?: string;
+  handleDownloadJSON?: () => void;
+}
+
 /**
  * Raw JSON Database Inspector (Read-Only SSOT View + Type B External Export — INGEST-GOV-P9).
  */
@@ -16,7 +24,7 @@ export default function SettingsJsonEditorTab({
   jsonText,
   jsonContent,
   handleDownloadJSON,
-}: any) {
+}: SettingsJsonEditorTabProps) {
   const effectiveText = jsonText !== undefined ? jsonText : (jsonContent ?? '');
 
   return (
@@ -32,7 +40,8 @@ export default function SettingsJsonEditorTab({
               <select
                 value={jsonTarget}
                 onChange={(e) => setJsonTarget(e.target.value)}
-                className="appearance-none bg-white border border-slate-200 rounded-xl pl-3.5 pr-9 py-2 text-xs font-bold text-slate-800 shadow-2xs focus:outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-100 transition cursor-pointer"
+                aria-label="Collection JSON SSOT"
+                className="appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl pl-3.5 pr-9 py-2 text-xs font-bold text-slate-800 dark:text-slate-100 shadow-2xs focus:outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-100 dark:focus:ring-sky-500/20 transition cursor-pointer"
               >
                 <optgroup label="1. Stock PDR & Mouvements">
                   <option value="rawStock">Articles &amp; Stock PDR (rawStock)</option>
@@ -64,7 +73,7 @@ export default function SettingsJsonEditorTab({
                   <option value="users">Comptes Portail (Lecture seule)</option>
                 </optgroup>
               </select>
-              <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-2.5 pointer-events-none" />
+              <ChevronDown className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute right-3 top-2.5 pointer-events-none" />
             </div>
 
             {handleDownloadJSON && (
@@ -74,7 +83,7 @@ export default function SettingsJsonEditorTab({
                 className={SETTINGS_BUTTON_STYLES.secondary}
                 title="Export externe Type B (.json — consultation uniquement, non réimportable via UnifiedImportPipeline)"
               >
-                <Download className="w-4 h-4 text-slate-500" />
+                <Download className="w-4 h-4 text-slate-500 dark:text-slate-400" />
                 <span>Exporter .json (Type B)</span>
               </button>
             )}
@@ -82,16 +91,16 @@ export default function SettingsJsonEditorTab({
         }
       >
         <div className="space-y-4">
-          <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200/80 text-xs text-amber-900 flex items-start gap-2.5">
-            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <div className="p-3.5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/35 border border-amber-200/80 dark:border-amber-800/70 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2.5">
+            <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
             <div>
               <span className="font-bold">Gouvernance INGEST-GOV-P9 :</span> L&apos;édition JSON directe de la base est verrouillée en lecture seule afin de préserver les clés étrangères, l&apos;invariant stock (<code className="font-mono">StockCalculationService</code>) et la piste d&apos;audit. Pour importer ou mettre à jour des référentiels/machines, utilisez l&apos;onglet <b>Injection &amp; Mode Démo ➔ Mode B (Type A)</b>.
             </div>
           </div>
 
           {jsonTarget === 'users' && (
-            <div className="p-3.5 bg-amber-50/70 border border-amber-200 rounded-2xl text-slate-900 text-xs font-bold flex items-center gap-2">
-              <Lock className="w-4 h-4 text-amber-600 shrink-0" />
+            <div className="p-3.5 bg-amber-50/70 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/70 rounded-2xl text-slate-900 dark:text-amber-100 text-xs font-bold flex items-center gap-2">
+              <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
               <span>
                 Sécurité : Les comptes et mots de passe sont chiffrés dans le coffre-fort AES-256 (onglet{' '}
                 <b>Sécurité &amp; Comptes</b>). Cet aperçu est en lecture seule.
@@ -99,16 +108,18 @@ export default function SettingsJsonEditorTab({
             </div>
           )}
 
-          <div className="rounded-2xl border border-slate-200 overflow-hidden bg-white shadow-xs">
-            <div className="bg-slate-50/80 px-4 py-2.5 border-b border-slate-200/80 flex items-center justify-between">
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden bg-white dark:bg-slate-900 shadow-xs">
+            <div className="bg-slate-50/80 dark:bg-slate-800/70 px-4 py-2.5 border-b border-slate-200/80 dark:border-slate-700 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-slate-700">Collection Active :</span>
-                <span className="px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-xs font-mono font-bold text-sky-800">
+                <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                  Collection Active :
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-mono font-bold text-sky-800 dark:text-sky-300">
                   {jsonTarget}.json
                 </span>
               </div>
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-700">
-                <Lock className="w-3.5 h-3.5 text-amber-600" />
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                 <span>Lecture seule (SSOT verrouillé)</span>
               </div>
             </div>
@@ -116,7 +127,8 @@ export default function SettingsJsonEditorTab({
               value={effectiveText}
               readOnly={true}
               spellCheck={false}
-              className="w-full h-[460px] p-4 bg-slate-50/40 text-slate-800 font-mono text-xs leading-relaxed focus:outline-none resize-y opacity-90 cursor-default"
+              aria-label="Aperçu JSON en lecture seule"
+              className="w-full h-[460px] p-4 bg-slate-50/40 dark:bg-slate-950/70 text-slate-800 dark:text-slate-200 font-mono text-xs leading-relaxed focus:outline-none resize-y opacity-90 cursor-default"
             />
           </div>
         </div>

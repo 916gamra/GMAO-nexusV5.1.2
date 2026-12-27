@@ -232,8 +232,8 @@ export default function SettingsCurrencyTab({
   return (
     <div className="space-y-6" data-testid="settings-currency-tab">
       {!canManageSettings && (
-        <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200 text-amber-900 text-xs font-bold flex items-center gap-2.5">
-          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+        <div className="p-3.5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/70 text-amber-900 dark:text-amber-200 text-xs font-bold flex items-center gap-2.5">
+          <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
           <span>
             Mode lecture seule : privilèges Administrateur requis pour modifier la devise ou la fiscalité.
           </span>
@@ -247,9 +247,9 @@ export default function SettingsCurrencyTab({
         icon={<Coins />}
         headerRight={
           <div className="flex items-center gap-2.5">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900">
-              <span className="text-slate-500">Devise Active :</span>
-              <span className="font-mono text-sky-800">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-slate-100">
+              <span className="text-slate-500 dark:text-slate-400">Devise Active :</span>
+              <span className="font-mono text-sky-800 dark:text-sky-300">
                 {currencyCode} ({currencySymbol})
               </span>
             </span>
@@ -259,7 +259,7 @@ export default function SettingsCurrencyTab({
               disabled={!canManageSettings}
               className={SETTINGS_BUTTON_STYLES.secondary}
             >
-              <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
+              <RotateCcw className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
               <span>Par défaut</span>
             </button>
           </div>
@@ -283,32 +283,32 @@ export default function SettingsCurrencyTab({
                     canManageSettings ? 'cursor-pointer' : ''
                   } ${
                     isSelected
-                      ? 'border-sky-700/75 bg-white ring-1 ring-sky-700/15 shadow-[0_2px_8px_-2px_rgba(15,23,42,0.08)]'
-                      : 'border-slate-200/90 bg-slate-50/70 hover:bg-white hover:border-slate-300 shadow-[0_1px_2px_rgba(15,23,42,0.03)]'
+                      ? 'border-sky-700/75 dark:border-sky-500/80 bg-white dark:bg-slate-800 ring-1 ring-sky-700/15 dark:ring-sky-500/25 shadow-[0_2px_8px_-2px_rgba(15,23,42,0.08)]'
+                      : 'border-slate-200/90 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50 hover:bg-white dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600 shadow-[0_1px_2px_rgba(15,23,42,0.03)]'
                   }`}
                 >
                   <div className="space-y-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-extrabold px-2 py-0.5 rounded-lg bg-slate-100 text-slate-800 border border-slate-200">
+                      <span className="font-mono text-xs font-extrabold px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700">
                         {item.code}
                       </span>
-                      <span className="text-[10px] font-mono text-slate-500">
+                      <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
                         ISO #{item.numericIsoCode}
                       </span>
                       {isSelected && (
-                        <CheckCircle2 className="w-4 h-4 text-sky-700 shrink-0" />
+                        <CheckCircle2 className="w-4 h-4 text-sky-700 dark:text-sky-400 shrink-0" />
                       )}
                     </div>
-                    <div className="font-bold text-xs text-slate-900 pt-0.5 truncate">
+                    <div className="font-bold text-xs text-slate-900 dark:text-white pt-0.5 truncate">
                       {language === 'ar'
                         ? item.nameAr
                         : language === 'en'
                           ? item.nameEn
                           : item.nameFr}
                     </div>
-                    <div className="text-[11px] text-slate-500">
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
                       Sous-unité :{' '}
-                      <span className="font-medium text-slate-700">
+                      <span className="font-medium text-slate-700 dark:text-slate-300">
                         {language === 'ar' ? item.subUnitAr : item.subUnitFr}
                       </span>
                     </div>
@@ -317,8 +317,8 @@ export default function SettingsCurrencyTab({
                   <div
                     className={`px-2.5 py-1.5 rounded-lg font-mono text-xs font-extrabold shrink-0 border ${
                       isSelected
-                        ? 'bg-sky-800 text-white border-sky-900'
-                        : 'bg-white text-slate-700 border-slate-200'
+                        ? 'bg-sky-800 dark:bg-sky-600 text-white border-sky-900 dark:border-sky-500'
+                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
                     }`}
                   >
                     {displaySym}
@@ -330,17 +330,17 @@ export default function SettingsCurrencyTab({
 
           {/* Moroccan Dirham Symbol Variant Selector */}
           {currencyCode === 'MAD' && (
-            <div className="p-4 rounded-2xl bg-slate-50/70 border border-slate-200/80 space-y-3">
+            <div className="p-4 rounded-2xl bg-slate-50/70 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
-                  <h4 className="text-xs font-bold text-slate-900">
+                  <h4 className="text-xs font-bold text-slate-900 dark:text-white">
                     Variante d&apos;Affichage du Dirham Marocain (MAD)
                   </h4>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
                     Choisissez comment représenter le Dirham dans les tableaux, KPIs et bons de commande.
                   </p>
                 </div>
-                <span className="text-[11px] font-mono font-bold text-sky-800 bg-white px-2.5 py-1 rounded-full border border-slate-200 self-start sm:self-auto">
+                <span className="text-[11px] font-mono font-bold text-sky-800 dark:text-sky-300 bg-white dark:bg-slate-900 px-2.5 py-1 rounded-full border border-slate-200 dark:border-slate-700 self-start sm:self-auto">
                   ISO 4217: MAD (504)
                 </span>
               </div>
@@ -359,8 +359,8 @@ export default function SettingsCurrencyTab({
                         canManageSettings ? 'cursor-pointer' : ''
                       } ${
                         active
-                          ? 'bg-white text-slate-950 border-sky-700/75 ring-1 ring-sky-700/15 font-bold shadow-[0_1px_3px_rgba(15,23,42,0.08)]'
-                          : 'bg-white/70 text-slate-700 border-slate-200 hover:bg-white hover:border-slate-300'
+                          ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white border-sky-700/75 dark:border-sky-500/80 ring-1 ring-sky-700/15 dark:ring-sky-500/25 font-bold shadow-[0_1px_3px_rgba(15,23,42,0.08)]'
+                          : 'bg-white/70 dark:bg-slate-900/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-white dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600'
                       }`}
                     >
                       <span className="text-xs">
@@ -368,7 +368,9 @@ export default function SettingsCurrencyTab({
                       </span>
                       <span
                         className={`font-mono text-xs px-2 py-0.5 rounded-md ${
-                          active ? 'bg-sky-50 text-sky-800 border border-sky-200/80' : 'bg-slate-100 text-slate-700'
+                          active
+                            ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 border border-sky-200/80 dark:border-sky-800/70'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
                         }`}
                       >
                         {v.example}
@@ -390,8 +392,8 @@ export default function SettingsCurrencyTab({
           icon={<ArrowRightLeft />}
           footer={
             <div className="flex items-center justify-between gap-3">
-              <span className="text-[11px] text-slate-500">
-                Base comptable usine : <b className="font-mono text-slate-800">MAD</b>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                Base comptable usine : <b className="font-mono text-slate-800 dark:text-slate-200">MAD</b>
               </span>
               <button
                 type="button"
@@ -408,11 +410,11 @@ export default function SettingsCurrencyTab({
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Année Fiscale de Référence
                 </label>
                 <div className="relative">
-                  <Calendar className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                  <Calendar className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3 top-2.5" />
                   <input
                     type="number"
                     min={2020}
@@ -420,17 +422,17 @@ export default function SettingsCurrencyTab({
                     disabled={!canManageSettings}
                     value={fiscalYearInput}
                     onChange={(e) => setFiscalYearInput(e.target.value)}
-                    className={`${SETTINGS_INPUT_CLASS} pl-9 font-mono font-bold disabled:opacity-60 disabled:cursor-not-allowed`}
+                    className={`${SETTINGS_INPUT_CLASS} pl-9 font-mono font-bold tabular-nums disabled:opacity-60 disabled:cursor-not-allowed`}
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Taux de TVA Standard (%)
                 </label>
                 <div className="relative">
-                  <Percent className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                  <Percent className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3 top-2.5" />
                   <input
                     type="number"
                     min={0}
@@ -439,15 +441,15 @@ export default function SettingsCurrencyTab({
                     disabled={!canManageSettings}
                     value={vatInput}
                     onChange={(e) => setVatInput(e.target.value)}
-                    className={`${SETTINGS_INPUT_CLASS} pl-9 font-mono font-bold disabled:opacity-60 disabled:cursor-not-allowed`}
+                    className={`${SETTINGS_INPUT_CLASS} pl-9 font-mono font-bold tabular-nums disabled:opacity-60 disabled:cursor-not-allowed`}
                   />
                 </div>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2 border-t border-slate-100">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2 border-t border-slate-100 dark:border-slate-800">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Taux 1 MAD ➔ USD ($)
                 </label>
                 <input
@@ -457,17 +459,17 @@ export default function SettingsCurrencyTab({
                   disabled={!canManageSettings}
                   value={usdRateInput}
                   onChange={(e) => setUsdRateInput(e.target.value)}
-                  className={`${SETTINGS_INPUT_CLASS} font-mono font-bold disabled:opacity-60 disabled:cursor-not-allowed`}
+                  className={`${SETTINGS_INPUT_CLASS} font-mono font-bold tabular-nums disabled:opacity-60 disabled:cursor-not-allowed`}
                 />
                 {inverseUsdToMad && (
-                  <p className="mt-1 text-[10.5px] font-mono text-slate-500">
+                  <p className="mt-1 text-[10.5px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
                     Équivalence : 1 USD ≈ {inverseUsdToMad} MAD
                   </p>
                 )}
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Taux 1 MAD ➔ EUR (€)
                 </label>
                 <input
@@ -477,27 +479,28 @@ export default function SettingsCurrencyTab({
                   disabled={!canManageSettings}
                   value={eurRateInput}
                   onChange={(e) => setEurRateInput(e.target.value)}
-                  className={`${SETTINGS_INPUT_CLASS} font-mono font-bold disabled:opacity-60 disabled:cursor-not-allowed`}
+                  className={`${SETTINGS_INPUT_CLASS} font-mono font-bold tabular-nums disabled:opacity-60 disabled:cursor-not-allowed`}
                 />
                 {inverseEurToMad && (
-                  <p className="mt-1 text-[10.5px] font-mono text-slate-500">
+                  <p className="mt-1 text-[10.5px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
                     Équivalence : 1 EUR ≈ {inverseEurToMad} MAD
                   </p>
                 )}
               </div>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-slate-50/70 border border-slate-200/80 flex items-center justify-between gap-3">
+            <div className="p-3.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 flex items-center justify-between gap-3">
               <div>
-                <span className="text-xs font-bold text-slate-800 block">
+                <span className="text-xs font-bold text-slate-800 dark:text-slate-100 block">
                   Conversion mathématique automatique à l&apos;affichage
                 </span>
-                <span className="text-[11px] text-slate-500">
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
                   Si activé, multiplie les prix de base (MAD) par le taux de change lorsque USD ou EUR est sélectionné.
                 </span>
               </div>
               <input
                 type="checkbox"
+                aria-label="Activer la conversion mathématique automatique à l'affichage"
                 disabled={!canManageSettings}
                 checked={config.applyExchangeRateConversion}
                 onChange={(e) => {
@@ -511,7 +514,7 @@ export default function SettingsCurrencyTab({
                     `Conversion FX automatique ${nextVal ? 'activée' : 'désactivée'}`
                   );
                 }}
-                className="w-4 h-4 rounded border-slate-300 text-sky-700 focus:ring-sky-600 cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-sky-700 focus:ring-sky-600 cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
               />
             </div>
           </div>
@@ -525,33 +528,35 @@ export default function SettingsCurrencyTab({
           icon={<Info />}
         >
           <div className="space-y-4">
-            <div className="bg-slate-50/70 rounded-2xl p-4 border border-slate-200/80 space-y-2.5">
-              <div className="flex items-center justify-between gap-2 text-xs pb-2 border-b border-slate-200/80">
-                <span className="font-bold text-slate-700">
+            <div className="bg-slate-50/70 dark:bg-slate-800/60 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-700 space-y-2.5">
+              <div className="flex items-center justify-between gap-2 text-xs pb-2 border-b border-slate-200/80 dark:border-slate-700">
+                <span className="font-bold text-slate-700 dark:text-slate-200">
                   Échelle d&apos;aperçu (base 1 000 MAD · Exercice {config.fiscalYear})
                 </span>
-                <span className="font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-sky-800 font-bold shrink-0">
+                <span className="font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sky-800 dark:text-sky-300 font-bold shrink-0">
                   ISO: {spec.code} ({spec.numericIsoCode})
                 </span>
               </div>
 
               <div className="flex items-center justify-between text-xs py-1">
-                <span className="text-slate-600">Montant unitaire HT (référence)</span>
-                <span className="font-mono font-bold text-slate-900">
+                <span className="text-slate-600 dark:text-slate-300">Montant unitaire HT (référence)</span>
+                <span className="font-mono tabular-nums font-bold text-slate-900 dark:text-white">
                   {formatCurrency(previewBaseAmount, { decimals: 2 })}
                 </span>
               </div>
 
               <div className="flex items-center justify-between text-xs py-1">
-                <span className="text-slate-600">TVA configurée ({config.vatRatePercent}%)</span>
-                <span className="font-mono font-semibold text-slate-700">
+                <span className="text-slate-600 dark:text-slate-300">
+                  TVA configurée ({config.vatRatePercent}%)
+                </span>
+                <span className="font-mono tabular-nums font-semibold text-slate-700 dark:text-slate-200">
                   {formatCurrency(previewVatAmount, { decimals: 2 })}
                 </span>
               </div>
 
-              <div className="flex items-center justify-between text-xs pt-2 border-t border-slate-200/80">
-                <span className="font-bold text-slate-800">Rendu TTC formaté</span>
-                <span className="font-mono font-extrabold text-sky-800 text-sm">
+              <div className="flex items-center justify-between text-xs pt-2 border-t border-slate-200/80 dark:border-slate-700">
+                <span className="font-bold text-slate-800 dark:text-slate-100">Rendu TTC formaté</span>
+                <span className="font-mono tabular-nums font-extrabold text-sky-800 dark:text-sky-300 text-sm">
                   {formatCurrency(previewTotalWithVat, { decimals: 2 })}
                 </span>
               </div>
@@ -559,24 +564,24 @@ export default function SettingsCurrencyTab({
 
             <div
               data-testid="currency-live-stock-valuation"
-              className="bg-emerald-50/60 rounded-2xl p-3.5 border border-emerald-200/80 flex items-center justify-between gap-3"
+              className="bg-emerald-50/60 dark:bg-emerald-950/35 rounded-2xl p-3.5 border border-emerald-200/80 dark:border-emerald-800/70 flex items-center justify-between gap-3"
             >
               <div className="min-w-0">
-                <span className="text-xs font-bold text-emerald-950 block">
+                <span className="text-xs font-bold text-emerald-950 dark:text-emerald-200 block">
                   Valorisation Réelle du Stock PDR (Live SSOT)
                 </span>
-                <span className="text-[11px] text-emerald-800/80 block">
+                <span className="text-[11px] text-emerald-800/80 dark:text-emerald-300/80 block tabular-nums">
                   {liveStockValuation.skuCount > 0
                     ? `${liveStockValuation.skuCount} article(s) PDR · ${liveStockValuation.pricedSkuCount} valorisé(s)`
                     : 'Stock usine vide — aucune valeur fictive injectée'}
                 </span>
               </div>
-              <span className="font-mono font-extrabold text-emerald-700 text-sm shrink-0">
+              <span className="font-mono tabular-nums font-extrabold text-emerald-700 dark:text-emerald-300 text-sm shrink-0">
                 {formatCurrency(liveStockValuation.totalValue)}
               </span>
             </div>
 
-            <div className="text-[11px] text-slate-500 bg-slate-50/70 px-3.5 py-2.5 rounded-xl border border-slate-200/70">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50/70 dark:bg-slate-800/60 px-3.5 py-2.5 rounded-xl border border-slate-200/70 dark:border-slate-700">
               {language === 'ar' ? spec.iconMeta.standardNoteAr : spec.iconMeta.standardNoteFr}
             </div>
           </div>

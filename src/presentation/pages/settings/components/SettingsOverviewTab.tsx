@@ -13,19 +13,22 @@ import {
   Calendar,
   FileSpreadsheet,
   Download,
+  FolderOpen,
+  ArrowRight,
 } from 'lucide-react';
 import { indexedDBService } from '../../../../utils/indexedDBService';
 import { storageService } from '../../../../utils/storageService';
 import { STORAGE_KEYS } from '../../../../infrastructure/persistence/storageKeys';
 import { AutoBackupService } from '../../../../core/backup/AutoBackupService';
+import { folderSyncService, type FolderSyncStatusSnapshot } from '../../../../application/folderStore';
 import { SettingsSectionCard, SETTINGS_BUTTON_STYLES } from './settingsUi';
-import DataFolderPhaseL1Card from './DataFolderPhaseL1Card';
 
 const STORAGE_CEILING_KEY = STORAGE_KEYS.STORAGE_CEILING_MB;
 
 /**
- * Overview Tab — Dual-Mode Storage (Browser vs Local PC Folder GMAO_Data/),
- * Browser IndexedDB Diagnostics, Data Volume Counters, and Excel Twin Export.
+ * Overview Tab — Storage Health Summary, Browser IndexedDB Diagnostics,
+ * Data Volume Counters, Quick Snapshot & Excel Twin Export.
+ * Full Disk Folder (GMAO_Data/) & SQLite Host controls are centralized in Backups & Audit.
  */
 export default function SettingsOverviewTab({
   storageUsage,
@@ -60,6 +63,14 @@ export default function SettingsOverviewTab({
     techniciansCount ?? (Array.isArray(technicians) ? technicians.length : 0);
   const effectivePreventiveCount =
     preventiveCount ?? (Array.isArray(preventiveTasks) ? preventiveTasks.length : 0);
+
+  const [folderSnap, setFolderSnap] = useState<FolderSyncStatusSnapshot>(() =>
+    folderSyncService.getSnapshot()
+  );
+
+  useEffect(() => {
+    return folderSyncService.subscribe((next) => setFolderSnap(next));
+  }, []);
 
   const [localCeilingMB, setLocalCeilingMB] = useState(() => {
     const canonical = storageService.getItem(STORAGE_CEILING_KEY);
@@ -190,13 +201,69 @@ export default function SettingsOverviewTab({
     { label: 'Tâches Prév.', count: effectivePreventiveCount, icon: Calendar },
   ];
 
+  const isLocalFolderConnected = folderSnap.connectionState === 'CONNECTED';
+
   return (
     <div className="space-y-6">
-      {/* 0. Dual-Mode Storage Engine (Browser Storage vs Local PC Folder GMAO_Data/) */}
-      <DataFolderPhaseL1Card
-        showToast={showToast}
-        onOpenIntegrityTab={onOpenIntegrityTab}
-      />
+      {/* 0. Compact Storage Hub Pointer (Single Source of Truth in Backups & Audit — zero card duplication) */}
+      <SettingsSectionCard
+        testId="overview-storage-hub-summary"
+        title="Stockage Disque PC (GMAO_Data/) & Base SQLite Hôte"
+        description="Tous les contrôles de persistance disque (SQLite ACID, dossier local GMAO_Data/, snapshots et intégrité) sont centralisés dans Sauvegardes & Audit."
+        icon={<FolderOpen />}
+        headerRight={
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                isLocalFolderConnected
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+              }`}
+            >
+              {isLocalFolderConnected
+                ? `Dossier PC lié : ${folderSnap.activeAdapterLabel || 'GMAO_Data'}`
+                : 'Mode Navigateur (IndexedDB)'}
+            </span>
+            {onOpenBackupManager && (
+              <button
+                type="button"
+                onClick={onOpenBackupManager}
+                className={SETTINGS_BUTTON_STYLES.secondary}
+              >
+                <span>Gérer Disque &amp; SQLite</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+            {onOpenIntegrityTab && (
+              <button
+                type="button"
+                onClick={onOpenIntegrityTab}
+                className={SETTINGS_BUTTON_STYLES.secondary}
+              >
+                <span>Audit d&apos;Intégrité</span>
+              </button>
+            )}
+          </div>
+        }
+      >
+        <div className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50/70 dark:bg-slate-800/50 px-4 py-2.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80 flex flex-wrap items-center justify-between gap-2">
+          <span>
+            Mode actif :{' '}
+            <b className="text-slate-900 dark:text-slate-100">
+              {folderSnap.storageMode === 'LOCAL_FOLDER_SSOT'
+                ? 'Dossier Local PC (GMAO_Data/)'
+                : 'Stockage Navigateur (IndexedDB + LAN Host)'}
+            </b>
+          </span>
+          <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+            {folderSnap.dirtyFiles.length > 0
+              ? `${folderSnap.dirtyFiles.length} fichier(s) en attente d'écriture`
+              : folderSnap.lastSyncAt
+                ? `Dernière synchro disque : ${new Date(folderSnap.lastSyncAt).toLocaleTimeString()}`
+                : 'Prêt pour sauvegarde instantanée'}
+          </span>
+        </div>
+      </SettingsSectionCard>
 
       {/* 1. Browser Storage Diagnostics & Volume Metrics */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -205,7 +272,7 @@ export default function SettingsOverviewTab({
           description="Stockage interne du navigateur (cache rapide localStorage + base IndexedDB gérée dynamiquement par l'OS)."
           icon={<HardDrive />}
           headerRight={
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/70">
               <Sparkles className="w-3 h-3" />
               {persistenceDiag.engine === 'indexeddb-primary'
                 ? 'IndexedDB Principal'
@@ -216,27 +283,32 @@ export default function SettingsOverviewTab({
           <div className="space-y-4">
             <div className="space-y-2">
               <div className="flex justify-between text-xs font-bold">
-                <span className="text-slate-600">
+                <span className="text-slate-600 dark:text-slate-300">
                   Volume Utilisé :{' '}
-                  <b className="font-mono text-slate-900">{effectiveStorageKb} KB</b> ({totalUsedMB}{' '}
-                  MB)
+                  <b className="font-mono text-slate-900 dark:text-slate-100 tabular-nums">
+                    {effectiveStorageKb} KB
+                  </b>{' '}
+                  ({totalUsedMB} MB)
                 </span>
                 <span
-                  className={`font-mono ${
-                    effectivePercent > 80 ? 'text-rose-600' : 'text-sky-800'
+                  className={`font-mono tabular-nums ${
+                    effectivePercent > 80
+                      ? 'text-rose-600 dark:text-rose-400'
+                      : 'text-sky-800 dark:text-sky-400'
                   }`}
                 >
-                  {effectivePercent}% du seuil ({ceilingMB >= 1024 ? `${ceilingMB / 1024} Go` : `${ceilingMB} Mo`})
+                  {effectivePercent}% du seuil (
+                  {ceilingMB >= 1024 ? `${ceilingMB / 1024} Go` : `${ceilingMB} Mo`})
                 </span>
               </div>
-              <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden p-0.5 border border-slate-200/80">
+              <div className="w-full h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden p-0.5 border border-slate-200/80 dark:border-slate-700">
                 <div
                   className={`h-full rounded-full transition-all duration-500 ${
                     effectivePercent > 80
                       ? 'bg-rose-500'
                       : effectivePercent > 50
                         ? 'bg-amber-500'
-                        : 'bg-sky-700'
+                        : 'bg-sky-700 dark:bg-sky-500'
                   }`}
                   style={{ width: `${Math.max(2, Math.min(100, effectivePercent))}%` }}
                 />
@@ -244,13 +316,13 @@ export default function SettingsOverviewTab({
             </div>
 
             {/* Visual Monitoring Threshold + Real Browser Persistent Storage Lock */}
-            <div className="bg-slate-50/70 rounded-2xl p-3.5 border border-slate-200/80 space-y-2.5">
+            <div className="bg-slate-50/70 dark:bg-slate-800/50 rounded-2xl p-3.5 border border-slate-200/80 dark:border-slate-700/80 space-y-2.5">
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider">
                   Seuil d&apos;Alerte Visuel (Jauge) &amp; Persistance
                 </span>
                 {idbInfo.isPersisted ? (
-                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800/70">
                     <Lock className="w-2.5 h-2.5" /> Stockage Persistant Verrouillé
                   </span>
                 ) : (
@@ -258,7 +330,7 @@ export default function SettingsOverviewTab({
                     type="button"
                     disabled={requestingPersist}
                     onClick={handleRequestPersistentOnly}
-                    className="inline-flex items-center gap-1 text-[10px] font-bold text-sky-800 bg-white hover:bg-sky-50 px-2.5 py-0.5 rounded-full border border-sky-200 cursor-pointer transition-colors"
+                    className="inline-flex items-center gap-1 text-[10px] font-bold text-sky-800 dark:text-sky-300 bg-white dark:bg-slate-800 hover:bg-sky-50 dark:hover:bg-slate-700 px-2.5 py-0.5 rounded-full border border-sky-200 dark:border-sky-800/70 cursor-pointer transition-colors"
                   >
                     <Lock className="w-2.5 h-2.5" />
                     Verrouiller (Quota OS :{' '}
@@ -285,55 +357,59 @@ export default function SettingsOverviewTab({
                     onClick={() => handleCeilingChange(tier.val)}
                     className={`py-2 px-2.5 rounded-xl text-xs font-semibold transition-all duration-150 border cursor-pointer ${
                       ceilingMB === tier.val
-                        ? 'bg-white text-slate-950 border-sky-700/75 ring-1 ring-sky-700/15 shadow-[0_1px_3px_rgba(15,23,42,0.08)]'
-                        : 'bg-white/70 text-slate-600 border-slate-200/90 hover:bg-white hover:border-slate-300 hover:text-slate-900'
+                        ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white border-sky-700/75 dark:border-sky-500 ring-1 ring-sky-700/15 dark:ring-sky-500/25 shadow-[0_1px_3px_rgba(15,23,42,0.08)]'
+                        : 'bg-white/70 dark:bg-slate-900/60 text-slate-600 dark:text-slate-300 border-slate-200/90 dark:border-slate-700 hover:bg-white dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
                     {tier.label}
                   </button>
                 ))}
               </div>
-              <p className="text-[10.5px] text-slate-500 leading-relaxed">
+              <p className="text-[10.5px] text-slate-500 dark:text-slate-400 leading-relaxed">
                 Le quota réel IndexedDB est alloué dynamiquement par le navigateur (
                 {idbInfo.quotaMB > 0
                   ? idbInfo.quotaMB >= 1024
                     ? `${(idbInfo.quotaMB / 1024).toFixed(1)} Go disponibles`
                     : `${idbInfo.quotaMB} Mo disponibles`
                   : 'selon espace disque'}
-                ). Ces boutons règlent uniquement le seuil d&apos;alerte de la jauge et demandent la protection anti-purge navigateur. Pour un vrai stockage sur disque dur, activez le <b>Dossier Local PC</b> ci-dessus.
+                ). Ces boutons règlent uniquement le seuil d&apos;alerte de la jauge et demandent la protection anti-purge navigateur.
               </p>
             </div>
 
             <div className="grid grid-cols-2 gap-3 pt-1">
-              <div className="bg-slate-50/70 p-3.5 rounded-xl border border-slate-200/80">
-                <div className="text-[11px] text-slate-500 font-medium">Base Principale Durable</div>
-                <div className="text-sm font-bold text-slate-800 mt-1 flex items-center gap-2">
-                  <Database className="w-4 h-4 text-sky-700 shrink-0" />
+              <div className="bg-slate-50/70 dark:bg-slate-800/50 p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80">
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                  Base Principale Durable
+                </div>
+                <div className="text-sm font-bold text-slate-800 dark:text-slate-100 mt-1 flex items-center gap-2">
+                  <Database className="w-4 h-4 text-sky-700 dark:text-sky-400 shrink-0" />
                   <span>
                     {persistenceDiag.isIdbSupported ? 'IndexedDB Principal' : idbInfo.activeTier}
                   </span>
                 </div>
-                <div className="text-[10px] text-slate-500 font-mono mt-1">
+                <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono mt-1">
                   {persistenceDiag.offloadedCount > 0
                     ? `${persistenceDiag.offloadedCount} table(s) lourde(s) déchargée(s) d'office`
                     : 'Déchargement auto > 128 Ko + Snapshot IDB'}
                 </div>
               </div>
-              <div className="bg-slate-50/70 p-3.5 rounded-xl border border-slate-200/80">
-                <div className="text-[11px] text-slate-500 font-medium">Config &amp; Préférences</div>
-                <div className="text-sm font-bold text-slate-800 mt-1 flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <div className="bg-slate-50/70 dark:bg-slate-800/50 p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80">
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                  Config &amp; Préférences
+                </div>
+                <div className="text-sm font-bold text-slate-800 dark:text-slate-100 mt-1 flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <span>localStorage ({effectiveStorageKb} KB)</span>
                 </div>
-                <div className="text-[10px] text-slate-500 mt-1">
+                <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
                   Réservé aux réglages légers &amp; démarrage rapide
                 </div>
               </div>
             </div>
 
             {persistenceDiag.failedKeys.length > 0 && (
-              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-start gap-2">
-                <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/70 text-xs text-rose-800 dark:text-rose-200 flex items-start gap-2">
+                <ShieldAlert className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
                 <span>
                   Alerte persistance : {persistenceDiag.failedKeys.length} clé(s) n&apos;ont pas pu être confirmées sur disque. Exportez un Snapshot JSON de sécurité.
                 </span>
@@ -353,14 +429,16 @@ export default function SettingsOverviewTab({
               return (
                 <div
                   key={tile.label}
-                  className="p-4 rounded-xl bg-slate-50/70 border border-slate-200/80 hover:border-slate-300 hover:bg-white transition-all duration-150 flex items-center gap-3.5"
+                  className="p-4 rounded-xl bg-slate-50/70 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-white dark:hover:bg-slate-800 transition-all duration-150 flex items-center gap-3.5"
                 >
-                  <TileIcon className="w-5 h-5 text-sky-700 shrink-0" />
+                  <TileIcon className="w-5 h-5 text-sky-700 dark:text-sky-400 shrink-0" />
                   <div>
-                    <div className="text-lg font-black text-slate-900 font-mono leading-none">
+                    <div className="text-lg font-black text-slate-900 dark:text-slate-100 font-mono tabular-nums leading-none">
                       {tile.count}
                     </div>
-                    <div className="text-[11px] text-slate-500 font-semibold mt-1">{tile.label}</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-1">
+                      {tile.label}
+                    </div>
                   </div>
                 </div>
               );
@@ -401,18 +479,18 @@ export default function SettingsOverviewTab({
                 onClick={onOpenBackupManager}
                 className={SETTINGS_BUTTON_STYLES.secondary}
               >
-                <Database className="w-4 h-4 text-sky-700" />
+                <Database className="w-4 h-4 text-sky-700 dark:text-sky-400" />
                 <span>Restaurer / Gérer Snapshots</span>
               </button>
             )}
           </div>
         }
       >
-        <div className="text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70 px-4 py-3 rounded-xl border border-slate-200/80">
+        <div className="text-xs text-slate-600 dark:text-slate-300 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-800/50 px-4 py-3 rounded-xl border border-slate-200/80 dark:border-slate-700/80">
           <span>
             Format d&apos;archive standardisé compatible avec la restauration locale et le serveur LAN.
           </span>
-          <span className="font-mono text-[11px] text-slate-500">
+          <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
             Inclut : Stock PDR • Entrepôt • Parc Machines • BT • Préventif
           </span>
         </div>
@@ -431,7 +509,7 @@ export default function SettingsOverviewTab({
               className={SETTINGS_BUTTON_STYLES.secondary}
               title="Type B : Gabarit miroir multi-feuilles (consultation externe uniquement, non réimportable)"
             >
-              <FileSpreadsheet className="w-4 h-4 text-slate-500" />
+              <FileSpreadsheet className="w-4 h-4 text-slate-500 dark:text-slate-400" />
               <span>Modèle Miroir Vide (Type B)</span>
             </button>
 
@@ -447,7 +525,7 @@ export default function SettingsOverviewTab({
           </div>
         }
       >
-        <div className="text-xs text-slate-600 bg-slate-50/70 px-4 py-3 rounded-xl border border-slate-200/80">
+        <div className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50/70 dark:bg-slate-800/50 px-4 py-3 rounded-xl border border-slate-200/80 dark:border-slate-700/80">
           Note d&apos;architecture : Le classeur miroir est strictement <b>Type B</b> (sortant) ; pour importer ou mettre à jour des catalogues/machines, utilisez l&apos;onglet <b>Injection &amp; Mode Démo ➔ Mode B (Type A)</b>.
         </div>
       </SettingsSectionCard>

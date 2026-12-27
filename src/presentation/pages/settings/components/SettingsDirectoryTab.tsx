@@ -55,7 +55,7 @@ export default function SettingsDirectoryTab({
   const [hostInfo, setHostInfo] = useState<NetworkHostInfo | null>(null);
   const [loadingNetInfo, setLoadingNetInfo] = useState(false);
   const [sseConnected, setSseConnected] = useState(false);
-  const [qrTargetMode, setQrTargetMode] = useState<'mobile' | 'desktop'>('mobile');
+  const [qrTargetMode, setQrTargetMode] = useState<'mobile' | 'solo' | 'desktop'>('mobile');
   const [securityEnvStatus, setSecurityEnvStatus] = useState<ServerSecurityEnvStatus | null>(null);
   const [mdnsEnabledDraft, setMdnsEnabledDraft] = useState(false);
   const [mdnsHostnameDraft, setMdnsHostnameDraft] = useState('nexus-gmao');
@@ -168,7 +168,7 @@ export default function SettingsDirectoryTab({
   const renderSecretStatusBadge = (status: ServerSecretStatusValue) => {
     if (status === 'CONFIGURED') {
       return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70">
           <CheckCircle2 className="w-3 h-3" />
           Configuré (Fort)
         </span>
@@ -176,14 +176,14 @@ export default function SettingsDirectoryTab({
     }
     if (status === 'WEAK') {
       return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70">
           <AlertTriangle className="w-3 h-3" />
           Faible / Repli Dev
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/70">
         <AlertTriangle className="w-3 h-3" />
         Manquant
       </span>
@@ -228,7 +228,13 @@ export default function SettingsDirectoryTab({
 
   const desktopLanUrl = `http://${effectiveLanIp}:${effectivePort}`;
   const mobileLanUrl = `http://${effectiveLanIp}:${effectivePort}/#mobile`;
-  const activeQrUrl = qrTargetMode === 'mobile' ? mobileLanUrl : desktopLanUrl;
+  const soloMobileLanUrl = `http://${effectiveLanIp}:${effectivePort}/solo-mobile/`;
+  const activeQrUrl =
+    qrTargetMode === 'mobile'
+      ? mobileLanUrl
+      : qrTargetMode === 'solo'
+        ? soloMobileLanUrl
+        : desktopLanUrl;
 
   const qrMatrix = useMemo(
     () => networkConfigService.generateDeterministicQrMatrix(activeQrUrl),
@@ -287,11 +293,17 @@ export default function SettingsDirectoryTab({
             <span
               className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold border ${
                 sseConnected
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                  : 'bg-amber-50 text-amber-700 border-amber-200'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70'
+                  : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/70'
               }`}
             >
-              <Radio className={`w-3.5 h-3.5 ${sseConnected ? 'text-emerald-600' : 'text-amber-600'}`} />
+              <Radio
+                className={`w-3.5 h-3.5 ${
+                  sseConnected
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-amber-600 dark:text-amber-400'
+                }`}
+              />
               {sseConnected ? 'Flux Temps Réel SSE Actif' : 'Mode Polling Standard'}
             </span>
             <button
@@ -316,23 +328,23 @@ export default function SettingsDirectoryTab({
                 onClick={() => handleSwitchNodeMode('HOST')}
                 className={`p-4 rounded-xl border text-left transition-all duration-150 cursor-pointer flex items-start gap-3 ${
                   nodeMode === 'HOST'
-                    ? 'bg-white border-sky-700/75 text-slate-950 shadow-[0_2px_8px_-2px_rgba(15,23,42,0.08)] ring-1 ring-sky-700/15'
-                    : 'bg-slate-50/75 border-slate-200/90 text-slate-700 hover:bg-white hover:border-slate-300'
+                    ? 'bg-white dark:bg-slate-800 border-sky-700/75 dark:border-sky-500 text-slate-950 dark:text-white shadow-[0_2px_8px_-2px_rgba(15,23,42,0.08)] ring-1 ring-sky-700/15 dark:ring-sky-500/25'
+                    : 'bg-slate-50/75 dark:bg-slate-800/40 border-slate-200/90 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600'
                 }`}
               >
                 <Server
                   className={`w-5 h-5 shrink-0 mt-0.5 ${
-                    nodeMode === 'HOST' ? 'text-sky-700' : 'text-slate-400'
+                    nodeMode === 'HOST' ? 'text-sky-700 dark:text-sky-400' : 'text-slate-400 dark:text-slate-500'
                   }`}
                 />
                 <div>
                   <div className="text-xs font-extrabold flex items-center gap-1.5">
                     <span>Poste Hôte Principal (Serveur)</span>
                     {nodeMode === 'HOST' && (
-                      <CheckCircle2 className="w-3.5 h-3.5 text-sky-700 shrink-0" />
+                      <CheckCircle2 className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400 shrink-0" />
                     )}
                   </div>
-                  <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
                     Ce PC héberge la base SQLite ACID (<code className="font-mono">ciob_gmao.db</code>) et dessert 1–4 PC + smartphones sur le Wi-Fi usine.
                   </p>
                 </div>
@@ -343,23 +355,25 @@ export default function SettingsDirectoryTab({
                 onClick={() => handleSwitchNodeMode('LAN_CLIENT')}
                 className={`p-4 rounded-xl border text-left transition-all duration-150 cursor-pointer flex items-start gap-3 ${
                   nodeMode === 'LAN_CLIENT'
-                    ? 'bg-white border-sky-700/75 text-slate-950 shadow-[0_2px_8px_-2px_rgba(15,23,42,0.08)] ring-1 ring-sky-700/15'
-                    : 'bg-slate-50/75 border-slate-200/90 text-slate-700 hover:bg-white hover:border-slate-300'
+                    ? 'bg-white dark:bg-slate-800 border-sky-700/75 dark:border-sky-500 text-slate-950 dark:text-white shadow-[0_2px_8px_-2px_rgba(15,23,42,0.08)] ring-1 ring-sky-700/15 dark:ring-sky-500/25'
+                    : 'bg-slate-50/75 dark:bg-slate-800/40 border-slate-200/90 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600'
                 }`}
               >
                 <Globe
                   className={`w-5 h-5 shrink-0 mt-0.5 ${
-                    nodeMode === 'LAN_CLIENT' ? 'text-sky-700' : 'text-slate-400'
+                    nodeMode === 'LAN_CLIENT'
+                      ? 'text-sky-700 dark:text-sky-400'
+                      : 'text-slate-400 dark:text-slate-500'
                   }`}
                 />
                 <div>
                   <div className="text-xs font-extrabold flex items-center gap-1.5">
                     <span>Poste Client / Terminal LAN</span>
                     {nodeMode === 'LAN_CLIENT' && (
-                      <CheckCircle2 className="w-3.5 h-3.5 text-sky-700 shrink-0" />
+                      <CheckCircle2 className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400 shrink-0" />
                     )}
                   </div>
-                  <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
                     Se connecte à l&apos;adresse IP d&apos;un Poste Hôte distant sur le réseau Wi-Fi/Ethernet.
                   </p>
                 </div>
@@ -368,14 +382,14 @@ export default function SettingsDirectoryTab({
 
             {/* Detected Network Interfaces & URLs */}
             {nodeMode === 'HOST' ? (
-              <div className="p-4 rounded-2xl bg-slate-50/70 border border-slate-200/80 space-y-3">
+              <div className="p-4 rounded-2xl bg-slate-50/70 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                    <Wifi className="w-4 h-4 text-emerald-600" />
+                  <div className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                    <Wifi className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                     <span>Interfaces Réseau IPv4 Détectées sur l&apos;Hôte</span>
                   </div>
                   {hostInfo?.hostname && (
-                    <span className="text-[11px] font-mono text-slate-600 bg-white px-2.5 py-0.5 rounded-full border border-slate-200">
+                    <span className="text-[11px] font-mono text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 px-2.5 py-0.5 rounded-full border border-slate-200 dark:border-slate-700">
                       Machine : {hostInfo.hostname} (v{hostInfo.version || 1})
                     </span>
                   )}
@@ -390,8 +404,8 @@ export default function SettingsDirectoryTab({
                         onClick={() => handleSaveCustomIp(iface.address)}
                         className={`px-3 py-1.5 rounded-full text-xs font-mono border transition-all cursor-pointer flex items-center gap-1.5 ${
                           effectiveLanIp === iface.address
-                            ? 'bg-white border-sky-700/75 text-slate-950 font-bold ring-1 ring-sky-700/15 shadow-2xs'
-                            : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
+                            ? 'bg-white dark:bg-slate-900 border-sky-700/75 dark:border-sky-500 text-slate-950 dark:text-white font-bold ring-1 ring-sky-700/15 dark:ring-sky-500/25 shadow-2xs'
+                            : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600'
                         }`}
                       >
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
@@ -401,16 +415,18 @@ export default function SettingsDirectoryTab({
                     ))}
                   </div>
                 ) : (
-                  <p className="text-[11px] text-slate-600">
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300">
                     Saisissez ci-dessous l&apos;adresse IPv4 locale du PC Hôte (ex:{' '}
-                    <code className="font-mono text-sky-800 font-semibold">192.168.1.50</code> via{' '}
-                    <code className="font-mono">ipconfig</code>) pour générer les liens et le QR Code des techniciens.
+                    <code className="font-mono text-sky-800 dark:text-sky-300 font-semibold">
+                      192.168.1.50
+                    </code>{' '}
+                    via <code className="font-mono">ipconfig</code>) pour générer les liens et le QR Code des techniciens.
                   </p>
                 )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
+                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase mb-1">
                       IP LAN Hôte (Auto ou Manuelle)
                     </label>
                     <input
@@ -418,27 +434,37 @@ export default function SettingsDirectoryTab({
                       value={customIpInput}
                       onChange={(e) => handleSaveCustomIp(e.target.value)}
                       placeholder={hostInfo?.primaryIp || 'Ex: 192.168.1.50'}
-                      className={`${SETTINGS_INPUT_CLASS} bg-white font-mono`}
+                      className={`${SETTINGS_INPUT_CLASS} bg-white dark:bg-slate-900 font-mono`}
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
+                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase mb-1">
                       Lien Direct Mobile Terrain (QR)
                     </label>
                     <div className="flex items-center gap-2">
                       <input
                         type="text"
                         readOnly
-                        value={mobileLanUrl}
-                        className={`${SETTINGS_INPUT_CLASS} bg-white font-mono text-sky-900 select-all`}
+                        value={activeQrUrl}
+                        aria-label="Lien LAN actif"
+                        className={`${SETTINGS_INPUT_CLASS} bg-white dark:bg-slate-900 font-mono text-sky-900 dark:text-sky-300 select-all`}
                       />
                       <Action3DButton
                         variant="circle"
                         color="sky"
                         icon={Copy}
-                        onClick={() => handleCopyUrl(mobileLanUrl, 'Mobile Terrain')}
-                        title="Copier le lien Mobile"
-                        ariaLabel="Copier le lien Mobile"
+                        onClick={() =>
+                          handleCopyUrl(
+                            activeQrUrl,
+                            qrTargetMode === 'solo'
+                              ? 'Solo Field PWA'
+                              : qrTargetMode === 'mobile'
+                                ? 'Mobile Terrain'
+                                : 'PC Bureau'
+                          )
+                        }
+                        title="Copier le lien actif"
+                        ariaLabel="Copier le lien actif"
                         className="!w-9 !h-9"
                       />
                     </div>
@@ -446,34 +472,36 @@ export default function SettingsDirectoryTab({
                 </div>
 
                 {/* Optional mDNS (UDP 5353) Discovery Status + ADMIN Live Control + Guaranteed QR/IP Fallback */}
-                <div className="mt-2 pt-3 border-t border-slate-200/70 space-y-2.5 text-[11px]">
+                <div className="mt-2 pt-3 border-t border-slate-200/70 dark:border-slate-700/70 space-y-2.5 text-[11px]">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div className="flex items-start gap-2 min-w-0">
                       <Radio
                         className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${
-                          hostInfo?.mdns?.active ? 'text-emerald-600' : 'text-slate-400'
+                          hostInfo?.mdns?.active
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-slate-400 dark:text-slate-500'
                         }`}
                       />
-                      <div className="min-w-0 text-slate-600 leading-snug">
-                        <span className="font-bold text-slate-800">
+                      <div className="min-w-0 text-slate-600 dark:text-slate-300 leading-snug">
+                        <span className="font-bold text-slate-800 dark:text-slate-100">
                           Découverte automatique mDNS (.local / UDP 5353) :{' '}
                         </span>
                         {hostInfo?.mdns?.active && (
-                          <span className="text-emerald-700 font-semibold font-mono">
+                          <span className="text-emerald-700 dark:text-emerald-400 font-semibold font-mono">
                             Actif — http://{hostInfo.mdns.fqdn}:{hostInfo.mdns.port}
                           </span>
                         )}
                         {!hostInfo?.mdns?.active && hostInfo?.mdns?.enabled && (
-                          <span className="text-amber-700 font-semibold">
+                          <span className="text-amber-700 dark:text-amber-400 font-semibold">
                             Indisponible (UDP 5353 bloqué ou occupé)
                           </span>
                         )}
                         {!hostInfo?.mdns?.active && !hostInfo?.mdns?.enabled && (
-                          <span className="text-slate-600 font-semibold">
+                          <span className="text-slate-600 dark:text-slate-400 font-semibold">
                             Désactivé (optionnel)
                           </span>
                         )}
-                        <div className="text-[10.5px] text-slate-500 mt-0.5">
+                        <div className="text-[10.5px] text-slate-500 dark:text-slate-400 mt-0.5">
                           Certains VLANs industriels bloquent UDP 5353 : le <b>QR Code</b> et l&apos;<b>IP manuelle</b> ci-contre restent le mode garanti.
                         </div>
                       </div>
@@ -487,7 +515,7 @@ export default function SettingsDirectoryTab({
                             'mDNS (.local)'
                           )
                         }
-                        className="px-2.5 py-1 rounded-full text-[11px] font-mono bg-white border border-emerald-200 text-emerald-700 hover:bg-emerald-50 cursor-pointer shrink-0 inline-flex items-center gap-1"
+                        className="px-2.5 py-1 rounded-full text-[11px] font-mono bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800/70 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer shrink-0 inline-flex items-center gap-1"
                       >
                         <Copy className="w-3 h-3" />
                         <span>{hostInfo.mdns.fqdn}</span>
@@ -496,13 +524,13 @@ export default function SettingsDirectoryTab({
                   </div>
 
                   {securityEnvStatus && (
-                    <div className="p-3 rounded-xl bg-white border border-slate-200/80 flex flex-col sm:flex-row sm:items-center gap-2.5">
-                      <label className="inline-flex items-center gap-2 cursor-pointer shrink-0 font-semibold text-slate-800">
+                    <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center gap-2.5">
+                      <label className="inline-flex items-center gap-2 cursor-pointer shrink-0 font-semibold text-slate-800 dark:text-slate-100">
                         <input
                           type="checkbox"
                           checked={mdnsEnabledDraft}
                           onChange={(e) => setMdnsEnabledDraft(e.target.checked)}
-                          className="rounded border-slate-300 text-sky-700 focus:ring-sky-600 w-4 h-4 cursor-pointer"
+                          className="rounded border-slate-300 dark:border-slate-600 text-sky-700 focus:ring-sky-600 w-4 h-4 cursor-pointer"
                         />
                         <span>Activer mDNS</span>
                       </label>
@@ -515,7 +543,9 @@ export default function SettingsDirectoryTab({
                           aria-label="Nom d'hôte mDNS"
                           className={`${SETTINGS_INPUT_CLASS} py-1.5 px-2.5 text-[11px] font-mono flex-1 min-w-0`}
                         />
-                        <span className="text-[11px] font-mono text-slate-500 shrink-0">.local</span>
+                        <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 shrink-0">
+                          .local
+                        </span>
                       </div>
                       <button
                         type="button"
@@ -532,25 +562,25 @@ export default function SettingsDirectoryTab({
 
                 {/* Host Runtime Governance: SQLite Backup Retention & Mobile Field-Sync PIN Policy */}
                 <div
-                  className="mt-2 pt-3 border-t border-slate-200/70 space-y-2.5 text-[11px]"
+                  className="mt-2 pt-3 border-t border-slate-200/70 dark:border-slate-700/70 space-y-2.5 text-[11px]"
                   data-testid="lan-host-runtime-config-section"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-start gap-2 min-w-0">
-                      <Database className="w-3.5 h-3.5 shrink-0 mt-0.5 text-sky-700" />
-                      <div className="min-w-0 text-slate-600 leading-snug">
-                        <span className="font-bold text-slate-800">
+                      <Database className="w-3.5 h-3.5 shrink-0 mt-0.5 text-sky-700 dark:text-sky-400" />
+                      <div className="min-w-0 text-slate-600 dark:text-slate-300 leading-snug">
+                        <span className="font-bold text-slate-800 dark:text-slate-100">
                           Gouvernance Hôte LAN (Sauvegardes &amp; Synchronisation Mobile) :{' '}
                         </span>
-                        <span className="font-semibold text-slate-700 tabular-nums">
+                        <span className="font-semibold text-slate-700 dark:text-slate-200 tabular-nums">
                           {hostInfo?.hostConfig?.backupRetention ?? 10} sauvegardes conservées
                         </span>
                         {' • '}
                         <span
                           className={`font-semibold ${
                             hostInfo?.hostConfig?.requireSyncPin
-                              ? 'text-emerald-700'
-                              : 'text-slate-600'
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-slate-600 dark:text-slate-400'
                           }`}
                         >
                           PIN sync mobile{' '}
@@ -561,11 +591,11 @@ export default function SettingsDirectoryTab({
                   </div>
 
                   {securityEnvStatus && (
-                    <div className="p-3 rounded-xl bg-white border border-slate-200/80 flex flex-col sm:flex-row sm:items-center gap-3">
+                    <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center gap-3">
                       <div className="flex items-center gap-2 shrink-0">
                         <label
                           htmlFor="lan-host-backup-retention-input"
-                          className="font-semibold text-slate-800 whitespace-nowrap"
+                          className="font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap"
                         >
                           Rétention SQLite
                         </label>
@@ -583,15 +613,15 @@ export default function SettingsDirectoryTab({
                         />
                       </div>
 
-                      <label className="inline-flex items-center gap-2 cursor-pointer flex-1 min-w-0 font-semibold text-slate-800">
+                      <label className="inline-flex items-center gap-2 cursor-pointer flex-1 min-w-0 font-semibold text-slate-800 dark:text-slate-100">
                         <input
                           type="checkbox"
                           data-testid="lan-host-require-sync-pin-checkbox"
                           checked={requireSyncPinDraft}
                           onChange={(e) => setRequireSyncPinDraft(e.target.checked)}
-                          className="rounded border-slate-300 text-sky-700 focus:ring-sky-600 w-4 h-4 cursor-pointer shrink-0"
+                          className="rounded border-slate-300 dark:border-slate-600 text-sky-700 focus:ring-sky-600 w-4 h-4 cursor-pointer shrink-0"
                         />
-                        <Lock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                        <Lock className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
                         <span className="leading-snug">
                           Exiger un code PIN pour la synchronisation mobile LAN
                         </span>
@@ -612,14 +642,14 @@ export default function SettingsDirectoryTab({
                 </div>
               </div>
             ) : (
-              <div className="p-4 rounded-2xl bg-slate-50/70 border border-slate-200/80 space-y-3">
-                <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                  <Globe className="w-4 h-4 text-sky-700" />
+              <div className="p-4 rounded-2xl bg-slate-50/70 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80 space-y-3">
+                <div className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                  <Globe className="w-4 h-4 text-sky-700 dark:text-sky-400" />
                   <span>Connexion au Serveur Hôte Distant (LAN)</span>
                 </div>
-                <p className="text-[11px] text-slate-600">
+                <p className="text-[11px] text-slate-600 dark:text-slate-300">
                   Indiquez l&apos;adresse IP et le port du PC Principal de l&apos;usine (ex:{' '}
-                  <code className="font-mono text-sky-800 font-semibold">
+                  <code className="font-mono text-sky-800 dark:text-sky-300 font-semibold">
                     http://192.168.1.50:3000
                   </code>
                   ). Toutes les synchronisations pointeront vers cet hôte.
@@ -630,7 +660,7 @@ export default function SettingsDirectoryTab({
                     value={remoteHostInput}
                     onChange={(e) => setRemoteHostInput(e.target.value)}
                     placeholder="http://192.168.1.50:3000"
-                    className={`${SETTINGS_INPUT_CLASS} flex-1 bg-white font-mono`}
+                    className={`${SETTINGS_INPUT_CLASS} flex-1 bg-white dark:bg-slate-900 font-mono`}
                   />
                   <button
                     type="button"
@@ -645,8 +675,9 @@ export default function SettingsDirectoryTab({
           </div>
 
           {/* Right Column: Offline SVG QR Code Generator for Field Technicians */}
-          <div className="lg:col-span-5 bg-slate-50/70 rounded-2xl p-4 border border-slate-200/80 flex flex-col sm:flex-row items-center gap-4">
-            <div className="bg-white p-3 rounded-2xl shadow-sm border border-slate-200 shrink-0">
+          <div className="lg:col-span-5 bg-slate-50/70 dark:bg-slate-800/50 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-700/80 flex flex-col sm:flex-row items-center gap-4">
+            {/* Keep white quiet-zone strictly white even in Dark Mode so mobile cameras scan reliably */}
+            <div className="bg-[#ffffff] dark:bg-[#ffffff] p-3 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-600 shrink-0">
               <svg
                 viewBox={`0 0 ${qrMatrix.length} ${qrMatrix.length}`}
                 className="w-28 h-28"
@@ -654,6 +685,13 @@ export default function SettingsDirectoryTab({
                 role="img"
                 aria-label={`QR Code LAN ${activeQrUrl}`}
               >
+                <rect
+                  x={0}
+                  y={0}
+                  width={qrMatrix.length}
+                  height={qrMatrix.length}
+                  fill="#ffffff"
+                />
                 {qrMatrix.map((row, rIdx) =>
                   row.map((cell, cIdx) =>
                     cell ? (
@@ -672,42 +710,81 @@ export default function SettingsDirectoryTab({
             </div>
 
             <div className="space-y-2.5 text-center sm:text-left min-w-0 flex-1">
-              <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-900">
-                <QrCode className="w-4 h-4 text-sky-700" />
+              <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-900 dark:text-slate-100">
+                <QrCode className="w-4 h-4 text-sky-700 dark:text-sky-400" />
                 <span>Accès Rapide Techniciens (Wi-Fi Local)</span>
               </div>
-              <p className="text-[11px] text-slate-600 leading-relaxed">
-                Connectez le smartphone ou la tablette au Wi-Fi de l&apos;usine pour ouvrir directement l&apos;interface terrain <b className="text-slate-900">Mobile GMAO</b>.
+              <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                Scannez sur le Wi-Fi usine pour ouvrir l&apos;interface <b className="text-slate-900 dark:text-slate-100">Compagnon Mobile</b>, le carnet hors-ligne <b className="text-slate-900 dark:text-slate-100">Solo Field PWA</b> ou la vue PC.
               </p>
 
-              <div className="flex items-center justify-center sm:justify-start gap-2">
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5">
                 <button
                   type="button"
+                  data-testid="qr-target-mobile"
+                  aria-pressed={qrTargetMode === 'mobile'}
                   onClick={() => setQrTargetMode('mobile')}
-                  className={`px-3.5 py-1.5 rounded-full text-[11px] font-semibold transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
+                  className={`px-3 py-1.5 rounded-full text-[11px] font-semibold transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
                     qrTargetMode === 'mobile'
-                      ? 'bg-white text-slate-950 border-sky-700/75 ring-1 ring-sky-700/15 shadow-[0_1px_3px_rgba(15,23,42,0.08)]'
-                      : 'bg-white/70 text-slate-600 border-slate-200 hover:bg-white hover:border-slate-300'
+                      ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white border-sky-700/75 dark:border-sky-500 ring-1 ring-sky-700/15 dark:ring-sky-500/25 shadow-[0_1px_3px_rgba(15,23,42,0.08)]'
+                      : 'bg-white/70 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-white dark:hover:bg-slate-800'
                   }`}
                 >
-                  <Smartphone className={`w-3 h-3 ${qrTargetMode === 'mobile' ? 'text-sky-700' : 'text-slate-400'}`} />
-                  <span>Vue Mobile (#mobile)</span>
+                  <Smartphone
+                    className={`w-3 h-3 ${
+                      qrTargetMode === 'mobile'
+                        ? 'text-sky-700 dark:text-sky-400'
+                        : 'text-slate-400 dark:text-slate-500'
+                    }`}
+                  />
+                  <span>Mobile (#mobile)</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => setQrTargetMode('desktop')}
-                  className={`px-3.5 py-1.5 rounded-full text-[11px] font-semibold transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
-                    qrTargetMode === 'desktop'
-                      ? 'bg-white text-slate-950 border-sky-700/75 ring-1 ring-sky-700/15 shadow-[0_1px_3px_rgba(15,23,42,0.08)]'
-                      : 'bg-white/70 text-slate-600 border-slate-200 hover:bg-white hover:border-slate-300'
+                  data-testid="qr-target-solo"
+                  aria-pressed={qrTargetMode === 'solo'}
+                  onClick={() => setQrTargetMode('solo')}
+                  className={`px-3 py-1.5 rounded-full text-[11px] font-semibold transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
+                    qrTargetMode === 'solo'
+                      ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white border-sky-700/75 dark:border-sky-500 ring-1 ring-sky-700/15 dark:ring-sky-500/25 shadow-[0_1px_3px_rgba(15,23,42,0.08)]'
+                      : 'bg-white/70 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-white dark:hover:bg-slate-800'
                   }`}
                 >
-                  <Server className={`w-3 h-3 ${qrTargetMode === 'desktop' ? 'text-sky-700' : 'text-slate-400'}`} />
-                  <span>Vue PC Complète</span>
+                  <Zap
+                    className={`w-3 h-3 ${
+                      qrTargetMode === 'solo'
+                        ? 'text-sky-700 dark:text-sky-400'
+                        : 'text-slate-400 dark:text-slate-500'
+                    }`}
+                  />
+                  <span>Solo PWA (/solo-mobile/)</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="qr-target-desktop"
+                  aria-pressed={qrTargetMode === 'desktop'}
+                  onClick={() => setQrTargetMode('desktop')}
+                  className={`px-3 py-1.5 rounded-full text-[11px] font-semibold transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
+                    qrTargetMode === 'desktop'
+                      ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white border-sky-700/75 dark:border-sky-500 ring-1 ring-sky-700/15 dark:ring-sky-500/25 shadow-[0_1px_3px_rgba(15,23,42,0.08)]'
+                      : 'bg-white/70 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-white dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <Server
+                    className={`w-3 h-3 ${
+                      qrTargetMode === 'desktop'
+                        ? 'text-sky-700 dark:text-sky-400'
+                        : 'text-slate-400 dark:text-slate-500'
+                    }`}
+                  />
+                  <span>Vue PC</span>
                 </button>
               </div>
 
-              <div className="text-[11px] font-mono text-sky-900 font-semibold truncate bg-white px-3 py-1.5 rounded-xl border border-slate-200">
+              <div
+                data-testid="lan-qr-active-url"
+                className="text-[11px] font-mono text-sky-900 dark:text-sky-300 font-semibold truncate bg-white dark:bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700"
+              >
                 {activeQrUrl}
               </div>
             </div>
@@ -715,17 +792,17 @@ export default function SettingsDirectoryTab({
         </div>
 
         {/* Local Factory Topology Guide (Standalone PC vs Wi-Fi LAN 1-4 PC + 5-6 Mobiles) */}
-        <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px] text-slate-600">
-          <div className="p-3 rounded-xl bg-slate-50/80 border border-slate-200/80">
-            <div className="font-bold text-slate-800 mb-1">
+        <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px] text-slate-600 dark:text-slate-300">
+          <div className="p-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80">
+            <div className="font-bold text-slate-800 dark:text-slate-100 mb-1">
               Mode 1 PC Autonome (Sans serveur LAN)
             </div>
             <p className="leading-relaxed">
-              Les données résident durablement dans <b>IndexedDB Principal</b> (capacité Go). Utilisez le dossier partagé entreprise (<code className="font-mono">Z:\Partage\...</code>) pour vos exports Snapshot JSON et miroirs Excel.
+              Les données résident durablement dans <b>IndexedDB Principal</b> (capacité Go). Utilisez le dossier local PC (<code className="font-mono">GMAO_Data/</code>) dans <b>Sauvegardes &amp; Audit</b> pour vos sauvegardes disque.
             </p>
           </div>
-          <div className="p-3 rounded-xl bg-slate-50/80 border border-slate-200/80">
-            <div className="font-bold text-slate-800 mb-1">
+          <div className="p-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80">
+            <div className="font-bold text-slate-800 dark:text-slate-100 mb-1">
               Mode Wi-Fi Usine (1–4 PC + 5–6 Smartphones)
             </div>
             <p className="leading-relaxed">
@@ -742,19 +819,19 @@ export default function SettingsDirectoryTab({
         icon={<FolderSync />}
         headerRight={
           linkedFileName ? (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70">
               <CheckCircle2 className="w-3.5 h-3.5" />
               Fichier lié : <span className="font-mono">{linkedFileName}</span>
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
               Aucun fichier local lié en direct
             </span>
           )
         }
         footer={
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <span className="text-[11px] text-slate-500">
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">
               Note : Pour des raisons de sécurité navigateur (Sandbox), l&apos;écriture directe sur disque utilise le bouton <b>Lier Fichier Local (.xlsx)</b> ou le serveur LAN Hôte.
             </span>
             <button
@@ -770,8 +847,8 @@ export default function SettingsDirectoryTab({
       >
         <div className="max-w-3xl space-y-5">
           <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-              Référence du Dossier Partagé Usine (Indicatif / Documentation Équipe)
+            <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider mb-1.5">
+              Libellé Indicatif du Dossier Partagé Usine (Mémo Équipe — Non écrit par le navigateur)
             </label>
             <div className="flex flex-col sm:flex-row gap-2.5">
               <input
@@ -787,7 +864,7 @@ export default function SettingsDirectoryTab({
                   onClick={onDirectLink}
                   className={SETTINGS_BUTTON_STYLES.secondary}
                 >
-                  <Link2 className="w-4 h-4 text-sky-700" />
+                  <Link2 className="w-4 h-4 text-sky-700 dark:text-sky-400" />
                   <span>
                     {linkedFileName
                       ? `Changer (${linkedFileName})`
@@ -796,39 +873,40 @@ export default function SettingsDirectoryTab({
                 </button>
               )}
             </div>
-            <p className="text-[11px] text-slate-500 mt-1.5">
-              Cliquez sur <b>Lier Fichier Local (.xlsx)</b> (Chrome/Edge PC hors iframe) pour enregistrer vos exports manuels directement dans ce classeur Excel.
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5">
+              Ce champ texte sert uniquement de mémo documentaire. Pour écrire sur disque depuis Chrome/Edge PC, utilisez <b>Lier Fichier Local (.xlsx)</b> ou le <b>Dossier Local PC (GMAO_Data/)</b> dans Sauvegardes &amp; Audit.
             </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-            <div className="p-4 rounded-2xl border border-slate-200/80 bg-slate-50/70 space-y-2">
+            <div className="p-4 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 space-y-2">
               <label className="flex items-center justify-between cursor-pointer gap-2">
-                <span className="text-xs font-bold text-slate-800">
+                <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
                   Synchronisation Automatique Miroir Serveur (LAN)
                 </span>
                 <input
                   type="checkbox"
                   checked={autoWriteExcel}
                   onChange={(e) => setAutoWriteExcel(e.target.checked)}
-                  className="rounded border-slate-300 text-sky-700 focus:ring-sky-600 w-4 h-4 cursor-pointer shrink-0"
+                  className="rounded border-slate-300 dark:border-slate-600 text-sky-700 focus:ring-sky-600 w-4 h-4 cursor-pointer shrink-0"
                 />
               </label>
-              <p className="text-[11px] text-slate-500 leading-relaxed">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
                 Pousse automatiquement les changements vers le serveur local LAN (base hôte &amp; miroir serveur) après chaque mouvement ou intervention. L&apos;écriture du fichier <code className="font-mono">.xlsx</code> lié côté navigateur reste déclenchée lors d&apos;un export.
               </p>
             </div>
 
-            <div className="p-4 rounded-2xl border border-slate-200/80 bg-slate-50/70 space-y-2">
+            <div className="p-4 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                  <Zap className="w-3.5 h-3.5 text-sky-700" />
+                <span className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                  <Zap className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
                   Fréquence de Synchronisation LAN
                 </span>
                 <select
                   value={pollingInterval}
                   onChange={(e) => setPollingInterval(e.target.value)}
-                  className="bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-700 focus:outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-100"
+                  aria-label="Fréquence de synchronisation LAN"
+                  className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 focus:outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-100 dark:focus:ring-sky-500/20"
                 >
                   <option value="5s">Temps Réel (5 sec)</option>
                   <option value="10s">Rapide (10 sec)</option>
@@ -836,7 +914,7 @@ export default function SettingsDirectoryTab({
                   <option value="off">Manuel uniquement</option>
                 </select>
               </div>
-              <p className="text-[11px] text-slate-500 leading-relaxed">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
                 Vérifie périodiquement si un autre poste a mis à jour l&apos;état partagé sur le serveur LAN.
               </p>
             </div>
@@ -851,33 +929,37 @@ export default function SettingsDirectoryTab({
           description="Indicateur de conformité des clés serveur réservé à l'ADMIN. Aucune valeur secrète n'est jamais affichée ni modifiable depuis l'interface."
           icon={<ShieldCheck />}
           headerRight={
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200 uppercase">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 uppercase">
               {securityEnvStatus.environment} • {securityEnvStatus.storageEngine}
             </span>
           }
         >
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-            <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/80 flex items-center justify-between gap-3">
+            <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-3">
               <div>
-                <div className="font-mono font-bold text-slate-900">GMAO_API_TOKEN</div>
-                <div className="text-[11px] text-slate-500 mt-0.5">
+                <div className="font-mono font-bold text-slate-900 dark:text-slate-100">
+                  GMAO_API_TOKEN
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                   Jeton serveur de protection des écritures LAN
                 </div>
               </div>
               {renderSecretStatusBadge(securityEnvStatus.apiToken.status)}
             </div>
 
-            <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/80 flex items-center justify-between gap-3">
+            <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-3">
               <div>
-                <div className="font-mono font-bold text-slate-900">GMAO_SESSION_SECRET</div>
-                <div className="text-[11px] text-slate-500 mt-0.5">
+                <div className="font-mono font-bold text-slate-900 dark:text-slate-100">
+                  GMAO_SESSION_SECRET
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                   Signature des sessions ({securityEnvStatus.sessionSecret.source})
                 </div>
               </div>
               {renderSecretStatusBadge(securityEnvStatus.sessionSecret.status)}
             </div>
           </div>
-          <p className="mt-3 text-[11px] text-slate-500 leading-relaxed">
+          <p className="mt-3 text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
             {securityEnvStatus.clientViteKeysNote}
           </p>
         </SettingsSectionCard>

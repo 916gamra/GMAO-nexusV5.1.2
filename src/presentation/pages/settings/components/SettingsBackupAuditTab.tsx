@@ -23,9 +23,9 @@ import {
   Wifi,
   Lock,
   Filter,
+  ArrowUpRight,
 } from 'lucide-react';
 import TelemetryAuditPanel from '../../../components/settings/TelemetryAuditPanel';
-import SyncButtons from '../../../components/common/SyncButtons';
 import { confirmAction } from '../../../../utils/confirmAction';
 import { performanceService } from '../../../../services/performanceService';
 import { syncQueueService } from '../../../../services/syncQueueService';
@@ -39,6 +39,10 @@ import Action3DButton from '../../../components/common/Action3DButton';
 import { SettingsSectionCard, SETTINGS_BUTTON_STYLES } from './settingsUi';
 import SqliteHostDatabaseCard from './SqliteHostDatabaseCard';
 import DataFolderPhaseL1Card from './DataFolderPhaseL1Card';
+import {
+  mergeAndDeduplicateAuditEvents,
+  countDeduplicatedAuditEvents,
+} from '../utils/settingsAuditHelpers';
 
 export interface AccessLogEntry {
   id?: string;
@@ -93,6 +97,7 @@ export interface PerfStatsSummary {
 export interface SettingsBackupAuditTabProps {
   auditSubTab: string;
   setAuditSubTab: (tab: string) => void;
+  onOpenPerformanceTab?: () => void;
   accessLogs?: AccessLogEntry[];
   auditLogs?: LegacyAuditLogEntry[];
   backupsList?: Array<BackupSummaryEntry | string>;
@@ -132,11 +137,12 @@ export interface SettingsBackupAuditTabProps {
 }
 
 /**
- * Access Logs, Data Audits, Restore Points, Data Integrity, Orphan Cleanup & Telemetry Hub.
+ * Access Logs, Data Audits, Restore Points, Data Integrity, Offline Sync Queue & Telemetry Hub.
  */
 export default function SettingsBackupAuditTab({
   auditSubTab,
   setAuditSubTab,
+  onOpenPerformanceTab,
   accessLogs = [],
   auditLogs = [],
   backupsList = [],
@@ -190,37 +196,21 @@ export default function SettingsBackupAuditTab({
   const storeAuditEvents = useGmaoStore((s) => s.auditEvents);
   const [entityTypeFilter, setEntityTypeFilter] = useState<string>('ALL');
 
-  const combinedAuditEvents = useMemo<Array<IAuditEvent | LegacyAuditLogEntry>>(() => {
-    const fromStore = Array.isArray(storeAuditEvents) ? storeAuditEvents : [];
-    const fromLegacy: LegacyAuditLogEntry[] = Array.isArray(auditLogs)
-      ? auditLogs
-          .filter((l): l is LegacyAuditLogEntry => Boolean(l) && !fromStore.some((s) => s.id === l.id))
-          .map((l, idx: number) => ({
-            id: l.id || `LEG-${l.ts || l.timestamp || idx}-${idx}`,
-            ts: l.ts || l.timestamp || new Date().toISOString(),
-            actorId: l.actorId || l.userId || 'SYSTEM',
-            actorName: l.actorName || l.userId || 'Système',
-            actorRole: l.actorRole || 'ADMIN',
-            actionType: l.actionType || l.action || 'MUTATION',
-            entityType: l.entityType || l.entity || 'ENTITY',
-            entityId: l.entityId || 'N/A',
-            before: l.before ?? null,
-            after: l.after ?? null,
-            meta: l.meta || {},
-          }))
-      : [];
-    const merged: Array<IAuditEvent | LegacyAuditLogEntry> = [...fromStore, ...fromLegacy].sort(
-      (a, b) => new Date(String(b.ts || 0)).getTime() - new Date(String(a.ts || 0)).getTime()
-    );
-    if (entityTypeFilter === 'ALL') return merged;
-    return merged.filter((ev) => String(ev.entityType).toUpperCase() === entityTypeFilter);
-  }, [storeAuditEvents, auditLogs, entityTypeFilter]);
+  const totalDeduplicatedAuditCount = useMemo(
+    () => countDeduplicatedAuditEvents(storeAuditEvents, auditLogs),
+    [storeAuditEvents, auditLogs]
+  );
+
+  const combinedAuditEvents = useMemo<Array<IAuditEvent | LegacyAuditLogEntry>>(
+    () => mergeAndDeduplicateAuditEvents(storeAuditEvents, auditLogs, entityTypeFilter),
+    [storeAuditEvents, auditLogs, entityTypeFilter]
+  );
 
   const getSubTabClass = (isActive: boolean) =>
     `px-3.5 py-2 rounded-lg text-xs font-semibold transition-all duration-150 flex items-center gap-1.5 cursor-pointer select-none border ${
       isActive
-        ? 'bg-white text-slate-950 border-slate-200/90 shadow-[0_1px_3px_rgba(15,23,42,0.07)]'
-        : 'bg-transparent text-slate-600 hover:text-slate-900 hover:bg-white/60 border-transparent'
+        ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white border-slate-200/90 dark:border-slate-700 shadow-[0_1px_3px_rgba(15,23,42,0.07)]'
+        : 'bg-transparent text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-slate-800/60 border-transparent'
     }`;
 
   return (
@@ -231,63 +221,120 @@ export default function SettingsBackupAuditTab({
         description="Surveillance en temps réel des sessions de connexion, adresses IP des postes, points de restauration et intégrité relationnelle."
         icon={<Shield />}
       >
-        <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100/85 rounded-xl border border-slate-200/90">
+        <div
+          role="tablist"
+          aria-label="Sous-sections Sauvegarde et Audit"
+          className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100/85 dark:bg-slate-950/70 rounded-xl border border-slate-200/90 dark:border-slate-800"
+        >
           <button
             type="button"
+            role="tab"
+            aria-selected={auditSubTab === 'access'}
             onClick={() => setAuditSubTab('access')}
             className={getSubTabClass(auditSubTab === 'access')}
           >
-            <Laptop className={`w-3.5 h-3.5 ${auditSubTab === 'access' ? 'text-sky-700' : 'text-slate-400'}`} />
-            <span>Connexions &amp; Postes ({accessLogs.length})</span>
+            <Laptop
+              className={`w-3.5 h-3.5 ${
+                auditSubTab === 'access'
+                  ? 'text-sky-700 dark:text-sky-400'
+                  : 'text-slate-400 dark:text-slate-500'
+              }`}
+            />
+            <span className="tabular-nums">Connexions &amp; Postes ({accessLogs.length})</span>
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={auditSubTab === 'events'}
             onClick={() => setAuditSubTab('events')}
             className={getSubTabClass(auditSubTab === 'events')}
           >
-            <Activity className={`w-3.5 h-3.5 ${auditSubTab === 'events' ? 'text-sky-700' : 'text-slate-400'}`} />
-            <span>Actions &amp; Données ({(storeAuditEvents?.length || 0) + (auditLogs?.length || 0)})</span>
+            <Activity
+              className={`w-3.5 h-3.5 ${
+                auditSubTab === 'events'
+                  ? 'text-sky-700 dark:text-sky-400'
+                  : 'text-slate-400 dark:text-slate-500'
+              }`}
+            />
+            <span data-testid="audit-events-count-badge" className="tabular-nums">
+              Actions &amp; Données ({totalDeduplicatedAuditCount})
+            </span>
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={auditSubTab === 'backups'}
             onClick={() => setAuditSubTab('backups')}
             className={getSubTabClass(auditSubTab === 'backups')}
           >
-            <Clock className={`w-3.5 h-3.5 ${auditSubTab === 'backups' ? 'text-sky-700' : 'text-slate-400'}`} />
-            <span>Points de Restauration ({backupsList.length})</span>
+            <Clock
+              className={`w-3.5 h-3.5 ${
+                auditSubTab === 'backups'
+                  ? 'text-sky-700 dark:text-sky-400'
+                  : 'text-slate-400 dark:text-slate-500'
+              }`}
+            />
+            <span className="tabular-nums">Points de Restauration ({backupsList.length})</span>
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={auditSubTab === 'integrity'}
             onClick={() => {
               setAuditSubTab('integrity');
               runIntegrityCheck?.();
             }}
             className={getSubTabClass(auditSubTab === 'integrity')}
           >
-            <ShieldCheck className={`w-3.5 h-3.5 ${auditSubTab === 'integrity' ? 'text-sky-700' : 'text-slate-400'}`} />
+            <ShieldCheck
+              className={`w-3.5 h-3.5 ${
+                auditSubTab === 'integrity'
+                  ? 'text-sky-700 dark:text-sky-400'
+                  : 'text-slate-400 dark:text-slate-500'
+              }`}
+            />
             <span>Intégrité des Données</span>
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={auditSubTab === 'performance'}
             onClick={() => {
               setAuditSubTab('performance');
               refreshPerformanceMetrics?.();
             }}
             className={getSubTabClass(auditSubTab === 'performance')}
           >
-            <Gauge className={`w-3.5 h-3.5 ${auditSubTab === 'performance' ? 'text-sky-700' : 'text-slate-400'}`} />
-            <span>Performance &amp; Sync</span>
+            <Wifi
+              className={`w-3.5 h-3.5 ${
+                auditSubTab === 'performance'
+                  ? 'text-sky-700 dark:text-sky-400'
+                  : 'text-slate-400 dark:text-slate-500'
+              }`}
+            />
+            <span className="tabular-nums">
+              File Offline &amp; Sync
+              {(syncQueueState?.pendingCount || 0) > 0 ? ` (${syncQueueState.pendingCount})` : ''}
+            </span>
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={auditSubTab === 'telemetry'}
             onClick={() => {
               setAuditSubTab('telemetry');
               refreshTelemetry?.();
             }}
             className={getSubTabClass(auditSubTab === 'telemetry')}
           >
-            <Bug className={`w-3.5 h-3.5 ${auditSubTab === 'telemetry' ? 'text-sky-700' : 'text-slate-400'}`} />
-            <span>Erreurs &amp; Analytics ({errorReports.length})</span>
+            <Bug
+              className={`w-3.5 h-3.5 ${
+                auditSubTab === 'telemetry'
+                  ? 'text-sky-700 dark:text-sky-400'
+                  : 'text-slate-400 dark:text-slate-500'
+              }`}
+            />
+            <span className="tabular-nums">Erreurs &amp; Analytics ({errorReports.length})</span>
           </button>
         </div>
       </SettingsSectionCard>
@@ -301,6 +348,7 @@ export default function SettingsBackupAuditTab({
           headerRight={
             <div className="flex items-center gap-2">
               <button
+                type="button"
                 onClick={loadAccessLogs}
                 className={SETTINGS_BUTTON_STYLES.secondary}
               >
@@ -323,7 +371,7 @@ export default function SettingsBackupAuditTab({
         >
           <div className="overflow-x-auto max-h-[500px]">
             <table className="w-full text-left text-xs border-collapse">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold uppercase sticky top-0 z-10 text-[11px]">
+              <thead className="bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-bold uppercase sticky top-0 z-10 text-[11px]">
                 <tr>
                   <th className="px-3.5 py-2.5">Statut &amp; Session</th>
                   <th className="px-3.5 py-2.5">Utilisateur Connecté</th>
@@ -335,75 +383,88 @@ export default function SettingsBackupAuditTab({
                   <th className="px-3.5 py-2.5 text-right">Durée Session</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
-                {accessLogs.map((log: AccessLogEntry, idx: number) => (
-                  <tr
-                    key={`${log.id || log.loginTime || 'access'}-${idx}`}
-                    className="hover:bg-slate-50/80 transition-colors"
-                  >
-                    <td className="px-3.5 py-2.5 whitespace-nowrap">
-                      <span
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                          log.status === 'En cours'
-                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                            : 'bg-slate-100 text-slate-700 border border-slate-200'
-                        }`}
-                      >
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full ${
-                            log.status === 'En cours' ? 'bg-emerald-500' : 'bg-slate-400'
-                          }`}
-                        />
-                        {log.status}
-                      </span>
-                    </td>
-                    <td className="px-3.5 py-2.5 whitespace-nowrap">
-                      <div className="font-bold text-slate-900">{log.userName}</div>
-                      <div className="text-[10px] text-slate-500 font-mono">{log.userRole}</div>
-                    </td>
-                    <td className="px-3.5 py-2.5 whitespace-nowrap">
-                      <div className="flex items-center gap-1.5 text-slate-800 font-bold font-mono">
-                        <Laptop className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                        <span>{log.stationName || 'Station-Client'}</span>
-                      </div>
-                      <div className="text-[10px] text-slate-400 font-mono">ID: {log.deviceId}</div>
-                    </td>
-                    <td className="px-3.5 py-2.5 whitespace-nowrap">
-                      <span className="font-mono text-sky-900 bg-slate-100 border border-slate-200 px-2.5 py-0.5 rounded-full font-bold text-[11px]">
-                        {log.ip}
-                      </span>
-                    </td>
-                    <td className="px-3.5 py-2.5 whitespace-nowrap">
-                      <div className="text-slate-800 font-medium">{log.os}</div>
-                      <div className="text-[10.5px] text-slate-500">
-                        {log.browser} • {log.screenRes}
-                      </div>
-                    </td>
-                    <td className="px-3.5 py-2.5 whitespace-nowrap font-mono text-[11px] text-slate-700">
-                      <div className="flex items-center gap-1">
-                        <LogIn className="w-3 h-3 text-emerald-600" />
-                        <span>
-                          {log.loginTime ? new Date(log.loginTime).toLocaleString('fr-FR') : '—'}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="px-3.5 py-2.5 whitespace-nowrap font-mono text-[11px] text-slate-500">
-                      {log.logoutTime ? (
-                        <div className="flex items-center gap-1">
-                          <LogOutIcon className="w-3 h-3 text-rose-500" />
-                          <span>{new Date(log.logoutTime).toLocaleString('fr-FR')}</span>
-                        </div>
-                      ) : (
-                        <span className="italic text-emerald-600 font-sans text-xs">
-                          Session active...
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-3.5 py-2.5 whitespace-nowrap text-right font-mono font-bold text-slate-800">
-                      {log.durationMinutes ? `${log.durationMinutes} min` : '< 1 min'}
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                {accessLogs.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={8}
+                      className="px-4 py-8 text-center text-slate-500 dark:text-slate-400"
+                    >
+                      Aucune session enregistrée dans l&apos;historique des accès.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  accessLogs.map((log: AccessLogEntry, idx: number) => (
+                    <tr
+                      key={`${log.id || log.loginTime || 'access'}-${idx}`}
+                      className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors"
+                    >
+                      <td className="px-3.5 py-2.5 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                            log.status === 'En cours'
+                              ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                          }`}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              log.status === 'En cours' ? 'bg-emerald-500' : 'bg-slate-400 dark:bg-slate-500'
+                            }`}
+                          />
+                          {log.status}
+                        </span>
+                      </td>
+                      <td className="px-3.5 py-2.5 whitespace-nowrap">
+                        <div className="font-bold text-slate-900 dark:text-slate-100">{log.userName}</div>
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">{log.userRole}</div>
+                      </td>
+                      <td className="px-3.5 py-2.5 whitespace-nowrap">
+                        <div className="flex items-center gap-1.5 text-slate-800 dark:text-slate-200 font-bold font-mono">
+                          <Laptop className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+                          <span>{log.stationName || 'Station-Client'}</span>
+                        </div>
+                        <div className="text-[10px] text-slate-400 dark:text-slate-500 font-mono">
+                          ID: {log.deviceId}
+                        </div>
+                      </td>
+                      <td className="px-3.5 py-2.5 whitespace-nowrap">
+                        <span className="font-mono text-sky-900 dark:text-sky-300 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2.5 py-0.5 rounded-full font-bold text-[11px]">
+                          {log.ip}
+                        </span>
+                      </td>
+                      <td className="px-3.5 py-2.5 whitespace-nowrap">
+                        <div className="text-slate-800 dark:text-slate-200 font-medium">{log.os}</div>
+                        <div className="text-[10.5px] text-slate-500 dark:text-slate-400">
+                          {log.browser} • {log.screenRes}
+                        </div>
+                      </td>
+                      <td className="px-3.5 py-2.5 whitespace-nowrap font-mono tabular-nums text-[11px] text-slate-700 dark:text-slate-300">
+                        <div className="flex items-center gap-1">
+                          <LogIn className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                          <span>
+                            {log.loginTime ? new Date(log.loginTime).toLocaleString('fr-FR') : '—'}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-3.5 py-2.5 whitespace-nowrap font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
+                        {log.logoutTime ? (
+                          <div className="flex items-center gap-1">
+                            <LogOutIcon className="w-3 h-3 text-rose-500 dark:text-rose-400" />
+                            <span>{new Date(log.logoutTime).toLocaleString('fr-FR')}</span>
+                          </div>
+                        ) : (
+                          <span className="italic text-emerald-600 dark:text-emerald-400 font-sans text-xs">
+                            Session active...
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-3.5 py-2.5 whitespace-nowrap text-right font-mono tabular-nums font-bold text-slate-800 dark:text-slate-200">
+                        {log.durationMinutes ? `${log.durationMinutes} min` : '< 1 min'}
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -418,27 +479,48 @@ export default function SettingsBackupAuditTab({
           icon={<Lock className="w-4 h-4" />}
           headerRight={
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-1.5 bg-white px-2.5 py-1.5 rounded-xl border border-slate-200 shadow-2xs">
-                <Filter className="w-3.5 h-3.5 text-slate-400" />
+              <div className="flex items-center gap-1.5 bg-white dark:bg-slate-950 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 shadow-2xs">
+                <Filter className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
                 <select
                   aria-label="Filtrer par type d'entité"
                   value={entityTypeFilter}
                   onChange={(e) => setEntityTypeFilter(e.target.value)}
-                  className="text-xs font-bold text-slate-700 bg-transparent focus:outline-none cursor-pointer"
+                  className="text-xs font-bold text-slate-700 dark:text-slate-200 bg-transparent focus:outline-none cursor-pointer"
                 >
-                  <option value="ALL">Toutes les entités ({combinedAuditEvents.length})</option>
-                  <option value="STOCK_ITEM">Articles Stock (STOCK_ITEM)</option>
-                  <option value="MACHINE">Machines &amp; Archivage (MACHINE)</option>
-                  <option value="REPLENISHMENT_ORDER">Commandes d&apos;Achat (REPLENISHMENT_ORDER)</option>
-                  <option value="CORRECTIVE_BT">Validation BT Correctif (CORRECTIVE_BT)</option>
-                  <option value="PREVENTIVE_EXECUTION">Validation Préventif (PREVENTIVE_EXECUTION)</option>
-                  <option value="SORTIE_DEMAND">Demandes Sortie PDR (SORTIE_DEMAND)</option>
-                  <option value="FINANCIAL_BUDGET">Budgets Financiers (FINANCIAL_BUDGET)</option>
-                  <option value="CURRENCY_CONFIG">Devise &amp; Fiscalité (CURRENCY_CONFIG)</option>
-                  <option value="BACKUP_RESTORE">Restaurations (BACKUP_RESTORE)</option>
+                  <option value="ALL" className="dark:bg-slate-900">
+                    Toutes les entités ({totalDeduplicatedAuditCount})
+                  </option>
+                  <option value="STOCK_ITEM" className="dark:bg-slate-900">
+                    Articles Stock (STOCK_ITEM)
+                  </option>
+                  <option value="MACHINE" className="dark:bg-slate-900">
+                    Machines &amp; Archivage (MACHINE)
+                  </option>
+                  <option value="REPLENISHMENT_ORDER" className="dark:bg-slate-900">
+                    Commandes d&apos;Achat (REPLENISHMENT_ORDER)
+                  </option>
+                  <option value="CORRECTIVE_BT" className="dark:bg-slate-900">
+                    Validation BT Correctif (CORRECTIVE_BT)
+                  </option>
+                  <option value="PREVENTIVE_EXECUTION" className="dark:bg-slate-900">
+                    Validation Préventif (PREVENTIVE_EXECUTION)
+                  </option>
+                  <option value="SORTIE_DEMAND" className="dark:bg-slate-900">
+                    Demandes Sortie PDR (SORTIE_DEMAND)
+                  </option>
+                  <option value="FINANCIAL_BUDGET" className="dark:bg-slate-900">
+                    Budgets Financiers (FINANCIAL_BUDGET)
+                  </option>
+                  <option value="CURRENCY_CONFIG" className="dark:bg-slate-900">
+                    Devise &amp; Fiscalité (CURRENCY_CONFIG)
+                  </option>
+                  <option value="BACKUP_RESTORE" className="dark:bg-slate-900">
+                    Restaurations (BACKUP_RESTORE)
+                  </option>
                 </select>
               </div>
               <button
+                type="button"
                 onClick={loadAuditLogs}
                 className={SETTINGS_BUTTON_STYLES.secondary}
               >
@@ -449,9 +531,9 @@ export default function SettingsBackupAuditTab({
           }
           bodyClassName="p-0"
         >
-          <div className="max-h-[480px] overflow-y-auto">
+          <div className="max-h-[480px] overflow-y-auto overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase sticky top-0 z-10 text-[11px]">
+              <thead className="bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-bold uppercase sticky top-0 z-10 text-[11px]">
                 <tr>
                   <th className="px-3.5 py-2.5">Horodatage</th>
                   <th className="px-3.5 py-2.5">Action</th>
@@ -460,10 +542,13 @@ export default function SettingsBackupAuditTab({
                   <th className="px-3.5 py-2.5">Avant ➔ Après</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
                 {combinedAuditEvents.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
+                    <td
+                      colSpan={5}
+                      className="px-4 py-8 text-center text-slate-500 dark:text-slate-400"
+                    >
                       Aucun événement d&apos;audit enregistré pour ce filtre
                     </td>
                   </tr>
@@ -472,12 +557,12 @@ export default function SettingsBackupAuditTab({
                     const actionKey = String(log.actionType || '').trim().toUpperCase();
                     const actionBadgeTone =
                       actionKey === 'HSE_HABILITATION_OVERRIDE'
-                        ? 'bg-amber-50 text-amber-900 border-amber-300'
+                        ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-800/70'
                         : actionKey === 'PROXY_UNLINKED_SORTIE'
-                        ? 'bg-rose-50 text-rose-900 border-rose-300'
-                        : actionKey === 'COORDINATOR_DIRECT_EXECUTION'
-                        ? 'bg-sky-50 text-sky-900 border-sky-300'
-                        : 'bg-slate-100 text-sky-900 border-slate-200';
+                          ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-900 dark:text-rose-200 border-rose-300 dark:border-rose-800/70'
+                          : actionKey === 'COORDINATOR_DIRECT_EXECUTION'
+                            ? 'bg-sky-50 dark:bg-sky-950/50 text-sky-900 dark:text-sky-200 border-sky-300 dark:border-sky-800/70'
+                            : 'bg-slate-100 dark:bg-slate-800 text-sky-900 dark:text-sky-300 border-slate-200 dark:border-slate-700';
                     const afterObj =
                       log.after && typeof log.after === 'object'
                         ? (log.after as Record<string, unknown>)
@@ -498,9 +583,9 @@ export default function SettingsBackupAuditTab({
                     return (
                       <tr
                         key={`${log.id || log.ts || 'audit'}-${idx}`}
-                        className="hover:bg-slate-50/80 transition-colors"
+                        className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors"
                       >
-                        <td className="px-3.5 py-2.5 whitespace-nowrap font-mono text-[10px] text-slate-500">
+                        <td className="px-3.5 py-2.5 whitespace-nowrap font-mono tabular-nums text-[10px] text-slate-500 dark:text-slate-400">
                           {log.ts ? new Date(log.ts).toLocaleString('fr-FR') : '—'}
                         </td>
                         <td className="px-3.5 py-2.5 whitespace-nowrap">
@@ -511,33 +596,39 @@ export default function SettingsBackupAuditTab({
                           </span>
                         </td>
                         <td className="px-3.5 py-2.5 whitespace-nowrap">
-                          <div className="font-bold text-slate-800">{log.entityType}</div>
-                          <div className="font-mono text-[10px] text-slate-400">{log.entityId}</div>
+                          <div className="font-bold text-slate-800 dark:text-slate-200">{log.entityType}</div>
+                          <div className="font-mono text-[10px] text-slate-400 dark:text-slate-500">
+                            {log.entityId}
+                          </div>
                         </td>
                         <td className="px-3.5 py-2.5 whitespace-nowrap">
-                          <div className="font-bold text-slate-700">{log.actorName}</div>
-                          <div className="font-mono text-[10px] text-slate-400">{log.actorRole}</div>
+                          <div className="font-bold text-slate-700 dark:text-slate-200">{log.actorName}</div>
+                          <div className="font-mono text-[10px] text-slate-400 dark:text-slate-500">
+                            {log.actorRole}
+                          </div>
                         </td>
-                        <td className="px-3.5 py-2.5 text-[11px] text-slate-600 max-w-md">
+                        <td className="px-3.5 py-2.5 text-[11px] text-slate-600 dark:text-slate-300 max-w-md">
                           {typeof log.meta?.summary === 'string' && log.meta.summary ? (
-                            <div className="font-medium text-slate-800 mb-0.5">{log.meta.summary}</div>
+                            <div className="font-medium text-slate-800 dark:text-slate-100 mb-0.5">
+                              {log.meta.summary}
+                            </div>
                           ) : null}
                           {(recordedByName || executedByName) && (
                             <div
                               data-testid="audit-dual-attribution-line"
-                              className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-semibold text-slate-700 mb-0.5"
+                              className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-semibold text-slate-700 dark:text-slate-200 mb-0.5"
                             >
                               {recordedByName && <span>Saisi par : {recordedByName}</span>}
                               {executedByName && <span>• Exécuté par : {executedByName}</span>}
                               {entryChannel && (
-                                <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[9.5px] text-slate-600">
+                                <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-[9.5px] text-slate-600 dark:text-slate-300">
                                   {entryChannel}
                                 </span>
                               )}
                             </div>
                           )}
                           <div
-                            className="font-mono text-[10px] text-slate-500 truncate"
+                            className="font-mono text-[10px] text-slate-500 dark:text-slate-400 truncate"
                             title={`${JSON.stringify(log.before)} -> ${JSON.stringify(log.after)}`}
                           >
                             {log.before ? JSON.stringify(log.before) : '∅'} ➔{' '}
@@ -557,7 +648,6 @@ export default function SettingsBackupAuditTab({
       {/* SUBTAB 3: BACKUPS & RESTORE */}
       {auditSubTab === 'backups' && (
         <div className="space-y-4">
-          <SyncButtons showToast={showToast} />
           <SqliteHostDatabaseCard showToast={showToast} />
           <DataFolderPhaseL1Card
             showToast={showToast}
@@ -579,6 +669,7 @@ export default function SettingsBackupAuditTab({
                   <span>Gestionnaire Avancé de Sauvegardes</span>
                 </button>
                 <button
+                  type="button"
                   onClick={loadBackups}
                   className={SETTINGS_BUTTON_STYLES.secondary}
                 >
@@ -590,17 +681,20 @@ export default function SettingsBackupAuditTab({
             bodyClassName="p-0"
           >
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase text-[11px]">
+              <thead className="bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-bold uppercase text-[11px]">
                 <tr>
                   <th className="px-3.5 py-2.5">Date &amp; Heure</th>
                   <th className="px-3.5 py-2.5">Utilisateur</th>
                   <th className="px-3.5 py-2.5 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
                 {backupsList.length === 0 ? (
                   <tr>
-                    <td colSpan={3} className="px-4 py-6 text-center text-slate-500">
+                    <td
+                      colSpan={3}
+                      className="px-4 py-6 text-center text-slate-500 dark:text-slate-400"
+                    >
                       Aucune sauvegarde disponible
                     </td>
                   </tr>
@@ -612,11 +706,16 @@ export default function SettingsBackupAuditTab({
                     const displayUser =
                       typeof b === 'object' ? b?.userId || b?.reason || 'Système' : 'Système';
                     return (
-                      <tr key={`${backupId}-${idx}`} className="hover:bg-slate-50/80 transition-colors">
-                        <td className="px-3.5 py-2.5 whitespace-nowrap font-mono text-[11px]">
+                      <tr
+                        key={`${backupId}-${idx}`}
+                        className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors"
+                      >
+                        <td className="px-3.5 py-2.5 whitespace-nowrap font-mono tabular-nums text-[11px] text-slate-800 dark:text-slate-200">
                           {displayDate}
                         </td>
-                        <td className="px-3.5 py-2.5 truncate max-w-[180px]">{displayUser}</td>
+                        <td className="px-3.5 py-2.5 truncate max-w-[180px] text-slate-700 dark:text-slate-300">
+                          {displayUser}
+                        </td>
                         <td className="px-3.5 py-2.5 text-right flex items-center justify-end gap-2">
                           <Action3DButton
                             variant="circle"
@@ -657,6 +756,7 @@ export default function SettingsBackupAuditTab({
             headerRight={
               <div className="flex items-center gap-2">
                 <button
+                  type="button"
                   onClick={runIntegrityCheck}
                   disabled={checkingIntegrity}
                   className={SETTINGS_BUTTON_STYLES.primary}
@@ -665,50 +765,51 @@ export default function SettingsBackupAuditTab({
                   <span>{checkingIntegrity ? 'Vérification...' : "Lancer l'Audit"}</span>
                 </button>
                 <button
+                  type="button"
                   onClick={handleRepairData}
                   className={SETTINGS_BUTTON_STYLES.secondary}
                 >
-                  <Zap className="w-3.5 h-3.5 text-sky-700" />
+                  <Zap className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
                   <span>Réparer Auto</span>
                 </button>
               </div>
             }
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div className="bg-slate-50/70 p-3.5 rounded-xl border border-slate-200">
-                <div className="text-[11px] font-mono text-slate-500">Statut Global</div>
+              <div className="bg-slate-50/70 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">Statut Global</div>
                 <div className="text-base font-black mt-1 flex items-center gap-1.5">
                   {integrityReport?.overall?.valid ? (
                     <>
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                      <span className="text-emerald-700">100% Conforme</span>
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                      <span className="text-emerald-700 dark:text-emerald-300">100% Conforme</span>
                     </>
                   ) : (
                     <>
-                      <AlertTriangle className="w-4 h-4 text-amber-600" />
-                      <span className="text-amber-700">
+                      <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                      <span className="text-amber-700 dark:text-amber-300 tabular-nums">
                         {integrityReport?.overall?.totalErrors || 0} anomalie(s)
                       </span>
                     </>
                   )}
                 </div>
               </div>
-              <div className="bg-slate-50/70 p-3.5 rounded-xl border border-slate-200">
-                <div className="text-[11px] font-mono text-slate-500">Articles Contrôlés</div>
-                <div className="text-base font-black text-slate-900 mt-1 font-mono">
+              <div className="bg-slate-50/70 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">Articles Contrôlés</div>
+                <div className="text-base font-black text-slate-900 dark:text-white mt-1 font-mono tabular-nums">
                   {rawStock.length} articles
                 </div>
               </div>
-              <div className="bg-slate-50/70 p-3.5 rounded-xl border border-slate-200">
-                <div className="text-[11px] font-mono text-slate-500">Mouvements Audités</div>
-                <div className="text-base font-black text-slate-900 mt-1 font-mono">
+              <div className="bg-slate-50/70 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">Mouvements Audités</div>
+                <div className="text-base font-black text-slate-900 dark:text-white mt-1 font-mono tabular-nums">
                   {mouvements.length} lignes
                 </div>
               </div>
-              <div className="bg-slate-50/70 p-3.5 rounded-xl border border-slate-200">
-                <div className="text-[11px] font-mono text-slate-500">Empreinte Checksum</div>
+              <div className="bg-slate-50/70 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">Empreinte Checksum</div>
                 <div
-                  className="text-xs font-mono font-bold text-slate-700 mt-1 truncate"
+                  className="text-xs font-mono font-bold text-slate-700 dark:text-slate-200 mt-1 truncate"
                   title={currentChecksum}
                 >
                   0x{currentChecksum || 'N/A'}
@@ -723,7 +824,7 @@ export default function SettingsBackupAuditTab({
             description="Détection et nettoyage des tâches ou interventions pointant vers des machines supprimées ou archivées."
             icon={<ShieldAlert className="w-4 h-4" />}
             headerRight={
-              <span className="px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-amber-50 text-amber-800 border border-amber-200">
+              <span className="px-2.5 py-1 rounded-lg text-xs font-mono tabular-nums font-bold bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70">
                 {preventiveOrphans.length + correctiveOrphans.length + systemGeneralBomLeaks.length}{' '}
                 Anomalie(s) relationnelle(s)
               </span>
@@ -731,26 +832,29 @@ export default function SettingsBackupAuditTab({
           >
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {/* Preventive Orphans */}
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between space-y-3">
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex flex-col justify-between space-y-3">
                 <div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-800">Tâches Préventives</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                      Tâches Préventives
+                    </span>
                     <span
-                      className={`px-2 py-0.5 rounded text-[11px] font-mono font-bold border ${
+                      className={`px-2 py-0.5 rounded text-[11px] font-mono tabular-nums font-bold border ${
                         preventiveOrphans.length > 0
-                          ? 'bg-amber-50 text-amber-800 border-amber-200'
-                          : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                          ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/70'
+                          : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70'
                       }`}
                     >
                       {preventiveOrphans.length} orpheline(s)
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-500 mt-1">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
                     Liées à des machines inexistantes ou archivées.
                   </p>
                 </div>
-                <div className="flex items-center gap-2 pt-2 border-t border-slate-200">
+                <div className="flex items-center gap-2 pt-2 border-t border-slate-200 dark:border-slate-700">
                   <button
+                    type="button"
                     onClick={handlePurgePreventiveOrphans}
                     disabled={preventiveOrphans.length === 0}
                     className={SETTINGS_BUTTON_STYLES.danger}
@@ -759,6 +863,7 @@ export default function SettingsBackupAuditTab({
                     <span>Purger Préventif</span>
                   </button>
                   <button
+                    type="button"
                     onClick={() => handleBulkRelink?.('preventive')}
                     disabled={preventiveOrphans.length === 0}
                     className={SETTINGS_BUTTON_STYLES.primary}
@@ -770,28 +875,29 @@ export default function SettingsBackupAuditTab({
               </div>
 
               {/* Corrective Orphans */}
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between space-y-3">
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex flex-col justify-between space-y-3">
                 <div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-800">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
                       Interventions Correctives &amp; BTs
                     </span>
                     <span
-                      className={`px-2 py-0.5 rounded text-[11px] font-mono font-bold border ${
+                      className={`px-2 py-0.5 rounded text-[11px] font-mono tabular-nums font-bold border ${
                         correctiveOrphans.length > 0
-                          ? 'bg-amber-50 text-amber-800 border-amber-200'
-                          : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                          ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/70'
+                          : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70'
                       }`}
                     >
                       {correctiveOrphans.length} orpheline(s)
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-500 mt-1">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
                     Demandes et ordres de travail sans machine active.
                   </p>
                 </div>
-                <div className="flex items-center gap-2 pt-2 border-t border-slate-200">
+                <div className="flex items-center gap-2 pt-2 border-t border-slate-200 dark:border-slate-700">
                   <button
+                    type="button"
                     onClick={handlePurgeCorrectiveOrphans}
                     disabled={correctiveOrphans.length === 0}
                     className={SETTINGS_BUTTON_STYLES.danger}
@@ -800,6 +906,7 @@ export default function SettingsBackupAuditTab({
                     <span>Purger Correctif</span>
                   </button>
                   <button
+                    type="button"
                     onClick={() => handleBulkRelink?.('corrective')}
                     disabled={correctiveOrphans.length === 0}
                     className={SETTINGS_BUTTON_STYLES.primary}
@@ -811,28 +918,29 @@ export default function SettingsBackupAuditTab({
               </div>
 
               {/* Système Général BOM Immunity */}
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between space-y-3">
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex flex-col justify-between space-y-3">
                 <div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-800">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
                       Immunité BOM · Système Général
                     </span>
                     <span
-                      className={`px-2 py-0.5 rounded text-[11px] font-mono font-bold border ${
+                      className={`px-2 py-0.5 rounded text-[11px] font-mono tabular-nums font-bold border ${
                         systemGeneralBomLeaks.length > 0
-                          ? 'bg-rose-50 text-rose-800 border-rose-200'
-                          : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                          ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800/70'
+                          : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70'
                       }`}
                     >
                       {systemGeneralBomLeaks.length} fuite(s) BOM
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-600 mt-1">
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
                     Détecte si des organes BOM de production (machineElementsLedger) sont rattachés par erreur à un équipement Système Général.
                   </p>
                 </div>
-                <div className="flex items-center gap-2 pt-2 border-t border-slate-200">
+                <div className="flex items-center gap-2 pt-2 border-t border-slate-200 dark:border-slate-700">
                   <button
+                    type="button"
                     onClick={handlePurgeSystemGeneralBomLeaks}
                     disabled={systemGeneralBomLeaks.length === 0}
                     className={SETTINGS_BUTTON_STYLES.danger}
@@ -853,7 +961,7 @@ export default function SettingsBackupAuditTab({
             description="Détail des écarts mathématiques ou référentiels identifiés."
             icon={<CheckCircle2 className="w-4 h-4" />}
             headerRight={
-              <span className="text-[10px] font-mono text-slate-400">
+              <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500">
                 Horodatage:{' '}
                 {integrityReport?.timestamp
                   ? new Date(integrityReport.timestamp).toLocaleTimeString()
@@ -865,66 +973,94 @@ export default function SettingsBackupAuditTab({
             {!integrityReport ||
             (integrityReport.overall.totalErrors === 0 &&
               integrityReport.overall.totalWarnings === 0) ? (
-              <div className="p-6 text-center text-xs text-slate-500 space-y-1">
-                <CheckCircle2 className="w-7 h-7 text-emerald-500 mx-auto" />
-                <div className="font-bold text-slate-800 mt-1.5">Aucune anomalie détectée</div>
+              <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400 space-y-1">
+                <CheckCircle2 className="w-7 h-7 text-emerald-500 dark:text-emerald-400 mx-auto" />
+                <div className="font-bold text-slate-800 dark:text-slate-100 mt-1.5">
+                  Aucune anomalie détectée
+                </div>
                 <div>
                   Toutes les formules Excel Twin et les cohérences relationnelles sont parfaitement alignées.
                 </div>
               </div>
             ) : (
-              <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 text-xs">
+              <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 text-xs">
                 {integrityReport.stock?.errors?.map((err: IntegrityIssueRecord, i: number) => (
-                  <div key={`se-${i}`} className="p-3 bg-rose-50/50 flex items-start gap-2.5">
-                    <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <div
+                    key={`se-${i}`}
+                    className="p-3 bg-rose-50/50 dark:bg-rose-950/30 flex items-start gap-2.5"
+                  >
+                    <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
                     <div className="min-w-0 flex-1">
-                      <span className="font-bold text-rose-900 font-mono">[{err.type}]</span>
-                      <span className="ml-2 text-rose-800">{err.message}</span>
+                      <span className="font-bold text-rose-900 dark:text-rose-200 font-mono">[{err.type}]</span>
+                      <span className="ml-2 text-rose-800 dark:text-rose-300">{err.message}</span>
                     </div>
                   </div>
                 ))}
                 {integrityReport.stock?.warnings?.map((warn: IntegrityIssueRecord, i: number) => (
-                  <div key={`sw-${i}`} className="p-3 bg-amber-50/40 flex items-start gap-2.5">
-                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <div
+                    key={`sw-${i}`}
+                    className="p-3 bg-amber-50/40 dark:bg-amber-950/25 flex items-start gap-2.5"
+                  >
+                    <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                     <div className="min-w-0 flex-1">
-                      <span className="font-bold text-amber-900 font-mono">[{warn.type}]</span>
-                      <span className="ml-2 text-amber-800">{warn.message}</span>
+                      <span className="font-bold text-amber-900 dark:text-amber-200 font-mono">[{warn.type}]</span>
+                      <span className="ml-2 text-amber-800 dark:text-amber-300">{warn.message}</span>
                     </div>
                   </div>
                 ))}
                 {integrityReport.movements?.errors?.map((err: IntegrityIssueRecord, i: number) => (
-                  <div key={`me-${i}`} className="p-3 bg-rose-50/50 flex items-start gap-2.5">
-                    <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <div
+                    key={`me-${i}`}
+                    className="p-3 bg-rose-50/50 dark:bg-rose-950/30 flex items-start gap-2.5"
+                  >
+                    <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
                     <div className="min-w-0 flex-1">
-                      <span className="font-bold text-rose-900 font-mono">[MVT_{err.type}]</span>
-                      <span className="ml-2 text-rose-800">{err.message}</span>
+                      <span className="font-bold text-rose-900 dark:text-rose-200 font-mono">
+                        [MVT_{err.type}]
+                      </span>
+                      <span className="ml-2 text-rose-800 dark:text-rose-300">{err.message}</span>
                     </div>
                   </div>
                 ))}
                 {integrityReport.movements?.warnings?.map((warn: IntegrityIssueRecord, i: number) => (
-                  <div key={`mw-${i}`} className="p-3 bg-amber-50/40 flex items-start gap-2.5">
-                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <div
+                    key={`mw-${i}`}
+                    className="p-3 bg-amber-50/40 dark:bg-amber-950/25 flex items-start gap-2.5"
+                  >
+                    <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                     <div className="min-w-0 flex-1">
-                      <span className="font-bold text-amber-900 font-mono">[MVT_{warn.type}]</span>
-                      <span className="ml-2 text-amber-800">{warn.message}</span>
+                      <span className="font-bold text-amber-900 dark:text-amber-200 font-mono">
+                        [MVT_{warn.type}]
+                      </span>
+                      <span className="ml-2 text-amber-800 dark:text-amber-300">{warn.message}</span>
                     </div>
                   </div>
                 ))}
                 {integrityReport.referential?.errors?.map((err: IntegrityIssueRecord, i: number) => (
-                  <div key={`re-${i}`} className="p-3 bg-rose-50/50 flex items-start gap-2.5">
-                    <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <div
+                    key={`re-${i}`}
+                    className="p-3 bg-rose-50/50 dark:bg-rose-950/30 flex items-start gap-2.5"
+                  >
+                    <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
                     <div className="min-w-0 flex-1">
-                      <span className="font-bold text-rose-900 font-mono">[REF_{err.type}]</span>
-                      <span className="ml-2 text-rose-800">{err.message}</span>
+                      <span className="font-bold text-rose-900 dark:text-rose-200 font-mono">
+                        [REF_{err.type}]
+                      </span>
+                      <span className="ml-2 text-rose-800 dark:text-rose-300">{err.message}</span>
                     </div>
                   </div>
                 ))}
                 {integrityReport.referential?.warnings?.map((warn: IntegrityIssueRecord, i: number) => (
-                  <div key={`rw-${i}`} className="p-3 bg-amber-50/40 flex items-start gap-2.5">
-                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <div
+                    key={`rw-${i}`}
+                    className="p-3 bg-amber-50/40 dark:bg-amber-950/25 flex items-start gap-2.5"
+                  >
+                    <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                     <div className="min-w-0 flex-1">
-                      <span className="font-bold text-amber-900 font-mono">[REF_{warn.type}]</span>
-                      <span className="ml-2 text-amber-800">{warn.message}</span>
+                      <span className="font-bold text-amber-900 dark:text-amber-200 font-mono">
+                        [REF_{warn.type}]
+                      </span>
+                      <span className="ml-2 text-amber-800 dark:text-amber-300">{warn.message}</span>
                     </div>
                   </div>
                 ))}
@@ -934,16 +1070,28 @@ export default function SettingsBackupAuditTab({
         </div>
       )}
 
-      {/* SUBTAB 5: PERFORMANCE MONITOR & OFFLINE SYNC QUEUE */}
+      {/* SUBTAB 5: OFFLINE SYNC QUEUE & TWIN RECALC BENCHMARK */}
       {auditSubTab === 'performance' && (
         <div className="space-y-4">
           <SettingsSectionCard
-            title="Moniteur de Performance & File d'Attente Offline"
-            description="Suivi des temps d'exécution, consommation mémoire JS Heap et état des opérations en attente de synchronisation."
-            icon={<Gauge className="w-4 h-4" />}
+            title="File d'Attente Offline (SyncQueueService) & Benchmark Twin"
+            description="Surveillance de la file d'écriture hors-ligne IndexedDB (opId idempotent, backoff exponentiel) et benchmark ponctuel du recalcul Twin."
+            icon={<Wifi className="w-4 h-4" />}
             headerRight={
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {onOpenPerformanceTab && (
+                  <button
+                    type="button"
+                    onClick={onOpenPerformanceTab}
+                    className={SETTINGS_BUTTON_STYLES.secondary}
+                  >
+                    <Gauge className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
+                    <span>Onglet Performance &amp; Cache</span>
+                    <ArrowUpRight className="w-3 h-3" />
+                  </button>
+                )}
                 <button
+                  type="button"
                   onClick={runPerformanceBenchmark}
                   className={SETTINGS_BUTTON_STYLES.primary}
                 >
@@ -951,6 +1099,7 @@ export default function SettingsBackupAuditTab({
                   <span>Tester le Recalcul</span>
                 </button>
                 <button
+                  type="button"
                   onClick={() => performanceService.exportReport()}
                   className={SETTINGS_BUTTON_STYLES.secondary}
                 >
@@ -960,45 +1109,55 @@ export default function SettingsBackupAuditTab({
               </div>
             }
           >
-            <div className="space-y-4">
-              <SyncButtons showToast={showToast} />
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="bg-slate-50/70 p-3.5 rounded-xl border border-slate-200">
-                  <div className="text-[11px] font-mono text-slate-500">Consommation Mémoire Heap</div>
-                  <div className="text-lg font-black text-slate-900 mt-1 font-mono">
-                    {perfStats?.heapMB ? `${Number(perfStats.heapMB).toFixed(1)} Mo` : 'Non disponible'}
-                  </div>
-                  <div className="text-[10px] text-slate-400 mt-1">Estimée via performance.memory</div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="bg-slate-50/70 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                  Consommation Mémoire Heap
                 </div>
-
-                <div className="bg-slate-50/70 p-3.5 rounded-xl border border-slate-200">
-                  <div className="text-[11px] font-mono text-slate-500">Recalcul Twin (Moyenne)</div>
-                  <div className="text-lg font-black text-sky-800 mt-1 font-mono">
-                    {perfStats?.recalcStats?.avg ? `${perfStats.recalcStats.avg} ms` : 'À tester'}
-                  </div>
-                  <div className="text-[10px] text-slate-400 mt-1">
-                    Min: {perfStats?.recalcStats?.min ?? 'N/A'}ms • Max: {perfStats?.recalcStats?.max ?? 'N/A'}ms
-                  </div>
+                <div className="text-lg font-black text-slate-900 dark:text-white mt-1 font-mono tabular-nums">
+                  {perfStats?.heapMB ? `${Number(perfStats.heapMB).toFixed(1)} Mo` : 'Non disponible'}
                 </div>
+                <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-1">
+                  Estimée via performance.memory
+                </div>
+              </div>
 
-                <div className="bg-slate-50/70 p-3.5 rounded-xl border border-slate-200">
-                  <div className="text-[11px] font-mono text-slate-500">File de Synchronisation</div>
-                  <div className="text-lg font-black mt-1 font-mono flex items-center gap-2">
-                    <span className={syncQueueState?.isOnline ? 'text-emerald-700' : 'text-amber-600'}>
-                      {syncQueueState?.isOnline ? 'En ligne' : 'Hors-ligne'}
-                    </span>
-                    <span className="text-xs font-bold text-slate-400">
-                      ({syncQueueState?.pendingCount || 0} en attente)
-                    </span>
-                  </div>
-                  <div className="text-[10px] text-slate-400 mt-1">
-                    {syncQueueState?.failedCount || 0} échec(s)
-                    {syncQueueState?.deferredBackoffCount
-                      ? ` • ${syncQueueState.deferredBackoffCount} différée(s)`
-                      : ''}{' '}
-                    • IndexedDB actif
-                  </div>
+              <div className="bg-slate-50/70 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                  Recalcul Twin (Moyenne)
+                </div>
+                <div className="text-lg font-black text-sky-800 dark:text-sky-300 mt-1 font-mono tabular-nums">
+                  {perfStats?.recalcStats?.avg ? `${perfStats.recalcStats.avg} ms` : 'À tester'}
+                </div>
+                <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-1 tabular-nums">
+                  Min: {perfStats?.recalcStats?.min ?? 'N/A'}ms • Max: {perfStats?.recalcStats?.max ?? 'N/A'}ms
+                </div>
+              </div>
+
+              <div className="bg-slate-50/70 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                  File de Synchronisation
+                </div>
+                <div className="text-lg font-black mt-1 font-mono tabular-nums flex items-center gap-2">
+                  <span
+                    className={
+                      syncQueueState?.isOnline
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : 'text-amber-600 dark:text-amber-400'
+                    }
+                  >
+                    {syncQueueState?.isOnline ? 'En ligne' : 'Hors-ligne'}
+                  </span>
+                  <span className="text-xs font-bold text-slate-400 dark:text-slate-500">
+                    ({syncQueueState?.pendingCount || 0} en attente)
+                  </span>
+                </div>
+                <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-1 tabular-nums">
+                  {syncQueueState?.failedCount || 0} échec(s)
+                  {syncQueueState?.deferredBackoffCount
+                    ? ` • ${syncQueueState.deferredBackoffCount} différée(s)`
+                    : ''}{' '}
+                  • IndexedDB actif
                 </div>
               </div>
             </div>
@@ -1042,28 +1201,28 @@ export default function SettingsBackupAuditTab({
               </div>
             }
           >
-            <div className="text-xs text-slate-600 bg-slate-50 px-3.5 py-2.5 rounded-xl border border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
-              <span>
+            <div className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 px-3.5 py-2.5 rounded-xl border border-slate-200/80 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2">
+              <span className="tabular-nums">
                 État actuel :{' '}
-                <b className="font-mono text-slate-800">
+                <b className="font-mono text-slate-800 dark:text-slate-100">
                   {syncQueueState?.pendingCount || 0} opération(s) en attente
                 </b>{' '}
                 •{' '}
-                <b className="font-mono text-slate-800">
+                <b className="font-mono text-slate-800 dark:text-slate-100">
                   {syncQueueState?.failedCount || 0} échec(s)
                 </b>
                 {syncQueueState?.deferredBackoffCount ? (
                   <>
                     {' '}
                     •{' '}
-                    <b className="font-mono text-amber-700">
+                    <b className="font-mono text-amber-700 dark:text-amber-300">
                       {syncQueueState.deferredBackoffCount} en backoff
                     </b>
                   </>
                 ) : null}
               </span>
               {syncQueueState?.lastSuccessAt && (
-                <span className="text-[11px] font-mono text-emerald-700">
+                <span className="text-[11px] font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
                   Dernier succès : {new Date(syncQueueState.lastSuccessAt).toLocaleTimeString()}
                 </span>
               )}
