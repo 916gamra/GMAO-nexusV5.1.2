@@ -15,22 +15,39 @@ describe('Round 7 — LAN Host Architecture (P3.1..P3.4) & SettingsView Modular 
   });
 
   describe('M-05: SettingsView.tsx Modular Decomposition & Dead Code Cleanup', () => {
-    it('reduces SettingsView.tsx from 4041 lines to a modular orchestrator using extracted tab components', () => {
-      const settingsPath = path.resolve(process.cwd(), 'src/presentation/pages/settings/SettingsView.tsx');
-      const content = fs.readFileSync(settingsPath, 'utf-8');
-      const lineCount = content.split('\n').length;
+    it('reduces SettingsView.tsx from 4041 lines to a modular orchestrator delegating to extracted hooks, tab panels, and modal groups', () => {
+      const settingsDir = path.resolve(process.cwd(), 'src/presentation/pages/settings');
+      const settingsContent = fs.readFileSync(path.join(settingsDir, 'SettingsView.tsx'), 'utf-8');
+      const tabPanelsContent = fs.readFileSync(
+        path.join(settingsDir, 'components/SettingsTabPanels.tsx'),
+        'utf-8'
+      );
+      const modalsGroupContent = fs.readFileSync(
+        path.join(settingsDir, 'components/SettingsModalsGroup.tsx'),
+        'utf-8'
+      );
+      const lineCount = settingsContent.split('\n').length;
 
-      expect(lineCount).toBeLessThan(2500);
-      expect(content).toContain("import SettingsNavTabs from './components/SettingsNavTabs'");
-      expect(content).toContain("import SettingsOverviewTab from './components/SettingsOverviewTab'");
-      expect(content).toContain("import SettingsMvtLogicTab from './components/SettingsMvtLogicTab'");
-      expect(content).toContain("import SettingsInjectionTab from './components/SettingsInjectionTab'");
-      expect(content).toContain("import SettingsMatchingTab from './components/SettingsMatchingTab'");
-      expect(content).toContain("import SettingsDirectoryTab from './components/SettingsDirectoryTab'");
-      expect(content).toContain("import SettingsJsonEditorTab from './components/SettingsJsonEditorTab'");
-      expect(content).toContain("import SettingsBackupAuditTab from './components/SettingsBackupAuditTab'");
-      expect(content).toContain("import SettingsAdminTab from './components/SettingsAdminTab'");
-      expect(content).toContain("from './components/AuditModals'");
+      expect(lineCount).toBeLessThan(600);
+      expect(settingsContent).toContain("import SettingsNavTabs from './components/SettingsNavTabs'");
+      expect(settingsContent).toContain("import SettingsTabPanels from './components/SettingsTabPanels'");
+      expect(settingsContent).toContain("import SettingsModalsGroup from './components/SettingsModalsGroup'");
+      expect(settingsContent).toContain("from './hooks/useSettingsAuditMatching'");
+      expect(settingsContent).toContain("from './hooks/useSettingsDataLifecycle'");
+      expect(settingsContent).toContain("from './hooks/useSettingsStorageMetrics'");
+      expect(settingsContent).toContain("from './hooks/useSettingsInjectionHandlers'");
+
+      expect(tabPanelsContent).toContain("import SettingsOverviewTab from './SettingsOverviewTab'");
+      expect(tabPanelsContent).toContain("import SettingsMvtLogicTab from './SettingsMvtLogicTab'");
+      expect(tabPanelsContent).toContain("import SettingsInjectionTab from './SettingsInjectionTab'");
+      expect(tabPanelsContent).toContain("import SettingsMatchingTab from './SettingsMatchingTab'");
+      expect(tabPanelsContent).toContain("import SettingsDirectoryTab from './SettingsDirectoryTab'");
+      expect(tabPanelsContent).toContain("import SettingsJsonEditorTab from './SettingsJsonEditorTab'");
+      expect(tabPanelsContent).toContain("import SettingsBackupAuditTab from './SettingsBackupAuditTab'");
+      expect(tabPanelsContent).toContain("import SettingsAdminTab from './SettingsAdminTab'");
+      expect(tabPanelsContent).toContain("import SettingsCurrencyTab from './SettingsCurrencyTab'");
+
+      expect(modalsGroupContent).toContain("from './AuditModals'");
     });
   });
 
