@@ -38,6 +38,7 @@ import { evaluateLotoGate } from '../domain/lotoGate';
 import {
   readSoloBridgePayloadFromStorage,
   translateNexusBridgeToFieldLedger,
+  type SoloNexusBridgePayload,
 } from '../domain/soloNexusBridge';
 import {
   adjustSparePartStockQty,
@@ -1334,6 +1335,63 @@ export function useLedgerStore() {
     });
   }, [syncData]);
 
+  const applyNexusSnapshotPayload = useCallback(
+    async (
+      payload: SoloNexusBridgePayload,
+      sourceLabel: string = 'SOLO-EXPERT-BRIDGE'
+    ): Promise<{
+      synced: boolean;
+      machineCount: number;
+      recordCount: number;
+      sparePartCount: number;
+    }> => {
+      markEmptyFactoryMode(false);
+      const translated = translateNexusBridgeToFieldLedger(
+        payload,
+        machinesRef.current,
+        recordsRef.current,
+        sparePartsRef.current,
+        zonesRef.current,
+        profileRef.current
+      );
+      const merged = mergeLedgerData(
+        machinesRef.current,
+        recordsRef.current,
+        translated.machines,
+        translated.records,
+        sparePartsRef.current,
+        translated.spareParts
+      );
+      const zoneMap = new Map(zonesRef.current.map((z) => [z.code, z]));
+      for (const z of translated.zones) {
+        zoneMap.set(z.code, z);
+      }
+      const bridgeAudit = createAuditLogEntry({
+        actor: formatTechnicianSignature(translated.profilePatch),
+        action: 'NEXUS_BRIDGE_SYNCED',
+        targetCode: sourceLabel,
+        summary: `Synchronisation directe Nexus GMAO (${sourceLabel}) : ${translated.machines.length} machine(s), ${translated.records.length} fiche(s), ${translated.spareParts.length} SKU(s).`,
+      });
+      await syncData(
+        merged.machines,
+        merged.records,
+        [bridgeAudit, ...auditLogsRef.current].slice(0, 300),
+        merged.spareParts,
+        {
+          zones: Array.from(zoneMap.values()),
+          profile: translated.profilePatch,
+        }
+      );
+      return {
+        synced: true,
+        machineCount: translated.machines.length,
+        recordCount: translated.records.length,
+        sparePartCount: translated.spareParts.length,
+      };
+    },
+    [syncData]
+  );
+
   const importFromNexusSoloBridge = useCallback(async (): Promise<{
     synced: boolean;
     machineCount: number;
@@ -1344,50 +1402,8 @@ export function useLedgerStore() {
     if (!payload) {
       return { synced: false, machineCount: 0, recordCount: 0, sparePartCount: 0 };
     }
-    markEmptyFactoryMode(false);
-    const translated = translateNexusBridgeToFieldLedger(
-      payload,
-      machinesRef.current,
-      recordsRef.current,
-      sparePartsRef.current,
-      zonesRef.current,
-      profileRef.current
-    );
-    const merged = mergeLedgerData(
-      machinesRef.current,
-      recordsRef.current,
-      translated.machines,
-      translated.records,
-      sparePartsRef.current,
-      translated.spareParts
-    );
-    const zoneMap = new Map(zonesRef.current.map((z) => [z.code, z]));
-    for (const z of translated.zones) {
-      zoneMap.set(z.code, z);
-    }
-    const bridgeAudit = createAuditLogEntry({
-      actor: formatTechnicianSignature(translated.profilePatch),
-      action: 'NEXUS_BRIDGE_SYNCED',
-      targetCode: 'SOLO-EXPERT-BRIDGE',
-      summary: `Synchronisation directe Nexus GMAO (Solo Expert) : ${translated.machines.length} machine(s), ${translated.records.length} fiche(s), ${translated.spareParts.length} SKU(s).`,
-    });
-    await syncData(
-      merged.machines,
-      merged.records,
-      [bridgeAudit, ...auditLogsRef.current].slice(0, 300),
-      merged.spareParts,
-      {
-        zones: Array.from(zoneMap.values()),
-        profile: translated.profilePatch,
-      }
-    );
-    return {
-      synced: true,
-      machineCount: translated.machines.length,
-      recordCount: translated.records.length,
-      sparePartCount: translated.spareParts.length,
-    };
-  }, [syncData]);
+    return applyNexusSnapshotPayload(payload, 'SOLO-EXPERT-BRIDGE');
+  }, [applyNexusSnapshotPayload]);
 
   const updateSparePartStock = useCallback(
     (sku: string, delta: number, reason?: string) => {
@@ -1711,5 +1727,6 @@ export function useLedgerStore() {
     restoreSeedData,
     clearAllForEmptyFactory,
     importFromNexusSoloBridge,
+    applyNexusSnapshotPayload,
   };
 }

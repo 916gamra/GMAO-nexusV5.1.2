@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ClipboardList, X } from 'lucide-react';
+import { ClipboardList, Server, X } from 'lucide-react';
 import {
   CorrectivePlaybookItem,
   EngineeringRecord,
@@ -35,6 +35,7 @@ import { formatTechnicianSignature } from './domain/profileAndZonesLogic';
 import { buildPeerSyncPacket } from './domain/peerSyncProtocol';
 import { useOnlineStatus, usePWAInstall } from './pwa/usePWAInstall';
 import { useLedgerStore } from './hooks/useLedgerStore';
+import { useNexusLanSync } from './hooks/useNexusLanSync';
 import { useThemeMode } from './hooks/useThemeMode';
 import { useLanguage } from './hooks/useLanguage';
 import { useToast } from './hooks/useToast';
@@ -52,6 +53,7 @@ import type { PreventiveSubTab } from './components/PreventiveCatalogView';
 import { SplashScreen } from './components/SplashScreen';
 import { SelectOption } from './components/OneUISelect';
 import { NotificationCenterSheet } from './components/NotificationCenterSheet';
+import { NexusLanSyncSheet } from './components/NexusLanSyncSheet';
 
 const StatsView = lazy(() =>
   import('./components/StatsView').then((m) => ({ default: m.StatsView }))
@@ -198,6 +200,7 @@ export default function App() {
     restoreSeedData,
     clearAllForEmptyFactory,
     importFromNexusSoloBridge,
+    applyNexusSnapshotPayload,
   } = useLedgerStore();
 
   const { theme, toggleTheme } = useThemeMode();
@@ -206,6 +209,13 @@ export default function App() {
   const isOnline = useOnlineStatus();
   const { isInstalled } = usePWAInstall();
   const { hasUpdate: hasPwaUpdate, applyUpdate: applyPwaUpdate } = usePwaUpdate();
+
+  const nexusLanSync = useNexusLanSync({
+    isOnline,
+    isLoaded,
+    onApplySnapshot: applyNexusSnapshotPayload,
+    onNotify: showToast,
+  });
 
   const [showSplash, setShowSplash] = useState(() => {
     if (typeof window === 'undefined') return true;
@@ -221,6 +231,7 @@ export default function App() {
   const [isMobileFilterSheetOpen, setIsMobileFilterSheetOpen] = useState(false);
   const [isNavigationSheetOpen, setIsNavigationSheetOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+  const [isLanSyncOpen, setIsLanSyncOpen] = useState(false);
   const [isQuickActionOpen, setIsQuickActionOpen] = useState(false);
   const [isQrScannerOpen, setIsQrScannerOpen] = useState(false);
   const [notifReadState, setNotifReadState] = useState(loadNotificationReadState);
@@ -1129,10 +1140,21 @@ export default function App() {
     ]
   );
 
+  const handlePushCurrentReturnToNexusLan = useCallback(async () => {
+    await nexusLanSync.enqueueAndPushReturn({
+      zones,
+      machines,
+      records,
+      stockMovements,
+      profile,
+    });
+  }, [machines, nexusLanSync, profile, records, stockMovements, zones]);
+
   const showFab =
     !isWizardOpen &&
     !isNavigationSheetOpen &&
     !isNotificationsOpen &&
+    !isLanSyncOpen &&
     !isPrintModalOpen &&
     !isQrScannerOpen &&
     activeTab !== 'backup';
@@ -1238,13 +1260,51 @@ export default function App() {
                   {isInstalled && <span>· PWA</span>}
                 </div>
               </div>
-              <span className="font-mono text-[9.5px] font-bold text-slate-500 bg-white/80 border border-slate-200/80 px-2 py-0.5 rounded-full shrink-0">
-                {!isLoaded
-                  ? '...'
-                  : storageDiagnostics.persisted
-                  ? `${storageBackend} OK`
-                  : storageBackend}
-              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('light');
+                  setIsNavigationSheetOpen(false);
+                  setIsNotificationsOpen(false);
+                  setIsQuickActionOpen(false);
+                  setIsLanSyncOpen(true);
+                }}
+                aria-label="Ouvrir le Routeur LAN Nexus"
+                aria-expanded={isLanSyncOpen}
+                data-testid="btn-nexus-lan-sync"
+                className={`min-h-[32px] font-mono text-[10px] font-extrabold px-2.5 py-1 rounded-full shrink-0 inline-flex items-center gap-1.5 border transition-all active:scale-[0.95] cursor-pointer ${
+                  nexusLanSync.outboxCounts.conflict > 0
+                    ? 'bg-rose-50 border-rose-200 text-[#BE123C]'
+                    : nexusLanSync.outboxCounts.actionableCount > 0
+                    ? 'bg-amber-50 border-amber-200 text-[#B45309]'
+                    : nexusLanSync.isAuthenticated
+                    ? 'bg-emerald-50 border-emerald-200 text-[#047857]'
+                    : 'bg-white/90 border-slate-200/90 text-[#0369A1]'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                    nexusLanSync.outboxCounts.conflict > 0
+                      ? 'bg-[#BE123C]'
+                      : nexusLanSync.outboxCounts.actionableCount > 0
+                      ? 'bg-[#B45309]'
+                      : nexusLanSync.isAuthenticated
+                      ? 'bg-[#047857]'
+                      : 'bg-slate-400'
+                  }`}
+                />
+                <Server className="w-3 h-3 shrink-0" />
+                <span>
+                  {nexusLanSync.isFlushing
+                    ? 'Synchro…'
+                    : nexusLanSync.outboxCounts.actionableCount > 0
+                    ? `LAN · ${nexusLanSync.outboxCounts.actionableCount}`
+                    : nexusLanSync.isAuthenticated
+                    ? 'LAN OK'
+                    : 'Nexus LAN'}
+                </span>
+              </button>
             </motion.div>
 
             <Suspense fallback={<LazyTabSkeleton />}>
@@ -1625,6 +1685,16 @@ export default function App() {
                     overduePmCount={overduePmBadgeCount}
                     storageBackend={storageBackend}
                     storageDiagnostics={storageDiagnostics}
+                    nexusLanConnected={nexusLanSync.isAuthenticated}
+                    nexusLanActorLabel={
+                      nexusLanSync.session
+                        ? `${nexusLanSync.session.actor.name} (${nexusLanSync.session.actor.role})`
+                        : undefined
+                    }
+                    nexusLanHostUrl={nexusLanSync.hostUrl || nexusLanSync.defaultOrigin}
+                    nexusLanPendingCount={nexusLanSync.outboxCounts.actionableCount}
+                    nexusLanConflictCount={nexusLanSync.outboxCounts.conflict}
+                    onOpenLanSyncSheet={() => setIsLanSyncOpen(true)}
                     onRequestPersistentStorage={refreshStorageDiagnostics}
                     onOpenQrScanner={() => setIsQrScannerOpen(true)}
                     onImportData={importData}
@@ -1733,6 +1803,21 @@ export default function App() {
           onMarkAllRead={handleMarkAllNotificationsRead}
           onDismissItem={handleDismissNotification}
           onTriggerAction={handleTriggerNotificationAction}
+        />
+
+        {/* NEXUS LAN ROUTER SYNC & DURABLE INDEXEDDB OUTBOX SHEET */}
+        <NexusLanSyncSheet
+          isOpen={isLanSyncOpen}
+          isOnline={isOnline}
+          lanSync={nexusLanSync}
+          localCounts={{
+            zones: zones.length,
+            machines: machines.length,
+            records: records.length,
+            stockMovements: stockMovements.length,
+          }}
+          onPushCurrentReturn={handlePushCurrentReturnToNexusLan}
+          onClose={() => setIsLanSyncOpen(false)}
         />
 
         {/* STEP-BY-STEP INTERVENTION WIZARD MODAL */}

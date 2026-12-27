@@ -15,6 +15,7 @@ import {
   Lock,
   QrCode,
   RefreshCw,
+  Server,
   Share2,
   ShieldCheck,
   Smartphone,
@@ -82,6 +83,12 @@ interface BackupViewProps {
   overduePmCount: number;
   storageBackend: StorageBackendType;
   storageDiagnostics: PersistentStorageDiagnostics;
+  nexusLanConnected?: boolean;
+  nexusLanActorLabel?: string;
+  nexusLanHostUrl?: string;
+  nexusLanPendingCount?: number;
+  nexusLanConflictCount?: number;
+  onOpenLanSyncSheet?: () => void;
   onRequestPersistentStorage: () => Promise<void>;
   onOpenQrScanner: () => void;
   onImportData: (
@@ -120,6 +127,12 @@ export const BackupView: React.FC<BackupViewProps> = ({
   overduePmCount,
   storageBackend,
   storageDiagnostics,
+  nexusLanConnected = false,
+  nexusLanActorLabel,
+  nexusLanHostUrl,
+  nexusLanPendingCount = 0,
+  nexusLanConflictCount = 0,
+  onOpenLanSyncSheet,
   onRequestPersistentStorage,
   onOpenQrScanner,
   onImportData,
@@ -648,6 +661,65 @@ export const BackupView: React.FC<BackupViewProps> = ({
             </button>
           </div>
         </div>
+      )}
+
+      {/* One UI Grouped Block — Routeur LAN Nexus GMAO (Snapshot Pull & Outbox IndexedDB) */}
+      {onOpenLanSyncSheet && (
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+          className="bg-white border border-slate-900/[0.06] rounded-[26px] p-5 shadow-2xs space-y-3.5"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1 min-w-0">
+              <div className="flex items-center gap-2 text-xs font-bold text-[#0369A1] uppercase tracking-wider">
+                <Server className="w-4 h-4 shrink-0" />
+                <span>Routeur LAN Nexus GMAO (Wi-Fi Atelier)</span>
+              </div>
+              <h2 className="text-base font-bold text-slate-900">
+                Synchronisation Directe Serveur &amp; File Outbox
+              </h2>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Téléchargez le parc machines et le stock live depuis l’hôte Nexus LAN, puis
+                transmettez vos rapports et mouvements terrain via une file IndexedDB idempotente.
+              </p>
+            </div>
+            <span
+              className={`font-mono text-[10px] font-extrabold px-2.5 py-1 rounded-full border shrink-0 ${
+                nexusLanConflictCount > 0
+                  ? 'bg-rose-50 text-[#BE123C] border-rose-200'
+                  : nexusLanConnected
+                  ? 'bg-emerald-50 text-[#047857] border-emerald-200'
+                  : 'bg-sky-50 text-[#0369A1] border-sky-200'
+              }`}
+            >
+              {nexusLanConflictCount > 0
+                ? `${nexusLanConflictCount} conflit(s)`
+                : nexusLanConnected
+                ? 'CONNECTÉ'
+                : 'HORS SESSION'}
+            </span>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200/80 bg-[#F8FAFC] px-3.5 py-2.5 text-[11px] text-slate-600 font-mono flex flex-wrap items-center justify-between gap-2">
+            <span className="truncate">{nexusLanHostUrl || 'Origine automatique'}</span>
+            <span className="font-bold text-slate-700 tabular-nums">
+              {nexusLanPendingCount > 0
+                ? `${nexusLanPendingCount} enveloppe(s) en file`
+                : nexusLanActorLabel || 'File Outbox vide'}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenLanSyncSheet}
+            className="w-full min-h-[46px] px-4 py-2.5 rounded-2xl bg-[#0369A1] hover:bg-[#0284C7] active:scale-[0.98] text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
+          >
+            <Server className="w-4 h-4 shrink-0" />
+            <span>Ouvrir le Centre Routeur LAN Nexus</span>
+          </button>
+        </motion.div>
       )}
 
       {/* One UI Grouped Block — Moteur Excel (.xlsx — 6 Feuilles) & Synthèse Parc PDF (Partage Natif Android) */}

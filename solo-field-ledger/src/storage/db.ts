@@ -25,8 +25,8 @@ import {
 } from '../domain/profileAndZonesLogic';
 
 const DB_NAME = 'gmao_field_ledger_idb_v2';
-// v1 -> v2 (audit + status index) -> v3 (eCl@ss spare_parts) -> v4 (zones, tech_notes, work_logs, profile, documents) -> v5 (stock_movements)
-const DB_VERSION = 5;
+// v1 -> v2 (audit + status index) -> v3 (eCl@ss spare_parts) -> v4 (zones, tech_notes, work_logs, profile, documents) -> v5 (stock_movements) -> v6 (nexus_return_outbox)
+const DB_VERSION = 6;
 
 const STORE_MACHINES = 'machines';
 const STORE_RECORDS = 'records';
@@ -38,6 +38,7 @@ const STORE_WORK_LOGS = 'work_logs';
 const STORE_PROFILE = 'profile';
 const STORE_DOCUMENTS = 'documents';
 const STORE_STOCK_MOVEMENTS = 'stock_movements';
+export const STORE_NEXUS_OUTBOX = 'nexus_return_outbox';
 
 const LS_MACHINES_KEY = 'gmao_eng_machines_v2';
 const LS_RECORDS_KEY = 'gmao_eng_records_v2';
@@ -177,11 +178,26 @@ function openDatabase(): Promise<IDBDatabase> {
           movStore.createIndex('by_timestamp', 'timestamp', { unique: false });
         }
       }
+
+      // Migration v5 -> v6: Durable Nexus LAN Return Outbox (idempotent envelopes)
+      if (oldVersion < 6) {
+        if (!db.objectStoreNames.contains(STORE_NEXUS_OUTBOX)) {
+          const outboxStore = db.createObjectStore(STORE_NEXUS_OUTBOX, {
+            keyPath: 'envelopeId',
+          });
+          outboxStore.createIndex('by_status', 'status', { unique: false });
+          outboxStore.createIndex('by_created_at', 'createdAtIso', { unique: false });
+        }
+      }
     };
 
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error || new Error('Erreur ouverture IndexedDB'));
   });
+}
+
+export function openLedgerDatabase(): Promise<IDBDatabase> {
+  return openDatabase();
 }
 
 function readAllFromStore<T>(db: IDBDatabase, storeName: string): Promise<T[]> {
