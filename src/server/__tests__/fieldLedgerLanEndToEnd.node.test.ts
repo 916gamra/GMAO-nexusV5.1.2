@@ -114,7 +114,7 @@ test('End-to-end Nexus LAN Router <-> solo-field-ledger client protocol (auth, s
     identifier: 'tech-lan',
     password: techPass,
   });
-  assert.equal(techLogin.ok, true, techLogin.error);
+  assert.equal(techLogin.ok, true, techLogin.error ?? 'Expected tech login to succeed');
   assert.ok(techLogin.data?.token);
   assert.equal(techLogin.data?.actor.role, 'TECHNICIEN');
 
@@ -122,7 +122,7 @@ test('End-to-end Nexus LAN Router <-> solo-field-ledger client protocol (auth, s
     hostUrl,
     token: techLogin.data!.token,
   });
-  assert.equal(snapshot.ok, true, snapshot.error);
+  assert.equal(snapshot.ok, true, snapshot.error ?? 'Expected snapshot fetch to succeed');
   assert.equal(snapshot.data?.payload.schema, 'GMAO_NEXUS_SOLO_BRIDGE_V1');
   assert.equal(snapshot.data?.payload.machines?.length, 1);
   assert.equal(snapshot.data?.payload.spareParts?.length, 1);
@@ -224,7 +224,7 @@ test('End-to-end Nexus LAN Router <-> solo-field-ledger client protocol (auth, s
     identifier: 'admin-lan',
     password: adminPass,
   });
-  assert.equal(adminLogin.ok, true, adminLogin.error);
+  assert.equal(adminLogin.ok, true, adminLogin.error ?? 'Expected admin login to succeed');
 
   const negativeStockEnvelope: FieldLedgerReturnPayloadV1 = {
     schema: 'GMAO_FIELD_LEDGER_RETURN_V1',

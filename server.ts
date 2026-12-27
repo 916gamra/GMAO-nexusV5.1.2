@@ -47,6 +47,7 @@ import {
   MIN_AUTO_BACKUP_INTERVAL_MINUTES,
   parseAutoBackupEnabled,
   parseAutoBackupIntervalMinutes,
+  type BackupRunOutcome,
   type BackupScheduler,
 } from './src/server/persistence/backupScheduler.ts';
 import { mountAuthRoutes } from './src/server/routes/authRoutes.ts';
@@ -588,7 +589,7 @@ export function createGmaoApiApp(options: CreateGmaoApiAppOptions = {}) {
     stopMdns: mdnsAdvertiser.stop,
     startBackupScheduler: () => backupScheduler?.start(),
     stopBackupScheduler: () => backupScheduler?.stop(),
-    triggerScheduledBackup: (opts?: { force?: boolean }) =>
+    triggerScheduledBackup: (opts?: { force?: boolean }): Promise<BackupRunOutcome> =>
       backupScheduler
         ? backupScheduler.runNow({
             force: opts?.force ?? false,

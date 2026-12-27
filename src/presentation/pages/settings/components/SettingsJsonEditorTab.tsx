@@ -12,6 +12,7 @@ export interface SettingsJsonEditorTabProps {
   setJsonTarget: (target: string) => void;
   jsonText?: string;
   jsonContent?: string;
+  jsonError?: string;
   handleDownloadJSON?: () => void;
 }
 
@@ -23,6 +24,7 @@ export default function SettingsJsonEditorTab({
   setJsonTarget,
   jsonText,
   jsonContent,
+  jsonError,
   handleDownloadJSON,
 }: SettingsJsonEditorTabProps) {
   const effectiveText = jsonText !== undefined ? jsonText : (jsonContent ?? '');
@@ -105,6 +107,16 @@ export default function SettingsJsonEditorTab({
                 Sécurité : Les comptes et mots de passe sont chiffrés dans le coffre-fort AES-256 (onglet{' '}
                 <b>Sécurité &amp; Comptes</b>). Cet aperçu est en lecture seule.
               </span>
+            </div>
+          )}
+
+          {jsonError && (
+            <div
+              role="alert"
+              className="p-3.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/70 rounded-2xl text-rose-800 dark:text-rose-200 text-xs font-semibold flex items-center gap-2"
+            >
+              <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+              <span>{jsonError}</span>
             </div>
           )}
 
