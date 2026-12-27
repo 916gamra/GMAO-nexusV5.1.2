@@ -36,7 +36,7 @@ export function createSystemRoutesController(deps: {
   authenticateApi: express.RequestHandler;
   storageDescriptor?: string;
   getStorageInfo?: () => SqliteStorageInfo;
-  createHotBackup?: () => Promise<SqliteBackupResult>;
+  createHotBackup?: (actor?: string) => Promise<SqliteBackupResult>;
   getMdnsStatus?: () => MdnsAdvertiserStatus;
   updateMdnsConfig?: (
     input: MdnsConfigUpdateInput,
@@ -132,8 +132,11 @@ export function createSystemRoutesController(deps: {
         message: 'Online SQLite VACUUM INTO backup is only available when the SQLite engine is active.',
       });
     }
+    const actorName = String(gmaoReq.resolvedServerActor?.actorName || role).trim();
+    const actorId = String(gmaoReq.resolvedServerActor?.actorId || '').trim();
+    const actor = (actorId ? `${actorName} (${actorId})` : actorName).slice(0, 120);
     try {
-      const backup = await createHotBackup();
+      const backup = await createHotBackup(actor);
       return res.status(201).json({
         success: true,
         data: backup,
@@ -263,17 +266,27 @@ export function createSystemRoutesController(deps: {
     const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
     const hasBackupRetention = body.backupRetention !== undefined;
     const hasRequireSyncPin = body.requireSyncPin !== undefined;
-    if (!hasBackupRetention && !hasRequireSyncPin) {
+    const hasAutoBackupEnabled = body.autoBackupEnabled !== undefined;
+    const hasAutoBackupIntervalMinutes = body.autoBackupIntervalMinutes !== undefined;
+    if (
+      !hasBackupRetention &&
+      !hasRequireSyncPin &&
+      !hasAutoBackupEnabled &&
+      !hasAutoBackupIntervalMinutes
+    ) {
       return res.status(400).json({
         success: false,
         code: 'INVALID_HOST_CONFIG',
-        message: 'At least one field ("backupRetention" or "requireSyncPin") is required.',
+        message:
+          'At least one field ("backupRetention", "requireSyncPin", "autoBackupEnabled", or "autoBackupIntervalMinutes") is required.',
       });
     }
 
     const currentLimits = getHostConfig?.();
     const minRetention = currentLimits?.minBackupRetention ?? 1;
     const maxRetention = currentLimits?.maxBackupRetention ?? 100;
+    const minInterval = currentLimits?.minAutoBackupIntervalMinutes ?? 15;
+    const maxInterval = currentLimits?.maxAutoBackupIntervalMinutes ?? 10080;
 
     if (
       hasBackupRetention &&
@@ -297,11 +310,39 @@ export function createSystemRoutesController(deps: {
       });
     }
 
+    if (hasAutoBackupEnabled && typeof body.autoBackupEnabled !== 'boolean') {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_AUTO_BACKUP_ENABLED',
+        message: 'Field "autoBackupEnabled" must be a boolean.',
+      });
+    }
+
+    if (
+      hasAutoBackupIntervalMinutes &&
+      (typeof body.autoBackupIntervalMinutes !== 'number' ||
+        !Number.isInteger(body.autoBackupIntervalMinutes) ||
+        body.autoBackupIntervalMinutes < minInterval ||
+        body.autoBackupIntervalMinutes > maxInterval)
+    ) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_AUTO_BACKUP_INTERVAL',
+        message: `Field "autoBackupIntervalMinutes" must be an integer between ${minInterval} and ${maxInterval}.`,
+      });
+    }
+
     try {
       const updated = await updateHostConfig(
         {
           ...(hasBackupRetention ? { backupRetention: body.backupRetention as number } : {}),
           ...(hasRequireSyncPin ? { requireSyncPin: body.requireSyncPin as boolean } : {}),
+          ...(hasAutoBackupEnabled
+            ? { autoBackupEnabled: body.autoBackupEnabled as boolean }
+            : {}),
+          ...(hasAutoBackupIntervalMinutes
+            ? { autoBackupIntervalMinutes: body.autoBackupIntervalMinutes as number }
+            : {}),
         },
         actor
       );

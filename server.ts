@@ -39,6 +39,16 @@ import {
   createSqliteStateStore,
   type SqliteStateStore,
 } from './src/server/persistence/sqliteStateStore.ts';
+import {
+  createBackupScheduler,
+  DEFAULT_AUTO_BACKUP_ENABLED,
+  DEFAULT_AUTO_BACKUP_INTERVAL_MINUTES,
+  MAX_AUTO_BACKUP_INTERVAL_MINUTES,
+  MIN_AUTO_BACKUP_INTERVAL_MINUTES,
+  parseAutoBackupEnabled,
+  parseAutoBackupIntervalMinutes,
+  type BackupScheduler,
+} from './src/server/persistence/backupScheduler.ts';
 import { mountAuthRoutes } from './src/server/routes/authRoutes.ts';
 import { mountEntityAndStateRoutes } from './src/server/routes/entityRoutes.ts';
 import { mountFieldLedgerRoutes } from './src/server/routes/fieldLedgerRoutes.ts';
@@ -272,7 +282,7 @@ export function createGmaoApiApp(options: CreateGmaoApiAppOptions = {}) {
     return updated;
   };
 
-  // Hydrate persisted LAN Host runtime config (backupRetention & requireSyncPin) from SQLite gmao_meta.
+  // Hydrate persisted LAN Host runtime config (backupRetention, requireSyncPin, autoBackup) from SQLite gmao_meta.
   // Explicit options take precedence; otherwise SQLite persisted settings override env defaults.
   const persistedBackupRetention = parseBackupRetentionValue(
     sqliteStore?.getMetaValue('backup_retention')
@@ -280,6 +290,63 @@ export function createGmaoApiApp(options: CreateGmaoApiAppOptions = {}) {
   if (options.backupRetention === undefined && persistedBackupRetention !== null) {
     backupRetention = persistedBackupRetention;
   }
+
+  let autoBackupEnabled =
+    parseAutoBackupEnabled(options.autoBackupEnabled) ??
+    parseAutoBackupEnabled(sqliteStore?.getMetaValue('auto_backup_enabled')) ??
+    parseAutoBackupEnabled(process.env.GMAO_AUTO_BACKUP_ENABLED) ??
+    DEFAULT_AUTO_BACKUP_ENABLED;
+
+  let autoBackupIntervalMinutes =
+    parseAutoBackupIntervalMinutes(options.autoBackupIntervalMinutes) ??
+    parseAutoBackupIntervalMinutes(sqliteStore?.getMetaValue('auto_backup_interval_minutes')) ??
+    parseAutoBackupIntervalMinutes(process.env.GMAO_AUTO_BACKUP_INTERVAL_MINUTES) ??
+    DEFAULT_AUTO_BACKUP_INTERVAL_MINUTES;
+
+  const persistedLastBackupVersionRaw = sqliteStore?.getMetaValue('last_auto_backup_version');
+  const persistedLastBackupVersion =
+    persistedLastBackupVersionRaw !== null && persistedLastBackupVersionRaw !== undefined
+      ? Number.parseInt(persistedLastBackupVersionRaw, 10)
+      : NaN;
+
+  const backupScheduler: BackupScheduler | null = sqliteStore
+    ? createBackupScheduler({
+        enabled: autoBackupEnabled,
+        intervalMinutes: autoBackupIntervalMinutes,
+        initialLastSuccessAt: sqliteStore.getMetaValue('last_auto_backup_at'),
+        initialLastBackupFile: sqliteStore.getMetaValue('last_auto_backup_file'),
+        initialLastBackupVersion: Number.isInteger(persistedLastBackupVersion)
+          ? persistedLastBackupVersion
+          : null,
+        getDbVersion: () => dbState.version,
+        getExistingBackupsCount: () => sqliteStore!.getStorageInfo(BACKUP_DIR).backupsCount,
+        executeHotBackup: () => sqliteStore!.createHotBackup(BACKUP_DIR, backupRetention),
+        onBackupCompleted: async (result, reason, actor) => {
+          sqliteStore?.setMetaValue('last_auto_backup_at', result.createdAt);
+          sqliteStore?.setMetaValue('last_auto_backup_file', result.fileName);
+          sqliteStore?.setMetaValue('last_auto_backup_version', String(result.version));
+          if (reason === 'SCHEDULED') {
+            serverLogger.info(
+              `[BackupScheduler] Scheduled SQLite VACUUM INTO backup created: ${result.fileName} (${result.sizeBytes} B, retained=${result.retainedBackups})`
+            );
+          }
+          await sqliteStore?.appendAuditEvent({
+            actor,
+            action: reason === 'SCHEDULED' ? 'AUTO_BACKUP_CREATED' : 'MANUAL_BACKUP_CREATED',
+            entity: 'sqlite_backup',
+            summary: `SQLite VACUUM INTO ${result.fileName} (v${result.version}, ${result.sizeBytes} B, retained=${result.retainedBackups})`,
+          });
+        },
+        onBackupFailed: async (error, reason, actor) => {
+          await sqliteStore?.appendAuditEvent({
+            actor,
+            action: reason === 'SCHEDULED' ? 'AUTO_BACKUP_FAILED' : 'MANUAL_BACKUP_FAILED',
+            entity: 'sqlite_backup',
+            summary: `SQLite VACUUM INTO failed: ${error.message.slice(0, 200)}`,
+          });
+        },
+      })
+    : null;
 
   const previousSyncPinOverride = getSyncPinRequiredOverride();
   let touchedSyncPinOverride = false;
@@ -307,6 +374,13 @@ export function createGmaoApiApp(options: CreateGmaoApiAppOptions = {}) {
       maxBackupRetention: MAX_BACKUP_RETENTION,
       requireSyncPin: pinPolicy.requireSyncPin,
       requireSyncPinSource: pinPolicy.source,
+      autoBackupEnabled: backupScheduler ? backupScheduler.getConfig().enabled : false,
+      autoBackupIntervalMinutes: backupScheduler
+        ? backupScheduler.getConfig().intervalMinutes
+        : autoBackupIntervalMinutes,
+      minAutoBackupIntervalMinutes: MIN_AUTO_BACKUP_INTERVAL_MINUTES,
+      maxAutoBackupIntervalMinutes: MAX_AUTO_BACKUP_INTERVAL_MINUTES,
+      ...(backupScheduler ? { autoBackupStatus: backupScheduler.getStatus() } : {}),
     };
   };
 
@@ -325,6 +399,27 @@ export function createGmaoApiApp(options: CreateGmaoApiAppOptions = {}) {
       touchedSyncPinOverride = true;
       sqliteStore?.setMetaValue('sync_require_pin', String(input.requireSyncPin));
       changes.push(`requireSyncPin=${input.requireSyncPin}`);
+    }
+    if (input.autoBackupEnabled !== undefined) {
+      autoBackupEnabled = input.autoBackupEnabled;
+      sqliteStore?.setMetaValue('auto_backup_enabled', String(autoBackupEnabled));
+      changes.push(`autoBackupEnabled=${autoBackupEnabled}`);
+    }
+    if (input.autoBackupIntervalMinutes !== undefined) {
+      autoBackupIntervalMinutes = input.autoBackupIntervalMinutes;
+      sqliteStore?.setMetaValue('auto_backup_interval_minutes', String(autoBackupIntervalMinutes));
+      changes.push(`autoBackupIntervalMinutes=${autoBackupIntervalMinutes}`);
+    }
+    if (
+      backupScheduler &&
+      (input.autoBackupEnabled !== undefined || input.autoBackupIntervalMinutes !== undefined)
+    ) {
+      backupScheduler.reconfigure({
+        ...(input.autoBackupEnabled !== undefined ? { enabled: autoBackupEnabled } : {}),
+        ...(input.autoBackupIntervalMinutes !== undefined
+          ? { intervalMinutes: autoBackupIntervalMinutes }
+          : {}),
+      });
     }
     const updated = getHostConfig();
     if (sqliteStore && changes.length > 0) {
@@ -385,8 +480,18 @@ export function createGmaoApiApp(options: CreateGmaoApiAppOptions = {}) {
     authenticateApi,
     storageDescriptor,
     getStorageInfo,
-    createHotBackup: sqliteStore
-      ? () => sqliteStore!.createHotBackup(BACKUP_DIR, backupRetention)
+    createHotBackup: backupScheduler
+      ? async (actor?: string) => {
+          const outcome = await backupScheduler.runNow({
+            force: true,
+            reason: 'MANUAL',
+            actor: actor || 'admin',
+          });
+          if (!outcome.backup) {
+            throw new Error('SQLite backup did not produce a snapshot file.');
+          }
+          return outcome.backup;
+        }
       : undefined,
     getMdnsStatus: mdnsAdvertiser.getStatus,
     updateMdnsConfig,
@@ -457,6 +562,7 @@ export function createGmaoApiApp(options: CreateGmaoApiAppOptions = {}) {
   }
 
   const cleanup = () => {
+    backupScheduler?.stop();
     void mdnsAdvertiser.stop();
     if (touchedSyncPinOverride) {
       setSyncPinRequiredOverride(previousSyncPinOverride);
@@ -474,11 +580,23 @@ export function createGmaoApiApp(options: CreateGmaoApiAppOptions = {}) {
     isProduction,
     storageEngine,
     dbFile: sqliteStore ? sqliteStore.dbFile : STATE_FILE,
+    backupDir: BACKUP_DIR,
     getStorageInfo,
     getMdnsStatus: mdnsAdvertiser.getStatus,
     getHostConfig,
     startMdns: mdnsAdvertiser.start,
     stopMdns: mdnsAdvertiser.stop,
+    startBackupScheduler: () => backupScheduler?.start(),
+    stopBackupScheduler: () => backupScheduler?.stop(),
+    triggerScheduledBackup: (opts?: { force?: boolean }) =>
+      backupScheduler
+        ? backupScheduler.runNow({
+            force: opts?.force ?? false,
+            reason: 'SCHEDULED',
+            actor: 'system:auto-backup',
+          })
+        : Promise.resolve({ skipped: true, backup: null }),
+    getBackupSchedulerStatus: () => backupScheduler?.getStatus() ?? null,
     sessionStore,
     mountProductionStaticWithCspNonce: systemRoutes.mountProductionStaticWithCspNonce,
     cleanup,
@@ -492,6 +610,7 @@ export async function startServer() {
     isProduction,
     mountProductionStaticWithCspNonce,
     startMdns,
+    startBackupScheduler,
     cleanup,
   } = createGmaoApiApp();
 
@@ -672,6 +791,7 @@ self.addEventListener('activate', (event) => {
       activeHttpServer = httpServer;
       serverLogger.info(`🚀 GMAO Enterprise Server running on http://localhost:${port}`);
       void startMdns();
+      startBackupScheduler();
     });
 
     httpServer.on('upgrade', (req, socket, head) => {

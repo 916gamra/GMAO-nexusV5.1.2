@@ -101,6 +101,29 @@ export type GmaoDbState = {
 export type ServerStorageEngine = 'sqlite' | 'json';
 export type SqliteJournalMode = 'WAL' | 'DELETE';
 
+export interface SqliteBackupFileSummary {
+  fileName: string;
+  sizeBytes: number;
+  createdAt: string;
+}
+
+export interface AutoBackupSchedulerStatus {
+  enabled: boolean;
+  running: boolean;
+  inProgress: boolean;
+  intervalMinutes: number;
+  lastRunAt: string | null;
+  lastSuccessAt: string | null;
+  lastSkippedAt: string | null;
+  lastBackupFile: string | null;
+  lastBackupSizeBytes: number | null;
+  lastBackupVersion: number | null;
+  nextRunAt: string | null;
+  lastError: string | null;
+  totalRuns: number;
+  totalFailures: number;
+}
+
 export interface SqliteStorageInfo {
   engine: ServerStorageEngine;
   dbFile: string;
@@ -113,6 +136,7 @@ export interface SqliteStorageInfo {
   entityCount: number;
   auditCount: number;
   backupsCount: number;
+  recentBackups?: SqliteBackupFileSummary[];
   migratedFromJsonAt: string | null;
   isNetworkPath: boolean;
 }
@@ -156,11 +180,18 @@ export interface HostRuntimeConfig {
   maxBackupRetention: number;
   requireSyncPin: boolean;
   requireSyncPinSource: SyncPinPolicySource;
+  autoBackupEnabled: boolean;
+  autoBackupIntervalMinutes: number;
+  minAutoBackupIntervalMinutes: number;
+  maxAutoBackupIntervalMinutes: number;
+  autoBackupStatus?: AutoBackupSchedulerStatus;
 }
 
 export interface HostRuntimeConfigUpdateInput {
   backupRetention?: number;
   requireSyncPin?: boolean;
+  autoBackupEnabled?: boolean;
+  autoBackupIntervalMinutes?: number;
 }
 
 export type ServerSecretStatusValue = 'CONFIGURED' | 'WEAK' | 'MISSING';
@@ -239,6 +270,8 @@ export interface CreateGmaoApiAppOptions {
   enableMdns?: boolean;
   mdnsHostname?: string;
   requireSyncPin?: boolean;
+  autoBackupEnabled?: boolean;
+  autoBackupIntervalMinutes?: number;
 }
 
 export interface SseTicketEntry {

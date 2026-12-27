@@ -27,6 +27,7 @@ import {
   type ImportCommitResult,
   type PersistStateTransactionHooks,
   type ServerRecord,
+  type SqliteBackupFileSummary,
   type SqliteBackupResult,
   type SqliteJournalMode,
   type SqliteStorageInfo,
@@ -138,14 +139,34 @@ function safeFileSize(filePath: string): number {
   }
 }
 
-function countBackupFiles(backupDir: string): number {
+function listBackupFiles(
+  backupDir: string
+): Array<{ name: string; full: string; sizeBytes: number; mtimeMs: number }> {
   try {
-    if (!fs.existsSync(backupDir)) return 0;
-    return fs
-      .readdirSync(backupDir)
-      .filter((name) => name.endsWith('.db') && name.startsWith('ciob_gmao_')).length;
+    const resolvedBackupDir = path.resolve(backupDir);
+    if (!fs.existsSync(resolvedBackupDir)) return [];
+    const entries = fs
+      .readdirSync(resolvedBackupDir)
+      .filter((name) => name.endsWith('.db') && name.startsWith('ciob_gmao_'));
+    const out: Array<{ name: string; full: string; sizeBytes: number; mtimeMs: number }> = [];
+    for (const name of entries) {
+      const full = path.resolve(resolvedBackupDir, name);
+      if (!full.startsWith(resolvedBackupDir + path.sep)) continue;
+      let mtimeMs = 0;
+      let sizeBytes = 0;
+      try {
+        const st = fs.statSync(full);
+        mtimeMs = st.mtimeMs;
+        sizeBytes = st.size;
+      } catch {
+        mtimeMs = 0;
+        sizeBytes = 0;
+      }
+      out.push({ name, full, sizeBytes, mtimeMs });
+    }
+    return out.sort((a, b) => b.mtimeMs - a.mtimeMs || b.name.localeCompare(a.name));
   } catch {
-    return 0;
+    return [];
   }
 }
 
@@ -986,20 +1007,11 @@ export function createSqliteStateStore(params: {
       db.exec(`VACUUM INTO '${escapedPath}'`);
 
       const safeRetention = Math.min(Math.max(1, Math.floor(maxBackups) || 10), 100);
-      const existingBackups = fs
-        .readdirSync(resolvedBackupDir)
-        .filter((name) => name.endsWith('.db') && name.startsWith('ciob_gmao_'))
-        .map((name) => {
-          const full = path.join(resolvedBackupDir, name);
-          let mtimeMs = 0;
-          try {
-            mtimeMs = fs.statSync(full).mtimeMs;
-          } catch {
-            mtimeMs = 0;
-          }
-          return { name, full, mtimeMs };
-        })
-        .sort((a, b) => b.mtimeMs - a.mtimeMs);
+      const existingBackups = listBackupFiles(resolvedBackupDir).sort((a, b) => {
+        if (a.name === fileName && b.name !== fileName) return -1;
+        if (b.name === fileName && a.name !== fileName) return 1;
+        return b.mtimeMs - a.mtimeMs || b.name.localeCompare(a.name);
+      });
 
       for (const stale of existingBackups.slice(safeRetention)) {
         try {
@@ -1039,6 +1051,12 @@ export function createSqliteStateStore(params: {
         // ignore if read fails on closing handle
       }
     }
+    const backups = listBackupFiles(backupDir);
+    const recentBackups: SqliteBackupFileSummary[] = backups.slice(0, 10).map((b) => ({
+      fileName: b.name,
+      sizeBytes: b.sizeBytes,
+      createdAt: new Date(b.mtimeMs || Date.now()).toISOString(),
+    }));
     return {
       engine: 'sqlite',
       dbFile: resolvedDbFile,
@@ -1050,7 +1068,8 @@ export function createSqliteStateStore(params: {
       walSizeBytes: safeFileSize(`${resolvedDbFile}-wal`),
       entityCount,
       auditCount,
-      backupsCount: countBackupFiles(backupDir),
+      backupsCount: backups.length,
+      recentBackups,
       migratedFromJsonAt,
       isNetworkPath: networkPath,
     };

@@ -17,6 +17,8 @@ import {
   AlertTriangle,
   Database,
   Lock,
+  Clock,
+  HardDriveDownload,
 } from 'lucide-react';
 import SyncButtons from '../../../components/common/SyncButtons';
 import Action3DButton from '../../../components/common/Action3DButton';
@@ -25,8 +27,45 @@ import {
   type NetworkHostInfo,
   type NetworkNodeMode,
 } from '../../../../services/networkConfigService';
+import { serverSyncService } from '../../../../services/serverSyncService';
 import type { ServerSecretStatusValue, ServerSecurityEnvStatus } from '../../../../server/types';
 import { SettingsSectionCard, SETTINGS_BUTTON_STYLES, SETTINGS_INPUT_CLASS } from './settingsUi';
+
+const AUTO_BACKUP_INTERVAL_PRESETS = [
+  { label: '1h', minutes: 60 },
+  { label: '6h', minutes: 360 },
+  { label: '12h', minutes: 720 },
+  { label: '24h', minutes: 1440 },
+] as const;
+
+function formatBackupIntervalLabel(minutes: number): string {
+  if (!Number.isFinite(minutes) || minutes <= 0) return '6h';
+  if (minutes % 1440 === 0) {
+    const days = minutes / 1440;
+    return days === 1 ? '24h' : `${days}j`;
+  }
+  if (minutes % 60 === 0) {
+    return `${minutes / 60}h`;
+  }
+  if (minutes > 60) {
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    return `${h}h ${m}min`;
+  }
+  return `${minutes} min`;
+}
+
+function formatBackupTimestamp(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return '—';
+  return parsed.toLocaleString('fr-FR', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
 
 /**
  * Shared Network Folder, Auto-Write Mirroring, LAN Host / Client Mode & Polling Interval Configuration.
@@ -62,7 +101,10 @@ export default function SettingsDirectoryTab({
   const [savingMdns, setSavingMdns] = useState(false);
   const [backupRetentionDraft, setBackupRetentionDraft] = useState('10');
   const [requireSyncPinDraft, setRequireSyncPinDraft] = useState(false);
+  const [autoBackupEnabledDraft, setAutoBackupEnabledDraft] = useState(true);
+  const [autoBackupIntervalDraft, setAutoBackupIntervalDraft] = useState('360');
   const [savingHostConfig, setSavingHostConfig] = useState(false);
+  const [triggeringBackup, setTriggeringBackup] = useState(false);
 
   const refreshHostInfo = async () => {
     setLoadingNetInfo(true);
@@ -85,6 +127,8 @@ export default function SettingsDirectoryTab({
       if (effectiveHostConfig) {
         setBackupRetentionDraft(String(effectiveHostConfig.backupRetention));
         setRequireSyncPinDraft(Boolean(effectiveHostConfig.requireSyncPin));
+        setAutoBackupEnabledDraft(Boolean(effectiveHostConfig.autoBackupEnabled));
+        setAutoBackupIntervalDraft(String(effectiveHostConfig.autoBackupIntervalMinutes ?? 360));
       }
       setSecurityEnvStatus(envStatus);
     } finally {
@@ -137,18 +181,41 @@ export default function SettingsDirectoryTab({
       return;
     }
 
+    const parsedInterval = Number.parseInt(autoBackupIntervalDraft.trim(), 10);
+    const minInterval = hostInfo?.hostConfig?.minAutoBackupIntervalMinutes ?? 15;
+    const maxInterval = hostInfo?.hostConfig?.maxAutoBackupIntervalMinutes ?? 10080;
+    if (
+      !Number.isInteger(parsedInterval) ||
+      parsedInterval < minInterval ||
+      parsedInterval > maxInterval
+    ) {
+      showToast?.(
+        `L'intervalle d'auto-sauvegarde doit être un entier entre ${minInterval} et ${maxInterval} minutes.`,
+        'error'
+      );
+      return;
+    }
+
     setSavingHostConfig(true);
     try {
       const updated = await networkConfigService.updateHostConfig({
         backupRetention: parsedRetention,
         requireSyncPin: requireSyncPinDraft,
+        autoBackupEnabled: autoBackupEnabledDraft,
+        autoBackupIntervalMinutes: parsedInterval,
       });
       setBackupRetentionDraft(String(updated.backupRetention));
       setRequireSyncPinDraft(updated.requireSyncPin);
+      setAutoBackupEnabledDraft(updated.autoBackupEnabled);
+      setAutoBackupIntervalDraft(String(updated.autoBackupIntervalMinutes));
       setHostInfo((prev) => (prev ? { ...prev, hostConfig: updated } : prev));
       setSecurityEnvStatus((prev) => (prev ? { ...prev, hostConfig: updated } : prev));
       showToast?.(
-        `Configuration Hôte appliquée : rétention ${updated.backupRetention} sauvegardes, PIN sync mobile ${
+        `Configuration Hôte appliquée : auto-backup ${
+          updated.autoBackupEnabled
+            ? `actif (${formatBackupIntervalLabel(updated.autoBackupIntervalMinutes)})`
+            : 'désactivé'
+        }, rétention ${updated.backupRetention} fichiers, PIN sync ${
           updated.requireSyncPin ? 'obligatoire' : 'optionnel'
         }`,
         'success'
@@ -162,6 +229,29 @@ export default function SettingsDirectoryTab({
       );
     } finally {
       setSavingHostConfig(false);
+    }
+  };
+
+  const handleTriggerManualSqliteBackup = async () => {
+    setTriggeringBackup(true);
+    try {
+      const res = await serverSyncService.triggerDatabaseBackup();
+      if (!res.success || !res.data) {
+        showToast?.(res.message || 'Échec de la sauvegarde SQLite à chaud', 'error');
+        return;
+      }
+      showToast?.(
+        `Sauvegarde SQLite créée : ${res.data.fileName} (${res.data.retainedBackups} conservée(s))`,
+        'success'
+      );
+      await refreshHostInfo();
+    } catch (err) {
+      showToast?.(
+        err instanceof Error ? err.message : 'Échec de la sauvegarde SQLite à chaud',
+        'error'
+      );
+    } finally {
+      setTriggeringBackup(false);
     }
   };
 
@@ -560,7 +650,7 @@ export default function SettingsDirectoryTab({
                   )}
                 </div>
 
-                {/* Host Runtime Governance: SQLite Backup Retention & Mobile Field-Sync PIN Policy */}
+                {/* Host Runtime Governance: Scheduled SQLite Auto-Backup (VACUUM INTO), Retention & Mobile Sync PIN */}
                 <div
                   className="mt-2 pt-3 border-t border-slate-200/70 dark:border-slate-700/70 space-y-2.5 text-[11px]"
                   data-testid="lan-host-runtime-config-section"
@@ -570,73 +660,204 @@ export default function SettingsDirectoryTab({
                       <Database className="w-3.5 h-3.5 shrink-0 mt-0.5 text-sky-700 dark:text-sky-400" />
                       <div className="min-w-0 text-slate-600 dark:text-slate-300 leading-snug">
                         <span className="font-bold text-slate-800 dark:text-slate-100">
-                          Gouvernance Hôte LAN (Sauvegardes &amp; Synchronisation Mobile) :{' '}
+                          Gouvernance Hôte LAN &amp; Auto-Sauvegarde SQLite (VACUUM INTO) :{' '}
                         </span>
-                        <span className="font-semibold text-slate-700 dark:text-slate-200 tabular-nums">
-                          {hostInfo?.hostConfig?.backupRetention ?? 10} sauvegardes conservées
-                        </span>
-                        {' • '}
-                        <span
-                          className={`font-semibold ${
-                            hostInfo?.hostConfig?.requireSyncPin
-                              ? 'text-emerald-700 dark:text-emerald-400'
-                              : 'text-slate-600 dark:text-slate-400'
-                          }`}
-                        >
-                          PIN sync mobile{' '}
-                          {hostInfo?.hostConfig?.requireSyncPin ? 'obligatoire' : 'optionnel'}
-                        </span>
+                        {hostInfo?.hostConfig ? (
+                          <>
+                            <span
+                              className={`font-semibold ${
+                                hostInfo.hostConfig.autoBackupEnabled
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : 'text-slate-600 dark:text-slate-400'
+                              }`}
+                            >
+                              {hostInfo.hostConfig.autoBackupEnabled
+                                ? `Actif (${formatBackupIntervalLabel(
+                                    hostInfo.hostConfig.autoBackupIntervalMinutes
+                                  )})`
+                                : 'Désactivé'}
+                            </span>
+                            {' • '}
+                            <span className="font-semibold text-slate-700 dark:text-slate-200 tabular-nums">
+                              {hostInfo.hostConfig.backupRetention} sauvegardes conservées
+                            </span>
+                            {' • '}
+                            <span
+                              className={`font-semibold ${
+                                hostInfo.hostConfig.requireSyncPin
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : 'text-slate-600 dark:text-slate-400'
+                              }`}
+                            >
+                              PIN sync mobile{' '}
+                              {hostInfo.hostConfig.requireSyncPin ? 'obligatoire' : 'optionnel'}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="text-slate-500 dark:text-slate-400">
+                            Session serveur LAN non connectée (connectez-vous en ADMIN sur l&apos;hôte pour piloter l&apos;auto-sauvegarde)
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
 
+                  {hostInfo?.hostConfig?.autoBackupStatus && (
+                    <div
+                      data-testid="lan-host-auto-backup-status"
+                      className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-700/70 text-[10.5px] text-slate-600 dark:text-slate-300"
+                    >
+                      <span className="inline-flex items-center gap-1.5 tabular-nums">
+                        <Clock className="w-3 h-3 text-sky-700 dark:text-sky-400 shrink-0" />
+                        <span className="font-semibold text-slate-700 dark:text-slate-200">
+                          Dernière sauvegarde :
+                        </span>{' '}
+                        {hostInfo.hostConfig.autoBackupStatus.lastSuccessAt
+                          ? formatBackupTimestamp(hostInfo.hostConfig.autoBackupStatus.lastSuccessAt)
+                          : 'Aucune encore'}
+                        {hostInfo.hostConfig.autoBackupStatus.lastBackupFile && (
+                          <code className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                            ({hostInfo.hostConfig.autoBackupStatus.lastBackupFile})
+                          </code>
+                        )}
+                      </span>
+                      {hostInfo.hostConfig.autoBackupStatus.nextRunAt && (
+                        <span className="tabular-nums">
+                          <span className="font-semibold text-slate-700 dark:text-slate-200">
+                            Prochaine :
+                          </span>{' '}
+                          {formatBackupTimestamp(hostInfo.hostConfig.autoBackupStatus.nextRunAt)}
+                        </span>
+                      )}
+                      {hostInfo.hostConfig.autoBackupStatus.lastError && (
+                        <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-300 font-semibold">
+                          <AlertTriangle className="w-3 h-3 shrink-0" />
+                          <span>{hostInfo.hostConfig.autoBackupStatus.lastError}</span>
+                        </span>
+                      )}
+                    </div>
+                  )}
+
                   {securityEnvStatus && (
-                    <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center gap-3">
-                      <div className="flex items-center gap-2 shrink-0">
-                        <label
-                          htmlFor="lan-host-backup-retention-input"
-                          className="font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap"
-                        >
-                          Rétention SQLite
+                    <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 space-y-3">
+                      {/* Row 1: Scheduled Auto-Backup toggle + interval presets + custom minutes */}
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                        <label className="inline-flex items-center gap-2 cursor-pointer font-semibold text-slate-800 dark:text-slate-100">
+                          <input
+                            type="checkbox"
+                            data-testid="lan-host-auto-backup-checkbox"
+                            checked={autoBackupEnabledDraft}
+                            onChange={(e) => setAutoBackupEnabledDraft(e.target.checked)}
+                            className="rounded border-slate-300 dark:border-slate-600 text-sky-700 focus:ring-sky-600 w-4 h-4 cursor-pointer shrink-0"
+                          />
+                          <span>Planifier l&apos;auto-sauvegarde disque SQLite (VACUUM INTO)</span>
                         </label>
-                        <input
-                          id="lan-host-backup-retention-input"
-                          data-testid="lan-host-backup-retention-input"
-                          type="number"
-                          min={hostInfo?.hostConfig?.minBackupRetention ?? 1}
-                          max={hostInfo?.hostConfig?.maxBackupRetention ?? 100}
-                          step={1}
-                          value={backupRetentionDraft}
-                          onChange={(e) => setBackupRetentionDraft(e.target.value)}
-                          aria-label="Nombre de sauvegardes SQLite conservées"
-                          className={`${SETTINGS_INPUT_CLASS} py-1.5 px-2.5 text-[11px] font-mono tabular-nums w-20 text-center`}
-                        />
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {AUTO_BACKUP_INTERVAL_PRESETS.map((preset) => {
+                            const isSelected =
+                              Number.parseInt(autoBackupIntervalDraft.trim(), 10) === preset.minutes;
+                            return (
+                              <button
+                                key={preset.minutes}
+                                type="button"
+                                onClick={() => setAutoBackupIntervalDraft(String(preset.minutes))}
+                                disabled={!autoBackupEnabledDraft}
+                                className={`px-2 py-1 rounded-lg text-[10.5px] font-bold border transition-colors cursor-pointer disabled:opacity-50 ${
+                                  isSelected
+                                    ? 'bg-sky-50 dark:bg-sky-950/60 border-sky-600 dark:border-sky-400 text-sky-800 dark:text-sky-200'
+                                    : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600'
+                                }`}
+                              >
+                                {preset.label}
+                              </button>
+                            );
+                          })}
+                          <div className="flex items-center gap-1">
+                            <input
+                              id="lan-host-auto-backup-interval-input"
+                              data-testid="lan-host-auto-backup-interval-input"
+                              type="number"
+                              min={hostInfo?.hostConfig?.minAutoBackupIntervalMinutes ?? 15}
+                              max={hostInfo?.hostConfig?.maxAutoBackupIntervalMinutes ?? 10080}
+                              step={15}
+                              disabled={!autoBackupEnabledDraft}
+                              value={autoBackupIntervalDraft}
+                              onChange={(e) => setAutoBackupIntervalDraft(e.target.value)}
+                              aria-label="Intervalle d'auto-sauvegarde SQLite en minutes"
+                              className={`${SETTINGS_INPUT_CLASS} py-1 px-2 text-[11px] font-mono tabular-nums w-20 text-center disabled:opacity-50`}
+                            />
+                            <span className="text-[10.5px] text-slate-500 dark:text-slate-400">
+                              min
+                            </span>
+                          </div>
+                        </div>
                       </div>
 
-                      <label className="inline-flex items-center gap-2 cursor-pointer flex-1 min-w-0 font-semibold text-slate-800 dark:text-slate-100">
-                        <input
-                          type="checkbox"
-                          data-testid="lan-host-require-sync-pin-checkbox"
-                          checked={requireSyncPinDraft}
-                          onChange={(e) => setRequireSyncPinDraft(e.target.checked)}
-                          className="rounded border-slate-300 dark:border-slate-600 text-sky-700 focus:ring-sky-600 w-4 h-4 cursor-pointer shrink-0"
-                        />
-                        <Lock className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
-                        <span className="leading-snug">
-                          Exiger un code PIN pour la synchronisation mobile LAN
-                        </span>
-                      </label>
+                      {/* Row 2: Retention cap + Sync PIN */}
+                      <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center gap-3">
+                        <div className="flex items-center gap-2 shrink-0">
+                          <label
+                            htmlFor="lan-host-backup-retention-input"
+                            className="font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap"
+                          >
+                            Rétention SQLite
+                          </label>
+                          <input
+                            id="lan-host-backup-retention-input"
+                            data-testid="lan-host-backup-retention-input"
+                            type="number"
+                            min={hostInfo?.hostConfig?.minBackupRetention ?? 1}
+                            max={hostInfo?.hostConfig?.maxBackupRetention ?? 100}
+                            step={1}
+                            value={backupRetentionDraft}
+                            onChange={(e) => setBackupRetentionDraft(e.target.value)}
+                            aria-label="Nombre de sauvegardes SQLite conservées"
+                            className={`${SETTINGS_INPUT_CLASS} py-1.5 px-2.5 text-[11px] font-mono tabular-nums w-20 text-center`}
+                          />
+                        </div>
 
-                      <button
-                        type="button"
-                        data-testid="lan-host-apply-config-btn"
-                        onClick={handleApplyHostConfig}
-                        disabled={savingHostConfig}
-                        className={`${SETTINGS_BUTTON_STYLES.secondary} py-1.5 px-3 text-[11px] shrink-0`}
-                      >
-                        <Save className="w-3.5 h-3.5" />
-                        <span>{savingHostConfig ? 'Application...' : 'Appliquer Hôte'}</span>
-                      </button>
+                        <label className="inline-flex items-center gap-2 cursor-pointer flex-1 min-w-0 font-semibold text-slate-800 dark:text-slate-100">
+                          <input
+                            type="checkbox"
+                            data-testid="lan-host-require-sync-pin-checkbox"
+                            checked={requireSyncPinDraft}
+                            onChange={(e) => setRequireSyncPinDraft(e.target.checked)}
+                            className="rounded border-slate-300 dark:border-slate-600 text-sky-700 focus:ring-sky-600 w-4 h-4 cursor-pointer shrink-0"
+                          />
+                          <Lock className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+                          <span className="leading-snug">
+                            Exiger un code PIN pour la synchronisation mobile LAN
+                          </span>
+                        </label>
+                      </div>
+
+                      {/* Row 3: Action bar */}
+                      <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          data-testid="lan-host-trigger-backup-btn"
+                          onClick={handleTriggerManualSqliteBackup}
+                          disabled={triggeringBackup}
+                          className={`${SETTINGS_BUTTON_STYLES.secondary} py-1.5 px-3 text-[11px]`}
+                        >
+                          <HardDriveDownload className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
+                          <span>
+                            {triggeringBackup ? 'Sauvegarde...' : 'Sauvegarder maintenant'}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          data-testid="lan-host-apply-config-btn"
+                          onClick={handleApplyHostConfig}
+                          disabled={savingHostConfig}
+                          className={`${SETTINGS_BUTTON_STYLES.primary} py-1.5 px-3 text-[11px]`}
+                        >
+                          <Save className="w-3.5 h-3.5" />
+                          <span>{savingHostConfig ? 'Application...' : 'Appliquer Hôte'}</span>
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>

@@ -327,7 +327,8 @@ export const networkConfigService = {
   },
 
   /**
-   * Updates LAN Host runtime settings (`backupRetention`, `requireSyncPin`) on the Host (`ADMIN` required).
+   * Updates LAN Host runtime settings (`backupRetention`, `requireSyncPin`, `autoBackupEnabled`,
+   * `autoBackupIntervalMinutes`) on the Host (`ADMIN` required).
    * Persists to SQLite `gmao_meta` and applies immediately without server restart.
    */
   async updateHostConfig(input: HostRuntimeConfigUpdateInput): Promise<HostRuntimeConfig> {
@@ -337,6 +338,12 @@ export const networkConfigService = {
     }
     if (input.requireSyncPin !== undefined) {
       payload.requireSyncPin = Boolean(input.requireSyncPin);
+    }
+    if (input.autoBackupEnabled !== undefined) {
+      payload.autoBackupEnabled = Boolean(input.autoBackupEnabled);
+    }
+    if (input.autoBackupIntervalMinutes !== undefined) {
+      payload.autoBackupIntervalMinutes = Number(input.autoBackupIntervalMinutes);
     }
     const response = await fetch(this.resolveApiUrl('/api/network/host-config'), {
       method: 'PUT',
