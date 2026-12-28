@@ -85,6 +85,13 @@ export function useGmaoState() {
       iso14224CustomCodes: store.iso14224CustomCodes,
       workshopOrders: store.workshopOrders,
       needRequests: store.needRequests,
+      atelierNotes: store.atelierNotes,
+      shiftHandovers: store.shiftHandovers,
+      plantLayout2D: store.plantLayout2D,
+      machineDocuments: store.machineDocuments,
+      regulatoryControls: store.regulatoryControls,
+      supplierContracts: store.supplierContracts,
+      technicianHabilitations: store.technicianHabilitations,
     },
     setters: {
       setPdrGroups: store.setPdrGroups,

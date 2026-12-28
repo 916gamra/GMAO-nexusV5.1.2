@@ -829,7 +829,14 @@ export const serverSyncService = {
       }
     } else if (direction === 'pull') {
       const localHasData = localSummary.totalItems > 0;
-      if (localHasData && countsDiffer) {
+      const localModifiedAt = this.getLocalModifiedAt();
+      const localModifiedTime = localModifiedAt ? new Date(localModifiedAt).getTime() : 0;
+      const hasPendingDeletes = Object.keys(this.getPendingDeletedIdsByEntity()).length > 0;
+      const hasUnsyncedLocalEdits =
+        hasPendingDeletes ||
+        (localModifiedTime > 0 && (!lastSyncTime || localModifiedTime > lastSyncTime + 1000));
+
+      if (localHasData && (countsDiffer || hasUnsyncedLocalEdits)) {
         return {
           hasConflict: true,
           reason: 'DATA_DIVERGENCE',

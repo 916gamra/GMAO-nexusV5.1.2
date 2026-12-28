@@ -324,10 +324,12 @@ export const DataGateway = {
   // 8. EXPLICIT DEMO DATA LOADER & FACTORY CLEAR
   // ==========================================
   /**
-   * Explicitly loads canonical factory PDR stock catalog into store and storage
+   * Explicitly loads the official **demo** PDR stock catalog (`getOfficialDemoBundle().refPdr`)
    * through `UnifiedImportPipeline` (`validateAndCommitRefPdrBundle`), rejecting broken FK hierarchies.
+   * NOTE: Never invoke this during real-factory onboarding; real factories must start empty
+   * (`clearAllForRealFactory`) and ingest customer-supplied `REF_PDR` bundles.
    */
-  initRealStock(setters: GmaoStoreSetters = {}) {
+  loadDemoStockCatalog(setters: GmaoStoreSetters = {}) {
     const demoBundle = this.getOfficialDemoBundle();
     const pdrReport = validateAndCommitRefPdrBundle(demoBundle.refPdr, {
       mode: 'MERGE',
@@ -344,7 +346,7 @@ export const DataGateway = {
         .slice(0, 3)
         .map((r) => `[${r.stage}] ${r.identifier || r.entity}: ${r.message}`)
         .join(' | ');
-      throw new Error(`Échec de validation REF_PDR (initRealStock) : ${details}`);
+      throw new Error(`Échec de validation REF_PDR (loadDemoStockCatalog) : ${details}`);
     }
 
     const { nextGroups, nextTypes, nextStock, nextDesignations } = pdrReport.staging;
@@ -352,11 +354,23 @@ export const DataGateway = {
     this.saveStockTypes(nextTypes);
     this.saveStock(nextStock);
     this.saveDesignations(nextDesignations);
+    movementRepository.bulkReplace(
+      (storageService.getItem(STORAGE_KEYS.MOUVEMENTS, []) as IMouvement[]) || [],
+      buildInitialStockMap(nextStock)
+    );
     if (setters.setPdrGroups) setters.setPdrGroups(nextGroups);
     if (setters.setTypes) setters.setTypes(nextTypes);
     if (setters.setRawStock) setters.setRawStock(nextStock);
     if (setters.setDesignations) setters.setDesignations(nextDesignations);
     return { stockCount: nextStock.length, pipelineReport: pdrReport };
+  },
+
+  /**
+   * @deprecated Use `loadDemoStockCatalog` instead. Despite its historical name, this method
+   * loads the official DEMO `REF_PDR` bundle and must never be called on a real-factory init path.
+   */
+  initRealStock(setters: GmaoStoreSetters = {}) {
+    return this.loadDemoStockCatalog(setters);
   },
 
   /**
@@ -909,17 +923,51 @@ export const DataGateway = {
       [STORAGE_KEYS.AUDIT_EVENTS]: [],
     };
 
-    return Promise.all([
-      indexedDBService.removeItem(STORAGE_KEYS.FULL_STATE_SNAPSHOT).catch(() => false),
-      indexedDBService.setItemsBatch(emptyBatch).catch(() => false),
-      indexedDBService.clear('preventive').catch(() => false),
-      indexedDBService.clear('interventions').catch(() => false),
-      indexedDBService.clear('movements').catch(() => false),
-      indexedDBService.clear('machines').catch(() => false),
-      indexedDBService.clear('articles').catch(() => false),
-      indexedDBService.clear('warehouse_items').catch(() => false),
-      storageService.removeItemsBatchAsync(ALL_LEGACY_KEYS).catch(() => false),
-    ]).then(() => ({ cleared: true }));
+    const idbCleanupTasks: Array<{ label: string; run: () => Promise<boolean> }> = [
+      {
+        label: 'app_data:FULL_STATE_SNAPSHOT',
+        run: () => indexedDBService.removeItem(STORAGE_KEYS.FULL_STATE_SNAPSHOT),
+      },
+      {
+        label: 'app_data:emptyBatch',
+        run: () => indexedDBService.setItemsBatch(emptyBatch),
+      },
+      { label: 'store:preventive', run: () => indexedDBService.clear('preventive') },
+      { label: 'store:interventions', run: () => indexedDBService.clear('interventions') },
+      { label: 'store:movements', run: () => indexedDBService.clear('movements') },
+      { label: 'store:machines', run: () => indexedDBService.clear('machines') },
+      { label: 'store:articles', run: () => indexedDBService.clear('articles') },
+      { label: 'store:warehouse_items', run: () => indexedDBService.clear('warehouse_items') },
+      { label: 'store:users', run: () => indexedDBService.clear('users') },
+      { label: 'store:bom_ledger', run: () => indexedDBService.clear('bom_ledger') },
+      {
+        label: 'legacy_keys',
+        run: () => storageService.removeItemsBatchAsync(ALL_LEGACY_KEYS),
+      },
+    ];
+
+    return storageService
+      .flushPendingWrites()
+      .then(() =>
+        Promise.all(
+          idbCleanupTasks.map(async (task) => {
+            try {
+              const ok = await task.run();
+              return { label: task.label, ok: Boolean(ok) };
+            } catch {
+              return { label: task.label, ok: false };
+            }
+          })
+        )
+      )
+      .then((results) => {
+        const failedStores = results.filter((r) => !r.ok).map((r) => r.label);
+        return {
+          cleared: true as const,
+          idbSynced: failedStores.length === 0,
+          failedStores,
+        };
+      });
   },
 
   /**

@@ -28,9 +28,11 @@ try {
   Logger.warn('[Boot] Appearance DOM init skipped:', err, 'main');
 }
 
-// 1. Run one-time SSOT storage migration before any hook reads storage
+// 1. Run one-time SSOT storage migration before any hook reads storage (skip if offloaded IDB keys await hydration)
 try {
-  migrateStorageOnce();
+  if (storageService.getPersistenceDiagnostics().offloadedCount === 0) {
+    migrateStorageOnce();
+  }
 } catch (err) {
   Logger.warn('[Boot] Storage migration skipped:', err, 'main');
 }
@@ -111,9 +113,10 @@ void Promise.allSettled([
 ]).finally(() => {
   clearTimeout(initFallbackTimer);
   try {
+    migrateStorageOnce();
     applyAppearanceDomFromStorage();
   } catch {
-    // Non-blocking DOM sync notice
+    // Non-blocking DOM/migration sync notice
   }
   renderApp();
   // Background legacy WC/AES decryption migration after hydration

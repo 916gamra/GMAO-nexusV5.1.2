@@ -27,6 +27,27 @@ function isSecurityManagedKey(key: string): boolean {
   return SECURITY_MANAGED_PREFIXES.some((prefix) => key.startsWith(prefix));
 }
 
+// Core operational collections whose non-empty persistence transitions an empty factory ('empty')
+// into Real Factory Mode ('custom') so offloaded IndexedDB data survives reload and LAN sync activates.
+const CORE_OPERATIONAL_DATA_KEYS = new Set<string>([
+  STORAGE_KEYS.MACHINES,
+  STORAGE_KEYS.RAW_STOCK,
+  STORAGE_KEYS.MOUVEMENTS,
+  STORAGE_KEYS.ZONES,
+  STORAGE_KEYS.PREVENTIVE_TASKS,
+  STORAGE_KEYS.PREVENTIVE_EXECUTIONS,
+  STORAGE_KEYS.METER_READINGS,
+  STORAGE_KEYS.CORRECTIVE_INTERVENTIONS,
+  STORAGE_KEYS.WORKSHOP_ORDERS,
+  STORAGE_KEYS.NEED_REQUESTS,
+  STORAGE_KEYS.SORTIE_DEMANDS,
+  STORAGE_KEYS.REPLENISHMENT_ORDERS,
+  STORAGE_KEYS.WAREHOUSE_ITEMS,
+  STORAGE_KEYS.ENTREPOT_COMPONENTS,
+  STORAGE_KEYS.PERSONNEL,
+  STORAGE_KEYS.SORTIE_EXTERNE,
+]);
+
 // Map for memory cache with access timestamp
 const memoryCache = new Map<string, any>();
 let lastCleanupTime = Date.now();
@@ -661,7 +682,11 @@ export const storageService = {
 
         const lsStartMode = this.getItem(STORAGE_KEYS.START_MODE);
         const idbStartMode = idbEntries[STORAGE_KEYS.START_MODE];
-        const isEmptyFactoryMode = lsStartMode === 'empty' || idbStartMode === 'empty';
+        const effectiveStartMode =
+          lsStartMode !== null && lsStartMode !== undefined && lsStartMode !== ''
+            ? lsStartMode
+            : idbStartMode;
+        const isEmptyFactoryMode = effectiveStartMode === 'empty';
 
         const alreadyMigrated =
           this.getItem(STORAGE_KEYS.IDB_PRIMARY_MIGRATED) === 'true' ||
@@ -793,6 +818,8 @@ export const storageService = {
   /**
    * Synchronous storage with IndexedDB-Primary write-through, non-evictable domain RAM mirror,
    * and automatic localStorage offloading for large/heavy collections.
+   * If an IndexedDB offload write fails, restores the previous localStorage copy when possible
+   * and records the key in `idbWriteFailures` so persistence health stays truthful.
    */
   setItem(key: string, value: unknown, options?: { skipIdbWrite?: boolean }): boolean {
     const idbSupported = indexedDBService.isSupported();
@@ -833,6 +860,8 @@ export const storageService = {
 
     let persistedToLocalStorage = false;
     let offloadedCleanlyToIdb = false;
+    let previousLsRaw: string | null = null;
+    const wasPreviouslyOffloaded = offloadedToIdbKeys.has(key);
 
     try {
       const ls = getSafeLocalStorage();
@@ -844,8 +873,9 @@ export const storageService = {
             (IDB_PRIMARY_KEYS.has(key) && serialized.length > LOCALSTORAGE_OFFLOAD_THRESHOLD_BYTES));
 
         if (shouldOffloadDirectly) {
-          // Remove any older localStorage copy so stale data can never shadow IndexedDB Primary
-          if (ls.getItem(key) !== null) {
+          // Capture any prior localStorage copy so we can roll back if the async IndexedDB commit fails
+          previousLsRaw = ls.getItem(key);
+          if (previousLsRaw !== null) {
             ls.removeItem(key);
           }
           markKeyOffloadedToIdb(key);
@@ -867,8 +897,8 @@ export const storageService = {
               purgeObsoleteStorageKeys();
 
               if (idbSupported && IDB_PRIMARY_KEYS.has(key)) {
-                // Cleanly offload this domain key to IndexedDB Primary and clear any stale localStorage copy
-                if (ls.getItem(key) !== null) {
+                previousLsRaw = ls.getItem(key);
+                if (previousLsRaw !== null) {
                   ls.removeItem(key);
                 }
                 markKeyOffloadedToIdb(key);
@@ -882,7 +912,8 @@ export const storageService = {
                   unmarkKeyOffloadedToIdb(key);
                 } catch (retryErr) {
                   if (idbSupported && key.startsWith('gmao_')) {
-                    if (ls.getItem(key) !== null) {
+                    previousLsRaw = ls.getItem(key);
+                    if (previousLsRaw !== null) {
                       ls.removeItem(key);
                     }
                     markKeyOffloadedToIdb(key);
@@ -908,7 +939,24 @@ export const storageService = {
 
     // Primary durable commit to IndexedDB for all canonical GMAO keys
     if (key.startsWith('gmao_') && !skipIdbWrite) {
-      void trackIdbWrite([key], indexedDBService.setItem(key, value)).catch((err) => {
+      const idbCommitPromise = indexedDBService.setItem(key, value).then((ok) => {
+        if (!ok && offloadedCleanlyToIdb && previousLsRaw !== null) {
+          // Roll back localStorage deletion so a failed IndexedDB offload cannot erase the prior durable copy
+          try {
+            const ls = getSafeLocalStorage();
+            if (ls) {
+              ls.setItem(key, previousLsRaw);
+              if (!wasPreviouslyOffloaded) {
+                unmarkKeyOffloadedToIdb(key);
+              }
+            }
+          } catch {
+            // Keep key marked offloaded & failed if localStorage cannot hold it
+          }
+        }
+        return ok;
+      });
+      void trackIdbWrite([key], idbCommitPromise).catch((err) => {
         Logger.warn(`[StorageService] IndexedDB primary write error for '${key}':`, err, 'storageService');
       });
     }
@@ -921,6 +969,19 @@ export const storageService = {
     }
 
     if (!skipIdbWrite) {
+      // Transition START_MODE from 'empty' -> 'custom' once real operational data is saved outside Demo Mode
+      if (
+        CORE_OPERATIONAL_DATA_KEYS.has(key) &&
+        Array.isArray(value) &&
+        value.length > 0
+      ) {
+        const currentStartMode = this.getItem(STORAGE_KEYS.START_MODE);
+        const currentDemoMode = this.getItem(STORAGE_KEYS.DEMO_MODE);
+        const isDemoActive = currentDemoMode === true || currentDemoMode === 'true';
+        if (currentStartMode === 'empty' && !isDemoActive) {
+          this.setItem(STORAGE_KEYS.START_MODE, 'custom');
+        }
+      }
       notifyKeyChangeListeners([key]);
     }
     return true;
@@ -929,15 +990,37 @@ export const storageService = {
   /**
    * Batch write multiple canonical keys: updates RAM mirror + tiered localStorage synchronously,
    * then commits ALL gmao_* entries to IndexedDB Primary in ONE atomic transaction (eliminates 40x write amplification).
+   * Returns `false` honestly if any IndexedDB commit/removal or local persistence failed.
    */
   async setItemsBatch(itemsMap: Record<string, unknown> = {}): Promise<boolean> {
     if (!itemsMap || typeof itemsMap !== 'object') return false;
+    const effectiveMap: Record<string, unknown> = { ...itemsMap };
+
+    // Auto-promote START_MODE from 'empty' -> 'custom' inside the same atomic batch when real data is saved
+    if (!Object.prototype.hasOwnProperty.call(effectiveMap, STORAGE_KEYS.START_MODE)) {
+      const hasRealOperationalPayload = Object.entries(effectiveMap).some(
+        ([k, v]) => CORE_OPERATIONAL_DATA_KEYS.has(k) && Array.isArray(v) && v.length > 0
+      );
+      if (hasRealOperationalPayload) {
+        const currentStartMode = this.getItem(STORAGE_KEYS.START_MODE);
+        const batchDemo = Object.prototype.hasOwnProperty.call(effectiveMap, STORAGE_KEYS.DEMO_MODE)
+          ? effectiveMap[STORAGE_KEYS.DEMO_MODE]
+          : this.getItem(STORAGE_KEYS.DEMO_MODE);
+        const isDemoActive = batchDemo === true || batchDemo === 'true';
+        if (currentStartMode === 'empty' && !isDemoActive) {
+          effectiveMap[STORAGE_KEYS.START_MODE] = 'custom';
+        }
+      }
+    }
+
     const idbPayload: Record<string, unknown> = {};
     const keysToRemoveFromIdb: string[] = [];
+    let localAllOk = true;
 
-    for (const [key, value] of Object.entries(itemsMap)) {
+    for (const [key, value] of Object.entries(effectiveMap)) {
       if (!key) continue;
-      this.setItem(key, value, { skipIdbWrite: true });
+      const localOk = this.setItem(key, value, { skipIdbWrite: true });
+      if (!localOk) localAllOk = false;
       if (key.startsWith('gmao_')) {
         if (value === null || value === undefined) {
           keysToRemoveFromIdb.push(key);
@@ -947,38 +1030,80 @@ export const storageService = {
       }
     }
 
-    let ok = true;
+    let idbPutOk = true;
     const idbKeys = Object.keys(idbPayload);
     if (idbKeys.length > 0) {
-      ok = await trackIdbWrite(idbKeys, indexedDBService.setItemsBatch(idbPayload));
+      idbPutOk = await trackIdbWrite(idbKeys, indexedDBService.setItemsBatch(idbPayload));
     }
+
+    let idbRemoveOk = true;
     if (keysToRemoveFromIdb.length > 0) {
-      await Promise.all(
+      const removalResults = await Promise.all(
         keysToRemoveFromIdb.map((k) => trackIdbWrite([k], indexedDBService.removeItem(k)))
       );
+      idbRemoveOk = removalResults.every(Boolean);
     }
-    notifyKeyChangeListeners(Object.keys(itemsMap).filter(Boolean));
-    return ok;
+
+    notifyKeyChangeListeners(Object.keys(effectiveMap).filter(Boolean));
+    return localAllOk && idbPutOk && idbRemoveOk;
   },
 
   /**
    * Asynchronous setItem that awaits IndexedDB completion in addition to synchronous memoryCache + tiered localStorage write.
-   * Prevents L2 -> L1 hydration races during factory clear/reset operations.
+   * Prevents L2 -> L1 hydration races and returns truthful durability confirmation.
    */
   async setItemAsync(key: string, value: unknown): Promise<boolean> {
-    this.setItem(key, value, { skipIdbWrite: true });
+    const localOk = this.setItem(key, value, { skipIdbWrite: true });
+    let idbOk = true;
+
     if (key.startsWith('gmao_')) {
       try {
         if (value === null || value === undefined) {
-          return await trackIdbWrite([key], indexedDBService.removeItem(key));
+          idbOk = await trackIdbWrite([key], indexedDBService.removeItem(key));
+        } else {
+          idbOk = await trackIdbWrite([key], indexedDBService.setItem(key, value));
         }
-        return await trackIdbWrite([key], indexedDBService.setItem(key, value));
       } catch (err) {
         Logger.warn(`[StorageService] setItemAsync IndexedDB error for '${key}':`, err, 'storageService');
-        return false;
+        idbOk = false;
       }
     }
-    return true;
+
+    notifyKeyChangeListeners([key]);
+    return indexedDBService.isSupported() ? idbOk : localOk;
+  },
+
+  /**
+   * Durable commit helper for critical domain records (stock movements, audit events, backups).
+   * Awaits IndexedDB transaction completion and reports the exact confirmed storage tier.
+   */
+  async commitDurable(
+    key: string,
+    value: unknown
+  ): Promise<{
+    ok: boolean;
+    durableTier: 'indexeddb' | 'localstorage' | 'memory-only';
+    error?: string;
+  }> {
+    const idbSupported = indexedDBService.isSupported();
+    const ok = await this.setItemAsync(key, value);
+    if (ok && idbSupported && key.startsWith('gmao_')) {
+      return { ok: true, durableTier: 'indexeddb' };
+    }
+    const ls = getSafeLocalStorage();
+    const hasLocalBackup = Boolean(ls && ls.getItem(key) !== null);
+    if (hasLocalBackup) {
+      return {
+        ok: !idbSupported || !key.startsWith('gmao_') ? ok : false,
+        durableTier: 'localstorage',
+        ...(idbWriteFailures.has(key) ? { error: idbWriteFailures.get(key) } : {}),
+      };
+    }
+    return {
+      ok: false,
+      durableTier: 'memory-only',
+      error: idbWriteFailures.get(key) || indexedDBService.getHealthStatus().lastError || 'Durable write failed',
+    };
   },
 
   /**
@@ -1020,25 +1145,30 @@ export const storageService = {
     } catch (err) {
       Logger.warn(`[StorageService] removeItemAsync localStorage error for '${key}':`, err, 'storageService');
     }
+    let ok = true;
     if (key.startsWith('gmao_')) {
       try {
-        return await trackIdbWrite([key], indexedDBService.removeItem(key));
+        ok = await trackIdbWrite([key], indexedDBService.removeItem(key));
       } catch (err) {
         Logger.warn(`[StorageService] removeItemAsync IndexedDB error for '${key}':`, err, 'storageService');
-        return false;
+        ok = false;
       }
     }
-    return true;
+    notifyKeyChangeListeners([key]);
+    return ok;
   },
 
   /**
    * Synchronously and asynchronously purges a batch of keys from memoryCache, localStorage, and IndexedDB.
+   * Returns `false` honestly if any IndexedDB deletion fails.
    */
   async removeItemsBatchAsync(keys: string[] = []): Promise<boolean> {
     if (!Array.isArray(keys) || keys.length === 0) return true;
+    const validKeys = keys.filter((k): k is string => typeof k === 'string' && k.length > 0);
+    if (validKeys.length === 0) return true;
+
     const ls = getSafeLocalStorage();
-    for (const k of keys) {
-      if (!k) continue;
+    for (const k of validKeys) {
       memoryCache.delete(k);
       unmarkKeyOffloadedToIdb(k);
       idbWriteFailures.delete(k);
@@ -1050,22 +1180,42 @@ export const storageService = {
         Logger.warn(`[StorageService] removeItemsBatchAsync localStorage error for '${k}':`, err, 'storageService');
       }
     }
+
+    let idbOk = true;
     try {
-      await Promise.all(
-        keys.filter(Boolean).map((k) => trackIdbWrite([k], indexedDBService.removeItem(k)))
+      const results = await Promise.all(
+        validKeys.map((k) => trackIdbWrite([k], indexedDBService.removeItem(k)))
       );
+      idbOk = results.every(Boolean);
     } catch (err) {
       Logger.warn('[StorageService] removeItemsBatchAsync IndexedDB batch error:', err, 'storageService');
+      idbOk = false;
     }
-    return true;
+    notifyKeyChangeListeners(validKeys);
+    return idbOk;
   },
 
   /**
    * Awaits all in-flight IndexedDB primary commits so callers (backups, resets, tests) have durable guarantees.
+   * Returns honest confirmation status alongside any keys that failed durable persistence.
    */
-  async flushPendingWrites(): Promise<void> {
-    if (pendingIdbWrites.size === 0) return;
-    await Promise.allSettled(Array.from(pendingIdbWrites));
+  async flushPendingWrites(): Promise<{ ok: boolean; failedKeys: string[] }> {
+    while (pendingIdbWrites.size > 0) {
+      await Promise.allSettled(Array.from(pendingIdbWrites));
+    }
+    const failedKeys = Array.from(idbWriteFailures.keys());
+    return {
+      ok: failedKeys.length === 0,
+      failedKeys,
+    };
+  },
+
+  /**
+   * Returns true ONLY while pre-boot `hydrateAllFromIndexedDB()` is actively in flight.
+   * Used by `useAutoSave` to prevent overwriting IndexedDB with empty arrays before hydration completes.
+   */
+  isHydrationInProgress(): boolean {
+    return hydrateAllPromise !== null;
   },
 
   /**
@@ -1083,9 +1233,14 @@ export const storageService = {
   } {
     const isIdbSupported = indexedDBService.isSupported();
     const failedKeys = Array.from(idbWriteFailures.keys());
+    const hasMemoryOnlyFailure = failedKeys.some(
+      (k) => offloadedToIdbKeys.has(k) || IDB_ONLY_KEYS.has(k)
+    );
     const engine: 'indexeddb-primary' | 'localstorage-fallback' | 'memory-degraded' =
-      failedKeys.length > 0 && !isIdbSupported
+      failedKeys.length > 0 && (!isIdbSupported || hasMemoryOnlyFailure)
         ? 'memory-degraded'
+        : failedKeys.length > 0
+        ? 'localstorage-fallback'
         : isIdbSupported
         ? 'indexeddb-primary'
         : 'localstorage-fallback';

@@ -10,16 +10,32 @@ import type {
 
 const DEFAULT_PLANT_LAYOUT: IPlantLayout2DConfig = { positions: {} };
 
+function isEmptyPayload(data: unknown): boolean {
+  if (Array.isArray(data)) return data.length === 0;
+  if (data && typeof data === 'object') {
+    const rec = data as { positions?: Record<string, unknown> };
+    if (rec.positions && typeof rec.positions === 'object') {
+      return Object.keys(rec.positions).length === 0;
+    }
+    return Object.keys(data).length === 0;
+  }
+  return !data;
+}
+
 function persistAndSync<T>(key: string, _entityName: string, data: T): T {
   storageService.setItem(key, data);
   indexedDBService.setItem(key, data).catch(() => {});
-  void import('../../services/serverSyncService')
-    .then(({ serverSyncService }) => {
-      serverSyncService.scheduleAutoPush();
-    })
-    .catch(() => {
-      // Ignore in headless tests without LAN server
-    });
+  const isEmptyFactoryClear =
+    storageService.getItem(STORAGE_KEYS.START_MODE) === 'empty' && isEmptyPayload(data);
+  if (!isEmptyFactoryClear) {
+    void import('../../services/serverSyncService')
+      .then(({ serverSyncService }) => {
+        serverSyncService.scheduleAutoPush();
+      })
+      .catch(() => {
+        // Ignore in headless tests without LAN server
+      });
+  }
   return data;
 }
 

@@ -10,13 +10,19 @@ import type {
 function persistAndSync<T>(key: string, data: T): T {
   storageService.setItem(key, data);
   indexedDBService.setItem(key, data).catch(() => {});
-  void import('../../services/serverSyncService')
-    .then(({ serverSyncService }) => {
-      serverSyncService.scheduleAutoPush();
-    })
-    .catch(() => {
-      // Ignore in headless tests without LAN server
-    });
+  const isEmptyFactoryClear =
+    storageService.getItem(STORAGE_KEYS.START_MODE) === 'empty' &&
+    Array.isArray(data) &&
+    data.length === 0;
+  if (!isEmptyFactoryClear) {
+    void import('../../services/serverSyncService')
+      .then(({ serverSyncService }) => {
+        serverSyncService.scheduleAutoPush();
+      })
+      .catch(() => {
+        // Ignore in headless tests without LAN server
+      });
+  }
   return data;
 }
 

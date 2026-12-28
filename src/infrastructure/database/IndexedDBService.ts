@@ -14,22 +14,65 @@ import { Logger } from '../../core/logger/LoggerService';
 const DB_NAME = 'CIOB_GMAO_INDUSTRIAL_DB';
 const DB_VERSION = 3;
 
+interface IndexedDBServiceOptions {
+  openTimeoutMs?: number;
+  retryBaseDelayMs?: number;
+  retries?: number;
+}
+
 class IndexedDBService {
   dbName: string;
   version: number;
   db: any;
   retries: number;
+  openTimeoutMs: number;
+  retryBaseDelayMs: number;
   initPromise: Promise<any> | null;
   fallbackMemoryStore: Map<string, any>;
+  lastError: string | null;
+  lastErrorAt: number | null;
 
-  constructor(dbName = DB_NAME, version = DB_VERSION) {
+  constructor(
+    dbName = DB_NAME,
+    version = DB_VERSION,
+    options: IndexedDBServiceOptions = {}
+  ) {
     this.dbName = dbName;
     this.version = version;
     this.db = null;
-    this.retries = 3;
+    this.retries = options.retries ?? 3;
+    this.openTimeoutMs = options.openTimeoutMs ?? 3000;
+    this.retryBaseDelayMs = options.retryBaseDelayMs ?? 100;
     this.initPromise = null;
     // Fast in-memory fallback store when IndexedDB is unavailable (e.g. Node/Vitest test environment)
     this.fallbackMemoryStore = new Map();
+    this.lastError = null;
+    this.lastErrorAt = null;
+  }
+
+  private recordError(error: unknown, fallbackMessage: string): void {
+    const message =
+      error instanceof Error && error.message
+        ? error.message
+        : typeof error === 'string' && error.trim()
+        ? error
+        : fallbackMessage;
+    this.lastError = message;
+    this.lastErrorAt = Date.now();
+  }
+
+  getHealthStatus(): {
+    supported: boolean;
+    connected: boolean;
+    lastError: string | null;
+    lastErrorAt: number | null;
+  } {
+    return {
+      supported: this.isSupported(),
+      connected: Boolean(this.db),
+      lastError: this.lastError,
+      lastErrorAt: this.lastErrorAt,
+    };
   }
 
   isSupported() {
@@ -47,6 +90,7 @@ class IndexedDBService {
   /**
    * Initializes and opens the IndexedDB database.
    * In non-browser/test environments, immediately resolves to null without retries.
+   * On failure, resets `initPromise` so subsequent operations can recover automatically.
    */
   async init() {
     if (this.db) return this.db;
@@ -56,26 +100,60 @@ class IndexedDBService {
       return null;
     }
 
-    this.initPromise = (async () => {
+    const pendingInit = (async () => {
       for (let attempt = 1; attempt <= this.retries; attempt++) {
         try {
-          this.db = await this._openDB();
+          const openedDb = await this._openDB();
+          if (!openedDb) {
+            throw new Error('IndexedDB open returned null');
+          }
+          this.db = openedDb;
+          this.lastError = null;
+          this.lastErrorAt = null;
+
+          if (typeof openedDb.addEventListener === 'function' || 'onversionchange' in openedDb) {
+            openedDb.onversionchange = () => {
+              try {
+                openedDb.close();
+              } catch {
+                // ignore close errors during version upgrade
+              }
+              if (this.db === openedDb) {
+                this.db = null;
+                this.initPromise = null;
+              }
+            };
+            openedDb.onclose = () => {
+              if (this.db === openedDb) {
+                this.db = null;
+                this.initPromise = null;
+              }
+            };
+          }
+
           await this.requestPersistentStorage();
           Logger.info(`✅ IndexedDB [${this.dbName} v${this.version}] initialized successfully`);
           return this.db;
         } catch (error: any) {
+          this.recordError(error, 'IndexedDB open failed');
           Logger.warn(`⚠️ IndexedDB open retry ${attempt}/${this.retries}: ${error?.message || error}`);
           if (attempt === this.retries) {
             Logger.error('❌ Failed to open IndexedDB after retries:', error);
             return null;
           }
-          await this.delay(100 * Math.pow(2, attempt - 1));
+          await this.delay(this.retryBaseDelayMs * Math.pow(2, attempt - 1));
         }
       }
       return null;
     })();
 
-    return this.initPromise;
+    this.initPromise = pendingInit;
+    const result = await pendingInit;
+    if (!result && this.initPromise === pendingInit) {
+      // Never leave a permanently failed initPromise stuck in memory
+      this.initPromise = null;
+    }
+    return result;
   }
 
   /**
@@ -153,20 +231,20 @@ class IndexedDBService {
     };
   }
 
-  _openDB() {
-    return new Promise((resolve, reject) => {
+  _openDB(): Promise<any> {
+    return new Promise<any>((resolve, reject) => {
       try {
         if (!this.isSupported()) {
           return resolve(null);
         }
 
         let settled = false;
-        const timer = setTimeout(() => {
+        let timer = setTimeout(() => {
           if (!settled) {
             settled = true;
             reject(new Error('IndexedDB open timed out'));
           }
-        }, 600);
+        }, this.openTimeoutMs);
 
         const request = window.indexedDB.open(this.dbName, this.version);
 
@@ -201,6 +279,14 @@ class IndexedDBService {
         };
 
         request.onupgradeneeded = (event: any) => {
+          // Schema migration can take longer on low-end devices; extend open deadline cleanly
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+            if (!settled) {
+              settled = true;
+              reject(new Error('IndexedDB upgrade timed out'));
+            }
+          }, Math.max(this.openTimeoutMs * 3, 10000));
           const db = event.target.result;
           const tx = event.target.transaction;
           this._createStores(db, tx);
@@ -347,8 +433,26 @@ class IndexedDBService {
     }
   }
 
+  private _awaitTransaction(tx: any, fallbackError: string): Promise<boolean> {
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = (ok: boolean, err?: unknown) => {
+        if (settled) return;
+        settled = true;
+        if (!ok) {
+          this.recordError(err, fallbackError);
+        }
+        resolve(ok);
+      };
+      tx.oncomplete = () => done(true);
+      tx.onerror = () => done(false, tx.error);
+      tx.onabort = () => done(false, tx.error || new Error(`${fallbackError} (transaction aborted)`));
+    });
+  }
+
   /**
    * Sets a single item in 'app_data' store.
+   * Returns `false` honestly if IndexedDB is supported by the browser but failed to open or commit.
    */
   async setItem(key: string, value: unknown): Promise<boolean> {
     this.fallbackMemoryStore.set(key, value);
@@ -359,26 +463,25 @@ class IndexedDBService {
 
     try {
       const db = await this.init();
-      if (!db) return true;
+      if (!db) {
+        this.recordError(this.lastError, `IndexedDB unavailable while writing '${key}'`);
+        return false;
+      }
 
-      return new Promise((resolve) => {
-        try {
-          const tx = db.transaction('app_data', 'readwrite');
-          const store = tx.objectStore('app_data');
-          store.put(value, key);
-          tx.oncomplete = () => resolve(true);
-          tx.onerror = () => resolve(false);
-        } catch {
-          resolve(false);
-        }
-      });
-    } catch {
+      const tx = db.transaction('app_data', 'readwrite');
+      const store = tx.objectStore('app_data');
+      const resultPromise = this._awaitTransaction(tx, `IndexedDB setItem failed for '${key}'`);
+      store.put(value, key);
+      return await resultPromise;
+    } catch (err) {
+      this.recordError(err, `IndexedDB setItem threw for '${key}'`);
       return false;
     }
   }
 
   /**
-   * Batch write multiple key-value pairs to 'app_data' in a single transaction.
+   * Batch write multiple key-value pairs to 'app_data' in a single atomic transaction.
+   * Returns `false` honestly if IndexedDB is supported by the browser but failed to open or commit.
    */
   async setItemsBatch(itemsMap: Record<string, unknown> = {}): Promise<boolean> {
     if (!itemsMap || typeof itemsMap !== 'object') return false;
@@ -394,28 +497,27 @@ class IndexedDBService {
 
     try {
       const db = await this.init();
-      if (!db) return true;
+      if (!db) {
+        this.recordError(this.lastError, 'IndexedDB unavailable during setItemsBatch');
+        return false;
+      }
 
-      return new Promise((resolve) => {
-        try {
-          const tx = db.transaction('app_data', 'readwrite');
-          const store = tx.objectStore('app_data');
-          for (const [key, value] of Object.entries(itemsMap)) {
-            store.put(value, key);
-          }
-          tx.oncomplete = () => resolve(true);
-          tx.onerror = () => resolve(false);
-        } catch {
-          resolve(false);
-        }
-      });
-    } catch {
+      const tx = db.transaction('app_data', 'readwrite');
+      const store = tx.objectStore('app_data');
+      const resultPromise = this._awaitTransaction(tx, 'IndexedDB setItemsBatch transaction failed');
+      for (const [key, value] of Object.entries(itemsMap)) {
+        store.put(value, key);
+      }
+      return await resultPromise;
+    } catch (err) {
+      this.recordError(err, 'IndexedDB setItemsBatch threw');
       return false;
     }
   }
 
   /**
    * Removes an item from 'app_data' store.
+   * Returns `false` honestly if IndexedDB is supported by the browser but failed to open or commit.
    */
   async removeItem(key: string): Promise<boolean> {
     this.fallbackMemoryStore.delete(key);
@@ -426,20 +528,18 @@ class IndexedDBService {
 
     try {
       const db = await this.init();
-      if (!db) return true;
+      if (!db) {
+        this.recordError(this.lastError, `IndexedDB unavailable while removing '${key}'`);
+        return false;
+      }
 
-      return new Promise((resolve) => {
-        try {
-          const tx = db.transaction('app_data', 'readwrite');
-          const store = tx.objectStore('app_data');
-          store.delete(key);
-          tx.oncomplete = () => resolve(true);
-          tx.onerror = () => resolve(false);
-        } catch {
-          resolve(false);
-        }
-      });
-    } catch {
+      const tx = db.transaction('app_data', 'readwrite');
+      const store = tx.objectStore('app_data');
+      const resultPromise = this._awaitTransaction(tx, `IndexedDB removeItem failed for '${key}'`);
+      store.delete(key);
+      return await resultPromise;
+    } catch (err) {
+      this.recordError(err, `IndexedDB removeItem threw for '${key}'`);
       return false;
     }
   }
@@ -612,21 +712,25 @@ class IndexedDBService {
   }
 
   /**
-   * Puts a record into an entity store.
+   * Puts a record into an entity store and confirms transaction commit.
    */
   async put(storeName: string, data: unknown): Promise<boolean> {
     if (!this.isSupported()) return true;
 
     try {
-      const store = await this.getStore(storeName, 'readwrite');
-      if (!store) return false;
+      const db = await this.init();
+      if (!db || !db.objectStoreNames.contains(storeName)) {
+        this.recordError(this.lastError, `IndexedDB store '${storeName}' unavailable for put`);
+        return false;
+      }
 
-      return new Promise((resolve) => {
-        const request = store.put(data);
-        request.onsuccess = () => resolve(true);
-        request.onerror = () => resolve(false);
-      });
-    } catch {
+      const tx = db.transaction([storeName], 'readwrite');
+      const store = tx.objectStore(storeName);
+      const resultPromise = this._awaitTransaction(tx, `IndexedDB put failed in '${storeName}'`);
+      store.put(data);
+      return await resultPromise;
+    } catch (err) {
+      this.recordError(err, `IndexedDB put threw in '${storeName}'`);
       return false;
     }
   }
@@ -640,50 +744,52 @@ class IndexedDBService {
 
     try {
       const db = await this.init();
-      if (!db || !db.objectStoreNames.contains(storeName)) return false;
+      if (!db || !db.objectStoreNames.contains(storeName)) {
+        this.recordError(this.lastError, `IndexedDB store '${storeName}' unavailable for bulkPut`);
+        return false;
+      }
 
-      return new Promise((resolve) => {
-        try {
-          const tx = db.transaction([storeName], 'readwrite');
-          const store = tx.objectStore(storeName);
-          for (const item of items) {
-            store.put(item);
-          }
-          tx.oncomplete = () => resolve(true);
-          tx.onerror = () => resolve(false);
-        } catch {
-          resolve(false);
-        }
-      });
-    } catch {
+      const tx = db.transaction([storeName], 'readwrite');
+      const store = tx.objectStore(storeName);
+      const resultPromise = this._awaitTransaction(tx, `IndexedDB bulkPut failed in '${storeName}'`);
+      for (const item of items) {
+        store.put(item);
+      }
+      return await resultPromise;
+    } catch (err) {
+      this.recordError(err, `IndexedDB bulkPut threw in '${storeName}'`);
       return false;
     }
   }
 
   /**
-   * Deletes a record from an entity store by key.
+   * Deletes a record from an entity store by key and confirms transaction commit.
    */
   async delete(storeName: string, key: IDBValidKey): Promise<boolean> {
     if (!this.isSupported()) return true;
 
     try {
-      const store = await this.getStore(storeName, 'readwrite');
-      if (!store) return false;
+      const db = await this.init();
+      if (!db || !db.objectStoreNames.contains(storeName)) {
+        this.recordError(this.lastError, `IndexedDB store '${storeName}' unavailable for delete`);
+        return false;
+      }
 
-      return new Promise((resolve) => {
-        const request = store.delete(key);
-        request.onsuccess = () => resolve(true);
-        request.onerror = () => resolve(false);
-      });
-    } catch {
+      const tx = db.transaction([storeName], 'readwrite');
+      const store = tx.objectStore(storeName);
+      const resultPromise = this._awaitTransaction(tx, `IndexedDB delete failed in '${storeName}'`);
+      store.delete(key);
+      return await resultPromise;
+    } catch (err) {
+      this.recordError(err, `IndexedDB delete threw in '${storeName}'`);
       return false;
     }
   }
 
   /**
-   * Clears a store completely (defaults to 'app_data').
+   * Clears a store completely (defaults to 'app_data') and confirms transaction commit.
    */
-  async clear(storeName = 'app_data') {
+  async clear(storeName = 'app_data'): Promise<boolean> {
     if (storeName === 'app_data') {
       this.fallbackMemoryStore.clear();
     }
@@ -691,15 +797,19 @@ class IndexedDBService {
     if (!this.isSupported()) return true;
 
     try {
-      const store = await this.getStore(storeName, 'readwrite');
-      if (!store) return false;
+      const db = await this.init();
+      if (!db || !db.objectStoreNames.contains(storeName)) {
+        this.recordError(this.lastError, `IndexedDB store '${storeName}' unavailable for clear`);
+        return false;
+      }
 
-      return new Promise((resolve) => {
-        const request = store.clear();
-        request.onsuccess = () => resolve(true);
-        request.onerror = () => resolve(false);
-      });
-    } catch {
+      const tx = db.transaction([storeName], 'readwrite');
+      const store = tx.objectStore(storeName);
+      const resultPromise = this._awaitTransaction(tx, `IndexedDB clear failed in '${storeName}'`);
+      store.clear();
+      return await resultPromise;
+    } catch (err) {
+      this.recordError(err, `IndexedDB clear threw in '${storeName}'`);
       return false;
     }
   }

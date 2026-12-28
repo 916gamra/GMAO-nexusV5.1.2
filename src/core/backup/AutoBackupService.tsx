@@ -634,25 +634,19 @@ export class AutoBackupService {
 
       this.createSnapshot('Sauvegarde de sécurité avant restauration', false);
 
+      const restorableEntries: Record<string, unknown> = {};
       for (const [key, value] of Object.entries(snapshot.data)) {
         if (value !== undefined && value !== null) {
-          try {
-            storageService.setItem(key, value);
-          } catch (storageErr) {
-            Logger.warn(`[AutoBackupService] Could not write ${key} to storageService`, storageErr);
-          }
+          restorableEntries[key] = value;
         }
+      }
+
+      const batchOk = await storageService.setItemsBatch(restorableEntries);
+      if (!batchOk) {
+        Logger.warn('[AutoBackupService] IDB batch sync warning on restore (some keys fell back to localStorage/RAM)');
       }
 
       hydrateStoreFromStorageMap(snapshot.data);
-
-      try {
-        if (indexedDBService && typeof indexedDBService.setItemsBatch === 'function') {
-          await indexedDBService.setItemsBatch(snapshot.data);
-        }
-      } catch (idbErr) {
-        Logger.warn('[AutoBackupService] IDB batch sync warning on restore', idbErr);
-      }
 
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('gmao:state_synced', { detail: snapshot.data }));
@@ -834,17 +828,18 @@ export class AutoBackupService {
       const { storageMap, partition } = normalized;
       this.createSnapshot(`Sauvegarde avant import ${partition}`, false);
 
+      const criticalMap: Record<string, unknown> = {};
       for (const [key, value] of Object.entries(storageMap)) {
         if (CRITICAL_KEYS.includes(key)) {
-          this.safeSetLocalStorage(key, JSON.stringify(value));
+          criticalMap[key] = value;
         }
       }
 
-      hydrateStoreFromStorageMap(storageMap);
+      void storageService.setItemsBatch(criticalMap).catch((idbErr) => {
+        Logger.warn('[AutoBackupService] IDB batch sync warning on JSON backup import', idbErr);
+      });
 
-      if (indexedDBService && typeof indexedDBService.setItemsBatch === 'function') {
-        indexedDBService.setItemsBatch(storageMap).catch(() => {});
-      }
+      hydrateStoreFromStorageMap(storageMap);
 
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('gmao:state_synced', { detail: storageMap }));
