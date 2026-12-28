@@ -232,6 +232,27 @@ When starting work in the migrated project, verify the new workspace in this ord
 - **SSOT Adapter & Live UI Wiring:** `src/application/services/or/ClosedLoopOrAdapter.ts` wired read-only into `CommandPaletteCtrlK.tsx` (`Header.tsx` `Ctrl+K`), `BayesianDiagnosticDrawer.tsx` & `OpportunisticShutdownBanner.tsx` (`InterventionLiveDiagnosticStep.tsx`), Poisson panel (`StockMrpForecastModal.tsx`), and TOPSIS table (`VendorScorecardTab.tsx`).
 - **Tests & Docs Synced:** `src/tests/unit/NextGenIndustrialAndFormalSuite.test.ts` (including exhaustive proof of `WorkOrderStateMachine`), `docs/CLOSED_LOOP_OR_AND_FORMAL_ENGINES.md`, `DOCS_INDEX.md`, `AGENTS.md`, `CAPABILITIES_AND_STRENGTHS.md` (Section `17o`), `ARCHITECTURE.md` (`ADR-15`), and `GuideView.tsx`.
 
+---
+
+## 17. Grand Master Plant Pillars, Hyper-Storage & 11 Agent Skills (Done)
+
+- **11 Agent Skills added under `.agents/skills/*.md` (coexisting with the 16 existing skill folders):**
+  - `grandmaster-domain-architect.md`, `formal-verification-and-pbt.md`, `offline-first-security-auditor.md`, `high-performance-algorithms.md`, `industrial-ux-ergonomics.md`, `industrial-reliability-and-or.md`, `zero-regression-refactoring-surgeon.md`, `token-economy-and-context-mastery.md`, `mature-engineering-taste-and-philosophy.md`, `modern-web-platform-superpowers.md`, `autonomous-industrial-research-and-tooling.md`.
+- **6 Pure-TS Plant Pillar Engines (`src/domain/`, Tier-3 `tsconfig.strict.json`, Zero External Dependencies):**
+  1. `src/domain/warehouse/WarehouseSlottingEngine.ts` (ABC-XYZ + `>= 15 kg` floor rule)
+  2. `src/domain/warehouse/StandbyPreservationEngine.ts` (FEFO quarantine + 450° shaft rotation & Megger audit)
+  3. `src/domain/tpm/TpmFuguaiTagEngine.ts` (discriminated union Red/White tags + mandatory countermeasure)
+  4. `src/domain/hr/PolyvalenceBusFactorEngine.ts` (ILUO 0–4 Bus Factor + mentor/trainee pairing)
+  5. `src/domain/metrology/CalibrationMetrologyGate.ts` (ISO 10012 gate + ISO 14253-1 guard band + `TUR >= 4.0`)
+  6. `src/domain/executive/OeeSixBigLossesEngine.ts` (Six Big Losses time/MAD waterfall + `OEE = A × P × Q`)
+- **4 Hyper-Storage Engines (`src/infrastructure/storage/`, added to `tsconfig.strict.json`):**
+  1. `src/infrastructure/storage/DeltaWalSnapshotStore.ts` (WAL delta, FNV-1a, time-travel, auto-compact, `fromBundle`/`exportBundle`)
+  2. `src/infrastructure/storage/ColumnarTelemetryStore.ts` (contiguous TypedArray range aggregation)
+  3. `src/infrastructure/storage/MultiKeyRelationalIndex.ts` (cardinality-ordered inverted bucket intersection)
+  4. `src/infrastructure/storage/OpfsWorkerStorageBridge.ts` (41-byte `NXWL` envelope + `SHA-256` + `CompressionStream('gzip')` + `navigator.locks` + `BroadcastChannel` + optional `LanSyncTransport`, Zero Silent Seed)
+- **Verification Suites:** `PlantPillarsGrandMasterSuite.test.ts`, `HyperStorageArchitecture.test.ts`, `OpfsWorkerStorageBridge.test.ts`.
+- **Docs & Config Synced:** `AGENTS.md` (Section 4 Dynamic Skill Routing), `tsconfig.strict.json`, `DOCS_INDEX.md`, `ARCHITECTURE.md` (`ADR-16`, `ADR-17`), `CAPABILITIES_AND_STRENGTHS.md` (Section `17p`).
+
 
 
 

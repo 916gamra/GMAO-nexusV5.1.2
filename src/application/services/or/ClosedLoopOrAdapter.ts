@@ -318,7 +318,9 @@ export function computeOpportunisticShutdownPlan(
     const dueMs = parseDateMs(task.prochaine_echeance || task.date_echeance || task.next_due_date);
     const dueInDays = dueMs !== null ? Math.max(0, Math.round((dueMs - refMs) / 86_400_000)) : 7;
 
-    const rawDuration = Number(task.duree_estimee_min ?? task.duration_minutes ?? (Number(task.duree_h ?? 0) * 60) ?? 45);
+    const rawDuration = Number(
+      task.duree_estimee_min ?? task.duration_minutes ?? (task.duree_h !== undefined ? Number(task.duree_h) * 60 : 45)
+    );
     const durationMinutes = Number.isFinite(rawDuration) && rawDuration > 0 ? rawDuration : 45;
 
     const rawCycle = Number(task.frequence_jours ?? task.interval_days ?? 30);

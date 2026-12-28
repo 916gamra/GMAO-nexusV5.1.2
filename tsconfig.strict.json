@@ -26,6 +26,7 @@
     "src/domain/**/*.ts",
     "src/infrastructure/crdt/**/*.ts",
     "src/infrastructure/security/**/*.ts",
+    "src/infrastructure/storage/**/*.ts",
     "src/infrastructure/vault/**/*.ts",
     "src/workers/dataProcessing.worker.ts",
     "src/services/workers/dataWorkerClient.ts",

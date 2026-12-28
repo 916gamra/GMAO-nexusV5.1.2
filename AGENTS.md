@@ -81,3 +81,24 @@
 | **`progressive-web-app`** | Offline-first PWA (`solo-field-ledger`), Workbox SW, and installability | [`.agents/skills/progressive-web-app/SKILL.md`](./.agents/skills/progressive-web-app/SKILL.md) |
 | **`security-review`** | Auth/RBAC, XSS/storage sanitization (`S8475`), secrets, and API routes | [`.agents/skills/security-review/SKILL.md`](./.agents/skills/security-review/SKILL.md) |
 | **`npm-supply-chain-check`** | Mandatory registry/OSV/advisory vetting before installing npm packages | [`.agents/skills/npm-supply-chain-check/SKILL.md`](./.agents/skills/npm-supply-chain-check/SKILL.md) |
+
+---
+
+## 4. Grand Master Engineering & Architecture Skills — Dynamic Skill Routing (`.agents/skills/*.md`)
+
+> **Token Discipline:** Load only the 1–2 matching protocols below before designing or modifying core engines, storage, or verification suites. These 11 protocols complement (never replace) Section 1 invariants and the 16 UI/audit skills in Section 3.
+
+| Task Trigger / Domain | Skill Protocol | Path |
+| :--- | :--- | :--- |
+| **New domain engines, branded units, discriminated unions, Functional Core** | **`grandmaster-domain-architect`** | [`.agents/skills/grandmaster-domain-architect.md`](./.agents/skills/grandmaster-domain-architect.md) |
+| **State machines, conservation laws, `fast-check` property proofs, edge-case testing** | **`formal-verification-and-pbt`** | [`.agents/skills/formal-verification-and-pbt.md`](./.agents/skills/formal-verification-and-pbt.md) |
+| **OPFS/WAL binary envelopes, SHA-256/FNV-1a tamper checks, RBAC, XSS, Zero Silent Seed** | **`offline-first-security-auditor`** | [`.agents/skills/offline-first-security-auditor.md`](./.agents/skills/offline-first-security-auditor.md) |
+| **Hot loops, TypedArrays, bitsets, columnar scans, `< 8ms` main-thread budget** | **`high-performance-algorithms`** | [`.agents/skills/high-performance-algorithms.md`](./.agents/skills/high-performance-algorithms.md) |
+| **Shop-floor touch UX (`>= 44px`), RTL/LTR symmetry, Poka-Yoke confirmations** | **`industrial-ux-ergonomics`** | [`.agents/skills/industrial-ux-ergonomics.md`](./.agents/skills/industrial-ux-ergonomics.md) |
+| **ISO 14224, EN 13306, IEC 81346, ISO 55000, ISO 10012, TPM, OR math** | **`industrial-reliability-and-or`** | [`.agents/skills/industrial-reliability-and-or.md`](./.agents/skills/industrial-reliability-and-or.md) |
+| **Schema migrations, `GMAO_Data`/IndexedDB backward compat, blast-radius audits** | **`zero-regression-refactoring-surgeon`** | [`.agents/skills/zero-regression-refactoring-surgeon.md`](./.agents/skills/zero-regression-refactoring-surgeon.md) |
+| **Large codebase navigation, surgical line-slice reads, minimal diffs** | **`token-economy-and-context-mastery`** | [`.agents/skills/token-economy-and-context-mastery.md`](./.agents/skills/token-economy-and-context-mastery.md) |
+| **Data-first modeling, parse-don't-validate, eliminating premature abstractions** | **`mature-engineering-taste-and-philosophy`** | [`.agents/skills/mature-engineering-taste-and-philosophy.md`](./.agents/skills/mature-engineering-taste-and-philosophy.md) |
+| **OPFS, `CompressionStream`, `navigator.locks`, `BroadcastChannel`, Workers** | **`modern-web-platform-superpowers`** | [`.agents/skills/modern-web-platform-superpowers.md`](./.agents/skills/modern-web-platform-superpowers.md) |
+| **Researching unfamiliar industrial standards & building micro-verifier scripts** | **`autonomous-industrial-research-and-tooling`** | [`.agents/skills/autonomous-industrial-research-and-tooling.md`](./.agents/skills/autonomous-industrial-research-and-tooling.md) |
+

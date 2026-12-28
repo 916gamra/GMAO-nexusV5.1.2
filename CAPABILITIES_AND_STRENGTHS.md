@@ -607,6 +607,20 @@ alerte      = stockActuel <= 0 ? 'RUPTURE' : (stockActuel <= seuil ? 'ALERTE' : 
     6. **محرك بواسون للقطع الحرجة البطيئة (`src/domain/stock/PoissonCriticalSparesEngine.ts`):** مبرهنة `Palm` وتوزيع بواسون التكراري (`CDF / EBO`) لحساب الرصيد الأساسي الأمثل `S*` مدمج كحاسبة تفاعلية داخل `StockMrpForecastModal.tsx`.
     7. **التقييم المغلق للموردين (`src/domain/procurement/ClosedLoopVendorTopsisEngine.ts`):** خوارزمية `TOPSIS` متعددة المعايير تربط السعر ومتوسط/تذبذب التوريد و`OTIF` بـ `MTBF` الميداني مع حساب التكلفة الفعلية لكل 1000 ساعة تشغيل داخل `VendorScorecardTab.tsx`.
 
+  - **17p. محركات أعمدة المصنع الستة وهندسة التخزين الفائق والمهارات الـ 11 (`Grand Master Plant Pillars & Hyper-Storage — Tier-3 Strict, Zero Dependencies`):**
+    - **الاختبارات المُثبتة:** `src/tests/unit/PlantPillarsGrandMasterSuite.test.ts`، `src/tests/unit/HyperStorageArchitecture.test.ts`، و`src/tests/unit/OpfsWorkerStorageBridge.test.ts`.
+    1. **تموضع الرفوف الإرغونومي (`src/domain/warehouse/WarehouseSlottingEngine.ts`):** تصنيف `ABC-XYZ` (باريتو + معامل التذبذب `CV`) مع إلزامية `FLOOR_HEAVY_PALLET` للقطع `>= 15 kg`.
+    2. **حفظ الأصول الاحتياطية (`src/domain/warehouse/StandbyPreservationEngine.ts`):** صرف `FEFO` مع عزل الدفعات المنتهية، وجدولة تدوير محاور المحركات والمضخات المخزنة بزاوية `450°` وفحص عزل `Megger`.
+    3. **بطاقات الشذوذ الميداني (`src/domain/tpm/TpmFuguaiTagEngine.ts`):** آلة حالة `Discriminated Union` لبطاقات `TPM` البيضاء والحمراء مع منع الإغلاق دون إجراء جذري موثق وحماية رتابة الوقت.
+    4. **مصفوفة تعدد المهارات والخطر البشري (`src/domain/hr/PolyvalenceBusFactorEngine.ts`):** مقياس `ILUO (0–4)`، رصد `Bus Factor` لكل آلة حرجة، واقتراح أفضل ثنائي (مدرب/متدرب).
+    5. **بوابة المعايرة المترولوجية (`src/domain/metrology/CalibrationMetrologyGate.ts`):** معيار `ISO 10012`، رفض الأجهزة المحجورة والمنتهية، نطاق الحراسة `ISO 14253-1`، وفحص `TUR >= 4.0`.
+    6. **شلال الخسائر الست الكبرى (`src/domain/executive/OeeSixBigLossesEngine.ts`):** تفكيك وقت الوردية والدرهم (`MAD`) وتحقيق `OEE = A × P × Q` مع حفظ الزمن الكلي.
+    7. **سجل الفروقات الإلحاقي (`src/infrastructure/storage/DeltaWalSnapshotStore.ts`):** كتابة تفاضلية `O(1)`، بصمة `FNV-1a`، استرجاع تاريخي `reconstructAtSequence`، طي تلقائي، وتحقق عند استعادة الحزم.
+    8. **المخزن العمودي (`src/infrastructure/storage/ColumnarTelemetryStore.ts`):** أعمدة `TypedArrays` متجاورة لمسح `MTTR`/التكلفة دون تخصيص كائنات في حلقة البحث.
+    9. **الفهرس المقلوب متعدد الأبعاد (`src/infrastructure/storage/MultiKeyRelationalIndex.ts`):** تقاطع فهارس مقلوبة مرتب من المجموعة الأصغر (`Cardinality-Ordered Short-Circuit`).
+    10. **جسر التخزين الهجين (`src/infrastructure/storage/OpfsWorkerStorageBridge.ts`):** خلفية `OPFS`، مظروف `NXWL` برأس `41` بايت وبصمة `SHA-256`، ضغط `CompressionStream('gzip')`، أقفال `navigator.locks`، بث `BroadcastChannel`، ودعم `Zero Silent Seed`.
+    11. **بروتوكولات الوكيل الـ 11 (`.agents/skills/*.md`):** جدول التوجيه الديناميكي المدمج في `AGENTS.md` (القسم 4) بجانب المهارات الـ 16 القائمة.
+
 ---
 
 ## 18. الحدود الهندسية الصريحة (`Explicit System Boundaries`)

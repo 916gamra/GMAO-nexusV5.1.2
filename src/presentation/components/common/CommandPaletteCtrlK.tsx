@@ -27,6 +27,12 @@ export const CommandPaletteCtrlK: React.FC<CommandPaletteCtrlKProps> = ({
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [lastSearch, setLastSearch] = useState<{
+    readonly query: string;
+    readonly indexRef: SuccinctBitsetTrigramIndex<UnifiedSearchableItem> | null;
+    readonly hits: readonly TrigramSearchHit<UnifiedSearchableItem>[];
+    readonly elapsedMs: number;
+  }>({ query: '', indexRef: null, hits: [], elapsedMs: 0 });
   const inputRef = useRef<HTMLInputElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
 
@@ -94,16 +100,35 @@ export const CommandPaletteCtrlK: React.FC<CommandPaletteCtrlKProps> = ({
   } => {
     const trimmed = query.trim();
     if (!trimmed) {
-      const preview: TrigramSearchHit<UnifiedSearchableItem>[] = items
-        .slice(0, 8)
-        .map((item) => ({ docId: item.id, score: 1, meta: item }));
-      return { hits: preview, elapsedMs: 0 };
+      return {
+        hits: items.slice(0, 8).map((item) => ({ docId: item.id, score: 1, meta: item })),
+        elapsedMs: 0,
+      };
+    }
+    if (lastSearch.query === trimmed && lastSearch.indexRef === bitsetIndex) {
+      return { hits: lastSearch.hits, elapsedMs: lastSearch.elapsedMs };
+    }
+    return { hits: bitsetIndex.search(trimmed, 12, 0.18), elapsedMs: lastSearch.elapsedMs };
+  }, [bitsetIndex, items, lastSearch, query]);
+
+  const handleQueryChange = (nextQuery: string): void => {
+    setQuery(nextQuery);
+    setSelectedIndex(0);
+    const trimmed = nextQuery.trim();
+    if (!trimmed) {
+      setLastSearch({ query: '', indexRef: bitsetIndex, hits: [], elapsedMs: 0 });
+      return;
     }
     const t0 = performance.now();
     const results = bitsetIndex.search(trimmed, 12, 0.18);
     const t1 = performance.now();
-    return { hits: results, elapsedMs: Number((t1 - t0).toFixed(3)) };
-  }, [bitsetIndex, items, query]);
+    setLastSearch({
+      query: trimmed,
+      indexRef: bitsetIndex,
+      hits: results,
+      elapsedMs: Number((t1 - t0).toFixed(3)),
+    });
+  };
 
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent): void => {
@@ -206,10 +231,7 @@ export const CommandPaletteCtrlK: React.FC<CommandPaletteCtrlKProps> = ({
                 type="text"
                 data-testid="command-palette-input"
                 value={query}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  setSelectedIndex(0);
-                }}
+                onChange={(e) => handleQueryChange(e.target.value)}
                 onKeyDown={handleKeyNavigation}
                 placeholder={labels.placeholder}
                 className="w-full bg-transparent text-sm font-medium text-slate-900 outline-none placeholder:text-slate-400 dark:text-slate-100"
