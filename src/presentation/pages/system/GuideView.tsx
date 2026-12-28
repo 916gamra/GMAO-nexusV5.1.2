@@ -225,9 +225,9 @@ const MODULE_ROADMAP: RoadmapGroupMeta[] = [
       en: 'System Settings, Backups & Append-Only Audit Ledger',
     },
     description: {
-      fr: 'Supervision IndexedDB Primary, Dossier Local GMAO_Data/ (29 fichiers JSON + ZIP CRC-32), injection structurée Type A (JSON & Excel), synchronisation LAN SQLite, inspecteur JSON lecture seule, registre d’audit append-only, apparence et devises ISO.',
-      ar: 'إشراف IndexedDB Primary ومجلد البيانات المحلي GMAO_Data/ (29 ملف JSON وZIP CRC-32)، الاستيراد المهيكل Type A (JSON وExcel)، مزامنة الشبكة المحلية LAN SQLite، فاحص JSON وسجل التدقيق، المظهر والعملات ISO.',
-      en: 'IndexedDB Primary supervision, local GMAO_Data/ Folder Store (29 JSON files + CRC-32 ZIP), structured Type A ingestion (JSON & Excel), LAN SQLite sync, read-only JSON inspector, append-only audit ledger, appearance, and ISO currencies.',
+      fr: 'Supervision IndexedDB Primary, Dossier Local GMAO_Data/ (29 fichiers JSON + ZIP CRC-32), injection structurée Type A (JSON & Excel), synchronisation LAN SQLite, Centre de Preuve & Zero-Trust (Diagnostic Live CERT-NEXUS, Chaîne SHA-256, Preuve Math & Excel, Présence QR HMAC, Coffre Souverain HTML), inspecteur JSON lecture seule, registre d’audit append-only, apparence et devises ISO.',
+      ar: 'إشراف IndexedDB Primary ومجلد البيانات المحلي GMAO_Data/ (29 ملف JSON وZIP CRC-32)، الاستيراد المهيكل Type A (JSON وExcel)، مزامنة الشبكة المحلية LAN SQLite، مركز البرهان والثقة الصفرية Zero-Trust (التشخيص الذاتي CERT-NEXUS، سلسلة SHA-256، براهين Excel الحية، التحقق QR HMAC، والخزنة السيادية HTML)، فاحص JSON وسجل التدقيق، المظهر والعملات ISO.',
+      en: 'IndexedDB Primary supervision, local GMAO_Data/ Folder Store (29 JSON files + CRC-32 ZIP), structured Type A ingestion (JSON & Excel), LAN SQLite sync, Zero-Trust & Proof Center (Live Self-Diagnostic CERT-NEXUS, SHA-256 Audit Chain, Glass-Box Excel Proofs, HMAC QR Presence, Sovereign Offline HTML Vault), read-only JSON inspector, append-only audit ledger, appearance, and ISO currencies.',
     },
     icon: Settings,
     tabs: [

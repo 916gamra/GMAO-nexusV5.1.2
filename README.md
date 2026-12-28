@@ -5,7 +5,7 @@
 
 [![Version](https://img.shields.io/badge/Version-5.1.3-247ad3.svg)](./CHANGELOG.md)
 [![Standards](https://img.shields.io/badge/Standards-ISO%2014224%20%7C%20EN%2013306%20%7C%20IEC%2081346%20%7C%20ISO%2022745%20%7C%20ISO%2055000-0f766e.svg)](./docs/INDUSTRIAL_STANDARDS_ROADMAP.md)
-[![Tests](https://img.shields.io/badge/Vitest-1341%20Tests%20%7C%20194%20Suites%20PASS-047857.svg)](#%D8%A7%D9%84%D8%AC%D9%88%D8%AF%D8%A9-%D8%A7%D9%84%D9%87%D9%86%D8%AF%D8%B3%D9%8A%D8%A9-%D9%88%D8%A7%D9%84%D8%AA%D8%AD%D9%82%D9%82-%D8%A7%D9%84%D8%A2%D9%84%D9%8A-verified-metrics)
+[![Tests](https://img.shields.io/badge/Vitest-1354%20Tests%20%7C%20195%20Suites%20PASS-047857.svg)](#%D8%A7%D9%84%D8%AC%D9%88%D8%AF%D8%A9-%D8%A7%D9%84%D9%87%D9%86%D8%AF%D8%B3%D9%8A%D8%A9-%D9%88%D8%A7%D9%84%D8%AA%D8%AD%D9%82%D9%82-%D8%A7%D9%84%D8%A2%D9%84%D9%8A-verified-metrics)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8%20(3--Tier%20Strict)-3178c6.svg)](./tsconfig.strict.json)
 [![React](https://img.shields.io/badge/React-19.2%20%2B%20Vite%206.2-0284c7.svg)](./package.json)
 [![Security](https://img.shields.io/badge/Security-Fail--Closed%20RBAC%20%2B%20Dual--Key-b91c1c.svg)](./SECURITY.md)
@@ -19,14 +19,14 @@
 
 | المؤشر الهندسي | القيمة الفعلية المُتحقَّق منها | الدليل المرجعي في المستودع |
 | :--- | :--- | :--- |
-| **وحدات TypeScript / TSX** | **`832`** ملفاً برمجياً منظماً بمعمارية طبقية (`core / domain / application / infrastructure / presentation / server`) | `src/**` |
-| **الاختبارات الآلية (`Vitest`)** | **`1,341` اختبار ناجح عبر `194` ملف اختبار** (`100% PASS`) + اختبارات `Playwright E2E` و`fast-check` | `npm test` / `e2e/` |
+| **وحدات TypeScript / TSX** | **`840`** ملفاً برمجياً منظماً بمعمارية طبقية (`core / domain / application / infrastructure / presentation / server`) | `src/**` |
+| **الاختبارات الآلية (`Vitest`)** | **`1,354` اختبار ناجح عبر `195` ملف اختبار** (`100% PASS`) + اختبارات `Playwright E2E` و`fast-check` | `npm test` / `e2e/` |
 | **فحص الأنواع الصارم** | **3 مستويات فحص بـ `0` أخطاء** (`typecheck`, `typecheck:server`, `typecheck:strict`) | `tsconfig*.json` |
-| **المعايير الصناعية ومحركات APM** | **`6` معايير عالمية** (`ISO 14224`, `EN 13306`, `IEC 81346`, `ISO 22745`, `AFNOR`, `ISO 55000`) + **5 محركات APM متقدمة** (Weibull, Simulated Annealing, LOTO/LCA DAG, CRDT, Monte Carlo) | [`docs/INDUSTRIAL_STANDARDS_ROADMAP.md`](./docs/INDUSTRIAL_STANDARDS_ROADMAP.md)<br>[`docs/APM_ADVANCED_ENGINES.md`](./docs/APM_ADVANCED_ENGINES.md) |
+| **المعايير الصناعية ومحركات APM & Zero-Trust** | **`6` معايير عالمية** (`ISO 14224`, `EN 13306`, `IEC 81346`, `ISO 22745`, `AFNOR`, `ISO 55000`) + **5 محركات APM** + **5 محركات برهان Zero-Trust** (Glass-Box Excel, SHA-256 Chain, Self-Diagnostic, HMAC QR, Sovereign HTML Vault) | [`docs/APM_ADVANCED_ENGINES.md`](./docs/APM_ADVANCED_ENGINES.md)<br>[`docs/ZERO_TRUST_VERIFICATION_ENGINES.md`](./docs/ZERO_TRUST_VERIFICATION_ENGINES.md) |
 | **عقود الاستيراد الرسمية (`Type A`)** | **`7` حزم ممهورة** (JSON + Excel `.xlsx` بورقة `README_TYPE_A`) + Web Workers + استيراد متدفق `SQLite Staging` | `templates/import/*.template.json` |
 | **مجلد التخزين المحلي (`GMAO_Data/`)** | **`29` ملف JSON قياسياً** (`manifest.json` + 7 كتالوج + 19 تشغيلي + 3 إعدادات بلا أي سر/كلمة مرور) | `src/application/folderStore/` |
 | **خادم الشبكة المحلية (`LAN Host`)** | **`53` كياناً في القائمة البيضاء** (`ALLOWED_ENTITIES`) مع `SQLite WAL` و`HTTP 409 OCC` و`SSE` و`mDNS` اختياري | `src/server/types.ts` / `server.ts` |
-| **التوثيق الحي داخل التطبيق** | **`109` وثائق في `/docs`** منها **`74` دليلاً حياً** تُحمَّل مباشرة في `Guide Utilisateur` (`FR / AR / EN`) | `docs/modules/**` |
+| **التوثيق الحي داخل التطبيق** | **`110` وثائق في `/docs`** منها **`74` دليلاً حياً** تُحمَّل مباشرة في `Guide Utilisateur` (`FR / AR / EN`) | `docs/modules/**` |
 
 ---
 
@@ -125,6 +125,12 @@
   3. **بيان التبعية السببية `IEC 81346` (`AssetDependencyGraphEngine`):** حساب أثر العزل الطاقي `LOTO Blast Radius` واستنتاج السبب الجذري المشترك `LCA` داخل `AnalyseCorrectiveTab`.
   4. **نواة وجسر التزامن الموزّع `CRDT` (`WorkOrderCrdtDocument` + `lanCrdtBridge`):** `HLC` + `LWW-Element-Map` + `PN-Counter` مثبَت بـ `fast-check` مع حارس `Maker-Checker`.
   5. **محاكاة `Monte Carlo ISO 55000` (`MonteCarloLifecycleSimulator`):** حساب `EAC`، القيمة المعرضة للخطر `OPEX P95 VaR`، وسنة الاستبدال المثلى داخل التبويب السابع **`Simulation ISO 55000 & Weibull`** في `FinanceView`.
+- **محركات هندسة البرهان القابل للتدقيق (`Zero-Trust & Verifiable Engineering` — [`docs/ZERO_TRUST_VERIFICATION_ENGINES.md`](./docs/ZERO_TRUST_VERIFICATION_ENGINES.md)):**
+  1. **صندوق الزجاج الحسابي (`ExplainableMathProofEngine`):** عرض البرهان الرياضي خطوة بخطوة مع صيغ وتصدير **Excel حية (`.xlsx`)** من داخل شاشة المالية ومركز الثقة.
+  2. **سلسلة التجزئة التشفيرية (`CryptographicAuditChain`):** توقيع `AUDIT_EVENTS` بـ `SHA-256` و`Canonical JSON` مع كشف جنائي فوري لأي تزوير.
+  3. **التشخيص الذاتي وشهادة النزاهة (`SystemSelfDiagnosticEngine`):** فحص 4 ثوابت (`Zero Stock Drift`, `Referential Integrity`, `LOTO Safety`, `Acyclic DAG`) وإصدار شهادة `CERT-NEXUS-...`.
+  4. **التحقق من الحضور الفيزيائي (`PhysicalPresenceVerifier`):** توقيع `HMAC-SHA256 QR` ومنع صور المعرض وتكرار الصور والسرعة الفيزيائية المستحيلة.
+  5. **الخزنة السيادية المستقلة (`AutonomousHtmlVaultGenerator`):** تصدير قاعدة بيانات المصنع كملف HTML مستقل 100% دون اتصال محمي ضد `XSS` مع بصمة `SHA-256`.
 - **حزم التميز والامتثال والتحليلات المتقدمة:** `Anti-Gaming KPI Engine`، فحوصات `VGP/Q18` وبطاقة الموردين `Vendor OTIF`، مراقب `SLA`، التنبؤ `MRP / DoC / ROP`، الجرد الدوري `ABC (IRA %)`، مصفوفة مخاطر `RCM`، انحدار `CBM OLS`، حزم `PM Job Kitting`، كفاءة الطاقة `SEC`، المعالجة بـ `Web Workers`، `Outbox` الحتمي، `mDNS` الاختياري، والاستيراد المتدفق عبر `SQLite Staging`.
 - **المالية والعملات الدولية (`ISO 4217`) والهوية البصرية:** ميزانيات سنوية وشهرية (`FINANCIAL_BUDGETS_BY_YEAR`)، أسعار صرف (`EXCHANGE_RATES`)، `TVA`، و3 أوضاع عرض (`light`, `sidebar_dark`, `dark`) بلون **Bleu Nexus (`#3c8ce0`)**.
 
@@ -189,7 +195,7 @@ npm install
 # 2. تشغيل التطبيق وخادم LAN المحلي على المنفذ 3000
 npm run dev
 
-# 3. تشغيل كامل الاختبارات الآلية (194 ملف اختبار / 1,341 اختبار)
+# 3. تشغيل كامل الاختبارات الآلية (195 ملف اختبار / 1,354 اختبار)
 npm test
 
 # 4. فحص الأنواع الصارم بـ 3 مستويات
@@ -211,14 +217,15 @@ npm run build
 | الوثيقة | الجمهور والغرض |
 | :--- | :--- |
 | **[`AGENTS.md`](./AGENTS.md)** | دستور الهندسة الـ 10 قواعد غير القابلة للتفاوض (بوابة المطورين والوكلاء). |
-| **[`ARCHITECTURE.md`](./ARCHITECTURE.md)** | الملخص المعماري التنفيذي وسجل القرارات (`ADR-01` .. `ADR-13`). |
+| **[`ARCHITECTURE.md`](./ARCHITECTURE.md)** | الملخص المعماري التنفيذي وسجل القرارات (`ADR-01` .. `ADR-14`). |
 | **[`docs/APM_ADVANCED_ENGINES.md`](./docs/APM_ADVANCED_ENGINES.md)** | **محركات الـ APM الخمسة المتقدمة:** Weibull، جدولة Simulated Annealing، بيان `IEC 81346 LOTO/LCA`، `CRDT`، ومحاكاة `Monte Carlo ISO 55000`. |
+| **[`docs/ZERO_TRUST_VERIFICATION_ENGINES.md`](./docs/ZERO_TRUST_VERIFICATION_ENGINES.md)** | **محركات البرهان القابل للتدقيق (`Zero-Trust`):** Glass-Box Excel، سلسلة `SHA-256`، التشخيص الذاتي `CERT-NEXUS`، التحقق `HMAC QR`، والخزنة السيادية HTML. |
 | **[`docs/INDUSTRIAL_STANDARDS_ROADMAP.md`](./docs/INDUSTRIAL_STANDARDS_ROADMAP.md)** | سجل إنجاز المعايير الصناعية العالمية (الموجات 1–4 + `R1–R5` مكتملة ومُثبتة). |
-| **[`CAPABILITIES_AND_STRENGTHS.md`](./CAPABILITIES_AND_STRENGTHS.md)** | سجل القدرات المنفذة بالكود ومصفوفة الاختبارات الآلية (`17a..17m`). |
+| **[`CAPABILITIES_AND_STRENGTHS.md`](./CAPABILITIES_AND_STRENGTHS.md)** | سجل القدرات المنفذة بالكود ومصفوفة الاختبارات الآلية (`17a..17n`). |
 | **[`docs/DATA_SSOT.md`](./docs/DATA_SSOT.md)** | مفاتيح التخزين القياسية (`STORAGE_KEYS`) والعلاقات المرجعية (`FK`). |
 | **[`docs/DATA_INGESTION_AND_BUNDLES.md`](./docs/DATA_INGESTION_AND_BUNDLES.md)** | عقد الاستيراد الموحد (`Type A` vs `Type B`) وحزم القوالب السبع. |
 | **[`docs/WORKSPACE_MODES.md`](./docs/WORKSPACE_MODES.md)** | أوضاع التشغيل (`TEAM_FULL`, `CENTRAL_COORDINATOR`, `SOLO_EXPERT`, `SOLO_LIGHT`). |
 | **[`docs/SECURITY_LICENSE_GATE.md`](./docs/SECURITY_LICENSE_GATE.md)** | بوابة المفتاحين (`Dual-Key`) والأمن الميداني. |
-| **[`DOCS_INDEX.md`](./DOCS_INDEX.md)** | الفهرس الكامل لـ 109 وثائق بما فيها 74 ملفاً للدليل التفاعلي (`Guide Utilisateur`). |
+| **[`DOCS_INDEX.md`](./DOCS_INDEX.md)** | الفهرس الكامل لـ 110 وثائق بما فيها 74 ملفاً للدليل التفاعلي (`Guide Utilisateur`). |
 | **[`AGENT_HANDOFF.md`](./AGENT_HANDOFF.md)** | كبسولة الاستمرارية، الهوية البصرية، وقواعد `.gitignore`. |
 | **[`SECURITY.md`](./SECURITY.md)** • **[`CHANGELOG.md`](./CHANGELOG.md)** • **[`LICENSE`](./LICENSE)** | سياسة الأمان المحدّثة (`v5.1.3`)، سجل الإصدارات، وترخيص `MIT`. |

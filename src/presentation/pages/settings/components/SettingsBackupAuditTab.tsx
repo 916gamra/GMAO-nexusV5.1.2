@@ -24,7 +24,9 @@ import {
   Lock,
   Filter,
   ArrowUpRight,
+  Fingerprint,
 } from 'lucide-react';
+import TrustAndProofCenterModal from '../../../components/trust/TrustAndProofCenterModal';
 import TelemetryAuditPanel from '../../../components/settings/TelemetryAuditPanel';
 import { confirmAction } from '../../../../utils/confirmAction';
 import { performanceService } from '../../../../services/performanceService';
@@ -195,6 +197,7 @@ export default function SettingsBackupAuditTab({
 }: SettingsBackupAuditTabProps) {
   const storeAuditEvents = useGmaoStore((s) => s.auditEvents);
   const [entityTypeFilter, setEntityTypeFilter] = useState<string>('ALL');
+  const [showTrustCenter, setShowTrustCenter] = useState(false);
 
   const totalDeduplicatedAuditCount = useMemo(
     () => countDeduplicatedAuditEvents(storeAuditEvents, auditLogs),
@@ -220,6 +223,17 @@ export default function SettingsBackupAuditTab({
         title="Traçabilité, Sécurité & Journal des Accès (Audit Logs)"
         description="Surveillance en temps réel des sessions de connexion, adresses IP des postes, points de restauration et intégrité relationnelle."
         icon={<Shield />}
+        headerRight={
+          <button
+            type="button"
+            data-testid="open-trust-proof-center-btn"
+            onClick={() => setShowTrustCenter(true)}
+            className={SETTINGS_BUTTON_STYLES.primary}
+          >
+            <Fingerprint className="w-3.5 h-3.5" />
+            <span>Centre de Preuve &amp; Zero-Trust</span>
+          </button>
+        }
       >
         <div
           role="tablist"
@@ -1242,6 +1256,13 @@ export default function SettingsBackupAuditTab({
           onRefresh={refreshTelemetry}
         />
       )}
+
+      <TrustAndProofCenterModal
+        open={showTrustCenter}
+        onClose={() => setShowTrustCenter(false)}
+        initialTab="diagnostic"
+        onNotify={showToast}
+      />
     </div>
   );
 }

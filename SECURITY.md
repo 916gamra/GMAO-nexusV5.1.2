@@ -49,7 +49,13 @@ Only the current minor release line (`5.1.x`) receives active security fixes, LA
   - `DOMPurify` sanitizes untrusted HTML fragments; Service Worker enforces `NetworkOnly` for `/api/gmao/*` to prevent cross-user cache leakage on shared shopfloor tablets.
 - **Atomic Persistence & Optimistic Concurrency:** All server mutations run inside `withMutationLock` (`SQLite WAL` transactions or `.tmp ➔ rename` atomic JSON writes) with `version` / `If-Match` / `HTTP 409 Conflict` checks and append-only audit trails (`data/gmao_audit.jsonl` + `STORAGE_KEYS.AUDIT_EVENTS`).
 
-### 5. Production Deployment Requirements & Threat Model Boundaries
+### 5. Zero-Trust Cryptographic Auditability & Anti-Tamper Verification (`docs/ZERO_TRUST_VERIFICATION_ENGINES.md`)
+- **Tamper-Evident Audit Chain (`src/infrastructure/security/CryptographicAuditChain.ts`):** Complements the server-side `auditChain.ts` with client/SSOT canonical-JSON WebCrypto `SHA-256` chaining and constant-time digest verification over `AUDIT_EVENTS`, isolating any `PAYLOAD_MUTATED`, `BROKEN_PREVIOUS_LINK`, or `SEQUENCE_GAP` tampering to the exact block index.
+- **Live Self-Diagnostic & Integrity Certificates (`src/domain/trust/SystemSelfDiagnosticEngine.ts`):** Read-only verification of `INV_01` (zero stock drift), `INV_02` (referential integrity), `INV_03` (`LOTO` closure safety), and `INV_04` (acyclic asset DAG), issuing `SHA-256` signed `CERT-NEXUS-...` compliance certificates.
+- **Physical Presence & Anti-Pencil-Whipping (`src/domain/trust/PhysicalPresenceVerifier.ts`):** Constant-time `HMAC-SHA256` physical asset QR verification (`NEXUS-QR-V1|...`), live-camera enforcement, duplicate photo hash rejection, clock rollback detection, and minimum physical execution duration guards.
+- **XSS-Hardened Offline Sovereign Vault (`src/infrastructure/vault/AutonomousHtmlVaultGenerator.ts`):** Escapes all HTML special characters (`& < > " ' /`) across every exported entity, emits zero external URLs/CDNs, and seals the standalone offline archive with a `SHA-256` checksum.
+
+### 6. Production Deployment Requirements & Threat Model Boundaries
 - **Mandatory Secrets (`NODE_ENV=production`):** Always set strong random values (`openssl rand -hex 32`) in `.env.local` for `GMAO_API_TOKEN`, `GMAO_SESSION_SECRET`, `VITE_SECRET_KEY`, and `VITE_CRYPTO_KEY`, and restrict `GMAO_CORS_ORIGINS`. Never commit `.env*` or `/data/*.db` to Git.
 - **Scope Honesty:** NEXUS GMAO is architected for local workstation and private factory LAN deployments (optionally fronted by TLS/reverse proxy). Its local activation key (`Clé 1`) is a workstation lock and local vault master key — not a remote anti-tamper cloud DRM against a user who holds OS administrator access on the same machine.
 

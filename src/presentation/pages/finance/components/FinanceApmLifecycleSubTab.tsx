@@ -11,6 +11,7 @@ import { useMemo, useState, useEffect } from 'react';
 import {
   Activity,
   AlertTriangle,
+  Calculator,
   CheckCircle2,
   Cpu,
   RotateCcw,
@@ -26,6 +27,8 @@ import {
   type GmaoRawRecord,
 } from '../../../../application/services/apm/ApmIntelligenceAdapter';
 import { WeibullReliabilityEngine } from '../../../../domain/reliability/WeibullReliabilityEngine';
+import { ExplainableMathProofEngine } from '../../../../domain/trust/ExplainableMathProofEngine';
+import TrustAndProofCenterModal from '../../../components/trust/TrustAndProofCenterModal';
 
 export interface FinanceApmLifecycleSubTabProps {
   machines: readonly GmaoRawRecord[];
@@ -145,6 +148,20 @@ export default function FinanceApmLifecycleSubTab({
     [activeParams]
   );
 
+  const [showProofModal, setShowProofModal] = useState(false);
+
+  const liveWeibullProof = useMemo(
+    () =>
+      ExplainableMathProofEngine.proveWeibullConditionalRisk({
+        assetTag: selectedProfile?.machineCode ?? 'SIM-ISO55000',
+        beta: activeParams.weibullBeta,
+        etaHours: activeParams.weibullEtaHours,
+        currentAgeHours: activeParams.currentAgeHours,
+        horizonDeltaHours: 500,
+      }),
+    [selectedProfile, activeParams]
+  );
+
   const diagnosedRegime =
     activeParams.weibullBeta < 0.9
       ? 'INFANT_MORTALITY'
@@ -217,14 +234,25 @@ export default function FinanceApmLifecycleSubTab({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleResetDefaults}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Réinitialiser les paramètres</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              data-testid="finance-weibull-show-proof-btn"
+              onClick={() => setShowProofModal(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-accent-main hover:bg-accent-hover text-white text-xs font-bold shadow-xs transition cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Calculator className="w-3.5 h-3.5" />
+              <span>Preuve mathématique (Excel)</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleResetDefaults}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Réinitialiser les paramètres</span>
+            </button>
+          </div>
         </div>
 
         {/* Machine Selector & Weibull Data Provenance */}
@@ -717,6 +745,13 @@ export default function FinanceApmLifecycleSubTab({
           </div>
         </div>
       </div>
+
+      <TrustAndProofCenterModal
+        open={showProofModal}
+        onClose={() => setShowProofModal(false)}
+        initialTab="proof"
+        initialProof={liveWeibullProof}
+      />
     </div>
   );
 }

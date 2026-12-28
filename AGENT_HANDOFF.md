@@ -204,6 +204,20 @@ When starting work in the migrated project, verify the new workspace in this ord
 - **Security & Documentation Sync (`v5.1.3`):** Updated `SECURITY.md` (53 `ALLOWED_ENTITIES`, Dual-Key gate, route/CSP/boot-init/CRDT controls), created `docs/APM_ADVANCED_ENGINES.md`, and synced `CAPABILITIES_AND_STRENGTHS.md`, `README.md`, `ARCHITECTURE.md` (`ADR-13`), `DOCS_INDEX.md`, and `GuideView.tsx` roadmap.
 - **Verified Baseline:** `194/194` Vitest test files (`1,341/1,341` tests PASS), `typecheck` / `typecheck:server` / `typecheck:strict` (0 errors), `eslint .` (0 errors), `vite build` (PASS), and live Chromium Playwright audit across all 3 APM UI panels.
 
+---
+
+## 15. Zero-Trust & Verifiable Engineering Engines (Done — Verified)
+
+- **5 Core Pure-TypeScript Engines (`tsconfig.strict.json` Tier-3, Zero External Dependencies, Web Crypto API):**
+  1. `src/domain/trust/ExplainableMathProofEngine.ts` (Glass-Box derivations for Stock O(1), Weibull conditional risk, Dynamic RCM RPN, and MTBF with live EN/FR Excel formulas + live `.xlsx` export).
+  2. `src/infrastructure/security/CryptographicAuditChain.ts` (Canonical recursive JSON + WebCrypto `SHA-256` chain + constant-time digest comparison + forensic block tamper detection; complements server `src/core/security/auditChain.ts`).
+  3. `src/domain/trust/SystemSelfDiagnosticEngine.ts` (Live read-only verification of `INV_01` Stock Zero-Drift, `INV_02` Referential Integrity, `INV_03` LOTO Closure Safety, `INV_04` Acyclic Asset Hierarchy + `SHA-256` signed `CERT-NEXUS-...` certificate).
+  4. `src/domain/trust/PhysicalPresenceVerifier.ts` (Constant-time `HMAC-SHA256` asset QR verification, live-camera guard, duplicate evidence hash detection, clock rollback & impossible execution speed detection).
+  5. `src/infrastructure/vault/AutonomousHtmlVaultGenerator.ts` (Zero-vendor-lock-in standalone offline `.html` archive with strict XSS escaping, interactive offline search, low-stock highlights, and `SHA-256` checksum seal).
+- **SSOT Adapter & Interactive UI Center:** `src/application/services/trust/ZeroTrustAuditAdapter.ts` + `src/presentation/components/trust/TrustAndProofCenterModal.tsx` wired into `SettingsBackupAuditTab.tsx` (`Centre de Preuve & Zero-Trust`) and `FinanceApmLifecycleSubTab.tsx` (`Preuve mathématique (Excel)`).
+- **Tests & Docs Synced:** `src/tests/unit/ZeroTrustVerificationEngines.test.ts` (`13` forensic + `fast-check` tests), `docs/ZERO_TRUST_VERIFICATION_ENGINES.md`, `CAPABILITIES_AND_STRENGTHS.md` (Section `17n`), `SECURITY.md` (Section 5), `ARCHITECTURE.md` (`ADR-14`), `README.md`, `DOCS_INDEX.md`, and `GuideView.tsx` roadmap.
+
+
 
 
 
