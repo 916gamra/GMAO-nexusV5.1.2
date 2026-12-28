@@ -4,8 +4,8 @@
 > **سيادة كاملة على بيانات المصنع بدون سحابة إجبارية:** يعمل محلياً دون إنترنت (**Offline-First PWA** على `IndexedDB Primary`)، أو عبر مجلد ملفات JSON مهيكل على قرص الحاسوب (**`GMAO_Data/` — 29 ملفاً + ZIP CRC-32**)، أو عبر خادم شبكة محلية متعدد المحطات (**`LAN Host`** — Express 5 + SQLite `WAL` + `SSE`).
 
 [![Version](https://img.shields.io/badge/Version-5.1.3-247ad3.svg)](./CHANGELOG.md)
-[![Standards](https://img.shields.io/badge/Standards-ISO%2014224%20%7C%20EN%2013306%20%7C%20IEC%2081346%20%7C%20ISO%2022745-0f766e.svg)](./docs/INDUSTRIAL_STANDARDS_ROADMAP.md)
-[![Tests](https://img.shields.io/badge/Vitest-1266%20Tests%20%7C%20185%20Suites%20PASS-047857.svg)](#%D8%A7%D9%84%D8%AC%D9%88%D8%AF%D8%A9-%D8%A7%D9%84%D9%87%D9%86%D8%AF%D8%B3%D9%8A%D8%A9-%D9%88%D8%A7%D9%84%D8%AA%D8%AD%D9%82%D9%82-%D8%A7%D9%84%D8%A2%D9%84%D9%8A-verified-metrics)
+[![Standards](https://img.shields.io/badge/Standards-ISO%2014224%20%7C%20EN%2013306%20%7C%20IEC%2081346%20%7C%20ISO%2022745%20%7C%20ISO%2055000-0f766e.svg)](./docs/INDUSTRIAL_STANDARDS_ROADMAP.md)
+[![Tests](https://img.shields.io/badge/Vitest-1341%20Tests%20%7C%20194%20Suites%20PASS-047857.svg)](#%D8%A7%D9%84%D8%AC%D9%88%D8%AF%D8%A9-%D8%A7%D9%84%D9%87%D9%86%D8%AF%D8%B3%D9%8A%D8%A9-%D9%88%D8%A7%D9%84%D8%AA%D8%AD%D9%82%D9%82-%D8%A7%D9%84%D8%A2%D9%84%D9%8A-verified-metrics)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8%20(3--Tier%20Strict)-3178c6.svg)](./tsconfig.strict.json)
 [![React](https://img.shields.io/badge/React-19.2%20%2B%20Vite%206.2-0284c7.svg)](./package.json)
 [![Security](https://img.shields.io/badge/Security-Fail--Closed%20RBAC%20%2B%20Dual--Key-b91c1c.svg)](./SECURITY.md)
@@ -19,14 +19,14 @@
 
 | المؤشر الهندسي | القيمة الفعلية المُتحقَّق منها | الدليل المرجعي في المستودع |
 | :--- | :--- | :--- |
-| **وحدات TypeScript / TSX** | **`792`** ملفاً برمجياً منظماً بمعمارية طبقية (`core / domain / application / infrastructure / presentation / server`) | `src/**` |
-| **الاختبارات الآلية (`Vitest`)** | **`1,266` اختبار ناجح عبر `185` ملف اختبار** (`100% PASS`) + اختبارات `Playwright E2E` | `npm test` / `e2e/` |
+| **وحدات TypeScript / TSX** | **`832`** ملفاً برمجياً منظماً بمعمارية طبقية (`core / domain / application / infrastructure / presentation / server`) | `src/**` |
+| **الاختبارات الآلية (`Vitest`)** | **`1,341` اختبار ناجح عبر `194` ملف اختبار** (`100% PASS`) + اختبارات `Playwright E2E` و`fast-check` | `npm test` / `e2e/` |
 | **فحص الأنواع الصارم** | **3 مستويات فحص بـ `0` أخطاء** (`typecheck`, `typecheck:server`, `typecheck:strict`) | `tsconfig*.json` |
-| **المعايير الصناعية المُدمجة فعلياً** | **`5` معايير عالمية** (`ISO 14224`, `EN 13306`, `IEC 81346`, `ISO 22745`, `AFNOR`) — الموجات 1–4 + إغلاق البقايا `R1–R5` مكتملة | [`docs/INDUSTRIAL_STANDARDS_ROADMAP.md`](./docs/INDUSTRIAL_STANDARDS_ROADMAP.md) |
-| **عقود الاستيراد الرسمية (`Type A`)** | **`7` حزم ممهورة** (JSON + Excel `.xlsx` بورقة `README_TYPE_A`) + حظر حتمي لملفات `Type B` | `templates/import/*.template.json` |
+| **المعايير الصناعية ومحركات APM** | **`6` معايير عالمية** (`ISO 14224`, `EN 13306`, `IEC 81346`, `ISO 22745`, `AFNOR`, `ISO 55000`) + **5 محركات APM متقدمة** (Weibull, Simulated Annealing, LOTO/LCA DAG, CRDT, Monte Carlo) | [`docs/INDUSTRIAL_STANDARDS_ROADMAP.md`](./docs/INDUSTRIAL_STANDARDS_ROADMAP.md)<br>[`docs/APM_ADVANCED_ENGINES.md`](./docs/APM_ADVANCED_ENGINES.md) |
+| **عقود الاستيراد الرسمية (`Type A`)** | **`7` حزم ممهورة** (JSON + Excel `.xlsx` بورقة `README_TYPE_A`) + Web Workers + استيراد متدفق `SQLite Staging` | `templates/import/*.template.json` |
 | **مجلد التخزين المحلي (`GMAO_Data/`)** | **`29` ملف JSON قياسياً** (`manifest.json` + 7 كتالوج + 19 تشغيلي + 3 إعدادات بلا أي سر/كلمة مرور) | `src/application/folderStore/` |
-| **خادم الشبكة المحلية (`LAN Host`)** | **`46` كياناً في القائمة البيضاء** (`ALLOWED_ENTITIES`) مع `SQLite WAL` و`HTTP 409 OCC` و`SSE` | `src/server/types.ts` / `server.ts` |
-| **التوثيق الحي داخل التطبيق** | **`99` وثيقة في `/docs`** منها **`74` دليلاً حياً** تُحمَّل مباشرة في `Guide Utilisateur` (`FR / AR / EN`) | `docs/modules/**` |
+| **خادم الشبكة المحلية (`LAN Host`)** | **`53` كياناً في القائمة البيضاء** (`ALLOWED_ENTITIES`) مع `SQLite WAL` و`HTTP 409 OCC` و`SSE` و`mDNS` اختياري | `src/server/types.ts` / `server.ts` |
+| **التوثيق الحي داخل التطبيق** | **`109` وثائق في `/docs`** منها **`74` دليلاً حياً** تُحمَّل مباشرة في `Guide Utilisateur` (`FR / AR / EN`) | `docs/modules/**` |
 
 ---
 
@@ -117,10 +117,16 @@
 - **جسور التشغيل الحقيقية:** أوامر ورشة التصنيع الميكانيكي (`BR / RECT`)، الإرساليات الخارجية ولف المحركات (`SORT-EXT / Bobinage`)، طلبات الاحتياج (`BES` مع `Fast-Track` في `SOLO_EXPERT`)، وحارس منع الإغلاق قبل استكمال `LOTO` أو استلام القطع.
 - **التقرير التقني الرسمي `A4 (RCA)`:** محفوظ مباشرة في `SSOT` (`intervention.technical_report`) مع توثيق `CORRECTIVE_RCA_SAVED` في `AUDIT_EVENTS` وجاهز للطباعة/PDF.
 
-### 5. الحوكمة، المالية، والتجربة البصرية (`NEXUS GMAO`)
-- **أوضاع التشغيل (`Workspace Modes`):** `TEAM_FULL` (حوكمة `Maker-Checker` `VAL-1..VAL-5`) و`SOLO_EXPERT` (حوكمة `SOLO_DIRECT` المحصورة بـ `ADMIN` مع توثيق `AUDIT_EVENTS` وحفظ كامل للبيانات)؛ أما `SOLO_LIGHT` فمعلّم صراحةً كخارطة طريق مقفلة (`COMING_SOON`).
-- **المالية والعملات الدولية (`ISO 4217`):** ميزانيات سنوية وشهرية (`FINANCIAL_BUDGETS_BY_YEAR`)، أسعار صرف (`EXCHANGE_RATES`)، `TVA`، وتقييم مخزون حي عبر `useCurrency()`.
-- **الهوية البصرية ونظام السمات:** 3 أوضاع عرض (`light`, `sidebar_dark`, `dark`) ومحرك ألوان `60-30-10` افتراضياً بـ **Bleu Nexus (`#3c8ce0`)** مع الحفاظ على ثبات ألوان السلامة التشغيلية (أخضر/برتقالي/أحمر).
+### 5. الحوكمة، المالية، ومحركات الـ APM المتقدمة (`Next-Gen APM / EAM`)
+- **أوضاع التشغيل (`Workspace Modes`):** `TEAM_FULL` (حوكمة `Maker-Checker` `VAL-1..VAL-5`)، و`CENTRAL_COORDINATOR` (`COORDINATOR_DIRECT` + الإسناد المزدوج + `ShiftRapidEntryModal` + `LAN Field-Ledger API`)، و`SOLO_EXPERT` (حوكمة `SOLO_DIRECT` المحصورة بـ `ADMIN` مع توثيق `AUDIT_EVENTS`)؛ أما `SOLO_LIGHT` فمعلّم صراحةً كخارطة طريق مقفلة (`COMING_SOON`).
+- **محركات الـ APM الخمسة بصفر تبعيات خارجية ([`docs/APM_ADVANCED_ENGINES.md`](./docs/APM_ADVANCED_ENGINES.md)):**
+  1. **موثوقية ويبول (`WeibullReliabilityEngine`):** تقدير $\beta, \eta$ بوسطاء برنارد + `Lanczos Gamma MTTF` + $B_{10}$ + احتمال الفشل الشرطي وتصنيف نظام التآكل.
+  2. **الجدولة المثلى بالقيود (`ConstraintMaintenanceScheduler`):** مجدول `Simulated Annealing` حتمي يفرض المهارات وسعة الوردية وتجهيز `Kit` ونوافذ التوقف داخل `PreventiveView`.
+  3. **بيان التبعية السببية `IEC 81346` (`AssetDependencyGraphEngine`):** حساب أثر العزل الطاقي `LOTO Blast Radius` واستنتاج السبب الجذري المشترك `LCA` داخل `AnalyseCorrectiveTab`.
+  4. **نواة وجسر التزامن الموزّع `CRDT` (`WorkOrderCrdtDocument` + `lanCrdtBridge`):** `HLC` + `LWW-Element-Map` + `PN-Counter` مثبَت بـ `fast-check` مع حارس `Maker-Checker`.
+  5. **محاكاة `Monte Carlo ISO 55000` (`MonteCarloLifecycleSimulator`):** حساب `EAC`، القيمة المعرضة للخطر `OPEX P95 VaR`، وسنة الاستبدال المثلى داخل التبويب السابع **`Simulation ISO 55000 & Weibull`** في `FinanceView`.
+- **حزم التميز والامتثال والتحليلات المتقدمة:** `Anti-Gaming KPI Engine`، فحوصات `VGP/Q18` وبطاقة الموردين `Vendor OTIF`، مراقب `SLA`، التنبؤ `MRP / DoC / ROP`، الجرد الدوري `ABC (IRA %)`، مصفوفة مخاطر `RCM`، انحدار `CBM OLS`، حزم `PM Job Kitting`، كفاءة الطاقة `SEC`، المعالجة بـ `Web Workers`، `Outbox` الحتمي، `mDNS` الاختياري، والاستيراد المتدفق عبر `SQLite Staging`.
+- **المالية والعملات الدولية (`ISO 4217`) والهوية البصرية:** ميزانيات سنوية وشهرية (`FINANCIAL_BUDGETS_BY_YEAR`)، أسعار صرف (`EXCHANGE_RATES`)، `TVA`، و3 أوضاع عرض (`light`, `sidebar_dark`, `dark`) بلون **Bleu Nexus (`#3c8ce0`)**.
 
 ---
 
@@ -163,14 +169,14 @@
 
 ### الضوابط الأمنية المُنفَّذة
 - **بوابة الدخول بالمفتاحين (`Dual-Key Gate`):** كود تفعيل محلي + كلمة مرور حساب المستخدم؛ لا تُحفظ كلمات المرور أو الأسرار بنص صريح أبداً، وتُستبعد من `GMAO_Data/` ومن حزم `Type A`.
-- **حوكمة الخادم (`Fail-Closed RBAC`):** قائمة بيضاء بـ **46 كياناً** (`ALLOWED_ENTITIES`)، تطهير ردود القراءة وكتابات الحسابات (`serverSession.ts`)، مصادقة `X-GMAO-API-TOKEN` + جلسات موقّعة قابلة للإلغاء الدائم، ومحدد معدل طلبات (`300 req/min/IP`).
-- **تأمين الأجهزة اللوحية المشتركة:** مسارات `/api/gmao/*` مضبوطة على `NetworkOnly` في `Service Worker` لمنع تسرب بيانات مستخدم لآخر.
+- **حوكمة الخادم (`Fail-Closed RBAC`):** قائمة بيضاء بـ **53 كياناً** (`ALLOWED_ENTITIES`)، تطهير ردود القراءة وكتابات الحسابات (`serverSession.ts`)، مصادقة `X-GMAO-API-TOKEN` + جلسات موقّعة قابلة للإلغاء الدائم، ترويسات `CSP` بـ Nonce، حراسة مسارات `/api/gmao/media` و`/api/gmao/field-ledger`، ومحدد معدل طلبات (`HTTP 429`).
+- **تأمين الأجهزة اللوحية المشتركة:** مسارات `/api/gmao/*` مضبوطة على `NetworkOnly` في `Service Worker` لمنع تسرب بيانات مستخدم لآخر، وتوجيه التعافي في `public/boot-init.js` محصور بمسار نسبي ثابت على نفس النطاق.
 
 ### الحدود الهندسية الصريحة (شفافية كاملة دون مجاملة)
 1. **نطاق الخادم (`LAN Host` وليس `Multi-Tenant Cloud ERP`):** الخادم المحلي مصمم لمصنع أو ورشة محلية عبر شبكة LAN (`SQLite WAL` + قفل طفرات متسلسل) وليس لعشرات الآلاف من المستخدمين المتزامنين عبر السحابة.
 2. **واجهة الكتابة المباشرة للمجلد (`showDirectoryPicker`):** يدعمها المتصفح أمنياً في **Chrome / Edge على الحاسوب في تبويب مستقل** فقط؛ في Firefox / Safari / الهواتف / `iframe` يُستخدم مسار القراءة `webkitdirectory` أو التبادل عبر حزم `ZIP (CRC-32)`.
-3. **التقييم المالي التشغيلي:** يضبط ميزانيات وتكاليف الصيانة والمخزون (`PUMP`, `TCO`, `BER`) لدعم القرار الصناعي، ولا يستبدل أنظمة المحاسبة القانونية والفوترة الضريبية (`ERP FI/CO`).
-4. **وضع `SOLO_LIGHT`:** ظاهر في الإعدادات كخارطة طريق مقفلة (`COMING_SOON`) ولم يُفعّل بعد؛ الوضعان الإنتاجيان الكاملان هما `TEAM_FULL` و`SOLO_EXPERT`.
+3. **التقييم المالي التشغيلي:** يضبط ميزانيات وتكاليف الصيانة والمخزون (`PUMP`, `TCO`, `BER`, `EAC`) لدعم القرار الصناعي، ولا يستبدل أنظمة المحاسبة القانونية والفوترة الضريبية (`ERP FI/CO`).
+4. **وضع `SOLO_LIGHT`:** ظاهر في الإعدادات كخارطة طريق مقفلة (`COMING_SOON`) ولم يُفعّل بعد؛ الأوضاع الإنتاجية النشطة هي `TEAM_FULL` و`CENTRAL_COORDINATOR` و`SOLO_EXPERT`.
 
 ---
 
@@ -183,7 +189,7 @@ npm install
 # 2. تشغيل التطبيق وخادم LAN المحلي على المنفذ 3000
 npm run dev
 
-# 3. تشغيل كامل الاختبارات الآلية (185 ملف اختبار / 1,266 اختبار)
+# 3. تشغيل كامل الاختبارات الآلية (194 ملف اختبار / 1,341 اختبار)
 npm test
 
 # 4. فحص الأنواع الصارم بـ 3 مستويات
@@ -205,13 +211,14 @@ npm run build
 | الوثيقة | الجمهور والغرض |
 | :--- | :--- |
 | **[`AGENTS.md`](./AGENTS.md)** | دستور الهندسة الـ 10 قواعد غير القابلة للتفاوض (بوابة المطورين والوكلاء). |
-| **[`ARCHITECTURE.md`](./ARCHITECTURE.md)** | الملخص المعماري التنفيذي وسجل القرارات (`ADR-01` .. `ADR-12`). |
+| **[`ARCHITECTURE.md`](./ARCHITECTURE.md)** | الملخص المعماري التنفيذي وسجل القرارات (`ADR-01` .. `ADR-13`). |
+| **[`docs/APM_ADVANCED_ENGINES.md`](./docs/APM_ADVANCED_ENGINES.md)** | **محركات الـ APM الخمسة المتقدمة:** Weibull، جدولة Simulated Annealing، بيان `IEC 81346 LOTO/LCA`، `CRDT`، ومحاكاة `Monte Carlo ISO 55000`. |
 | **[`docs/INDUSTRIAL_STANDARDS_ROADMAP.md`](./docs/INDUSTRIAL_STANDARDS_ROADMAP.md)** | سجل إنجاز المعايير الصناعية العالمية (الموجات 1–4 + `R1–R5` مكتملة ومُثبتة). |
-| **[`CAPABILITIES_AND_STRENGTHS.md`](./CAPABILITIES_AND_STRENGTHS.md)** | سجل القدرات المنفذة بالكود ومصفوفة الاختبارات الآلية. |
+| **[`CAPABILITIES_AND_STRENGTHS.md`](./CAPABILITIES_AND_STRENGTHS.md)** | سجل القدرات المنفذة بالكود ومصفوفة الاختبارات الآلية (`17a..17m`). |
 | **[`docs/DATA_SSOT.md`](./docs/DATA_SSOT.md)** | مفاتيح التخزين القياسية (`STORAGE_KEYS`) والعلاقات المرجعية (`FK`). |
 | **[`docs/DATA_INGESTION_AND_BUNDLES.md`](./docs/DATA_INGESTION_AND_BUNDLES.md)** | عقد الاستيراد الموحد (`Type A` vs `Type B`) وحزم القوالب السبع. |
-| **[`docs/WORKSPACE_MODES.md`](./docs/WORKSPACE_MODES.md)** | أوضاع التشغيل (`TEAM_FULL`, `SOLO_EXPERT`, `SOLO_LIGHT`). |
+| **[`docs/WORKSPACE_MODES.md`](./docs/WORKSPACE_MODES.md)** | أوضاع التشغيل (`TEAM_FULL`, `CENTRAL_COORDINATOR`, `SOLO_EXPERT`, `SOLO_LIGHT`). |
 | **[`docs/SECURITY_LICENSE_GATE.md`](./docs/SECURITY_LICENSE_GATE.md)** | بوابة المفتاحين (`Dual-Key`) والأمن الميداني. |
-| **[`DOCS_INDEX.md`](./DOCS_INDEX.md)** | الفهرس الكامل لـ 99 وثيقة بما فيها 74 ملفاً للدليل التفاعلي (`Guide Utilisateur`). |
+| **[`DOCS_INDEX.md`](./DOCS_INDEX.md)** | الفهرس الكامل لـ 109 وثائق بما فيها 74 ملفاً للدليل التفاعلي (`Guide Utilisateur`). |
 | **[`AGENT_HANDOFF.md`](./AGENT_HANDOFF.md)** | كبسولة الاستمرارية، الهوية البصرية، وقواعد `.gitignore`. |
-| **[`SECURITY.md`](./SECURITY.md)** • **[`CHANGELOG.md`](./CHANGELOG.md)** • **[`LICENSE`](./LICENSE)** | سياسة الأمان، سجل الإصدارات (`v5.1.3`), وترخيص `MIT`. |
+| **[`SECURITY.md`](./SECURITY.md)** • **[`CHANGELOG.md`](./CHANGELOG.md)** • **[`LICENSE`](./LICENSE)** | سياسة الأمان المحدّثة (`v5.1.3`)، سجل الإصدارات، وترخيص `MIT`. |

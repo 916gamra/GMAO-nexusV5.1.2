@@ -130,9 +130,9 @@ const MODULE_ROADMAP: RoadmapGroupMeta[] = [
       en: 'Preventive Maintenance & Operating Meters',
     },
     description: {
-      fr: '4 espaces actifs en TEAM_FULL & SOLO_EXPERT : Cockpit hebdomadaire + 6 vues planning (dont Charge & Capacité Préventif+Correctif avec garde HSE & rééquilibrage 1-clic), Checklists PM structurées avec Auto-DI sur mesure hors tolérance, stratégies EN 13306 (SYSTEMATIC / CBM), Charge Annuelle & ETP, héritage CompTemplate, Horomètres/CBM et Référentiel AFNOR/ISO 14224.',
-      ar: '4 فضاءات نشطة في TEAM_FULL وSOLO_EXPERT: قمرة الأسبوع + 6 عروض تخطيط (منها موازن الحمل والسعة للفنيين مع حارس HSE وإعادة توزيع بنقرة واحدة)، قوائم فحص PM مهيكلة مع Auto-DI تلقائي عند الخروج عن التسامح، استراتيجيات EN 13306، العبء السنوي وETP، وراثة CompTemplate، العدادات/CBM ومرجعية AFNOR/ISO 14224.',
-      en: '4 active workspaces in TEAM_FULL & SOLO_EXPERT: Weekly Cockpit + 6 planning views (including PM+CM Technician Capacity & HSE Schedule Balancer with 1-click rebalance), structured PM Checklists with Auto-DI on tolerance drift, EN 13306 strategies (SYSTEMATIC / CBM), Annual Workload & FTE, CompTemplate inheritance, Operating Meters/CBM, and AFNOR/ISO 14224 catalog.',
+      fr: '4 espaces actifs en TEAM_FULL & SOLO_EXPERT : Cockpit hebdomadaire + 6 vues planning (dont Charge & Capacité Préventif+Correctif avec garde HSE & rééquilibrage 1-clic), Auto-Ordonnancement sous contraintes (Simulated Annealing : compétences, kit PDR, fenêtre d’arrêt), Checklists PM structurées avec Auto-DI, stratégies EN 13306, Kitting PM 7j, Horomètres/CBM OLS & SEC, et Référentiel AFNOR/ISO 14224.',
+      ar: '4 فضاءات نشطة في TEAM_FULL وSOLO_EXPERT: قمرة الأسبوع + 6 عروض تخطيط (منها موازن الحمل والسعة مع حارس HSE)، الجدولة المثلى بالقيود (Simulated Annealing: المهارات والتجهيز ونوافذ التوقف)، قوائم فحص PM مهيكلة مع Auto-DI، حزم القطع Kitting 7j، العدادات/CBM OLS وكفاءة الطاقة SEC، ومرجعية AFNOR/ISO 14224.',
+      en: '4 active workspaces in TEAM_FULL & SOLO_EXPERT: Weekly Cockpit + 6 planning views (including Technician Capacity & HSE Balancer), Constraint Auto-Scheduler (Simulated Annealing: skills, kit readiness, shutdown windows), structured PM Checklists with Auto-DI, 7-day PM Kitting, Operating Meters/CBM OLS & Energy SEC, and AFNOR/ISO 14224 catalog.',
     },
     icon: CalendarClock,
     tabs: [
@@ -149,9 +149,9 @@ const MODULE_ROADMAP: RoadmapGroupMeta[] = [
       en: 'Corrective Maintenance (DI / WO, Workshop & Closure)',
     },
     description: {
-      fr: 'Cycle complet en TEAM_FULL, CENTRAL_COORDINATOR & SOLO_EXPERT : DI avec alerte Garantie/OEM en direct ➔ BT avec Watchdog SLA & Escalade 1-clic, Journal & Photos WebP hors-ligne (LAN /api/gmao/media) & Live ⚡ ➔ LOTO & ISO 14224 ➔ Besoins (BES), déblocage auto PO & Atelier (BR/RECT) ➔ Clôture, RCA A4, Anti-Gaming KPI & Boucle MTBF ➔ PM.',
-      ar: 'الدورة الكاملة في TEAM_FULL وCENTRAL_COORDINATOR وSOLO_EXPERT: طلب DI مع تنبيه الضمان والعقود الفوري ➔ أمر العمل BT مع مراقب SLA والتصعيد بنقرة واحدة وسجل التعليقات وصور WebP دون اتصال وLive ⚡ ➔ عزل LOTO وISO 14224 ➔ الاحتياجات BES وفك الحجز الآلي مع PO والورشة ➔ الإغلاق وRCA وAnti-Gaming KPI والحلقة المغلقة MTBF ➔ PM.',
-      en: 'Full workflow across TEAM_FULL, CENTRAL_COORDINATOR & SOLO_EXPERT: DI with live Warranty/OEM Guard ➔ WO with SLA Watchdog & 1-click Escalation, interactive Journal & offline WebP Photos (LAN /api/gmao/media) & Live ⚡ ➔ LOTO & ISO 14224 ➔ Need Requests, PO auto-unblock & Workshop ➔ Closure, A4 RCA, Anti-Gaming KPIs & Closed-Loop MTBF ➔ PM.',
+      fr: 'Cycle complet en TEAM_FULL, CENTRAL_COORDINATOR & SOLO_EXPERT : DI avec alerte Garantie/OEM en direct ➔ BT avec Watchdog SLA, Matrice RCM & Journal Photos WebP hors-ligne ➔ LOTO & ISO 14224 ➔ Besoins (BES), déblocage auto PO & Atelier (BR/RECT) ➔ Clôture, RCA A4, Graphe Causal IEC 81346 (Impact LOTO & Cause Racine LCA), Fiabilité Weibull, Anti-Gaming KPI & Boucle MTBF ➔ PM.',
+      ar: 'الدورة الكاملة في TEAM_FULL وCENTRAL_COORDINATOR وSOLO_EXPERT: طلب DI مع تنبيه الضمان والعقود ➔ أمر العمل BT مع مراقب SLA ومصفوفة RCM وسجل الصور WebP دون اتصال ➔ عزل LOTO وISO 14224 ➔ الاحتياجات وفك الحجز مع PO والورشة ➔ الإغلاق وRCA وبيان التبعية IEC 81346 (أثر LOTO والسبب الجذري LCA) وموثوقية Weibull وAnti-Gaming KPI.',
+      en: 'Full workflow across TEAM_FULL, CENTRAL_COORDINATOR & SOLO_EXPERT: DI with live Warranty/OEM Guard ➔ WO with SLA Watchdog, RCM Risk Matrix & offline WebP Photos ➔ LOTO & ISO 14224 ➔ Need Requests, PO auto-unblock & Workshop ➔ Closure, A4 RCA, IEC 81346 Causal Graph (LOTO Blast Radius & Root Cause LCA), Weibull Fleet Reliability & Anti-Gaming KPIs.',
     },
     icon: Wrench,
     tabs: [
@@ -197,9 +197,9 @@ const MODULE_ROADMAP: RoadmapGroupMeta[] = [
       en: 'Governance, Finance, Reports & Maker-Checker Validation',
     },
     description: {
-      fr: 'Tableau de bord exécutif, Tableau d’Actions Atelier (Notes ➔ DI/PM), Conformité Légale (VGP/Q18, Contrats SLA, Scorecard Fournisseurs OTIF & Sous-Traitance, Garanties & Habilitations HSE), Cockpit KPI Anti-Gaming & EN 13306, budgets & TCO, rapports (Perte de Production & Impact Industriel Total), validation Maker-Checker, Zones & Plan 2D, Utilisateurs et Système Général.',
-      ar: 'لوحة القيادة التنفيذية، لوحة إجراءات الورشة، الامتثال الصناعي وعقود SLA وبطاقة أداء الموردين والمقاولين OTIF والضمانات وتأهيلات HSE، قمرة KPI Anti-Gaming وEN 13306، الميزانيات والتقارير (شاملة خسارة توقف الإنتاج والتكلفة الصناعية الإجمالية)، مركز المصادقة، المناطق والمخطط 2D وفريق الميدان.',
-      en: 'Executive dashboard, Workshop Action Board (Notes ➔ DI/PM), Industrial Compliance Hub (VGP/Q18, SLA Contracts, Vendor OTIF & Subcontractor Scorecard, Warranties & HSE Habilitations), Anti-Gaming & EN 13306 KPIs, budgets & TCO, reports (Production Loss Cost & Total Industrial Impact), Maker-Checker validation, Zones & 2D Layout, Field Team, and General System.',
+      fr: 'Tableau de bord exécutif, Tableau d’Actions Atelier, Conformité Légale (VGP/Q18, SLA, Scorecard OTIF, Garanties & HSE), Cockpit KPI Anti-Gaming & EN 13306, Budgets, TCO & Simulation Cycle de Vie ISO 55000 (Monte Carlo EAC / P95 VaR & Weibull), rapports (Perte de Production), validation Maker-Checker, Zones & Plan 2D, Utilisateurs et Système Général.',
+      ar: 'لوحة القيادة التنفيذية، لوحة إجراءات الورشة، الامتثال الصناعي وبطاقة الموردين OTIF والضمانات وHSE، قمرة KPI Anti-Gaming، الميزانيات وTCO ومحاكاة دورة الحياة ISO 55000 (Monte Carlo EAC / P95 VaR وWeibull)، التقارير التنفيذية، مركز المصادقة، المناطق والمخطط 2D وفريق الميدان.',
+      en: 'Executive dashboard, Workshop Action Board, Industrial Compliance Hub (VGP/Q18, SLA, Vendor OTIF, Warranties & HSE), Anti-Gaming KPIs, Budgets, TCO & ISO 55000 Lifecycle Simulator (Monte Carlo EAC / P95 VaR & Weibull), executive reports, Maker-Checker validation, Zones & 2D Layout, Field Team, and General System.',
     },
     icon: BarChart3,
     tabs: [

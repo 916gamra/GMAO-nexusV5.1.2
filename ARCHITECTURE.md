@@ -1,4 +1,4 @@
-# 🏛️ وثيقة القدرات والقرارات المعمارية — CIOB GMAO Nexus v5.1.2 (`ARCHITECTURE.md`)
+# 🏛️ وثيقة القدرات والقرارات المعمارية — NEXUS GMAO v5.1.3 (`ARCHITECTURE.md`)
 
 > **فلسفة الوثيقة:**
 > نحن لا نجرّ خلفنا مشاكل محلولة؛ نحوّلها إلى **ضمانات تصميم موثّقة وقابلة للفحص**.
@@ -9,7 +9,7 @@
 ## 1️⃣ للمستثمر والإدارة التنفيذية (صفحة واحدة صادقة — Executive One-Pager)
 
 ### ماذا يفعل النظام في المصنع؟
-يدير **CIOB GMAO Nexus v5.1.2** دورة الصيانة الصناعية والأصول وقطع الغيار اليومية عبر 7 مسارات مترابطة:
+يدير **NEXUS GMAO v5.1.3** دورة الصيانة الصناعية والأصول وقطع الغيار اليومية عبر 7 مسارات مترابطة:
 1. **الفلسفة الثلاثية للأصول والـ `Blueprint` المعرفي (`Parc Machines, Nexus & Blueprints`):** فصل صارم بين **العائلة/القالب** (`Family/Template` للتصنيف القياسي)، **الآلة المسجلة الفعلية** (`Machine Registered` التي تمتلك وحدها المنطقة `Zone`، الفني `Technician`، العداد الحي، والمكونات المركبة `Nexus/Entrepôt`)، و**المخطط المعرفي الافتراضي** (`Blueprint` كبصمة هندسية تتعلم وتتراكم معرفياً مع كل إصلاح أو صيانة دون أن تمتلك موقعاً جغرافياً أو فنياً)، مع دعم تجميعي اختياري لخطوط الإنتاج (`MACHINE | LINE`) وجواز سفر فني شامل 360° (`Machine Passport 360°`).
 2. **مخزون قطع الغيار وأوامر التموين الذكية (`Stock PDR, Mouvements & Replenishment PO`):** تتبع لحظي لأرصدة المخزون وحالات الخطر (`OK` / `ALERTE` / `RUPTURE`)، مرتبط مباشرة بحركات الإدخال والصرف، الورش الخارجية (`Bobinage / Sortie Externe`)، ومحرك أوامر الشراء (`BROUILLON ➔ COMMANDE ➔ RECEPTION_PARTIELLE ➔ RECU_CONFORME`) الذي يولد حركات `Entrée` تلقائياً عند الاستلام.
 3. **الصيانة الوقائية المزدوجة بالزمن والعدادات (`Maintenance Préventive Calendrier & Compteurs`):** جدولة المهام الدورية على 52 أسبوعاً (`CALENDRIER`) أو بالعدادات وساعات التشغيل (`COMPTEUR / HYBRIDE` عبر `MeterService.ts`)، وتسجيل كل عملية تنفيذ كحدث تاريخي مستقل (`PreventiveExecution`) يحسب الاستحقاق القادم ويخصم القطع المستهلكة بعد الاعتماد.
@@ -42,7 +42,7 @@
 
 ## 3️⃣ سجل القرارات المعمارية الخفيف (Lightweight ADR Log)
 
-كل قرار هندسي في **CIOB GMAO Nexus v5.0.2** موثق بقاعدة: **المشكلة ➔ القرار ➔ لماذا ➔ ماذا لا نفعل.**
+كل قرار هندسي في **NEXUS GMAO v5.1.3** موثق بقاعدة: **المشكلة ➔ القرار ➔ لماذا ➔ ماذا لا نفعل.**
 
 | المعرف | القرار المعماري (المشكلة ➔ القرار ➔ لماذا ➔ ماذا لا نفعل) |
 | :--- | :--- |
@@ -58,6 +58,7 @@
 | **ADR-10**<br>*(Maker-Checker, PO & Audit Ledger)* | **المشكلة:** الخصم المباشر للمخزون بمجرد إدخال الفني الميداني أو غياب سجل تدقيق غير قابل للتلاعب يضعف الرقابة المؤسسية.<br>**القرار:** تطبيق دورة اعتماد `Maker-Checker` (`ValidationCenterView`)، ومحرك أوامر شراء منضبط (`ReplenishmentOrder`)، وسجل تدقيق مؤسسي `Append-Only` (`STORAGE_KEYS.AUDIT_EVENTS` عبر `AuditService.ts`) يسجل `before / after` لكل تعديل حرج.<br>**لماذا:** لضمان الرقابة المالية والمخزنية الكاملة وإثبات كل تغيير بهوية الفاعل والوقت والقيم السابقة واللاحقة.<br>**ماذا لا نفعل:** لا نسمح بتعديل أو حذف أحداث `auditEvents` من الواجهة التشغيلية، ولا نقبل استلام كمية أمر شراء تتجاوز المتبقي (`remainingNeeded`). |
 | **ADR-11**<br>*(Isolated 3-Way Group Catalogs: PDR vs Components vs Parts)* | **المشكلة:** غياب صفحة مرجعية مستقلة لمجموعات `PDR` ومجموعات `Parts`، أو التفكير في دمج مجموعات `PDR` و`Components` و`Parts` في جدول واحد مما يخلط بين المستهلكات الكمية والأعضاء الدوارة وأجزاء التصنيع الميكانيكي.<br>**القرار:** تخصيص **3 قواعد بيانات وصفحات مجموعات مستقلة تماماً**: 1) `PdrGroupView.tsx` (`gmao_pdr_groups_v1` — هرم ثلاثي `PdrGroup ➔ StockType ➔ SKU`)، 2) `CompGroupView.tsx` (`gmao_comp_groups_v2` — هرم رباعي `CompGroup ➔ CompFamily ➔ CompTemplate ➔ Entrepôt`)، و3) `PartGroupView.tsx` (`gmao_part_groups_v1` — هرم رباعي `PartGroup ➔ PartType ➔ PartDesignation ➔ Entrepôt`)، مع قراءة موحدة للحقل `id_group` / `id_groupe` عبر `getGroupId` وتعطيل آمن (`is_active: false`) بدلاً من الحذف المسبب للأيتام.<br>**لماذا:** لأن لكل عالم سياسته الهندسية وحقوله الخاصة: `PDR` للاستبدال الكمي (`REPLACING`، وحدة قياس، حرجية `A/B/C`، مهلة التوريد)، و`Components` للإصلاح والتدوير (`REPAIRABLE / REPLACING`، لوحة بيانات كهربائية وميكانيكية)، و`Parts` للتصنيع والتجليخ بالورشة (`REPAIRABLE / MODIFYING / REPLACING`، معدن/سبيكة، رقم المخطط، أبعاد الخام، المعالجة الحرارية).<br>**ماذا لا نفعل:** لا ندمج مفاتيح `PDR_GROUPS` و`COMP_GROUPS` و`PART_GROUPS`، ولا ننقل حسابات الرصيد إلى مستوى المجموعة أو النوع. |
 | **ADR-12**<br>*(Corrective NeedRequest & Atelier Fabrication)* | **المشكلة:** إغلاق أمر العمل (`BT`) شكلياً بينما القطعة قيد التصنيع في الورشة الميكانيكية أو قيد الشراء يشوه زمن التوقف الحقيقي (`MTTR`).<br>**القرار:** فصل مسار أوامر الورشة الميكانيكية الداخلية (`IWorkshopOrder` — `BR / RECT` في `workshopOrderService.ts`) وطلبات الاحتياج التصحيحية (`NeedRequest` في `needRequestService.ts`) عن حركات المخزن، مع حراسة إغلاق `BT` (`!hasOpenWorkshopOrder && !hasOpenNeedRequest`).<br>**لماذا:** لضمان عدم إغلاق `BT` قبل استلام القطعة المصنعة أو تلبية الاحتياج الحاجب، ودون تلويث `rawStock` بحركات وهمية.<br>**ماذا لا نفعل:** لا نخصم `rawStock` عند إصدار أمر تصنيع ورشة (`BR/RECT`)، ولا نسمح بإغلاق `BT` مرتبط بأمر ورشة أو احتياج مفتوح. |
+| **ADR-13**<br>*(Next-Gen Pure-TS APM Engines & CRDT Bridge)* | **المشكلة:** الانتقال من GMAO تشغيلي إلى مستوى APM/EAM (`Weibull`, جدولة مقيدة، `IEC 81346 LOTO/LCA`, تزامن `CRDT`, محاكاة `Monte Carlo ISO 55000`) دون كسر مبدأ `Offline-First` أو إضافة خوادم Python/ML أو حزم خارجية ثقيلة.<br>**القرار:** بناء المحركات الخمسة كوحدات TypeScript خالصة (`Zero External Dependencies`, `tsconfig.strict.json`) في `src/domain/*` و`src/infrastructure/crdt/*`، مع محوّل واحد (`ApmIntelligenceAdapter.ts`) يقرأ حصراً من `useGmaoStore` SSOT وحارس `Maker-Checker` في `lanCrdtBridge.ts`، ودمجها بواجهات تفاعلية في `FinanceView` و`PreventiveView` و`AnalyseCorrectiveTab`.<br>**لماذا:** لتوفير استدلال هندسي ومالي متقدم حتمي وقابل للإثبات بـ `fast-check` بسرعة استجابة فورية داخل المتصفح مع صفر حقن بيانات وهمية في المصنع الفارغ.<br>**ماذا لا نفعل:** لا نضيف خوادم ML خارجية ولا نعدّل `rawStock` مباشرةً من أي محرك محاكاة أو جدولة ولا نسمح لـ CRDT بإرجاع حالة `CLOTURE / APPROVED`. |
 
 ---
 

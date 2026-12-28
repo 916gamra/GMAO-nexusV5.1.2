@@ -190,6 +190,21 @@ When starting work in the migrated project, verify the new workspace in this ord
 - **Pillar 3C — Supplier OTIF & Subcontractor Performance Scorecard (`Scorecard OTIF`):** Pure engine (`src/domain/compliance/vendorScorecardService.ts`) + UI (`VendorScorecardTab.tsx`) wired as `'scorecard'` sub-tab in `ComplianceGovernanceView.tsx`. Unifies `replenishmentOrders` (`OTIF %`, lead time, cancellations), `sortiesExterne` (turnaround + `< 90d` repeat-repair `REPRISE_QUALITE` detection), and `supplierContracts` into weighted `0–100` scores, Grades (`A_STRATEGIQUE`..`D_CRITIQUE`), risk flags, and Type B Excel export.
 - **Tests & Docs Synced:** `Wave3IndustrialCapabilities.test.tsx`, in-app `Guide Utilisateur` (`docs/modules/01-stock-pdr/page-stock-articles.md`, `docs/modules/04-corrective-di-bt/page-bons-travail.md`, `docs/modules/06-pilotage-gouvernance/page-*-compliance-hub.md`, `GuideView.tsx` roadmap), `CAPABILITIES_AND_STRENGTHS.md`, `DOCS_INDEX.md`, and `AGENT_HANDOFF.md`.
 
+---
+
+## 14. Next-Gen Pure-TS APM Engines & Documentation/Security Sync (Done — Verified)
+
+- **5 Core Pure-TypeScript Engines (`tsconfig.strict.json` Tier-3, Zero External Dependencies):**
+  1. `src/domain/reliability/WeibullReliabilityEngine.ts` (Bernard Median Ranks RRY + Lanczos Gamma MTTF + $B_{10}$ + conditional failure probability + `FailureRegime`).
+  2. `src/domain/scheduling/ConstraintMaintenanceScheduler.ts` (Risk-weighted greedy + deterministic Mulberry32 Simulated Annealing enforcing `SkillCode`, shift hours, `kitReady`, and `ShutdownWindow`).
+  3. `src/domain/graph/AssetDependencyGraphEngine.ts` (IEC 81346 DAG with Kahn cycle check, diamond-safe `computeLotoBlastRadius`, `inferCommonRootCause` LCA).
+  4. `src/infrastructure/crdt/WorkOrderCrdtDocument.ts` & `src/infrastructure/crdt/lanCrdtBridge.ts` (`HybridLogicalClock`, `WorkOrderCrdtDocument<TFields>`, `DistributedStockPnCounter`, Maker-Checker monotonicity guard — verified with `fast-check`; live LAN sync still runs on `lanStateMergeService.ts` + `HTTP 409 OCC` while `lanCrdtBridge.ts` is ready for incremental adoption).
+  5. `src/domain/finance/MonteCarloLifecycleSimulator.ts` (Seeded conditional Weibull inverse-transform simulator with `MAX_FAILURES_PER_YEAR = 365` saturation guard computing EAC, P95 VaR, budget breach probability, and optimal replacement year).
+- **SSOT Adapter & Live Interactive UI Panels:** `src/application/services/apm/ApmIntelligenceAdapter.ts` wired into `FinanceApmLifecycleSubTab.tsx` (7th tab in `FinanceView.tsx`), `PreventiveAutoSchedulerPanel.tsx` (in `PreventiveView.tsx`), and `LotoBlastRadiusGraphCard.tsx` (in `AnalyseCorrectiveTab.tsx`), all preserving Empty Factory (`START_MODE === 'empty'`) and Light + Obsidian Dark modes.
+- **Security & Documentation Sync (`v5.1.3`):** Updated `SECURITY.md` (53 `ALLOWED_ENTITIES`, Dual-Key gate, route/CSP/boot-init/CRDT controls), created `docs/APM_ADVANCED_ENGINES.md`, and synced `CAPABILITIES_AND_STRENGTHS.md`, `README.md`, `ARCHITECTURE.md` (`ADR-13`), `DOCS_INDEX.md`, and `GuideView.tsx` roadmap.
+- **Verified Baseline:** `194/194` Vitest test files (`1,341/1,341` tests PASS), `typecheck` / `typecheck:server` / `typecheck:strict` (0 errors), `eslint .` (0 errors), `vite build` (PASS), and live Chromium Playwright audit across all 3 APM UI panels.
+
+
 
 
 
