@@ -72,7 +72,7 @@ export const accessLogService = {
     const sessionId = safeId('SESS');
     const loginTime = new Date().toISOString();
 
-    // Best-effort client IP resolution (real LAN hostname, public IP, or deterministic local fallback)
+    // Strict offline-first local/LAN station resolution (zero external IP lookup beacons)
     let clientIp = '127.0.0.1 (Local)';
     if (
       typeof window !== 'undefined' &&
@@ -82,23 +82,6 @@ export const accessLogService = {
       window.location.hostname !== '::1'
     ) {
       clientIp = window.location.hostname;
-    }
-
-    try {
-      // Fast timeout fetch for public IP if online
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 1200);
-      const res = await fetch('https://api.ipify.org?format=json', { signal: controller.signal }).catch(() => null);
-      clearTimeout(timeoutId);
-      if (res && res.ok) {
-        const data = await res.json();
-        if (data && data.ip) {
-          clientIp = data.ip;
-        }
-      }
-    } catch (err) {
-      // Offline fallback: keep real clientIp or '127.0.0.1 (Local)' without simulated random IP
-      Logger.warn('[AccessLogService] Public IP resolution fallback to local IP:', err, 'AccessLogService');
     }
 
     const logEntry = {

@@ -300,7 +300,10 @@ export function useGmaoPersistence({
       return 10000; // default 10s
     };
 
+    let authPaused = false;
+
     const setupPolling = () => {
+      authPaused = false;
       if (intervalId) {
         clearInterval(intervalId);
         intervalId = null;
@@ -310,6 +313,7 @@ export function useGmaoPersistence({
       if (ms <= 0) return;
 
       intervalId = setInterval(async () => {
+        if (authPaused) return;
         if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
         const startMode = storageService.getItem(STORAGE_KEYS.START_MODE);
         if (startMode === 'empty') return;
@@ -317,6 +321,10 @@ export function useGmaoPersistence({
         if (hasUnsyncedLocalMutations()) return;
         try {
           const check = await serverSyncService.fetchServerState();
+          if (check.authRejected) {
+            authPaused = true;
+            return;
+          }
           if (!check.online || !check.state) return;
           const serverVersion = Number(check.state.version || 0);
           const localVersion = Number(serverSyncService.getLastServerVersion() || 0);
@@ -331,9 +339,11 @@ export function useGmaoPersistence({
 
     setupPolling();
     window.addEventListener('gmao:sync_settings_updated', setupPolling);
+    window.addEventListener('gmao:server_session_updated', setupPolling);
     return () => {
       if (intervalId) clearInterval(intervalId);
       window.removeEventListener('gmao:sync_settings_updated', setupPolling);
+      window.removeEventListener('gmao:server_session_updated', setupPolling);
     };
   }, []);
 

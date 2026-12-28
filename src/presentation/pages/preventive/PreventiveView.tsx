@@ -26,6 +26,7 @@ import { useGmaoStore } from '../../../store/useGmaoStore';
 import TabMainView from './components/TabMainView';
 import PreventiveAnnualWorkloadCard from './components/PreventiveAnnualWorkloadCard';
 import PmJobKittingPanel from './components/PmJobKittingPanel';
+import PreventiveAutoSchedulerPanel from './components/PreventiveAutoSchedulerPanel';
 import { useI18n } from '../../../i18n/I18nContext';
 import { isComponentNature, isPartNature } from '../../../core/domain/EntrepotItem';
 import { useAuth } from '../../../context/AuthContext';
@@ -167,6 +168,7 @@ export default function PreventiveView({
   const { user } = useAuth();
   const { symbol, currencyCode } = useCurrency();
   const workspaceProfile = useWorkspaceProfile();
+  const storeCorrectiveInterventions = useGmaoStore((s) => s.correctiveInterventions || []);
   const showFinance = workspaceProfile.moduleVisibility.showFinance;
   const isTechUser = isTechnicianRole(user);
   const canExecutePreventive =
@@ -609,6 +611,14 @@ export default function PreventiveView({
           stockItems={stockItems}
           mouvements={_mouvements}
           showToast={showToast as any}
+        />
+
+        {/* Constraint-Based Maintenance Auto-Scheduler (Skills + Kits + Shutdown Windows) */}
+        <PreventiveAutoSchedulerPanel
+          tasks={tasks as any}
+          correctiveInterventions={storeCorrectiveInterventions as any}
+          technicians={technicians as any}
+          stockItems={stockItems as any}
         />
 
         {/* ========================================================================= */}

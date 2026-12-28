@@ -186,19 +186,16 @@ describe('SEC-BOOTSTRAP-P0 Security Verification Suite', () => {
       expect(latestLog.ip).toBe('127.0.0.1 (Local)');
     });
 
-    it('recordLogin records public IP when ipify succeeds', async () => {
-      const mockPublicIp = '198.51.100.42';
-      vi.spyOn(globalThis, 'fetch').mockResolvedValue({
-        ok: true,
-        json: async () => ({ ip: mockPublicIp }),
-      } as any);
+    it('recordLogin stays strictly offline-first without calling external ipify.org (CSP-safe)', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch');
 
       const user = { id: 'usr-admin', name: 'Admin User', role: 'ADMIN' };
       await accessLogService.recordLogin(user);
 
+      expect(fetchSpy).not.toHaveBeenCalled();
       const logs = accessLogService.getLogs();
       const latestLog = logs[0];
-      expect(latestLog.ip).toBe(mockPublicIp);
+      expect(latestLog.ip).toBe('127.0.0.1 (Local)');
     });
   });
 

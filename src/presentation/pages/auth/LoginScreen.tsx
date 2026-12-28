@@ -812,6 +812,7 @@ export default function LoginScreen() {
                     <button
                       type="button"
                       onClick={() => setShowLicenseKey(!showLicenseKey)}
+                      aria-label={showLicenseKey ? 'Masquer la Clé 1' : 'Afficher la Clé 1'}
                       className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600 cursor-pointer"
                       tabIndex={-1}
                     >
@@ -863,6 +864,7 @@ export default function LoginScreen() {
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
+                      aria-label={showPassword ? 'Masquer le mot de passe @admin' : 'Afficher le mot de passe @admin'}
                       className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600 cursor-pointer"
                       tabIndex={-1}
                     >
@@ -1216,6 +1218,7 @@ export default function LoginScreen() {
                           <button
                             type="button"
                             onClick={() => setShowLicenseKey(!showLicenseKey)}
+                            aria-label={showLicenseKey ? 'Masquer la Clé 1' : 'Afficher la Clé 1'}
                             className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600 cursor-pointer p-0.5"
                             tabIndex={-1}
                           >
@@ -1487,6 +1490,7 @@ export default function LoginScreen() {
                       <button
                         type="button"
                         onClick={() => setShowPassword(!showPassword)}
+                        aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
                         className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer p-0.5"
                         tabIndex={-1}
                       >

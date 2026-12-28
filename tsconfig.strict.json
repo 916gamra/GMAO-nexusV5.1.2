@@ -21,6 +21,7 @@
     "src/application/repositories/**/*.ts",
     "src/application/services/**/*.ts",
     "src/domain/**/*.ts",
+    "src/infrastructure/crdt/**/*.ts",
     "src/workers/dataProcessing.worker.ts",
     "src/services/workers/dataWorkerClient.ts",
     "src/services/syncQueueService.ts",

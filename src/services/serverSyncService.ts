@@ -668,7 +668,12 @@ export const serverSyncService = {
   /**
    * Checks server health & returns current gmao_state.json summary.
    */
-  async fetchServerState(): Promise<{ online: boolean; state: Record<string, any> | null; summary: ServerStateSummary }> {
+  async fetchServerState(): Promise<{
+    online: boolean;
+    state: Record<string, any> | null;
+    summary: ServerStateSummary;
+    authRejected?: boolean;
+  }> {
     try {
       await clientEnsureFreshServerSession();
       const response = await fetch(networkConfigService.resolveApiUrl('/api/gmao/state'), {
@@ -688,6 +693,12 @@ export const serverSyncService = {
               );
             }
           }
+          return {
+            online: false,
+            state: null,
+            summary: this.summarizeState({}),
+            authRejected: true,
+          };
         }
         throw new Error(`HTTP ${response.status}`);
       }

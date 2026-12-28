@@ -157,8 +157,17 @@ describe('Group Coûts & Budgets (Finance) Hardening — RBAC, WCAG 2.2 AA, Moda
     const tablist = container.querySelector('[role="tablist"]');
     expect(tablist).not.toBeNull();
     const tabs = Array.from(tablist!.querySelectorAll('[role="tab"]')) as HTMLButtonElement[];
-    expect(tabs.length).toBe(6);
+    expect(tabs.length).toBe(7);
     expect(tabs.filter((t) => t.getAttribute('aria-selected') === 'true').length).toBe(1);
+
+    // Switch to Simulation ISO 55000 & Weibull tab and verify panel mounts cleanly
+    const apmTab = tabs.find((t) => t.textContent?.includes('Simulation ISO 55000'));
+    expect(apmTab).toBeDefined();
+    act(() => {
+      apmTab!.click();
+    });
+    expect(apmTab!.getAttribute('aria-selected')).toBe('true');
+    expect(container.querySelector('[data-testid="finance-apm-lifecycle-panel"]')).not.toBeNull();
 
     // Switch to Valorisation PDR tab and confirm aria-selected updates
     const invTab = tabs.find((t) => t.textContent?.includes('Valorisation PDR'));

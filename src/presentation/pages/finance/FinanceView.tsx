@@ -87,6 +87,7 @@ import {
   type FinanceExternalServiceRow,
   type FinanceValuedStockRow,
 } from './components/FinanceSubTabs';
+import FinanceApmLifecycleSubTab from './components/FinanceApmLifecycleSubTab';
 
 export interface FinanceStockItemInput {
   id?: string;
@@ -276,7 +277,13 @@ export default function FinanceView({
 
   // Active sub-tab
   const [activeTab, setActiveTab] = useState<
-    'budgets' | 'tco_assets' | 'inventory_procurement' | 'labor_subcontracting' | 'downtime_roi' | 'currency_matrix'
+    | 'budgets'
+    | 'tco_assets'
+    | 'inventory_procurement'
+    | 'labor_subcontracting'
+    | 'downtime_roi'
+    | 'currency_matrix'
+    | 'apm_lifecycle'
   >('budgets');
 
   // Search, sort, and pagination states for TCO & PMP tables
@@ -1501,6 +1508,22 @@ export default function FinanceView({
           <Sliders className={`w-4 h-4 ${activeTab === 'currency_matrix' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}`} />
           <span>Taux de Change & Paramètres</span>
         </button>
+
+        <button
+          type="button"
+          role="tab"
+          data-testid="finance-tab-apm-lifecycle"
+          aria-selected={activeTab === 'apm_lifecycle'}
+          onClick={() => setActiveTab('apm_lifecycle')}
+          className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-extrabold transition-all cursor-pointer ${
+            activeTab === 'apm_lifecycle'
+              ? 'bg-white dark:bg-slate-800 text-sky-900 dark:text-sky-400 shadow-[0_6px_16px_-3px_rgba(0,0,0,0.12)] border border-slate-200/80 dark:border-slate-700 -translate-y-0.5'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/50 dark:hover:bg-slate-800/50'
+          }`}
+        >
+          <Activity className={`w-4 h-4 ${activeTab === 'apm_lifecycle' ? 'text-sky-600 dark:text-sky-400' : 'text-slate-500 dark:text-slate-400'}`} />
+          <span>Simulation ISO 55000 &amp; Weibull</span>
+        </button>
       </div>
 
       {/* 4. Tab 1: Maintenance Budgeting, Period Tracking & Alerts (FIN-P2) */}
@@ -2027,6 +2050,17 @@ export default function FinanceView({
           canManage={canManage}
           onAddExchangeRate={handleAddExchangeRate}
           onDeleteExchangeRate={handleDeleteExchangeRate}
+        />
+      )}
+
+      {/* 10. Tab 7: ISO 55000 Monte Carlo Lifecycle & Weibull Reliability Simulator */}
+      {activeTab === 'apm_lifecycle' && (
+        <FinanceApmLifecycleSubTab
+          machines={machines}
+          correctiveInterventions={correctiveInterventions}
+          budget={budget}
+          formatCurrency={formatCurrency}
+          symbol={symbol}
         />
       )}
 

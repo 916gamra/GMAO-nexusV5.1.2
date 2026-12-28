@@ -46,6 +46,7 @@ import { computeAntiGamingKpiReport } from '../../../domain/reliability/antiGami
 import AntiGamingKpiCockpit from '../../components/reliability/AntiGamingKpiCockpit';
 import { computeMwtVsMttrReport } from '../../../domain/reliability/maintenanceWorkloadAndMwtService';
 import MwtVsMttrDecompositionCard from '../../components/reliability/MwtVsMttrDecompositionCard';
+import LotoBlastRadiusGraphCard from './components/LotoBlastRadiusGraphCard';
 
 export default function AnalyseCorrectiveTab({
   interventions = [],
@@ -1655,6 +1656,12 @@ export default function AnalyseCorrectiveTab({
         proposals={autoCriticalityProposals}
         canApprove={canEditStock}
         onApprove={handleApproveCriticalityUpgrade}
+      />
+
+      {/* 7. IEC 81346 Causal Dependency Graph (LOTO Blast Radius, Root Cause LCA & Weibull Fleet) */}
+      <LotoBlastRadiusGraphCard
+        machines={registeredMachines}
+        interventions={interventions}
       />
     </div>
   );
