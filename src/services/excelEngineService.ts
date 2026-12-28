@@ -6,6 +6,8 @@
 import ExcelJS from 'exceljs';
 import { Logger } from '../core/logger/LoggerService';
 import { GmaoFormulaSanitizer } from '../utils/gmaoAdvancedEngine';
+import { normalizeType } from '../application/IncrementalStockIndex';
+import { StockCalculationService } from '../domain/pdr/services/StockCalculationService';
 
 class ExcelEngineService {
   /**
@@ -149,7 +151,7 @@ class ExcelEngineService {
 
     const stockMetrics = [
       { label: "Nombre total d'articles PDR", formula: '=COUNTA(Stock_Actuel!A2:A5000)' },
-      { label: 'Articles en Seuil Critique / Alerte', formula: '=COUNTIF(Stock_Actuel!J2:J5000, "ALERTE")' },
+      { label: 'Articles en Seuil Critique / Alerte', formula: '=COUNTIF(Stock_Actuel!J2:J5000, "ALERTE")+COUNTIF(Stock_Actuel!J2:J5000, "RUPTURE")' },
       { label: 'Quantité totale en Stock Actuel', formula: '=SUM(Stock_Actuel!H2:H5000)' },
       { label: 'Total cumulé des Entrées PDR', formula: '=SUM(Stock_Actuel!F2:F5000)' },
       { label: 'Total cumulé des Sorties PDR', formula: '=SUM(Stock_Actuel!G2:G5000)' },
@@ -231,21 +233,65 @@ class ExcelEngineService {
 
     // Remplissage avec Formules Multi-Feuilles Vivantes
     const itemsSource = stockItems.length > 0 ? stockItems : rawStock;
+    const needsLiveFallback = itemsSource.some(
+      (s) => s && (s.entrees === undefined || s.sorties === undefined || s.stockActuel === undefined)
+    );
+    const liveCalculatedByRef = new Map<string, ReturnType<typeof StockCalculationService.calculateAllStocks>[number]>();
+    if (needsLiveFallback && itemsSource.length > 0) {
+      const calculatedAll = StockCalculationService.calculateAllStocks(
+        itemsSource.map((s, idx) => ({
+          ...s,
+          ref: s.ref || `ART-${idx + 1}`,
+          stockInitial: Number(s.stockInitial ?? s.stock_initial) || 0,
+          seuil: Number(s.seuil ?? s.seuil_min ?? s.stock_min) || 0,
+          isAchatUnique: Boolean(s.isAchatUnique),
+        })),
+        mouvements || []
+      );
+      for (const calc of calculatedAll) {
+        liveCalculatedByRef.set(String(calc.ref || '').trim().toUpperCase(), calc);
+      }
+    }
+
     itemsSource.forEach((s, idx) => {
       const rowNum = idx + 2;
       const ref = s.ref || `ART-${idx + 1}`;
-      const stockInitial = Number(s.stockInitial) || 0;
-      const seuil = Number(s.seuil) || 0;
-      const cachedEntrees = Number(s.entrees) || 0;
-      const cachedSorties = Number(s.sorties) || 0;
-      const cachedActuel = Number(s.stockActuel ?? (stockInitial + cachedEntrees - cachedSorties));
+      const stockInitial = Number(s.stockInitial ?? s.stock_initial) || 0;
+      const seuil = Number(s.seuil ?? s.seuil_min ?? s.stock_min) || 0;
+      const isAchatUnique = Boolean(s.isAchatUnique);
+
+      // Compute exact live totals when caller passed rawStock without precomputed totals
+      const hasPrecomputedTotals =
+        s.entrees !== undefined && s.sorties !== undefined && s.stockActuel !== undefined;
+      const computedFallback = hasPrecomputedTotals
+        ? null
+        : liveCalculatedByRef.get(String(ref).trim().toUpperCase()) ?? null;
+      const cachedEntrees = hasPrecomputedTotals
+        ? Number(s.entrees) || 0
+        : computedFallback?.entrees ?? 0;
+      const cachedSorties = hasPrecomputedTotals
+        ? Number(s.sorties) || 0
+        : computedFallback?.sorties ?? 0;
+      const rawCachedActuel = hasPrecomputedTotals
+        ? Number(s.stockActuel ?? (stockInitial + cachedEntrees - cachedSorties))
+        : computedFallback?.stockActuel ?? (stockInitial + cachedEntrees - cachedSorties);
+      const cachedActuel = Math.max(0, rawCachedActuel);
+      const cachedAlerte = isAchatUnique
+        ? 'OK'
+        : cachedActuel <= 0
+        ? 'RUPTURE'
+        : cachedActuel <= seuil
+        ? 'ALERTE'
+        : 'OK';
 
       // Formules jumelles Excel strictes pointant vers l'onglet Mouvements
       // Col B dans Mouvements = ref, Col C = quantite, Col D = type ('Entrée'/'Sortie')
       const formulaEntrees = `SUMIFS(Mouvements!C:C, Mouvements!B:B, A${rowNum}, Mouvements!D:D, "Entrée")`;
       const formulaSorties = `SUMIFS(Mouvements!C:C, Mouvements!B:B, A${rowNum}, Mouvements!D:D, "Sortie")`;
       const formulaActuel = `E${rowNum}+F${rowNum}-G${rowNum}`;
-      const formulaAlerte = `IF(H${rowNum}<=I${rowNum},"ALERTE","OK")`;
+      const formulaAlerte = isAchatUnique
+        ? '"OK"'
+        : `IF(H${rowNum}<=0,"RUPTURE",IF(H${rowNum}<=I${rowNum},"ALERTE","OK"))`;
 
       const row = wsStock.addRow({
         ref: GmaoFormulaSanitizer.sanitize(ref),
@@ -257,7 +303,7 @@ class ExcelEngineService {
         sorties: { formula: formulaSorties, result: cachedSorties },
         stockActuel: { formula: formulaActuel, result: cachedActuel },
         seuil,
-        alerte: { formula: formulaAlerte, result: cachedActuel <= seuil ? 'ALERTE' : 'OK' },
+        alerte: { formula: formulaAlerte, result: cachedAlerte },
         emplacement: GmaoFormulaSanitizer.sanitize(s.emplacement || 'Magasin PDR'),
       });
 
@@ -289,7 +335,7 @@ class ExcelEngineService {
       const alerteCell = row.getCell('alerte');
       alerteCell.border = styles.thinBorder;
       alerteCell.alignment = { horizontal: 'center', vertical: 'middle' };
-      if (cachedActuel <= seuil) {
+      if (cachedAlerte === 'RUPTURE' || cachedAlerte === 'ALERTE') {
         alerteCell.fill = styles.alertFill;
         alerteCell.font = styles.alertFont;
       } else {
@@ -332,11 +378,22 @@ class ExcelEngineService {
 
     (mouvements || []).forEach((m, idx) => {
       const qte = Number(m.quantite) || 0;
+      const canonicalType = normalizeType(String(m.type || ''));
+      // Emit canonical Excel labels ('Entrée' / 'Sortie' / 'Commande') so live SUMIFS formulas match all GMAO subtypes
+      const excelType =
+        canonicalType === 'ENTREE'
+          ? 'Entrée'
+          : canonicalType === 'SORTIE'
+          ? 'Sortie'
+          : canonicalType === 'COMMANDE'
+          ? 'Commande'
+          : m.type || 'Sortie';
+
       const row = wsMvts.addRow({
         id: m.id || `MVT-${String(idx + 1).padStart(4, '0')}`,
         ref: m.ref || '',
         quantite: qte,
-        type: m.type || 'Sortie',
+        type: excelType,
         date: m.date || new Date().toISOString().slice(0, 10),
         machine: m.id_machine_registered || m.machine || '',
         zone: m.id_zone || m.zone || '',
@@ -353,7 +410,7 @@ class ExcelEngineService {
 
       const typeCell = row.getCell('type');
       typeCell.alignment = { horizontal: 'center' };
-      if (m.type === 'Entrée') {
+      if (canonicalType === 'ENTREE') {
         typeCell.font = styles.okFont;
         typeCell.fill = styles.okFill;
       } else {

@@ -257,13 +257,16 @@ export function createCorrectiveIntakeActions(get: StoreGet): CorrectiveIntakeAc
       const lotoCheck = canStartWorkWithLoto(existing);
       if (!lotoCheck.valid) return;
 
+      const fsmCheck = WorkOrderStateMachine.validateTransition(existing, 'EN_COURS');
+      if (!fsmCheck.valid) return;
+
       const nowIso = new Date().toISOString();
       get().setCorrectiveInterventions((prev) =>
         (prev || []).map((i) =>
           matchesIntervention(i, id)
             ? {
                 ...i,
-                statut: i.statut === 'CLOTURE' ? i.statut : 'EN_COURS',
+                statut: 'EN_COURS',
                 date_debut: i.date_debut || nowIso.slice(0, 10),
                 heure_debut: i.heure_debut || nowIso.slice(11, 16),
                 updated_at: nowIso,
@@ -286,8 +289,8 @@ export function createCorrectiveIntakeActions(get: StoreGet): CorrectiveIntakeAc
       // so stock deductions, LOTO/workshop/need guards, downtime math & AUDIT_EVENTS cannot be bypassed.
       if (
         patch.statut &&
-        String(patch.statut).trim().toUpperCase() === 'CLOTURE' &&
-        String(target.statut || '').trim().toUpperCase() !== 'CLOTURE'
+        WorkOrderStateMachine.normalizeStatus(patch.statut) === 'CLOTURE' &&
+        WorkOrderStateMachine.normalizeStatus(target.statut) !== 'CLOTURE'
       ) {
         return false;
       }
@@ -345,18 +348,30 @@ export function createCorrectiveIntakeActions(get: StoreGet): CorrectiveIntakeAc
       const emittedSet = new Set(
         Array.isArray(target.emitted_movement_ids) ? target.emitted_movement_ids.map(String) : []
       );
-      const fallbackBon = targetId ? `BS-BT-${targetId}` : '';
+      const fallbackBonId = targetId ? `BS-BT-${targetId}`.toUpperCase() : '';
+      const fallbackBonBt = targetBtCode ? `BS-BT-${targetBtCode}` : '';
+      const matchesFallbackBon = (rawBon: unknown): boolean => {
+        const bon = String(rawBon || '').trim().toUpperCase();
+        if (!bon) return false;
+        const matchesBase = (base: string) => {
+          if (!base) return false;
+          if (bon === base) return true;
+          if (!bon.startsWith(`${base}-`)) return false;
+          return /^\d+$/.test(bon.slice(base.length + 1));
+        };
+        return matchesBase(fallbackBonId) || matchesBase(fallbackBonBt);
+      };
 
       get().setCorrectiveInterventions((prev) =>
         (prev || []).filter((i) => !matchesIntervention(i, id))
       );
 
-      if (targetId || emittedSet.size > 0) {
+      if (targetId || targetBtCode || emittedSet.size > 0) {
         get().setMouvements((prev) =>
           (prev || []).filter((m: any) => {
             if (targetId && String(m?.source_bt_id || '') === targetId) return false;
             if (emittedSet.has(String(m?.id || ''))) return false;
-            if (fallbackBon && String(m?.code_bon || '') === fallbackBon) return false;
+            if (matchesFallbackBon(m?.code_bon)) return false;
             return true;
           })
         );

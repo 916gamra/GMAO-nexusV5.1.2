@@ -673,19 +673,76 @@ export const MAKER_CHECKER_ENTITIES = new Set<string>([
   'sortieDemands',
 ]);
 
+const MAKER_CHECKER_CLOSURE_ALIASES = new Set<string>([
+  'CLOTURE',
+  'CLOTUREE',
+  'CLOTURER',
+  'FERME',
+  'FERMEE',
+  'TERMINE',
+  'TERMINEE',
+  'CLOSED',
+]);
+
+function normalizeStatusTokenForPolicy(value: unknown): string {
+  return String(value ?? '')
+    .trim()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[\s-]+/g, '_');
+}
+
+function isApprovedValidationStatus(value: unknown): boolean {
+  return normalizeStatusTokenForPolicy(value) === 'APPROVED';
+}
+
+function isClosureStatusAlias(value: unknown): boolean {
+  const token = normalizeStatusTokenForPolicy(value);
+  return token.length > 0 && MAKER_CHECKER_CLOSURE_ALIASES.has(token);
+}
+
 function isRecordApprovedOnServer(item: ServerMakerCheckerRecord | null | undefined): boolean {
   return Boolean(
     item &&
       typeof item === 'object' &&
-      (item.validation_status === 'APPROVED' ||
-        item.statut === 'CLOTURE' ||
+      (isApprovedValidationStatus(item.validation_status) ||
+        isClosureStatusAlias(item.statut) ||
+        isClosureStatusAlias((item as Record<string, unknown>).status) ||
         item.stock_deducted === true)
   );
 }
 
+function filterDeletedIdsByRole(
+  role: string,
+  rawDeletedMap: unknown,
+  allowedEntitiesSet?: Set<string>
+): Record<string, unknown> {
+  if (!rawDeletedMap || typeof rawDeletedMap !== 'object' || Array.isArray(rawDeletedMap)) {
+    return {};
+  }
+  const filtered: Record<string, unknown> = {};
+  for (const [entityKey, ids] of Object.entries(rawDeletedMap as Record<string, unknown>)) {
+    if (entityKey === '__proto__' || entityKey === 'constructor' || entityKey === 'prototype') {
+      continue;
+    }
+    if (entityKey === 'auditEvents') {
+      continue;
+    }
+    if (allowedEntitiesSet && !allowedEntitiesSet.has(entityKey)) {
+      continue;
+    }
+    if (!canRoleMutateEntity(role, entityKey, 'DELETE').allowed) {
+      continue;
+    }
+    filtered[entityKey] = ids;
+  }
+  return filtered;
+}
+
 /**
  * Enforces Maker-Checker clamp on a single record when pushed by `TECHNICIEN` / `OPERATEUR`,
- * preventing self-approval (`validation_status: 'APPROVED'`, `stock_deducted: true`, or `CLOTURE`).
+ * preventing self-approval (`validation_status: 'APPROVED'`, `stock_deducted: true`, or any closure status alias).
  */
 export function clampMakerCheckerRecordForRole<TRecord extends ServerMakerCheckerRecord>(
   effectiveRole: string,
@@ -701,18 +758,23 @@ export function clampMakerCheckerRecordForRole<TRecord extends ServerMakerChecke
     return record;
   }
   const wasAlreadyApproved = isRecordApprovedOnServer(existingServerRecord);
-  if (
-    !wasAlreadyApproved &&
-    (record.validation_status === 'APPROVED' ||
-      record.stock_deducted === true ||
-      (entityKey === 'correctiveInterventions' && record.statut === 'CLOTURE'))
-  ) {
+  const recAny = record as Record<string, unknown>;
+  const hasClosureStatut =
+    entityKey === 'correctiveInterventions' &&
+    (isClosureStatusAlias(record.statut) || isClosureStatusAlias(recAny.status));
+  const hasApprovedFlag = isApprovedValidationStatus(record.validation_status);
+
+  if (!wasAlreadyApproved && (hasApprovedFlag || record.stock_deducted === true || hasClosureStatut)) {
     return {
       ...record,
       validation_status: 'PENDING_VALIDATION',
       stock_deducted: false,
-      ...(entityKey === 'correctiveInterventions' && record.statut === 'CLOTURE'
-        ? { statut: 'EN_COURS', action_fermee: 'NON' }
+      ...(hasClosureStatut
+        ? {
+            statut: 'EN_COURS',
+            action_fermee: 'NON',
+            ...(recAny.status !== undefined ? { status: 'EN_COURS' } : {}),
+          }
         : {}),
     };
   }
@@ -740,13 +802,13 @@ export function clampMakerCheckerCollectionForRole<TRecord extends ServerMakerCh
   const approvedOnServerIds = new Set(
     (Array.isArray(currentServerList) ? currentServerList : [])
       .filter((item) => isRecordApprovedOnServer(item))
-      .map((item) => String(item.id || item.num_bt || item.code || ''))
+      .map((item) => String(item.id || item.num_bt || item.code || '').trim())
       .filter(Boolean)
   );
 
   return items.map((item) => {
     if (!item || typeof item !== 'object') return item;
-    const itemId = String(item.id || item.num_bt || item.code || '');
+    const itemId = String(item.id || item.num_bt || item.code || '').trim();
     const wasAlreadyApproved = Boolean(itemId && approvedOnServerIds.has(itemId));
     return clampMakerCheckerRecordForRole(
       role,
@@ -760,9 +822,10 @@ export function clampMakerCheckerCollectionForRole<TRecord extends ServerMakerCh
 /**
  * Sanitizes a bulk `/api/gmao/state` payload according to the caller's `effectiveRole`:
  *  - Blocks `replaceAll: true` for non-admin/non-supervisor roles.
- *  - Filters entity keys for `TECHNICIEN`, `OPERATEUR`, and `RESPONSABLE_MAGASIN`.
- *  - Prevents `TECHNICIEN`/`OPERATEUR` from self-approving (`validation_status: 'APPROVED'` + `stock_deducted: true`)
- *    records that were not already approved on the server.
+ *  - Filters entity keys and `deletedIdsByEntity` according to per-role RBAC rules.
+ *  - Protects append-only `auditEvents` from deletion outside explicit ADMIN `replaceAll`.
+ *  - Prevents `TECHNICIEN`/`OPERATEUR` from self-approving (`validation_status: 'APPROVED'`,
+ *    `stock_deducted: true`, or closure status aliases) records not already approved on the server.
  */
 export function sanitizeBulkStateForRole<TState extends ServerStatePayload = ServerStatePayload>(
   effectiveRole: string,
@@ -795,6 +858,21 @@ export function sanitizeBulkStateForRole<TState extends ServerStatePayload = Ser
   }
 
   if (role === 'ADMIN') {
+    if (
+      incomingState?.replaceAll !== true &&
+      incomingState?.deletedIdsByEntity &&
+      typeof incomingState.deletedIdsByEntity === 'object' &&
+      !Array.isArray(incomingState.deletedIdsByEntity)
+    ) {
+      return {
+        allowed: true,
+        sanitizedState: {
+          ...incomingState,
+          deletedIdsByEntity: filterDeletedIdsByRole('ADMIN', incomingState.deletedIdsByEntity),
+        },
+        strippedKeys: [],
+      };
+    }
     return {
       allowed: true,
       sanitizedState: incomingState,
@@ -816,14 +894,7 @@ export function sanitizeBulkStateForRole<TState extends ServerStatePayload = Ser
         typeof value === 'object' &&
         !Array.isArray(value)
       ) {
-        const filteredDeletedMap: Record<string, unknown> = {};
-        for (const [entityKey, ids] of Object.entries(value as Record<string, unknown>)) {
-          if (STRICT_ADMIN_ONLY_ENTITIES.has(entityKey) || entityKey === 'technicians') {
-            continue;
-          }
-          filteredDeletedMap[entityKey] = ids;
-        }
-        sanitizedSupervisorState[key] = filteredDeletedMap;
+        sanitizedSupervisorState[key] = filterDeletedIdsByRole('RESPONSABLE_MAINTENANCE', value);
         continue;
       }
       sanitizedSupervisorState[key] = value;
@@ -843,7 +914,6 @@ export function sanitizeBulkStateForRole<TState extends ServerStatePayload = Ser
     'force',
     'merge',
     'replaceAll',
-    'deletedIdsByEntity',
     'updatedAt',
   ]);
 
@@ -851,6 +921,10 @@ export function sanitizeBulkStateForRole<TState extends ServerStatePayload = Ser
   const strippedKeys: string[] = [];
 
   for (const [key, value] of Object.entries(incomingState || {})) {
+    if (key === 'deletedIdsByEntity') {
+      sanitizedState[key] = filterDeletedIdsByRole(role, value, allowedSet);
+      continue;
+    }
     if (metaKeys.has(key)) {
       sanitizedState[key] = value;
       continue;

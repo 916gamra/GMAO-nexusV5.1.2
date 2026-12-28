@@ -18,25 +18,35 @@ export class TaskEntity {
   commentaire: string;
   [key: string]: any;
 
-  constructor({
-    id,
-    code_bon,
-    num_commande,
-    date,
-    ref,
-    quantite,
-    type, // Sortie ou Entrée
-    action_id, // CORRECTIVE, PREVENTIVE, etc.
-    usage_type,
-    technicien,
-    id_zone,
-    id_machine_registered,
-    operation,
-    fournisseur,
-    emplacement_reception,
-    demandeur,
-    commentaire
-  }: any = {}) {
+  constructor(data: any = {}) {
+    const safeData = data && typeof data === 'object' ? data : {};
+    // Preserve all domain metadata (lot_number, date_peremption, prix_unitaire,
+    // source_record_type, source_record_id, validation_status, designation, etc.)
+    for (const [key, value] of Object.entries(safeData)) {
+      if (value !== undefined) {
+        this[key] = value;
+      }
+    }
+    const {
+      id,
+      code_bon,
+      num_commande,
+      date,
+      ref,
+      quantite,
+      type, // Sortie ou Entrée
+      action_id, // CORRECTIVE, PREVENTIVE, etc.
+      usage_type,
+      technicien,
+      id_zone,
+      id_machine_registered,
+      operation,
+      fournisseur,
+      emplacement_reception,
+      demandeur,
+      commentaire,
+    } = safeData;
+
     this.id = id || code_bon || (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `task_${Date.now()}`);
     this.code_bon = code_bon || String(this.id);
     this.num_commande = num_commande || '';

@@ -1006,6 +1006,50 @@ export function createSqliteStateStore(params: {
       const escapedPath = targetFile.replace(/'/g, "''");
       db.exec(`VACUUM INTO '${escapedPath}'`);
 
+      // Verify the newly created hot backup is non-empty and structurally intact BEFORE pruning older backups
+      const backupSizeBytes = safeFileSize(targetFile);
+      if (backupSizeBytes <= 0) {
+        try {
+          if (fs.existsSync(targetFile)) fs.unlinkSync(targetFile);
+        } catch {
+          // ignore cleanup failure
+        }
+        throw new Error('SQLite hot backup produced an empty file; existing backups preserved.');
+      }
+
+      let verifyDb: DatabaseSync | null = null;
+      try {
+        verifyDb = new DatabaseSync(targetFile, { readOnly: true });
+        const checkRow = verifyDb.prepare('PRAGMA quick_check(1);').get() as
+          | Record<string, unknown>
+          | undefined;
+        const checkResult = String(checkRow?.quick_check ?? Object.values(checkRow || {})[0] ?? '')
+          .trim()
+          .toLowerCase();
+        if (checkResult !== 'ok') {
+          throw new Error(`SQLite backup quick_check failed (${checkResult || 'unknown'})`);
+        }
+      } catch (verifyErr) {
+        try {
+          verifyDb?.close();
+        } catch {
+          // ignore close error
+        }
+        verifyDb = null;
+        try {
+          if (fs.existsSync(targetFile)) fs.unlinkSync(targetFile);
+        } catch {
+          // ignore cleanup error
+        }
+        throw verifyErr;
+      } finally {
+        try {
+          verifyDb?.close();
+        } catch {
+          // ignore close error
+        }
+      }
+
       const safeRetention = Math.min(Math.max(1, Math.floor(maxBackups) || 10), 100);
       const existingBackups = listBackupFiles(resolvedBackupDir).sort((a, b) => {
         if (a.name === fileName && b.name !== fileName) return -1;
@@ -1026,7 +1070,7 @@ export function createSqliteStateStore(params: {
       return {
         backupFile: targetFile,
         fileName,
-        sizeBytes: safeFileSize(targetFile),
+        sizeBytes: backupSizeBytes,
         version: dbState.version,
         createdAt: now.toISOString(),
         retainedBackups,

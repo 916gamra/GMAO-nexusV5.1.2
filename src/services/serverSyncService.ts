@@ -989,7 +989,17 @@ export const serverSyncService = {
       }
 
       if (response.status === 409) {
-        const conflictJson = await response.json();
+        const conflictJson = await response.json().catch(() => ({}));
+        if (conflictJson?.code === 'STOCK_NEGATIVE_PREVENTED') {
+          const stockErr =
+            conflictJson?.message ||
+            'Synchronisation refusée : solde de stock négatif interdit par le serveur.';
+          this.recordSyncError(stockErr);
+          return {
+            success: false,
+            error: stockErr,
+          };
+        }
         const serverState = conflictJson?.data || {};
         const conflictObj: ConflictDetectionResult = {
           hasConflict: true,

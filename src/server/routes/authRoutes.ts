@@ -156,9 +156,11 @@ export function mountAuthRoutes(
       });
     }
 
+    const activeFailures = throttleEntry && throttleEntry.resetAt > nowMs ? throttleEntry.failures : 0;
+
     const found = findLoginAccountRecord(rawIdentifier);
     if (!found) {
-      const nextFailures = (throttleEntry?.failures || 0) + 1;
+      const nextFailures = activeFailures + 1;
       loginThrottleMap.set(throttleKey, {
         failures: nextFailures,
         lockUntil: nextFailures >= 10 ? nowMs + 15 * 60 * 1000 : 0,
@@ -206,7 +208,7 @@ export function mountAuthRoutes(
           message: 'Default bootstrap passwords are disabled in production.',
         });
       }
-      const nextFailures = (throttleEntry?.failures || 0) + 1;
+      const nextFailures = activeFailures + 1;
       loginThrottleMap.set(throttleKey, {
         failures: nextFailures,
         lockUntil: nextFailures >= 10 ? nowMs + 15 * 60 * 1000 : 0,

@@ -1,5 +1,7 @@
 // ✅ ملف: src/core/domain/services/ExcelFormulaEngine.ts
 
+import { normalizeType } from '../../../application/IncrementalStockIndex';
+
 export type FormulaRowObject = Record<string, unknown>;
 export type FormulaTableRow = FormulaRowObject | ReadonlyArray<unknown>;
 
@@ -7,6 +9,9 @@ export interface FormulaStockArticle {
   ref: string;
   stockInitial: number;
   seuil: number;
+  seuil_min?: number;
+  stock_min?: number;
+  isAchatUnique?: boolean;
   stockActuel?: number;
   alerte?: 'OK' | 'ALERTE' | 'RUPTURE' | string;
 }
@@ -216,35 +221,55 @@ export class ExcelFormulaEngine {
       throw new Error('Invalid article or movements');
     }
 
+    const normalizedMovements: FormulaMovementRow[] = movements.map((m) => {
+      const canonical = normalizeType(String(m?.type ?? ''));
+      const excelType =
+        canonical === 'ENTREE'
+          ? 'Entrée'
+          : canonical === 'SORTIE'
+          ? 'Sortie'
+          : canonical === 'COMMANDE'
+          ? 'Commande'
+          : String(m?.type ?? '');
+      return {
+        ...m,
+        ref: String(m?.ref ?? '').trim(),
+        type: excelType,
+      };
+    });
+
+    const targetRef = String(article.ref ?? '').trim();
     const entrees = this.sumifs(
-      movements,
+      normalizedMovements,
       'quantite',
       'ref',
-      article.ref,
+      targetRef,
       'type',
       'Entrée',
       'quantite',
       '>0'
     );
     const sorties = this.sumifs(
-      movements,
+      normalizedMovements,
       'quantite',
       'ref',
-      article.ref,
+      targetRef,
       'type',
       'Sortie',
       'quantite',
       '>0'
     );
 
-    const stockActuel = article.stockInitial + entrees - sorties;
+    const stockInitial = Number(article.stockInitial) || 0;
+    const seuil = Number(article.seuil ?? article.seuil_min ?? article.stock_min ?? 0) || 0;
+    const stockActuel = stockInitial + entrees - sorties;
 
     return {
-      stockInitial: article.stockInitial,
+      stockInitial,
       entrees,
       sorties,
       stockActuel: Math.max(0, stockActuel),
-      alerte: this.calculateAlerte(stockActuel, article.seuil),
+      alerte: article.isAchatUnique ? 'OK' : this.calculateAlerte(stockActuel, seuil),
     };
   }
 

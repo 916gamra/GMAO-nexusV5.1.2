@@ -8,6 +8,7 @@ import { HyperFormula } from 'hyperformula';
 import { Logger } from '../core/logger/LoggerService';
 import { safeNum, calculateStockStatus } from '../utils/formulaEngine';
 import { stockIndexStore } from '../application/StockIndexStore';
+import { normalizeType } from '../application/IncrementalStockIndex';
 
 export interface ReactiveStockInput {
   ref?: string;
@@ -167,12 +168,12 @@ class ReactiveCalculationEngine {
               const mRef = String(m.ref || m.Ref || m.code_article || m['Référence'] || '').trim().toLowerCase();
               if (mRef === itemRefKey) {
                 const qte = safeNum(m.quantite != null ? m.quantite : m['Quantité'], 0);
-                const type = String(m.type || m['Type (Entrée/Sortie)'] || '').trim().toLowerCase();
-                if (type.includes('entr') || type === 'in') {
+                const canonicalType = normalizeType(String(m.type || m['Type (Entrée/Sortie)'] || ''));
+                if (canonicalType === 'ENTREE') {
                   ent += qte;
-                } else if (type.includes('sort') || type === 'out') {
+                } else if (canonicalType === 'SORTIE') {
                   sor += qte;
-                } else if (type.includes('comm')) {
+                } else if (canonicalType === 'COMMANDE') {
                   cmd += qte;
                 }
               }
@@ -181,27 +182,35 @@ class ReactiveCalculationEngine {
           }
 
           let stockInitial = 0;
+          const rawInitial =
+            item.stockInitial !== undefined && item.stockInitial !== null && item.stockInitial !== ''
+              ? item.stockInitial
+              : item.stock_initial;
           if (
-            item.stockInitial !== undefined &&
-            item.stockInitial !== null &&
-            item.stockInitial !== '' &&
-            !isNaN(Number(item.stockInitial))
+            rawInitial !== undefined &&
+            rawInitial !== null &&
+            rawInitial !== '' &&
+            !isNaN(Number(rawInitial))
           ) {
-            stockInitial = Number(item.stockInitial);
+            stockInitial = Number(rawInitial);
           }
 
-          const seuil = safeNum(item.seuil, 3);
+          const rawSeuil =
+            item.seuil ?? item.seuil_min ?? item.stock_min ?? item.minThreshold;
+          const seuil = safeNum(rawSeuil, 3);
           const { stockActuel, alerte } = calculateStockStatus(
             stockInitial,
             totals.entrees,
             totals.sorties,
-            seuil
+            seuil,
+            Boolean(item.isAchatUnique)
           );
 
           return {
             ...item,
             ref: itemRef,
             stockInitial,
+            seuil,
             entrees: totals.entrees,
             sorties: totals.sorties,
             commandes: totals.commandes,
@@ -267,8 +276,10 @@ class ReactiveCalculationEngine {
           s.entrees ?? 0,
           s.sorties ?? 0,
           `=B${rowNum}+C${rowNum}-D${rowNum}`,
-          s.seuil ?? 0,
-          `=IF(E${rowNum}<=0, "RUPTURE", IF(E${rowNum}<=F${rowNum}, "ALERTE", "OK"))`,
+          s.seuil ?? s.seuil_min ?? s.stock_min ?? 0,
+          s.isAchatUnique
+            ? 'OK'
+            : `=IF(E${rowNum}<=0, "RUPTURE", IF(E${rowNum}<=F${rowNum}, "ALERTE", "OK"))`,
         ]);
       });
 

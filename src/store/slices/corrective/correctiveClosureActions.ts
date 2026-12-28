@@ -475,7 +475,7 @@ export function createCorrectiveClosureActions(get: StoreGet): CorrectiveClosure
           decisionData?.date_fin || existing.date_fin_proposee || nowIso.slice(0, 10)
         );
         const techName = String(
-          existing.submitted_by_name || existing.intervenant || validatorName
+          existing.executed_by_name || existing.submitted_by_name || existing.intervenant || validatorName
         ).trim();
         for (const piece of approvedPieces) {
           if (!piece?.ref || !(Number(piece.quantite) > 0)) continue;

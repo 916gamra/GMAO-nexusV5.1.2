@@ -13,6 +13,7 @@
  */
 
 import { StockCalculationService } from '../pdr/services/StockCalculationService';
+import { normalizeType } from '../../application/IncrementalStockIndex';
 import { computeReservedStockMap } from '../../core/security/validationReconciliation';
 import type { IMouvement, ISortieDemand, IStockItem } from '../../types/domain';
 import type { IReplenishmentOrder } from '../../types/replenishment';
@@ -111,7 +112,8 @@ function isArchivedItem(item: IStockItem): boolean {
 
 function isSortieMovement(mvt: IMouvement): boolean {
   const rec = mvt as Record<string, unknown>;
-  const rawType = String(rec.type || rec.type_mouvement || '')
+  const rawTypeStr = String(rec.type || rec.type_mouvement || '');
+  const rawType = rawTypeStr
     .trim()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -119,7 +121,7 @@ function isSortieMovement(mvt: IMouvement): boolean {
   if (rawType.includes('INVENTAIRE') || rawType.includes('AJUST') || rawType.includes('ENTR')) {
     return false;
   }
-  return rawType.startsWith('SORTIE') || rawType === 'CONSOMMATION';
+  return normalizeType(rawTypeStr) === 'SORTIE';
 }
 
 function parseYmdUtcMs(raw?: unknown): number | null {

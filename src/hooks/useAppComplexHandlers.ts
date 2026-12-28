@@ -1987,41 +1987,65 @@ export function useAppComplexHandlers({
     const service = new TaskApplicationService();
     if (Array.isArray(newMvtOrArray)) {
       const saved = await Promise.all(newMvtOrArray.map((m) => service.createTask(m)));
-      for (const m of saved) {
+      const newlyInserted: any[] = [];
+      setMouvements((prev) => {
+        const existingIds = new Set((prev || []).map((m: any) => String(m?.id ?? '').trim()).filter(Boolean));
+        const toPrepend = saved.filter((m: any) => {
+          const idKey = String(m?.id ?? '').trim();
+          return !idKey || !existingIds.has(idKey);
+        });
+        newlyInserted.push(...toPrepend);
+        return toPrepend.length > 0 ? [...toPrepend, ...prev] : prev;
+      });
+      for (const m of newlyInserted) {
         movementRepository.add(m);
       }
-      setMouvements((prev) => [...saved, ...prev]);
-      appendAuditEvent?.({
-        actionType: 'MOVEMENT_CREATED',
-        entityType: 'MOVEMENT',
-        entityId: String(saved[0]?.code_bon || saved[0]?.id || 'BATCH'),
-        before: null,
-        after: {
-          count: saved.length,
-          refs: saved.map((m: any) => m?.ref).filter(Boolean),
-          type: saved[0]?.type,
-          action_id: saved[0]?.action_id,
-        },
-      });
+      if (newlyInserted.length > 0) {
+        appendAuditEvent?.({
+          actionType: 'MOVEMENT_CREATED',
+          entityType: 'MOVEMENT',
+          entityId: String(newlyInserted[0]?.code_bon || newlyInserted[0]?.id || 'BATCH'),
+          before: null,
+          after: {
+            count: newlyInserted.length,
+            refs: newlyInserted.map((m: any) => m?.ref).filter(Boolean),
+            type: newlyInserted[0]?.type,
+            action_id: newlyInserted[0]?.action_id,
+          },
+        });
+      }
       return saved;
     } else {
       const saved = await service.createTask(newMvtOrArray);
-      movementRepository.add(saved);
-      setMouvements((prev) => [saved, ...prev]);
-      appendAuditEvent?.({
-        actionType: 'MOVEMENT_CREATED',
-        entityType: 'MOVEMENT',
-        entityId: String(saved?.id || saved?.code_bon || ''),
-        before: null,
-        after: {
-          id: saved?.id,
-          code_bon: saved?.code_bon,
-          ref: saved?.ref,
-          quantite: saved?.quantite,
-          type: saved?.type,
-          action_id: saved?.action_id,
-        },
+      let wasInserted = false;
+      setMouvements((prev) => {
+        const idKey = String(saved?.id ?? '').trim();
+        const alreadyExists = Boolean(
+          idKey && (prev || []).some((m: any) => String(m?.id ?? '').trim() === idKey)
+        );
+        if (alreadyExists) {
+          return prev;
+        }
+        wasInserted = true;
+        return [saved, ...prev];
       });
+      if (wasInserted) {
+        movementRepository.add(saved);
+        appendAuditEvent?.({
+          actionType: 'MOVEMENT_CREATED',
+          entityType: 'MOVEMENT',
+          entityId: String(saved?.id || saved?.code_bon || ''),
+          before: null,
+          after: {
+            id: saved?.id,
+            code_bon: saved?.code_bon,
+            ref: saved?.ref,
+            quantite: saved?.quantite,
+            type: saved?.type,
+            action_id: saved?.action_id,
+          },
+        });
+      }
       return saved;
     }
   };
@@ -2154,17 +2178,22 @@ export function useAppComplexHandlers({
 
   const handleUpdateMouvement = async (id, updatedMvt) => {
     if (!assertPdrPermission('movement.edit', 'modifier un mouvement de stock')) return false;
-    const oldMvt = (mouvements || []).find(
-      (m) => m.id === id || m.code_bon === id || (updatedMvt && updatedMvt.code_bon && m.code_bon === updatedMvt.code_bon)
-    );
+    // Match strictly by unique movement id first; fall back to code_bon only when no row has that id.
+    // Never match sibling rows sharing updatedMvt.code_bon (multi-line bons share code_bon across lines).
+    const mvtList = mouvements || [];
+    const matchedById = mvtList.find((m) => m.id === id);
+    const oldMvt = matchedById || mvtList.find((m) => m.code_bon === id);
+    const targetId = oldMvt?.id ?? id;
+    const isMatch = (m: any) => (matchedById ? m.id === matchedById.id : oldMvt ? m === oldMvt || (oldMvt.id != null ? m.id === oldMvt.id : m.code_bon === id) : m.id === id);
+
     const service = new TaskApplicationService();
     try {
-      await service.updateTask(id, updatedMvt);
+      await service.updateTask(targetId, updatedMvt);
     } catch (err) {
       Logger.warn('[useAppComplexHandlers] Task update warning:', err);
     }
     if (oldMvt) {
-      movementRepository.edit(oldMvt, updatedMvt);
+      movementRepository.edit(oldMvt, { ...oldMvt, ...updatedMvt });
       const reconciliation = reconcileMakerCheckerOnMovementUpdate(
         oldMvt,
         { ...oldMvt, ...updatedMvt },
@@ -2192,11 +2221,7 @@ export function useAppComplexHandlers({
       }
     }
     setMouvements((prev) =>
-      prev.map((m) =>
-        m.id === id || m.code_bon === id || (updatedMvt && updatedMvt.code_bon && m.code_bon === updatedMvt.code_bon)
-          ? { ...m, ...updatedMvt }
-          : m
-      )
+      prev.map((m) => (isMatch(m) ? { ...m, ...updatedMvt } : m))
     );
     appendAuditEvent?.({
       actionType: 'MOVEMENT_UPDATED',
@@ -2209,10 +2234,14 @@ export function useAppComplexHandlers({
   };
   const handleDeleteMouvement = async (id) => {
     if (!assertPdrPermission('movement.delete', 'supprimer un mouvement de stock')) return false;
-    const oldMvt = (mouvements || []).find((m) => m.id === id || m.code_bon === id);
+    const mvtList = mouvements || [];
+    const matchedById = mvtList.find((m) => m.id === id);
+    const oldMvt = matchedById || mvtList.find((m) => m.code_bon === id);
+    const targetId = oldMvt?.id ?? id;
+
     const service = new TaskApplicationService();
     try {
-      await service.deleteTask(id);
+      await service.deleteTask(targetId);
     } catch (err) {
       Logger.warn('[useAppComplexHandlers] Task delete warning:', err);
     }
@@ -2240,7 +2269,13 @@ export function useAppComplexHandlers({
         showToast?.(reconciliation.auditSummary, 'info');
       }
     }
-    setMouvements((prev) => prev.filter((m) => m.id !== id && m.code_bon !== id));
+    setMouvements((prev) =>
+      prev.filter((m) => {
+        if (matchedById) return m.id !== matchedById.id;
+        if (oldMvt && oldMvt.id != null) return m.id !== oldMvt.id;
+        return m.id !== id && m.code_bon !== id;
+      })
+    );
     appendAuditEvent?.({
       actionType: 'MOVEMENT_DELETED',
       entityType: 'MOVEMENT',

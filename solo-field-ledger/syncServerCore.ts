@@ -253,14 +253,17 @@ export function isAuthorizedSyncOrigin(req: http.IncomingMessage): boolean {
     if (isPrivateOrLoopbackHostname(parsedOrigin.hostname)) {
       return true;
     }
+    const trustProxy = process.env.GMAO_TRUST_PROXY === 'true';
     const directHost = String(req.headers.host || '')
       .split(',')[0]
       .trim()
       .toLowerCase();
-    const forwardedHost = String(req.headers['x-forwarded-host'] || '')
-      .split(',')[0]
-      .trim()
-      .toLowerCase();
+    const forwardedHost = trustProxy
+      ? String(req.headers['x-forwarded-host'] || '')
+          .split(',')[0]
+          .trim()
+          .toLowerCase()
+      : '';
     const originHost = parsedOrigin.host.toLowerCase();
     const stripDefaultPort = (hostValue: string) =>
       parsedOrigin.protocol === 'https:'
@@ -490,7 +493,8 @@ function detectServerLanUrls(port: number): string[] {
 }
 
 function resolveClientIp(req: http.IncomingMessage): string {
-  const forwarded = req.headers['x-forwarded-for'];
+  const trustProxy = process.env.GMAO_TRUST_PROXY === 'true';
+  const forwarded = trustProxy ? req.headers['x-forwarded-for'] : undefined;
   if (typeof forwarded === 'string' && forwarded.trim()) {
     return forwarded.split(',')[0].trim().slice(0, 64);
   }

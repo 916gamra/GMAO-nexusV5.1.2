@@ -5,12 +5,29 @@ import type { PreventiveExecutionRecord, PreventiveExecutionSpareItem } from '..
 
 export const STORAGE_KEY_EXECUTIONS = STORAGE_KEYS.PREVENTIVE_EXECUTIONS;
 
-function parseDurationMinutes(rawDuration: unknown, fallback = 15): number {
+export function parseDurationMinutes(rawDuration: unknown, fallback = 15): number {
   if (typeof rawDuration === 'number' && Number.isFinite(rawDuration)) {
     return Math.max(1, Math.round(rawDuration));
   }
   const str = String(rawDuration || '').trim().toLowerCase();
   if (!str) return fallback;
+
+  // Compound hour + minute forms: "1h30", "1h 30m", "1h30min", "2h 15"
+  const compoundMatch = str.match(/^(\d+(?:[.,]\d+)?)\s*h\s*(\d+(?:[.,]\d+)?)\s*(?:m|min|mn)?$/);
+  if (compoundMatch) {
+    const hours = parseFloat(compoundMatch[1].replace(',', '.'));
+    const mins = parseFloat(compoundMatch[2].replace(',', '.'));
+    const total = Math.round(hours * 60 + mins);
+    return Number.isFinite(total) && total > 0 ? total : fallback;
+  }
+
+  // Colon clock forms: "01:30", "2:15"
+  const clockMatch = str.match(/^(\d{1,3}):(\d{1,2})$/);
+  if (clockMatch) {
+    const total = parseInt(clockMatch[1], 10) * 60 + parseInt(clockMatch[2], 10);
+    return Number.isFinite(total) && total > 0 ? total : fallback;
+  }
+
   const numMatch = str.match(/(\d+(?:[.,]\d+)?)/);
   if (!numMatch) return fallback;
   const val = parseFloat(numMatch[1].replace(',', '.'));

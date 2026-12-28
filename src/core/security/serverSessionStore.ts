@@ -10,6 +10,7 @@
 import fs from 'fs';
 import path from 'path';
 import { getMaxConcurrentSessionsForRole } from './serverSession.ts';
+import { randomBytesHex } from './nativeCrypto.ts';
 import { Logger } from '../logger/LoggerService.ts';
 
 export interface ActiveSessionEntry {
@@ -58,7 +59,11 @@ export function createServerSessionStore(options: {
   maxStandardSessions?: number;
 }) {
   const storeFile = path.join(options.dataDir, 'gmao_revoked_sessions.json');
-  const tmpFile = path.join(options.dataDir, 'gmao_revoked_sessions.json.tmp');
+  const buildUniqueTmpFile = () =>
+    path.join(
+      options.dataDir,
+      `gmao_revoked_sessions.${process.pid}.${Date.now()}.${randomBytesHex(4)}.tmp`
+    );
 
   const revokedSessionIds = new Map<string, number>();
   const activeBySub = new Map<string, ActiveSessionEntry[]>();
@@ -147,6 +152,7 @@ export function createServerSessionStore(options: {
   // Synchronous atomic write helper for logout/login/refresh so persistence finishes
   // before HTTP response returns (survives immediate process restart in production & tests).
   const persistSync = () => {
+    const tmpFile = buildUniqueTmpFile();
     try {
       if (!fs.existsSync(options.dataDir)) {
         fs.mkdirSync(options.dataDir, { recursive: true });
@@ -156,20 +162,35 @@ export function createServerSessionStore(options: {
       fs.writeFileSync(tmpFile, serialized, 'utf-8');
       fs.renameSync(tmpFile, storeFile);
     } catch (err) {
+      try {
+        if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
+      } catch {
+        // ignore cleanup error
+      }
       Logger.error('[Server][SEC-LAN-P2] Failed to persist session revocation store:', err, 'serverSessionStore');
     }
   };
 
   const persistAsync = (): Promise<void> => {
-    pruneExpired();
-    const serialized = JSON.stringify(serializePayload(), null, 2);
     writeChain = writeChain
       .then(async () => {
-        if (!fs.existsSync(options.dataDir)) {
-          await fs.promises.mkdir(options.dataDir, { recursive: true });
+        const tmpFile = buildUniqueTmpFile();
+        try {
+          if (!fs.existsSync(options.dataDir)) {
+            await fs.promises.mkdir(options.dataDir, { recursive: true });
+          }
+          pruneExpired();
+          const serialized = JSON.stringify(serializePayload(), null, 2);
+          await fs.promises.writeFile(tmpFile, serialized, 'utf-8');
+          await fs.promises.rename(tmpFile, storeFile);
+        } catch (err) {
+          try {
+            if (fs.existsSync(tmpFile)) await fs.promises.unlink(tmpFile);
+          } catch {
+            // ignore cleanup error
+          }
+          throw err;
         }
-        await fs.promises.writeFile(tmpFile, serialized, 'utf-8');
-        await fs.promises.rename(tmpFile, storeFile);
       })
       .catch((err) => {
         Logger.error('[Server][SEC-LAN-P2] Async persist error in revocation store:', err, 'serverSessionStore');

@@ -1038,12 +1038,13 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
         const nextSeuil = targetMap.get(refKey)!;
         const prevSeuil = Math.max(
           0,
-          Math.round(Number((item as any).seuil_min ?? (item as any).stock_min ?? 0) || 0)
+          Math.round(Number((item as any).seuil_min ?? (item as any).stock_min ?? (item as any).seuil ?? 0) || 0)
         );
-        if (prevSeuil === nextSeuil) return item;
+        if (prevSeuil === nextSeuil && Number((item as any).seuil) === nextSeuil) return item;
         diffs.push({ ref: item.ref, before: prevSeuil, after: nextSeuil });
         return {
           ...item,
+          seuil: nextSeuil,
           seuil_min: nextSeuil,
           stock_min: nextSeuil,
         };
@@ -1244,22 +1245,34 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
         string,
         { cumpAfter: number; realPrice: number; emplacement?: string }
       >();
+      // Track remaining allocatable receipt quantity & batch stock/price per ref
+      // so duplicate-ref lines on the same PO never double-receive or miscompute CUMP.
+      const remainingToAllocateByRef = new Map<string, number>();
+      for (const [k, v] of receivedMetaByRef.entries()) {
+        remainingToAllocateByRef.set(k, v.qty);
+      }
+      const batchStockDeltaByRef = new Map<string, number>();
+      const batchCumpByRef = new Map<string, number>();
 
       const updatedItems = (target.items || []).map((item) => {
         const refKey = String(item.ref || '').trim().toUpperCase();
         const recMeta = receivedMetaByRef.get(refKey);
-        const requestedDelta = recMeta?.qty || 0;
+        const remainingToAllocate = remainingToAllocateByRef.get(refKey) ?? 0;
         const alreadyReceived = Math.max(0, Number(item.quantite_recue) || 0);
         const remainingNeeded = Math.max(0, (Number(item.quantite_demandee) || 0) - alreadyReceived);
-        const clampedAdded = Math.min(requestedDelta, remainingNeeded);
+        const clampedAdded = Math.min(remainingToAllocate, remainingNeeded);
+        if (clampedAdded > 0) {
+          remainingToAllocateByRef.set(refKey, Math.max(0, remainingToAllocate - clampedAdded));
+        }
 
         const stockMatch = currentStockList.find(
           (s) => String(s.ref || '').trim().toUpperCase() === refKey
         );
-        const stockBefore = stockMatch
+        const baseStockBefore = stockMatch
           ? Math.max(0, StockCalculationService.calculateStockActuel(stockMatch, currentMovements))
           : 0;
-        const oldPrice = Math.max(
+        const stockBefore = baseStockBefore + (batchStockDeltaByRef.get(refKey) || 0);
+        const baseOldPrice = Math.max(
           0,
           Number(
             stockMatch?.prixUnitaire ??
@@ -1269,6 +1282,7 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
               0
           ) || 0
         );
+        const oldPrice = batchCumpByRef.has(refKey) ? batchCumpByRef.get(refKey)! : baseOldPrice;
 
         const hasExplicitRealPrice =
           recMeta?.prix_unitaire_reel !== undefined &&
@@ -1297,6 +1311,11 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
           undefined;
 
         if (clampedAdded > 0) {
+          batchStockDeltaByRef.set(refKey, (batchStockDeltaByRef.get(refKey) || 0) + clampedAdded);
+          if (cumpAfter > 0) {
+            batchCumpByRef.set(refKey, cumpAfter);
+          }
+
           newMovements.push({
             id: safeId('MVT'),
             code_bon: bonCode,
@@ -1337,6 +1356,12 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
           cump_apres: cumpAfter,
         };
       });
+
+      // Guard: never transition PO status, stamp receipt metadata, or log PO_RECEIVED when 0 units were received
+      if (newMovements.length === 0) {
+        Logger.warn('[StockSlice] handleReceiveReplenishmentOrder ignored: 0 positive units allocated');
+        return;
+      }
 
       const allConforming = updatedItems.every(
         (it) => (Number(it.quantite_recue) || 0) >= (Number(it.quantite_demandee) || 0)
@@ -1385,9 +1410,7 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
         );
       }
 
-      if (newMovements.length > 0) {
-        get().setMouvements((prev) => [...newMovements, ...(prev || [])]);
-      }
+      get().setMouvements((prev) => [...newMovements, ...(prev || [])]);
 
       get().setReplenishmentOrders((prev) =>
         (prev || []).map((o) => (String(o.id) === String(orderId) ? updatedOrder : o))

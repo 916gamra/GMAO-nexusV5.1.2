@@ -1145,7 +1145,7 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
       );
       const resolvedLaborRate = resolvePreventiveLaborRate(
         get().technicians || [],
-        existing.executorName,
+        existing.executed_by_id || existing.executed_by_name || existing.executorName,
         existing.laborRate
       );
       const laborCost = ((Number(existing.durationMinutes) || 15) / 60) * resolvedLaborRate;
@@ -1336,6 +1336,36 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
             String(t.id_machine || '').trim().toUpperCase() === targetMachineCode;
 
           if (isSiblingSameMachine && approvedMeterReading > 0) {
+            const isSiblingCounter =
+              t.type_declencheur === 'COMPTEUR' ||
+              t.type_declencheur === 'HYBRIDE' ||
+              Number(t.compteur_seuil_intervalle || 0) > 0;
+            const siblingAwaitingReview =
+              t.etat === 'En attente validation' ||
+              t.etat === 'À clarifier' ||
+              t.validation_status === 'PENDING_VALIDATION' ||
+              t.validation_status === 'NEEDS_CLARIFICATION';
+            if (isSiblingCounter) {
+              const evalRes = MeterService.evaluateTaskTrigger(t, approvedMeterReading);
+              let siblingEtat = t.etat;
+              if (!siblingAwaitingReview) {
+                if (evalRes.isOverdue) siblingEtat = 'En retard';
+                else if (evalRes.isWarning && (t.etat === 'Fait' || t.etat === 'En retard')) {
+                  siblingEtat = 'À faire';
+                } else if (t.etat === 'En retard' && !evalRes.isOverdue) {
+                  siblingEtat = 'À faire';
+                }
+              }
+              return {
+                ...t,
+                dernier_releve: approvedMeterReading,
+                compteur_actuel: approvedMeterReading,
+                etat: siblingEtat,
+                compteur_statut_declenchement: evalRes.status,
+                compteur_restant: evalRes.remainingValue,
+                updated_at: nowIso,
+              };
+            }
             return {
               ...t,
               dernier_releve: approvedMeterReading,
@@ -1543,6 +1573,7 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
               ...t,
               cout_cumule: recomputedCost,
               derniere_realisation: nextDerniereRealisation,
+              lastExecutedAt: nextDerniereRealisation,
               etat: nextEtat,
               updated_at: new Date().toISOString(),
             };

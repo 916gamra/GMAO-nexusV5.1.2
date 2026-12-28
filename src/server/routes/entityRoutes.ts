@@ -41,12 +41,30 @@ function isObjectRecord(value: unknown): value is ServerRecord {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+const UNSAFE_DICT_KEYS = new Set<string>(['__proto__', 'constructor', 'prototype']);
+
+function sanitizeDictionaryPayload(obj: ServerRecord, depth = 0): ServerRecord {
+  if (depth > 12) return {};
+  const clean: ServerRecord = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (UNSAFE_DICT_KEYS.has(k)) continue;
+    if (isObjectRecord(v)) {
+      clean[k] = sanitizeDictionaryPayload(v, depth + 1);
+    } else if (Array.isArray(v)) {
+      clean[k] = v.map((entry) => (isObjectRecord(entry) ? sanitizeDictionaryPayload(entry, depth + 1) : entry));
+    } else {
+      clean[k] = v;
+    }
+  }
+  return clean;
+}
+
 function matchesEntityId(item: unknown, targetId: string): boolean {
-  if (!isObjectRecord(item)) return false;
+  if (!isObjectRecord(item) || !targetId) return false;
   return (
-    String(item.id) === targetId ||
-    String(item.code) === targetId ||
-    String(item.ref) === targetId
+    (item.id !== undefined && item.id !== null && String(item.id) === targetId) ||
+    (item.code !== undefined && item.code !== null && String(item.code) === targetId) ||
+    (item.ref !== undefined && item.ref !== null && String(item.ref) === targetId)
   );
 }
 
@@ -307,12 +325,13 @@ export function mountEntityAndStateRoutes(
       const prevMouvementsForGuard = getArraySlice(dbState, 'mouvements');
 
       const rawDeletedMap = effectiveIncomingState.deletedIdsByEntity;
+      const isReplaceAll = effectiveIncomingState.replaceAll === true;
       const normalizedDeletedIdsByEntity: Record<string, string[]> | undefined = isObjectRecord(
         rawDeletedMap
       )
         ? Object.fromEntries(
             Object.entries(rawDeletedMap)
-              .filter(([, ids]) => Array.isArray(ids))
+              .filter(([k, ids]) => Array.isArray(ids) && !UNSAFE_DICT_KEYS.has(k) && (isReplaceAll || k !== 'auditEvents'))
               .map(([k, ids]) => [k, (ids as unknown[]).map((id) => String(id))])
           )
         : undefined;
@@ -458,7 +477,7 @@ export function mountEntityAndStateRoutes(
     try {
       if (OBJECT_ENTITY_SET.has(entity)) {
         const prevDict = isObjectRecord(dbState[entity]) ? { ...(dbState[entity] as ServerRecord) } : {};
-        dbState[entity] = { ...prevDict, ...rawItem };
+        dbState[entity] = { ...prevDict, ...sanitizeDictionaryPayload(rawItem) };
         await persistState(
           {
             actor: resolveActor(req),
@@ -577,7 +596,7 @@ export function mountEntityAndStateRoutes(
           });
         }
         const prevDict = isObjectRecord(dbState[entity]) ? { ...(dbState[entity] as ServerRecord) } : {};
-        dbState[entity] = payload;
+        dbState[entity] = sanitizeDictionaryPayload(payload);
         await persistState(
           {
             actor: resolveActor(req),

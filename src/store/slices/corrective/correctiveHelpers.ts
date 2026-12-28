@@ -325,8 +325,12 @@ export function resolveMachineAndTechnicianForBt(
       })
     : undefined;
 
-  const techIdKey = String(item?.technicien_matricule || '').trim().toUpperCase();
-  const techNameKey = String(item?.intervenant || item?.submitted_by_name || '').trim().toUpperCase();
+  const techIdKeys = [item?.executed_by_id, item?.technicien_matricule]
+    .map((v) => String(v || '').trim().toUpperCase())
+    .filter(Boolean);
+  const techNameKeys = [item?.executed_by_name, item?.intervenant, item?.submitted_by_name]
+    .map((v) => String(v || '').trim().toUpperCase())
+    .filter(Boolean);
   const technician = (technicians || []).find((t) => {
     const idCandidates = [t?.id_technician, t?.id]
       .map((v) => String(v || '').trim().toUpperCase())
@@ -334,8 +338,8 @@ export function resolveMachineAndTechnicianForBt(
     const nameCandidates = [t?.nom, t?.name]
       .map((v) => String(v || '').trim().toUpperCase())
       .filter(Boolean);
-    if (techIdKey && idCandidates.includes(techIdKey)) return true;
-    if (techNameKey && nameCandidates.includes(techNameKey)) return true;
+    if (techIdKeys.some((k) => idCandidates.includes(k))) return true;
+    if (techNameKeys.some((k) => nameCandidates.includes(k))) return true;
     return false;
   });
 

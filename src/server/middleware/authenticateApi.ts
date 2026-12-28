@@ -52,7 +52,8 @@ export function createAuthenticateApiMiddleware(deps: {
     const clientOrigin = req.headers['x-gmao-client-origin'];
     const expectedToken = process.env.GMAO_API_TOKEN;
     const remoteAddress = req.socket?.remoteAddress;
-    const normalizedPath = String(req.path || '').toLowerCase();
+    const rawPath = String(req.path || '').toLowerCase();
+    const normalizedPath = rawPath.length > 1 ? rawPath.replace(/\/+$/, '') || '/' : rawPath;
 
     // SSE stream (EventSource cannot attach custom headers): validate & consume single-use ticket
     if (req.baseUrl === '/api/gmao' && req.method === 'GET' && normalizedPath === '/events') {
@@ -259,7 +260,8 @@ export function createAuthenticateApiMiddleware(deps: {
         });
       }
 
-      const fullPath = `${req.baseUrl || ''}${req.path || ''}`.toLowerCase();
+      const rawFullPath = `${req.baseUrl || ''}${req.path || ''}`.toLowerCase();
+      const fullPath = rawFullPath.length > 1 ? rawFullPath.replace(/\/+$/, '') || '/' : rawFullPath;
       const isMediaRead = fullPath === '/api/gmao/media' || fullPath.startsWith('/api/gmao/media/');
       const isSensitiveRead =
         fullPath === '/api/network/info' ||
@@ -271,6 +273,7 @@ export function createAuthenticateApiMiddleware(deps: {
         fullPath === '/api/gmao/db/info' ||
         fullPath === '/api/gmao/field-ledger/snapshot' ||
         fullPath === '/api/gmao/field-ledger/envelopes' ||
+        fullPath === '/api/gmao/events' ||
         isMediaRead;
 
       if (resolvedActor.identityStatus === 'UNKNOWN' && registryInitialized) {

@@ -1,4 +1,5 @@
 import type { IMouvement, IStockItem } from '../../types/domain';
+import { normalizeType } from '../../application/IncrementalStockIndex';
 
 export type LotExpiryStatus = 'VALID' | 'EXPIRING_SOON' | 'EXPIRED' | 'NO_EXPIRY';
 
@@ -74,17 +75,11 @@ function normalizeRef(value: unknown): string {
 }
 
 function isEntreeMovement(type: unknown): boolean {
-  const norm = String(type ?? '')
-    .trim()
-    .toLowerCase();
-  return norm.startsWith('entr');
+  return normalizeType(String(type ?? '')) === 'ENTREE';
 }
 
 function isSortieMovement(type: unknown): boolean {
-  const norm = String(type ?? '')
-    .trim()
-    .toLowerCase();
-  return norm.startsWith('sortie');
+  return normalizeType(String(type ?? '')) === 'SORTIE';
 }
 
 /**
@@ -134,7 +129,7 @@ export function computeDynamicCump(
   );
 
   const itemMovements = (mouvements || [])
-    .filter((m) => normalizeRef(m?.ref || m?.code_article) === refKey)
+    .filter((m) => normalizeRef(m?.ref || (m as any)?.Ref || m?.code_article) === refKey)
     .slice()
     .sort((a, b) => {
       const dA = String(a?.date || '');
@@ -149,7 +144,7 @@ export function computeDynamicCump(
   const historySteps: CumpValuationResult['historySteps'] = [];
 
   for (const mvt of itemMovements) {
-    const qty = Math.max(0, Number(mvt?.quantite) || 0);
+    const qty = Math.max(0, Number(mvt?.quantite ?? (mvt as any)?.quantity) || 0);
     if (qty <= 0) continue;
 
     if (isEntreeMovement(mvt.type)) {
@@ -271,13 +266,13 @@ export function buildItemLotsAndBins(
     }
 
     const itemMovements = (mouvements || [])
-      .filter((m) => normalizeRef(m?.ref || m?.code_article) === refKey)
+      .filter((m) => normalizeRef(m?.ref || (m as any)?.Ref || m?.code_article) === refKey)
       .slice()
       .sort((a, b) => String(a?.date || '').localeCompare(String(b?.date || '')));
 
     let entreeSeq = 1;
     for (const mvt of itemMovements) {
-      const qty = Math.max(0, Number(mvt?.quantite) || 0);
+      const qty = Math.max(0, Number(mvt?.quantite ?? (mvt as any)?.quantity) || 0);
       if (qty <= 0) continue;
 
       if (isEntreeMovement(mvt.type)) {
