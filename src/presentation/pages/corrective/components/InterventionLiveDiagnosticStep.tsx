@@ -1,8 +1,15 @@
-import type { Dispatch, SetStateAction } from 'react';
+import { useMemo, type Dispatch, type SetStateAction } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { INTERVENTION_NATURE_OPTIONS } from '../../../components/common/ValidationStatusBadge';
 import { InterventionLiveHandoffPanels } from './InterventionLiveHandoffPanels';
 import { Iso14224CodingBar } from './Iso14224CodingBar';
+import { BayesianDiagnosticDrawer } from './BayesianDiagnosticDrawer';
+import { OpportunisticShutdownBanner } from './OpportunisticShutdownBanner';
+import { useGmaoStore } from '../../../../store/useGmaoStore';
+import {
+  buildEmpiricalBayesianCauses,
+  DEFAULT_ISO14224_BAYESIAN_CHECKS,
+} from '../../../../application/services/or/ClosedLoopOrAdapter';
 import type { CorrectiveInterventionItem, SortieExterneItem } from '../../../../types/store';
 import type { IWorkshopOrder, WorkshopOrderStatus } from '../../../../domain/corrective/workshopOrderService';
 import type { INeedRequest, NeedRequestStatus } from '../../../../domain/corrective/needRequestService';
@@ -97,6 +104,38 @@ export function InterventionLiveDiagnosticStep({
   smartAnomalyActions,
   showToast,
 }: InterventionLiveDiagnosticStepProps) {
+  const allInterventions = useGmaoStore((s) => s.correctiveInterventions);
+  const allPreventiveTasks = useGmaoStore((s) => s.preventiveTasks);
+
+  const bayesianCauses = useMemo(
+    () => buildEmpiricalBayesianCauses(allInterventions || []),
+    [allInterventions]
+  );
+
+  const isShutdownContext = useMemo(() => {
+    const rec = activeIntervention as Record<string, unknown>;
+    const rawFlags = [
+      rec.type_arret,
+      rec.impact_production,
+      rec.criticite,
+      rec.priorite,
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toUpperCase();
+    return (
+      rec.arret_machine === true ||
+      rawFlags.includes('SHUTDOWN') ||
+      rawFlags.includes('ARRET') ||
+      rawFlags.includes('CRITIQUE') ||
+      rawFlags.includes('URGENT')
+    );
+  }, [activeIntervention]);
+
+  const activeMachineCode = String(
+    activeIntervention.code_machine || activeIntervention.machine || ''
+  ).trim();
+
   return (
     <div className="space-y-4">
       {/* VAL-3 Banner: Show Supervisor Clarification / Rejection Note when editing & resubmitting */}
@@ -189,6 +228,34 @@ export function InterventionLiveDiagnosticStep({
           }));
         }}
       />
+
+      {/* Closed-Loop Bayesian Fault Diagnostic Assistant (ISO 14224) */}
+      <BayesianDiagnosticDrawer
+        subsystemLabel={String(
+          formState.nom_composant ||
+            activeIntervention.nom_composant ||
+            activeMachineCode ||
+            'Asset'
+        )}
+        causesCatalog={bayesianCauses}
+        checksCatalog={DEFAULT_ISO14224_BAYESIAN_CHECKS}
+        onApplyIso14224Cause={(causeCode, causeLabel) => {
+          setFormState((p) => ({
+            ...p,
+            failure_cause_code: causeCode,
+            cause_racine: causeLabel,
+          }));
+          showToast?.(`Cause ISO 14224 appliquée : ${causeCode} — ${causeLabel}`, 'success');
+        }}
+      />
+
+      {/* Exact 0/1 Knapsack Opportunistic PM Window Banner (when asset is stopped/critical) */}
+      {isShutdownContext && (
+        <OpportunisticShutdownBanner
+          machineCode={activeMachineCode}
+          preventiveTasks={allPreventiveTasks || []}
+        />
+      )}
 
       <InterventionLiveHandoffPanels
         activeIntervention={activeIntervention}

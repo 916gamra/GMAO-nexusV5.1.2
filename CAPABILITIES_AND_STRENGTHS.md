@@ -597,6 +597,16 @@ alerte      = stockActuel <= 0 ? 'RUPTURE' : (stockActuel <= seuil ? 'ALERTE' : 
     4. **التحقق من الحضور الفيزيائي ومكافحة التوقيع الصوري (`src/domain/trust/PhysicalPresenceVerifier.ts`):** توقيع وتحقق بزمن ثابت لرموز QR الفيزيائية للآلات عبر `HMAC-SHA256` (`NEXUS-QR-V1|...`)، رفض صور المعرض (`GALLERY_UPLOAD_REJECTED`)، منع إعادة تدوير صور الإثبات (`DUPLICATE_EVIDENCE_IMAGE_HASH`)، وكشف تراجع الساعة والسرعة الفيزيائية المستحيلة (`IMPOSSIBLE_EXECUTION_SPEED`).
     5. **الخزنة السيادية المستقلة دون اتصال (`src/infrastructure/vault/AutonomousHtmlVaultGenerator.ts`):** تصدير قاعدة بيانات المصنع كملف `.html` فردي مستقل 100% (`ZERO` روابط خارجية أو خوادم، تعقيم كامل ضد `XSS`، بحث فوري مدمج، إبراز النواقص `<tr class="low">`، وبصمة `SHA-256`). مدمج بالكامل في **`Centre de Preuve & Zero-Trust`** داخل `SettingsBackupAuditTab.tsx`.
 
+  - **17o. محركات بحوث العمليات المغلقة والتحقق الصوري (`Closed-Loop OR & Formal Engines — Tier-3 Strict, Zero Dependencies`):**
+    - **المرجع المعماري الكامل:** [`docs/CLOSED_LOOP_OR_AND_FORMAL_ENGINES.md`](./docs/CLOSED_LOOP_OR_AND_FORMAL_ENGINES.md) · محوّل `SSOT`: `src/application/services/or/ClosedLoopOrAdapter.ts` · الاختبارات: `src/tests/unit/NextGenIndustrialAndFormalSuite.test.ts`.
+    1. **نظام الوحدات الفيزيائية والمالية (`src/core/types/PhysicalUnits.ts`):** `Phantom Branded Types` بصفر تكلفة وقت التشغيل لمنع خلط الساعات بالدقائق أو المعرّفات أو العملات.
+    2. **المدقق الصوري لآلات الحالة (`src/core/formal/FiniteStateModelChecker.ts`):** استكشاف فضاء الحالات الشامل `BFS` (`TLA+-style`) أثبت رياضياً خلو آلة الحالة الحقيقية `WorkOrderStateMachine` من الخصم المزدوج والإغلاق مع عزل `LOTO` نشط والـ `Deadlock`.
+    3. **فهرس البحث المضغوط بالبتات (`src/core/search/SuccinctBitsetTrigramIndex.ts` + `CommandPaletteCtrlK.tsx`):** بحث `AR/FR` متسامح مع الأخطاء الإملائية بـ `Uint32Array` و`Dice-Sørensen` مدمج في الشريط العلوي (`Ctrl+K` / `Cmd+K`) مع مؤشر زمن البحث الفعلي بالمللي ثانية.
+    4. **الاستدلال البايزي للأعطال (`src/domain/diagnostic/BayesianFaultDiagnosticEngine.ts` + `BayesianDiagnosticDrawer.tsx`):** تحديث احتمالي لوغاريتمي `Log-Sum-Exp` مع إنتروبيا شانون وترتيب الفحص الميداني التالي الأعلى قيمة (`ΔH / min`) وحقن كود `ISO 14224` بضغطة واحدة داخل `InterventionLiveDiagnosticStep.tsx`.
+    5. **الصيانة الانتهازية أثناء التوقفات الطارئة (`src/domain/preventive/OpportunisticPmGroupingEngine.ts` + `OpportunisticShutdownBanner.tsx`):** برمجة ديناميكية دقيقة `0/1 Knapsack DP` لاختيار المهام الوقائية المربحة داخل نافذة التوقف الطارئ (`SHUTDOWN`).
+    6. **محرك بواسون للقطع الحرجة البطيئة (`src/domain/stock/PoissonCriticalSparesEngine.ts`):** مبرهنة `Palm` وتوزيع بواسون التكراري (`CDF / EBO`) لحساب الرصيد الأساسي الأمثل `S*` مدمج كحاسبة تفاعلية داخل `StockMrpForecastModal.tsx`.
+    7. **التقييم المغلق للموردين (`src/domain/procurement/ClosedLoopVendorTopsisEngine.ts`):** خوارزمية `TOPSIS` متعددة المعايير تربط السعر ومتوسط/تذبذب التوريد و`OTIF` بـ `MTBF` الميداني مع حساب التكلفة الفعلية لكل 1000 ساعة تشغيل داخل `VendorScorecardTab.tsx`.
+
 ---
 
 ## 18. الحدود الهندسية الصريحة (`Explicit System Boundaries`)

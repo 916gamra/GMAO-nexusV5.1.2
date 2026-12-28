@@ -18,6 +18,7 @@ import {
   type VendorGrade,
   type VendorRiskFlag,
 } from '../../../../domain/compliance/vendorScorecardService';
+import { computeVendorTopsisRanking } from '../../../../application/services/or/ClosedLoopOrAdapter';
 import { useCurrency } from '../../../../utils/currencyService';
 import { exportTypeBWorkbook } from '../../../../utils/safeExcelExport';
 
@@ -82,6 +83,11 @@ export default function VendorScorecardTab({
         targetPoLeadTimeDays: targetLeadDays,
       }),
     [replenishmentOrders, sortiesExterne, supplierContracts, targetLeadDays]
+  );
+
+  const topsisRanking = useMemo(
+    () => computeVendorTopsisRanking(report.vendors, replenishmentOrders),
+    [report.vendors, replenishmentOrders]
   );
 
   const filteredVendors = useMemo(() => {
@@ -385,6 +391,58 @@ export default function VendorScorecardTab({
               })}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {/* Closed-Loop TOPSIS Multi-Criteria Vendor Ranking */}
+      {topsisRanking.length > 0 && (
+        <div
+          data-testid="vendor-topsis-panel"
+          className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden"
+        >
+          <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-800/40">
+            <div>
+              <h3 className="text-xs font-extrabold text-slate-900 dark:text-slate-100">
+                Classement Closed-Loop TOPSIS (Prix × Stabilité Délai × OTIF × MTBF Terrain)
+              </h3>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Poids industriel : 35% fiabilité MTBF estimée, 20% prix, 15% délai, 15% stabilité, 15% OTIF
+              </p>
+            </div>
+            <span className="rounded-full bg-[#3c8ce0]/10 text-[#3c8ce0] px-2.5 py-0.5 text-[10px] font-bold">
+              {topsisRanking.length} classé(s)
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-slate-100 dark:border-slate-800 text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <tr>
+                  <th className="py-2.5 px-4">Rang</th>
+                  <th className="py-2.5 px-3">Fournisseur</th>
+                  <th className="py-2.5 px-3 text-right">Indice TOPSIS (C*)</th>
+                  <th className="py-2.5 px-4 text-right">Coût Effectif / 1000h</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {topsisRanking.slice(0, 8).map((row) => (
+                  <tr key={row.vendorId} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                    <td className="py-2 px-4 font-mono font-black text-[#3c8ce0] tabular-nums">
+                      #{row.rank}
+                    </td>
+                    <td className="py-2 px-3 font-bold text-slate-900 dark:text-slate-100">
+                      {row.vendorName}
+                    </td>
+                    <td className="py-2 px-3 text-right font-mono font-bold tabular-nums text-slate-800 dark:text-slate-200">
+                      {(row.topsisClosenessScore * 100).toFixed(1)}%
+                    </td>
+                    <td className="py-2 px-4 text-right font-mono font-semibold tabular-nums text-slate-700 dark:text-slate-300">
+                      {formatCurrency(row.effectiveCostPer1000OperatingHours)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>

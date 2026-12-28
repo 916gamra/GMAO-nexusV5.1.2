@@ -217,6 +217,21 @@ When starting work in the migrated project, verify the new workspace in this ord
 - **SSOT Adapter & Interactive UI Center:** `src/application/services/trust/ZeroTrustAuditAdapter.ts` + `src/presentation/components/trust/TrustAndProofCenterModal.tsx` wired into `SettingsBackupAuditTab.tsx` (`Centre de Preuve & Zero-Trust`) and `FinanceApmLifecycleSubTab.tsx` (`Preuve mathématique (Excel)`).
 - **Tests & Docs Synced:** `src/tests/unit/ZeroTrustVerificationEngines.test.ts` (`13` forensic + `fast-check` tests), `docs/ZERO_TRUST_VERIFICATION_ENGINES.md`, `CAPABILITIES_AND_STRENGTHS.md` (Section `17n`), `SECURITY.md` (Section 5), `ARCHITECTURE.md` (`ADR-14`), `README.md`, `DOCS_INDEX.md`, and `GuideView.tsx` roadmap.
 
+---
+
+## 16. Closed-Loop OR & Formal Verification Engines (Done)
+
+- **7 Pure-TypeScript Engines (`tsconfig.strict.json` Tier-3, Zero External Dependencies):**
+  1. `src/core/types/PhysicalUnits.ts` (zero-cost phantom branded IDs & dimensional algebra).
+  2. `src/core/formal/FiniteStateModelChecker.ts` (exhaustive BFS TLA+-style invariant & deadlock verifier).
+  3. `src/core/search/SuccinctBitsetTrigramIndex.ts` (`Uint32Array` bitwise AR/FR typo-tolerant trigram index).
+  4. `src/domain/diagnostic/BayesianFaultDiagnosticEngine.ts` (log-sum-exp sequential Naive Bayes + Shannon entropy `ΔH/min`).
+  5. `src/domain/preventive/OpportunisticPmGroupingEngine.ts` (exact `0/1 Knapsack DP` PM bundling during `SHUTDOWN`).
+  6. `src/domain/stock/PoissonCriticalSparesEngine.ts` (Palm's theorem & iterative Poisson CDF/EBO base-stock optimizer).
+  7. `src/domain/procurement/ClosedLoopVendorTopsisEngine.ts` (closed-loop TOPSIS ranking with field MTBF & `Effective Cost / 1000h`).
+- **SSOT Adapter & Live UI Wiring:** `src/application/services/or/ClosedLoopOrAdapter.ts` wired read-only into `CommandPaletteCtrlK.tsx` (`Header.tsx` `Ctrl+K`), `BayesianDiagnosticDrawer.tsx` & `OpportunisticShutdownBanner.tsx` (`InterventionLiveDiagnosticStep.tsx`), Poisson panel (`StockMrpForecastModal.tsx`), and TOPSIS table (`VendorScorecardTab.tsx`).
+- **Tests & Docs Synced:** `src/tests/unit/NextGenIndustrialAndFormalSuite.test.ts` (including exhaustive proof of `WorkOrderStateMachine`), `docs/CLOSED_LOOP_OR_AND_FORMAL_ENGINES.md`, `DOCS_INDEX.md`, `AGENTS.md`, `CAPABILITIES_AND_STRENGTHS.md` (Section `17o`), `ARCHITECTURE.md` (`ADR-15`), and `GuideView.tsx`.
+
 
 
 

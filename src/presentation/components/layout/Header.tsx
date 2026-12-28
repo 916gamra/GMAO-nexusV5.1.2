@@ -48,6 +48,8 @@ import {
 import TabsCapsuleBar from './TabsCapsuleBar';
 import ShellModeSwitcher from '../common/ShellModeSwitcher';
 import NexusBrandIcon from '../common/icons/NexusBrandIcon';
+import { CommandPaletteCtrlK } from '../common/CommandPaletteCtrlK';
+import { buildUnifiedSearchCatalog } from '../../../application/services/or/ClosedLoopOrAdapter';
 import { useTranslation } from '../../../i18n/I18nContext';
 
 // NH-9: Isolated 1Hz Shift Clock component to prevent re-rendering the entire Header every second
@@ -150,6 +152,19 @@ export default function Header({
   const canViewValidation =
     workspaceProfile.governanceMode !== 'SOLO_DIRECT' &&
     canViewMakerCheckerValidation(currentUser);
+
+  const orMachines = useGmaoStore((s) => s.machines);
+  const orRawStock = useGmaoStore((s) => s.rawStock);
+  const orCorrective = useGmaoStore((s) => s.correctiveInterventions);
+  const searchableCatalog = useMemo(
+    () =>
+      buildUnifiedSearchCatalog({
+        machines: orMachines || [],
+        stockItems: orRawStock || [],
+        interventions: orCorrective || [],
+      }),
+    [orMachines, orRawStock, orCorrective]
+  );
 
   const [headerClockEnabled, setHeaderClockEnabled] = useState(() => {
     return storageService.getItem(STORAGE_KEYS.HEADER_CLOCK) !== 'false';
@@ -1005,6 +1020,15 @@ export default function Header({
               )}
             </div>
           )}
+
+          <CommandPaletteCtrlK
+            items={searchableCatalog}
+            onSelectItem={(item) => {
+              if (typeof setCurrentTab === 'function') {
+                setCurrentTab(item.targetTab);
+              }
+            }}
+          />
 
           {/* Live Industrial Shift Clock (Configurable via Appearance — NH-9 isolated 1Hz component) */}
           {headerClockEnabled && (

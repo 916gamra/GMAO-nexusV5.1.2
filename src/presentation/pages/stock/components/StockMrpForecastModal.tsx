@@ -1,8 +1,11 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Calculator,
   CalendarClock,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   PackageCheck,
   ShoppingCart,
   Sliders,
@@ -19,6 +22,7 @@ import {
   type MrpForecastRiskTier,
   type MrpLookbackDays,
 } from '../../../../domain/stock/stockMrpForecastService';
+import { PoissonCriticalSparesEngine } from '../../../../domain/stock/PoissonCriticalSparesEngine';
 
 export interface StockMrpForecastModalProps {
   isOpen: boolean;
@@ -84,6 +88,32 @@ export default function StockMrpForecastModal({
   const [riskFilter, setRiskFilter] = useState<'ALL' | MrpForecastRiskTier>('ALL');
   const [search, setSearch] = useState('');
   const [isSubmittingPo, setIsSubmittingPo] = useState(false);
+  const [poissonOpen, setPoissonOpen] = useState(false);
+  const [pInstalled, setPInstalled] = useState(4);
+  const [pMtbfHours, setPMtbfHours] = useState(8000);
+  const [pLeadDays, setPLeadDays] = useState(30);
+  const [pUnitPrice, setPUnitPrice] = useState(12000);
+  const [pStockoutPenalty, setPStockoutPenalty] = useState(90000);
+  const [pTargetFillPct, setPTargetFillPct] = useState(98);
+
+  const poissonPolicy = useMemo(
+    () =>
+      PoissonCriticalSparesEngine.computeOptimalPolicy(
+        {
+          skuCode: 'CRIT-SPARE',
+          installedPopulationCount: pInstalled,
+          singleUnitMtbfHours: pMtbfHours,
+          assetDailyOperatingHours: 16,
+          replenishmentLeadTimeDays: pLeadDays,
+          unitPurchasePriceMad: pUnitPrice,
+          annualHoldingCostRate: 0.18,
+          stockoutPenaltyPerEventMad: pStockoutPenalty,
+          targetServiceFillRate: pTargetFillPct / 100,
+        },
+        12
+      ),
+    [pInstalled, pMtbfHours, pLeadDays, pUnitPrice, pStockoutPenalty, pTargetFillPct]
+  );
 
   useModalDialogA11y({ open: isOpen, onClose, dialogRef });
 
@@ -519,6 +549,139 @@ export default function StockMrpForecastModal({
               </tbody>
             </table>
           )}
+
+          {/* Palm / Poisson Slow-Moving Critical Spares Optimizer */}
+          <div
+            data-testid="poisson-critical-spares-panel"
+            className="mt-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 overflow-hidden"
+          >
+            <button
+              type="button"
+              onClick={() => setPoissonOpen((v) => !v)}
+              aria-expanded={poissonOpen}
+              className="w-full px-4 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-slate-100/70 dark:hover:bg-slate-800 transition cursor-pointer"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <Calculator className="w-4 h-4 text-[#3c8ce0] shrink-0" aria-hidden="true" />
+                <span className="text-xs font-extrabold text-slate-900 dark:text-slate-100">
+                  Simulateur Poisson / Palm — Pièces Critiques à Rotation Lente (METRIC)
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-2 py-0.5 font-mono text-[11px] font-bold text-[#3c8ce0] tabular-nums">
+                  S* = {poissonPolicy.economicOptimalBaseStock}
+                </span>
+                {poissonOpen ? (
+                  <ChevronUp className="w-4 h-4 text-slate-500" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-slate-500" aria-hidden="true" />
+                )}
+              </div>
+            </button>
+
+            {poissonOpen && (
+              <div className="p-4 border-t border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 space-y-3">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
+                  <label className="block">
+                    <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Nb installés</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={pInstalled}
+                      onChange={(e) => setPInstalled(Math.max(1, Number(e.target.value) || 1))}
+                      className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 font-mono font-bold tabular-nums"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">MTBF (h)</span>
+                    <input
+                      type="number"
+                      min={100}
+                      step={500}
+                      value={pMtbfHours}
+                      onChange={(e) => setPMtbfHours(Math.max(100, Number(e.target.value) || 1000))}
+                      className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 font-mono font-bold tabular-nums"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Délai (j)</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={365}
+                      value={pLeadDays}
+                      onChange={(e) => setPLeadDays(Math.max(1, Number(e.target.value) || 1))}
+                      className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 font-mono font-bold tabular-nums"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Prix unitaire</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step={500}
+                      value={pUnitPrice}
+                      onChange={(e) => setPUnitPrice(Math.max(0, Number(e.target.value) || 0))}
+                      className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 font-mono font-bold tabular-nums"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Coût rupture</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step={5000}
+                      value={pStockoutPenalty}
+                      onChange={(e) => setPStockoutPenalty(Math.max(0, Number(e.target.value) || 0))}
+                      className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 font-mono font-bold tabular-nums"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Fill-Rate cible (%)</span>
+                    <input
+                      type="number"
+                      min={50}
+                      max={99.9}
+                      step={0.5}
+                      value={pTargetFillPct}
+                      onChange={(e) =>
+                        setPTargetFillPct(Math.min(99.9, Math.max(50, Number(e.target.value) || 95)))
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 font-mono font-bold tabular-nums"
+                    />
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                  <div className="rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/70 dark:border-blue-500/30 p-2.5">
+                    <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Demande délai λ</div>
+                    <div className="text-base font-black font-mono text-[#3c8ce0] tabular-nums">
+                      {poissonPolicy.expectedLeadTimeDemandLambda}
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-500/30 p-2.5">
+                    <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Stock optimal éco S*</div>
+                    <div className="text-base font-black font-mono text-emerald-700 dark:text-emerald-300 tabular-nums">
+                      {poissonPolicy.economicOptimalBaseStock} u
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 p-2.5">
+                    <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Min pour {pTargetFillPct}%</div>
+                    <div className="text-base font-black font-mono text-slate-900 dark:text-slate-100 tabular-nums">
+                      {poissonPolicy.minStockForTargetFillRate} u
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 p-2.5">
+                    <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Fill-Rate à S*</div>
+                    <div className="text-base font-black font-mono text-slate-900 dark:text-slate-100 tabular-nums">
+                      {(poissonPolicy.achievedFillRateAtOptimal * 100).toFixed(2)}%
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>

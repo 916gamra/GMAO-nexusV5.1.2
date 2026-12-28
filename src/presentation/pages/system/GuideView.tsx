@@ -86,9 +86,9 @@ const MODULE_ROADMAP: RoadmapGroupMeta[] = [
       en: 'Spare Parts Stock (PDR), Movements & Purchase Orders',
     },
     description: {
-      fr: 'Hiérarchie PDR 3 niveaux (Groupes ➔ Types ➔ Désignations/SKU), générateur ISO 22745 & anti-doublons, Inventaire Tournant ABC (IRA %), Prévision MRP / Jours de Couverture (DoC) & Seuil Dynamique ROP, reclassement Criticité ABC : inventaire O(1), Réservé/Dispo Net, achats PO avec déblocage auto des BT EN_ATTENTE_PDR en TEAM_FULL ; référentiel autonome et liaison directe BT/PM en SOLO_EXPERT.',
-      ar: 'هرمية قطع الغيار من 3 مستويات، مولد ISO 22745، الجرد الدوري ABC ومؤشر IRA %، التنبؤ الديناميكي MRP وأيام التغطية (DoC) ونقطة إعادة الطلب ROP، وترقية الحرجية ABC: جرد O(1)، المحجوز والمتاح الصافي، وأوامر الشراء PO مع فك حجز BT المنتظرة تلقائياً في الفريق الكامل؛ وكتالوج مستقل وربط مباشر في Solo Expert.',
-      en: '3-level PDR hierarchy, ISO 22745 Noun-Modifier, ABC Cycle Counting (IRA %), Stock MRP / Days-of-Cover (DoC) & Dynamic ROP Forecaster, Auto-Criticality ABC: O(1) stock, Reserved/Net Available, PO procurement with automatic EN_ATTENTE_PDR WO unblocking in Full Team; autonomous catalog and direct WO/PM linkage in Solo Expert.',
+      fr: 'Hiérarchie PDR 3 niveaux (Groupes ➔ Types ➔ Désignations/SKU), générateur ISO 22745 & anti-doublons, Inventaire Tournant ABC (IRA %), Prévision MRP / Jours de Couverture (DoC), Seuil Dynamique ROP & Simulateur Poisson/Palm (pièces lentes critiques) : inventaire O(1), Réservé/Dispo Net, achats PO avec déblocage auto des BT EN_ATTENTE_PDR en TEAM_FULL ; référentiel autonome et liaison directe BT/PM en SOLO_EXPERT.',
+      ar: 'هرمية قطع الغيار من 3 مستويات، مولد ISO 22745، الجرد الدوري ABC ومؤشر IRA %، التنبؤ الديناميكي MRP وأيام التغطية (DoC) ونقطة الطلب ROP ومحاكي بواسون/Palm للقطع الحرجة البطيئة: جرد O(1)، المحجوز والمتاح الصافي، وأوامر الشراء PO مع فك حجز BT المنتظرة تلقائياً في الفريق الكامل؛ وكتالوج مستقل وربط مباشر في Solo Expert.',
+      en: '3-level PDR hierarchy, ISO 22745 Noun-Modifier, ABC Cycle Counting (IRA %), Stock MRP / DoC / Dynamic ROP & Poisson/Palm critical spares optimizer: O(1) stock, Reserved/Net Available, PO procurement with automatic EN_ATTENTE_PDR WO unblocking in Full Team; autonomous catalog and direct WO/PM linkage in Solo Expert.',
     },
     icon: Boxes,
     tabs: [
@@ -149,9 +149,9 @@ const MODULE_ROADMAP: RoadmapGroupMeta[] = [
       en: 'Corrective Maintenance (DI / WO, Workshop & Closure)',
     },
     description: {
-      fr: 'Cycle complet en TEAM_FULL, CENTRAL_COORDINATOR & SOLO_EXPERT : DI avec alerte Garantie/OEM en direct ➔ BT avec Watchdog SLA, Matrice RCM & Journal Photos WebP hors-ligne ➔ LOTO & ISO 14224 ➔ Besoins (BES), déblocage auto PO & Atelier (BR/RECT) ➔ Clôture, RCA A4, Graphe Causal IEC 81346 (Impact LOTO & Cause Racine LCA), Fiabilité Weibull, Anti-Gaming KPI & Boucle MTBF ➔ PM.',
-      ar: 'الدورة الكاملة في TEAM_FULL وCENTRAL_COORDINATOR وSOLO_EXPERT: طلب DI مع تنبيه الضمان والعقود ➔ أمر العمل BT مع مراقب SLA ومصفوفة RCM وسجل الصور WebP دون اتصال ➔ عزل LOTO وISO 14224 ➔ الاحتياجات وفك الحجز مع PO والورشة ➔ الإغلاق وRCA وبيان التبعية IEC 81346 (أثر LOTO والسبب الجذري LCA) وموثوقية Weibull وAnti-Gaming KPI.',
-      en: 'Full workflow across TEAM_FULL, CENTRAL_COORDINATOR & SOLO_EXPERT: DI with live Warranty/OEM Guard ➔ WO with SLA Watchdog, RCM Risk Matrix & offline WebP Photos ➔ LOTO & ISO 14224 ➔ Need Requests, PO auto-unblock & Workshop ➔ Closure, A4 RCA, IEC 81346 Causal Graph (LOTO Blast Radius & Root Cause LCA), Weibull Fleet Reliability & Anti-Gaming KPIs.',
+      fr: 'Cycle complet en TEAM_FULL, CENTRAL_COORDINATOR & SOLO_EXPERT : DI avec alerte Garantie/OEM ➔ BT avec Watchdog SLA, Matrice RCM, Assistant Bayésien ISO 14224 (ΔH/min), Opportunité PM Knapsack 0/1 & Journal Photos WebP hors-ligne ➔ LOTO ➔ Besoins (BES), déblocage auto PO & Atelier (BR/RECT) ➔ Clôture, RCA A4, Graphe Causal IEC 81346, Fiabilité Weibull & Anti-Gaming KPI.',
+      ar: 'الدورة الكاملة في TEAM_FULL وCENTRAL_COORDINATOR وSOLO_EXPERT: طلب DI مع تنبيه الضمان ➔ أمر العمل BT مع مراقب SLA ومصفوفة RCM والمساعد البايزي ISO 14224 ودمج الوقائي الانتهازي Knapsack 0/1 وسجل الصور WebP دون اتصال ➔ عزل LOTO ➔ الاحتياجات وفك الحجز مع PO والورشة ➔ الإغلاق وRCA وبيان التبعية IEC 81346 وموثوقية Weibull وAnti-Gaming KPI.',
+      en: 'Full workflow across TEAM_FULL, CENTRAL_COORDINATOR & SOLO_EXPERT: DI with live Warranty/OEM Guard ➔ WO with SLA Watchdog, RCM Matrix, Bayesian ISO 14224 Diagnostic Assistant, 0/1 Knapsack Opportunistic PM & offline WebP Photos ➔ LOTO ➔ Need Requests, PO auto-unblock & Workshop ➔ Closure, A4 RCA, IEC 81346 Causal Graph, Weibull & Anti-Gaming KPIs.',
     },
     icon: Wrench,
     tabs: [
