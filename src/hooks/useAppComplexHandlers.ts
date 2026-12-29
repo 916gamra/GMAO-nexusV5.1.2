@@ -2056,6 +2056,7 @@ export function useAppComplexHandlers({
     const beforeItem = (rawStock || []).find(
       (a: any) =>
         a.id === id ||
+        (a.id != null && id != null && String(a.id) === String(id)) ||
         String(a?.ref || '').trim().toUpperCase() === idNorm ||
         String(a?.id_designation || '').trim().toUpperCase() === idNorm
     );
@@ -2066,6 +2067,7 @@ export function useAppComplexHandlers({
       const collision = (rawStock || []).some((a: any) => {
         const isSelf =
           a.id === id ||
+          (a.id != null && id != null && String(a.id) === String(id)) ||
           (beforeItem?.id && a.id === beforeItem.id) ||
           String(a?.ref || '').trim().toUpperCase() === oldRefNorm;
         return !isSelf && String(a?.ref || '').trim().toUpperCase() === nextRefNorm;
@@ -2084,6 +2086,7 @@ export function useAppComplexHandlers({
     }
     const articleUpdater = (a: any) =>
       a.id === id ||
+      (a.id != null && id != null && String(a.id) === String(id)) ||
       (beforeItem?.id && a.id === beforeItem.id) ||
       String(a?.ref || '').trim().toUpperCase() === oldRefNorm ||
       String(a?.id_designation || '').trim().toUpperCase() === oldRefNorm

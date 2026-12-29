@@ -447,6 +447,7 @@ export function useAppRouterProps({
 
       entrepot: {
         warehouseItems: warehouseItemsComputed,
+        stockItems: rawStock,
         entrepotComponents,
         mouvements,
         compFamilies,
@@ -472,6 +473,7 @@ export function useAppRouterProps({
         onAddWarehouseItem: handleAddWarehouseItem,
         onUpdateWarehouseItem: handleUpdateWarehouseItem,
         onDeleteWarehouseItem: handleDeleteWarehouseItem,
+        onUpdateArticle: handleUpdateArticle,
         onAddMouvement: handleAddMouvement,
         onUpdateFamily: handleUpdateCompFamily,
         onNavigateToFamily: navigation.handleNavigateToCompFamilies,

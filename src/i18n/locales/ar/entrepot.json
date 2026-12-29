@@ -4,7 +4,8 @@
   "registered_count": "{{count}} مسجل",
   "tabs": {
     "components": "المكونات (Components)",
-    "parts": "قطع الغيار (Parts)"
+    "parts": "قطع الغيار (Parts)",
+    "smart": "التموضع الذكي و FEFO"
   },
   "stats": {
     "global_inventory": "إجمالي الجرد",

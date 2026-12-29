@@ -1,4 +1,4 @@
-import { CheckCircle2, Sparkles, Warehouse } from 'lucide-react';
+import { CheckCircle2, Compass, Sparkles, Warehouse } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import PageHeaderIcon from '../../../components/common/PageHeaderIcon';
 import FormulasModalButton from '../../../components/common/FormulasModalButton';
@@ -12,8 +12,8 @@ import { useWorkspaceProfile } from '../../../../core/workspace/workspaceProfile
 export interface EntrepotHeaderAndKpisProps {
   t: (key: string, paramsOrFallback?: Record<string, unknown> | string) => string;
   totalWarehouseCount: number;
-  activeWarehouseTab: 'COMPONENTS' | 'PARTS';
-  onTabSwitch: (tab: 'COMPONENTS' | 'PARTS') => void;
+  activeWarehouseTab: 'COMPONENTS' | 'PARTS' | 'SMART';
+  onTabSwitch: (tab: 'COMPONENTS' | 'PARTS' | 'SMART') => void;
   canCreateStock: boolean;
   onOpenFormulas: () => void;
   onOpenAddModal: () => void;
@@ -85,14 +85,14 @@ export function EntrepotHeaderAndKpis({
           <div
             role="tablist"
             aria-label="Catégorie Entrepôt"
-            className="inline-grid grid-cols-2 p-1 bg-slate-100/90 dark:bg-slate-800/90 rounded-2xl border border-slate-200/90 dark:border-slate-700/80 shadow-2xs w-full sm:w-[320px] select-none"
+            className="inline-grid grid-cols-3 p-1 bg-slate-100/90 dark:bg-slate-800/90 rounded-2xl border border-slate-200/90 dark:border-slate-700/80 shadow-2xs w-full sm:w-auto sm:min-w-[440px] select-none"
           >
             <button
               type="button"
               role="tab"
               aria-selected={activeWarehouseTab === 'COMPONENTS'}
               onClick={() => onTabSwitch('COMPONENTS')}
-              className={`w-full py-1.5 px-3 rounded-xl text-xs font-bold tabular-nums transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+              className={`w-full py-1.5 px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold tabular-nums transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 activeWarehouseTab === 'COMPONENTS'
                   ? 'bg-white dark:bg-slate-900 text-blue-950 dark:text-sky-300 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-slate-200/60 dark:border-slate-700'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/50 dark:hover:bg-slate-700/60 border border-transparent'
@@ -115,7 +115,7 @@ export function EntrepotHeaderAndKpis({
               role="tab"
               aria-selected={activeWarehouseTab === 'PARTS'}
               onClick={() => onTabSwitch('PARTS')}
-              className={`w-full py-1.5 px-3 rounded-xl text-xs font-bold tabular-nums transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+              className={`w-full py-1.5 px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold tabular-nums transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 activeWarehouseTab === 'PARTS'
                   ? 'bg-white dark:bg-slate-900 text-indigo-950 dark:text-indigo-300 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-slate-200/60 dark:border-slate-700'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/50 dark:hover:bg-slate-700/60 border border-transparent'
@@ -132,6 +132,30 @@ export function EntrepotHeaderAndKpis({
                 {t('entrepot.tabs.parts')} ({kpis.parts})
               </span>
             </button>
+
+            <button
+              type="button"
+              role="tab"
+              data-testid="entrepot-tab-smart"
+              aria-selected={activeWarehouseTab === 'SMART'}
+              onClick={() => onTabSwitch('SMART')}
+              className={`w-full py-1.5 px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold tabular-nums transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                activeWarehouseTab === 'SMART'
+                  ? 'bg-white dark:bg-slate-900 text-cyan-950 dark:text-cyan-300 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-slate-200/60 dark:border-slate-700'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/50 dark:hover:bg-slate-700/60 border border-transparent'
+              }`}
+            >
+              <Compass
+                className={`w-4 h-4 shrink-0 ${
+                  activeWarehouseTab === 'SMART'
+                    ? 'text-cyan-600 dark:text-cyan-400'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              />
+              <span className="truncate">
+                {t('entrepot.tabs.smart', 'Slotting & FEFO')}
+              </span>
+            </button>
           </div>
 
           <div className="flex items-center justify-end gap-2">
@@ -140,7 +164,7 @@ export function EntrepotHeaderAndKpis({
               title={t('entrepot.buttons.view_formulas')}
             />
 
-            {canCreateStock && (
+            {canCreateStock && activeWarehouseTab !== 'SMART' && (
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
                   key={`action-btn-${activeWarehouseTab}`}
@@ -168,7 +192,8 @@ export function EntrepotHeaderAndKpis({
         </div>
       </div>
 
-      {/* 2. Top Metric Cards */}
+      {/* 2. Top Metric Cards (hidden on SMART tab because Smart view renders its dedicated 4 KPI strip) */}
+      {activeWarehouseTab !== 'SMART' && (
       <GmaoKpiGrid columns={4}>
         <GmaoKpiCard
           title={t('entrepot.stats.global_inventory')}
@@ -230,6 +255,7 @@ export function EntrepotHeaderAndKpis({
           footerValue={`${kpis.total ? Math.round((kpis.enService / kpis.total) * 100) : 0}%`}
         />
       </GmaoKpiGrid>
+      )}
     </>
   );
 }

@@ -37,8 +37,8 @@ export interface EntrepotFilterBarProps {
     onClick: () => void;
   }>;
   activeFilters: Array<{ key: string; label: string; onRemove: () => void }>;
-  activeWarehouseTab: 'COMPONENTS' | 'PARTS';
-  onTabSwitch: (tab: 'COMPONENTS' | 'PARTS') => void;
+  activeWarehouseTab: 'COMPONENTS' | 'PARTS' | 'SMART';
+  onTabSwitch: (tab: 'COMPONENTS' | 'PARTS' | 'SMART') => void;
   localSearch: string;
   setLocalSearch: (val: string) => void;
   setWhSearch?: (val: string) => void;

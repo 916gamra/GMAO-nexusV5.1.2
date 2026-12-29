@@ -23,6 +23,7 @@ import {
   type IPartDesignation,
   type IPartGroup,
   type IPartType,
+  type IStockItem,
   type ITechnician,
   type IType,
   type IWarehouseItem,
@@ -31,6 +32,10 @@ import {
 import { getEffectivePolicyTags } from '../../../../domain/corrective/needRequestService';
 import { useWorkspaceProfile } from '../../../../core/workspace/workspaceProfile';
 import { exportTypeBCsv } from '../../../../utils/safeExcelExport';
+import {
+  SmartWarehouseAdapter,
+  type SmartSlottingRow,
+} from '../../../../application/services/warehouse/SmartWarehouseAdapter';
 
 const parseNonNegativeNumber = (value: unknown, fallback = 0): number => {
   if (value === '' || value === null || value === undefined) return fallback;
@@ -107,6 +112,7 @@ export interface QuickModalState {
 
 export interface EntrepotViewProps {
   warehouseItems?: IWarehouseItem[];
+  stockItems?: IStockItem[];
   _entrepotComponents?: IWarehouseItem[];
   families?: EntrepotCatalogFamily[];
   templates?: EntrepotCatalogTemplate[];
@@ -140,6 +146,7 @@ export interface EntrepotViewProps {
   onAddWarehouseItem?: (item: Partial<IWarehouseItem>) => boolean | void;
   onUpdateWarehouseItem?: (id: string, item: Partial<IWarehouseItem>) => void;
   onDeleteWarehouseItem?: (id: string) => void;
+  onUpdateArticle?: (id: string, updatedArt: Partial<IStockItem>) => Promise<boolean> | boolean | void;
   onAddMouvement?: (mvt: Partial<IMouvement>) => void;
   onUpdateFamily?: (id: string, fam: Partial<EntrepotCatalogFamily>) => void;
   onNavigateToFamily?: (id?: string) => void;
@@ -172,6 +179,7 @@ const EMPTY_MVTS: IMouvement[] = [];
 
 export function useEntrepotController({
   warehouseItems = EMPTY_WAREHOUSE,
+  stockItems: propStockItems,
   families: propFamilies = EMPTY_FAMILIES,
   templates: propTemplates = EMPTY_TEMPLATES,
   types: propTypes = EMPTY_TYPES,
@@ -204,17 +212,28 @@ export function useEntrepotController({
   onAddWarehouseItem,
   onUpdateWarehouseItem,
   onDeleteWarehouseItem,
+  onUpdateArticle,
   onUpdateFamily,
   showToast,
 }: EntrepotViewProps) {
   const { t } = useTranslation();
   const workspaceProfile = useWorkspaceProfile();
   const showTeamUi = workspaceProfile.moduleVisibility.showFieldRoster;
+  const storeRawStock = useGmaoStore((s) => s.rawStock);
   const storePartGroups = useGmaoStore((s) => s.partGroups);
   const storeCorrective = useGmaoStore((s) => s.correctiveInterventions);
   const storePreventiveTasks = useGmaoStore((s) => s.preventiveTasks);
   const storePreventiveExecs = useGmaoStore((s) => s.preventiveExecutions);
   const storeSortiesExterne = useGmaoStore((s) => s.sortiesExterne);
+  const effectiveStockItems = useMemo(
+    () =>
+      Array.isArray(propStockItems)
+        ? propStockItems
+        : Array.isArray(storeRawStock)
+          ? storeRawStock
+          : [],
+    [propStockItems, storeRawStock]
+  );
   const effectivePartGroups = useMemo(
     () =>
       propPartGroups && propPartGroups.length > 0
@@ -301,22 +320,27 @@ export function useEntrepotController({
   const [showSortMenu, setShowSortMenu] = useState(false);
   const sortMenuRef = useRef<HTMLDivElement | null>(null);
 
-  // Active Warehouse View Tab: 'COMPONENTS' | 'PARTS'
-  const [activeWarehouseTab, setActiveWarehouseTab] = useState<'COMPONENTS' | 'PARTS'>(() =>
+  // Active Warehouse View Tab: 'COMPONENTS' | 'PARTS' | 'SMART'
+  const [activeWarehouseTab, setActiveWarehouseTab] = useState<'COMPONENTS' | 'PARTS' | 'SMART'>(() =>
     whNatureFilter && isPartNature(whNatureFilter) ? 'PARTS' : 'COMPONENTS'
   );
 
   const handleTabSwitch = useCallback(
-    (tabKey: 'COMPONENTS' | 'PARTS') => {
+    (tabKey: 'COMPONENTS' | 'PARTS' | 'SMART') => {
       setActiveWarehouseTab(tabKey);
       setCurrentPage(1);
-      changeNatureFilter(tabKey === 'COMPONENTS' ? 'COMPONENT' : 'PART');
+      if (tabKey === 'SMART') {
+        changeNatureFilter('ALL');
+      } else {
+        changeNatureFilter(tabKey === 'COMPONENTS' ? 'COMPONENT' : 'PART');
+      }
       setActiveKpiFilter('ALL');
     },
     [changeNatureFilter]
   );
 
   useEffect(() => {
+    if (activeWarehouseTab === 'SMART') return;
     if (currentNatureFilter !== 'ALL') {
       if (isPartNature(currentNatureFilter) && activeWarehouseTab !== 'PARTS') {
         setActiveWarehouseTab('PARTS');
@@ -1732,5 +1756,173 @@ export function useEntrepotController({
     entrepotFilterPresets,
     activeEntrepotFilterChips,
     handleExportExcel,
+    smartSlottingSummary: useMemo(
+      () =>
+        SmartWarehouseAdapter.buildSmartSlottingPlan({
+          stockItems: effectiveStockItems,
+          warehouseItems,
+          mouvements,
+        }),
+      [effectiveStockItems, warehouseItems, mouvements]
+    ),
+    smartStandbySummary: useMemo(
+      () =>
+        SmartWarehouseAdapter.auditStandbyRotatingAssetsCatalog({
+          warehouseItems,
+          compFamilies: families,
+          compTemplates: templates,
+        }),
+      [warehouseItems, families, templates]
+    ),
+    smartFefoCatalog: useMemo(
+      () =>
+        SmartWarehouseAdapter.extractFefoTrackedCatalog({
+          stockItems: effectiveStockItems,
+          mouvements,
+        }),
+      [effectiveStockItems, mouvements]
+    ),
+    handleApplySuggestedBin: useCallback(
+      async (row: SmartSlottingRow) => {
+        if (!canEditStock) return;
+        if (row.source === 'RAW_STOCK') {
+          const match = effectiveStockItems.find(
+            (s) => String(s.ref || '').trim().toUpperCase() === row.skuId
+          );
+          if (!match) return;
+          if (onUpdateArticle) {
+            const targetId = String(match.id ?? match.ref ?? row.skuId);
+            const result = await onUpdateArticle(targetId, {
+              ...match,
+              emplacement: row.suggestedBinCode,
+            });
+            if (result === false) return;
+          } else {
+            const store = useGmaoStore.getState();
+            store.setRawStock((prev) =>
+              prev.map((s) =>
+                String(s.ref || '').trim().toUpperCase() === row.skuId
+                  ? { ...s, emplacement: row.suggestedBinCode }
+                  : s
+              )
+            );
+            store.appendAuditEvent?.({
+              actionType: 'WAREHOUSE_ITEM_UPDATED',
+              entityType: 'STOCK_ITEM',
+              entityId: row.skuId,
+              before: { emplacement: row.currentEmplacement },
+              after: { emplacement: row.suggestedBinCode },
+              meta: {
+                summary: `Slotting ergonomique ${row.skuId} → ${row.suggestedBinCode} (${row.recommendedZone})`,
+              },
+            });
+          }
+        } else if (onUpdateWarehouseItem) {
+          const whMatch = warehouseItems.find(
+            (w) => String(w.id_warehouse_item || w.ref || w.id || '').trim().toUpperCase() === row.skuId
+          );
+          if (!whMatch) return;
+          onUpdateWarehouseItem(String(whMatch.id_warehouse_item || whMatch.id || ''), {
+            ...whMatch,
+            emplacement: row.suggestedBinCode,
+          });
+        }
+        showToast?.(`Emplacement "${row.suggestedBinCode}" affecté à ${row.skuId}.`, 'success');
+      },
+      [canEditStock, effectiveStockItems, onUpdateArticle, onUpdateWarehouseItem, warehouseItems, showToast]
+    ),
+    handleUpdateSkuWeightKg: useCallback(
+      async (row: SmartSlottingRow, nextWeightKg: number) => {
+        if (!canEditStock || !Number.isFinite(nextWeightKg) || nextWeightKg <= 0) return;
+        if (row.source === 'RAW_STOCK') {
+          const match = effectiveStockItems.find(
+            (s) => String(s.ref || '').trim().toUpperCase() === row.skuId
+          );
+          if (!match) return;
+          if (onUpdateArticle) {
+            const result = await onUpdateArticle(String(match.id ?? match.ref ?? row.skuId), {
+              ...match,
+              poids_kg: nextWeightKg,
+            });
+            if (result === false) return;
+          } else {
+            useGmaoStore.getState().setRawStock((prev) =>
+              prev.map((s) =>
+                String(s.ref || '').trim().toUpperCase() === row.skuId
+                  ? { ...s, poids_kg: nextWeightKg }
+                  : s
+              )
+            );
+          }
+        } else if (onUpdateWarehouseItem) {
+          const whMatch = warehouseItems.find(
+            (w) => String(w.id_warehouse_item || w.ref || w.id || '').trim().toUpperCase() === row.skuId
+          );
+          if (!whMatch) return;
+          onUpdateWarehouseItem(String(whMatch.id_warehouse_item || whMatch.id || ''), {
+            ...whMatch,
+            poids_kg: nextWeightKg,
+          });
+        }
+        showToast?.(`Poids de ${row.skuId} mis à jour (${nextWeightKg} kg).`, 'success');
+      },
+      [canEditStock, effectiveStockItems, onUpdateArticle, onUpdateWarehouseItem, warehouseItems, showToast]
+    ),
+    handleRecordPreservationAction: useCallback(
+      (
+        warehouseItemId: string,
+        actionType: 'SHAFT_ROTATION_450' | 'MEGGER_INSULATION_TEST',
+        meggerMohm?: number
+      ) => {
+        if (!canEditStock) return;
+        const match = warehouseItems.find(
+          (w) =>
+            String(w.id_warehouse_item || '').trim() === warehouseItemId ||
+            String(w.id || '').trim() === warehouseItemId
+        );
+        if (!match) return;
+
+        const updatedItem = SmartWarehouseAdapter.buildPreservationPatch({
+          existingItem: match,
+          actionType,
+          meggerMohm,
+        });
+
+        if (onUpdateWarehouseItem) {
+          onUpdateWarehouseItem(String(match.id_warehouse_item || match.id || warehouseItemId), updatedItem);
+        } else {
+          const store = useGmaoStore.getState();
+          store.setWarehouseItems((prev) =>
+            prev.map((w) =>
+              String(w.id_warehouse_item || w.id || '') === String(match.id_warehouse_item || match.id || '')
+                ? updatedItem
+                : w
+            )
+          );
+          store.appendAuditEvent?.({
+            actionType: 'WAREHOUSE_STANDBY_PRESERVATION_RECORDED',
+            entityType: 'WAREHOUSE_ITEM',
+            entityId: warehouseItemId,
+            before: {
+              last_shaft_rotation_at: match.last_shaft_rotation_at ?? null,
+              last_megger_test_at: match.last_megger_test_at ?? null,
+            },
+            after: {
+              actionType,
+              last_shaft_rotation_at: updatedItem.last_shaft_rotation_at ?? null,
+              last_megger_test_at: updatedItem.last_megger_test_at ?? null,
+              last_megger_mohm: updatedItem.last_megger_mohm ?? null,
+            },
+          });
+        }
+
+        const label =
+          actionType === 'SHAFT_ROTATION_450'
+            ? `Rotation 450° enregistrée pour ${warehouseItemId}.`
+            : `Test Megger (${meggerMohm ?? 500} MΩ) enregistré pour ${warehouseItemId}.`;
+        showToast?.(label, 'success');
+      },
+      [canEditStock, warehouseItems, onUpdateWarehouseItem, showToast]
+    ),
   };
 }

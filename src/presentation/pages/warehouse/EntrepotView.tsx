@@ -6,6 +6,7 @@ import ComponentsTable from './components/ComponentsTable';
 import { EntrepotDeleteModal, EntrepotFormulasModal } from './components/EntrepotModals';
 import { EntrepotHeaderAndKpis } from './components/EntrepotHeaderAndKpis';
 import { EntrepotFilterBar } from './components/EntrepotFilterBar';
+import { SmartWarehouseSlottingAndPreservationView } from './components/SmartWarehouseSlottingAndPreservationView';
 import {
   useEntrepotController,
   type EntrepotViewProps,
@@ -72,45 +73,47 @@ export default function EntrepotView(props: EntrepotViewProps) {
         changeNatureFilter={ctrl.changeNatureFilter}
       />
 
-      <EntrepotFilterBar
-        t={ctrl.t}
-        filteredCount={ctrl.filteredItems.length}
-        totalCount={ctrl.tabTotalCount}
-        hasActiveFilters={ctrl.hasActiveFilters}
-        onReset={ctrl.clearAllFilters}
-        onExportExcel={ctrl.handleExportExcel}
-        presets={ctrl.entrepotFilterPresets}
-        activeFilters={ctrl.activeEntrepotFilterChips}
-        activeWarehouseTab={ctrl.activeWarehouseTab}
-        onTabSwitch={ctrl.handleTabSwitch}
-        localSearch={ctrl.localSearch}
-        setLocalSearch={ctrl.setLocalSearch}
-        setWhSearch={setWhSearch}
-        currentNatureFilter={ctrl.currentNatureFilter}
-        changeNatureFilter={ctrl.changeNatureFilter}
-        setActiveKpiFilter={ctrl.setActiveKpiFilter}
-        currentPartGroupFilter={ctrl.currentPartGroupFilter}
-        changePartGroupFilter={ctrl.changePartGroupFilter}
-        effectivePartGroups={ctrl.effectivePartGroups}
-        currentTypeFilter={ctrl.currentTypeFilter}
-        changeTypeFilter={ctrl.changeTypeFilter}
-        types={ctrl.types}
-        currentFamilyFilter={ctrl.currentFamilyFilter}
-        changeFamilyFilter={ctrl.changeFamilyFilter}
-        changeTemplateFilter={ctrl.changeTemplateFilter}
-        families={ctrl.families}
-        currentRattachementFilter={ctrl.currentRattachementFilter}
-        changeRattachementFilter={ctrl.changeRattachementFilter}
-        sortMenuRef={ctrl.sortMenuRef}
-        showSortMenu={ctrl.showSortMenu}
-        setShowSortMenu={ctrl.setShowSortMenu}
-        sortField={ctrl.sortField}
-        sortOrder={ctrl.sortOrder}
-        handleSort={ctrl.handleSort}
-      />
+      {ctrl.activeWarehouseTab !== 'SMART' && (
+        <EntrepotFilterBar
+          t={ctrl.t}
+          filteredCount={ctrl.filteredItems.length}
+          totalCount={ctrl.tabTotalCount}
+          hasActiveFilters={ctrl.hasActiveFilters}
+          onReset={ctrl.clearAllFilters}
+          onExportExcel={ctrl.handleExportExcel}
+          presets={ctrl.entrepotFilterPresets}
+          activeFilters={ctrl.activeEntrepotFilterChips}
+          activeWarehouseTab={ctrl.activeWarehouseTab}
+          onTabSwitch={ctrl.handleTabSwitch}
+          localSearch={ctrl.localSearch}
+          setLocalSearch={ctrl.setLocalSearch}
+          setWhSearch={setWhSearch}
+          currentNatureFilter={ctrl.currentNatureFilter}
+          changeNatureFilter={ctrl.changeNatureFilter}
+          setActiveKpiFilter={ctrl.setActiveKpiFilter}
+          currentPartGroupFilter={ctrl.currentPartGroupFilter}
+          changePartGroupFilter={ctrl.changePartGroupFilter}
+          effectivePartGroups={ctrl.effectivePartGroups}
+          currentTypeFilter={ctrl.currentTypeFilter}
+          changeTypeFilter={ctrl.changeTypeFilter}
+          types={ctrl.types}
+          currentFamilyFilter={ctrl.currentFamilyFilter}
+          changeFamilyFilter={ctrl.changeFamilyFilter}
+          changeTemplateFilter={ctrl.changeTemplateFilter}
+          families={ctrl.families}
+          currentRattachementFilter={ctrl.currentRattachementFilter}
+          changeRattachementFilter={ctrl.changeRattachementFilter}
+          sortMenuRef={ctrl.sortMenuRef}
+          showSortMenu={ctrl.showSortMenu}
+          setShowSortMenu={ctrl.setShowSortMenu}
+          sortField={ctrl.sortField}
+          sortOrder={ctrl.sortOrder}
+          handleSort={ctrl.handleSort}
+        />
+      )}
 
       <div key={`warehouse-table-${ctrl.activeWarehouseTab}`} className="neural-fade-in">
-        {ctrl.activeWarehouseTab === 'COMPONENTS' ? (
+        {ctrl.activeWarehouseTab === 'COMPONENTS' && (
           <ComponentsTable
             displayedData={ctrl.rawDisplayedData}
             rawLength={ctrl.rawDisplayedData.length}
@@ -140,7 +143,9 @@ export default function EntrepotView(props: EntrepotViewProps) {
             onNavigateToZone={onNavigateToZone}
             handleOpenAddModal={ctrl.canCreateStock ? ctrl.handleOpenAddModal : undefined}
           />
-        ) : (
+        )}
+
+        {ctrl.activeWarehouseTab === 'PARTS' && (
           <Suspense
             fallback={
               <div className="h-64 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 animate-pulse" />
@@ -179,22 +184,36 @@ export default function EntrepotView(props: EntrepotViewProps) {
             />
           </Suspense>
         )}
+
+        {ctrl.activeWarehouseTab === 'SMART' && (
+          <SmartWarehouseSlottingAndPreservationView
+            slottingSummary={ctrl.smartSlottingSummary}
+            standbySummary={ctrl.smartStandbySummary}
+            fefoCatalog={ctrl.smartFefoCatalog}
+            canEditStock={ctrl.canEditStock}
+            onApplySuggestedBin={ctrl.handleApplySuggestedBin}
+            onUpdateSkuWeightKg={ctrl.handleUpdateSkuWeightKg}
+            onRecordPreservationAction={ctrl.handleRecordPreservationAction}
+          />
+        )}
       </div>
 
-      <TablePaginationCard
-        currentPage={ctrl.currentPage}
-        setCurrentPage={ctrl.setCurrentPage}
-        pageSize={ctrl.pageSize}
-        setPageSize={ctrl.setPageSize}
-        totalItems={ctrl.totalItems}
-        pageSizeOptions={[25, 50, 100, 200, 0]}
-        color={ctrl.activeWarehouseTab === 'COMPONENTS' ? 'blue' : 'indigo'}
-        itemLabel={
-          ctrl.activeWarehouseTab === 'COMPONENTS'
-            ? ctrl.t('entrepot.table.item_label_components')
-            : ctrl.t('entrepot.table.item_label_parts')
-        }
-      />
+      {ctrl.activeWarehouseTab !== 'SMART' && (
+        <TablePaginationCard
+          currentPage={ctrl.currentPage}
+          setCurrentPage={ctrl.setCurrentPage}
+          pageSize={ctrl.pageSize}
+          setPageSize={ctrl.setPageSize}
+          totalItems={ctrl.totalItems}
+          pageSizeOptions={[25, 50, 100, 200, 0]}
+          color={ctrl.activeWarehouseTab === 'COMPONENTS' ? 'blue' : 'indigo'}
+          itemLabel={
+            ctrl.activeWarehouseTab === 'COMPONENTS'
+              ? ctrl.t('entrepot.table.item_label_components')
+              : ctrl.t('entrepot.table.item_label_parts')
+          }
+        />
+      )}
 
       {(ctrl.showAddModal || Boolean(ctrl.toEdit)) && (
         <Suspense fallback={null}>

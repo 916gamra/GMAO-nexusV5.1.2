@@ -4,7 +4,8 @@
   "registered_count": "{{count}} Enregistrés",
   "tabs": {
     "components": "Components",
-    "parts": "Parts"
+    "parts": "Parts",
+    "smart": "Slotting & FEFO"
   },
   "stats": {
     "global_inventory": "Inventaire Global",
