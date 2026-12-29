@@ -263,10 +263,25 @@ test.describe('GMAO/EAM Nexus v5.1.3 - Core E2E & SSOT Verification (E2E-P2)', (
     await expect(readyBadge).toHaveText(/Prêt pour l'exploitation/i);
     await page.getByTestId('c4-onboarding-dismiss-btn').click();
 
-    // Step 3: Verify refactored StockView renders cleanly
+    // Step 3: Verify refactored StockView renders cleanly without header/tablist pointer overlap
     await page.getByRole('button', { name: /Magasin Stock/i }).first().click();
     await expect(page.getByTestId('btn-quick-export-pdr-catalog')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('btn-open-pdr-excel-modal')).toBeVisible();
+
+    const brandBox = await page.getByTestId('header-brand-capsule').boundingBox();
+    const tabsBox = await page.getByTestId('tabs-capsule-inline').boundingBox();
+    const userMenuBox = await page.getByTestId('header-user-menu').boundingBox();
+    const headerBox = await page.locator('header[role="banner"]').boundingBox();
+    expect(brandBox).not.toBeNull();
+    expect(tabsBox).not.toBeNull();
+    expect(headerBox).not.toBeNull();
+    if (brandBox && tabsBox && headerBox) {
+      expect(brandBox.x + brandBox.width).toBeLessThanOrEqual(tabsBox.x + 1);
+      expect(tabsBox.x + tabsBox.width).toBeLessThanOrEqual(headerBox.x + headerBox.width + 1);
+      if (userMenuBox) {
+        expect(userMenuBox.x + userMenuBox.width).toBeLessThanOrEqual(headerBox.x + headerBox.width + 1);
+      }
+    }
 
     // Step 4: Navigate back to Dashboard -> EntrepotView and switch Components / Parts tabs
     await page.getByRole('button', { name: /Tableau de Bord/i }).first().click();

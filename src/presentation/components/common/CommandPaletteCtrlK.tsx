@@ -14,11 +14,13 @@ import { useTranslation } from '../../../i18n/I18nContext';
 export interface CommandPaletteCtrlKProps {
   readonly items: readonly UnifiedSearchableItem[];
   readonly onSelectItem: (item: UnifiedSearchableItem) => void;
+  readonly compactTrigger?: boolean;
 }
 
 export const CommandPaletteCtrlK: React.FC<CommandPaletteCtrlKProps> = ({
   items,
   onSelectItem,
+  compactTrigger = false,
 }) => {
   const { language } = useTranslation();
   const isAr = language === 'ar';
@@ -200,11 +202,19 @@ export const CommandPaletteCtrlK: React.FC<CommandPaletteCtrlKProps> = ({
         onClick={() => setIsOpen(true)}
         aria-label={labels.triggerAria}
         title={labels.triggerAria}
-        className="h-8 flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/90 px-2.5 text-xs font-semibold text-slate-600 dark:text-slate-300 shadow-[0_2px_6px_rgba(0,0,0,0.04)] transition hover:border-[#3c8ce0] hover:text-[#3c8ce0] cursor-pointer shrink-0 focus-visible:ring-2 focus-visible:ring-[#3c8ce0] focus-visible:outline-hidden"
+        className={`h-8 flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/90 ${
+          compactTrigger ? 'px-2 xl:px-2.5' : 'px-2.5'
+        } text-xs font-semibold text-slate-600 dark:text-slate-300 shadow-[0_2px_6px_rgba(0,0,0,0.04)] transition hover:border-[#3c8ce0] hover:text-[#3c8ce0] cursor-pointer shrink-0 focus-visible:ring-2 focus-visible:ring-[#3c8ce0] focus-visible:outline-hidden`}
       >
         <Search className="h-3.5 w-3.5 text-[#3c8ce0] shrink-0" aria-hidden="true" />
-        <span className="hidden 2xl:inline max-w-[100px] truncate">{labels.trigger}</span>
-        <kbd className="hidden md:inline-block rounded bg-slate-100 dark:bg-slate-700 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-500 dark:text-slate-300">
+        {!compactTrigger && (
+          <span className="hidden 2xl:inline max-w-[100px] truncate">{labels.trigger}</span>
+        )}
+        <kbd
+          className={`${
+            compactTrigger ? 'hidden xl:inline-block' : 'hidden md:inline-block'
+          } rounded bg-slate-100 dark:bg-slate-700 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-500 dark:text-slate-300`}
+        >
           Ctrl+K
         </kbd>
       </button>

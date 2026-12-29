@@ -190,7 +190,7 @@ export default function TabsCapsuleBar({
               <button
                 type="button"
                 onClick={() => scrollTabs(-160)}
-                className="hidden sm:flex 2xl:hidden w-6 h-6 rounded-full bg-zinc-100 hover:bg-zinc-200 border border-zinc-200/80 items-center justify-center text-zinc-600 hover:text-zinc-900 shrink-0 cursor-pointer transition"
+                className="hidden sm:flex w-6 h-6 rounded-full bg-zinc-100 hover:bg-zinc-200 border border-zinc-200/80 items-center justify-center text-zinc-600 hover:text-zinc-900 shrink-0 cursor-pointer transition"
                 title={t('header.scroll_tabs_left', 'Faire défiler les onglets vers la gauche')}
                 aria-label={t('header.scroll_tabs_left', 'Faire défiler les onglets vers la gauche')}
               >
@@ -209,7 +209,7 @@ export default function TabsCapsuleBar({
               <button
                 type="button"
                 onClick={() => scrollTabs(160)}
-                className="hidden sm:flex 2xl:hidden w-6 h-6 rounded-full bg-zinc-100 hover:bg-zinc-200 border border-zinc-200/80 items-center justify-center text-zinc-600 hover:text-zinc-900 shrink-0 cursor-pointer transition"
+                className="hidden sm:flex w-6 h-6 rounded-full bg-zinc-100 hover:bg-zinc-200 border border-zinc-200/80 items-center justify-center text-zinc-600 hover:text-zinc-900 shrink-0 cursor-pointer transition"
                 title={t('header.scroll_tabs_right', 'Faire défiler les onglets vers la droite')}
                 aria-label={t('header.scroll_tabs_right', 'Faire défiler les onglets vers la droite')}
               >

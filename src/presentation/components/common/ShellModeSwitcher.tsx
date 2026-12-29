@@ -5,12 +5,14 @@ import { useTranslation } from '../../../i18n/I18nContext';
 
 interface ShellModeSwitcherProps {
   compact?: boolean;
+  hideResolvedAtXl?: boolean;
   onModeChanged?: (mode: ShellMode) => void;
   className?: string;
 }
 
 export default function ShellModeSwitcher({
   compact = false,
+  hideResolvedAtXl = false,
   onModeChanged,
   className = '',
 }: ShellModeSwitcherProps) {
@@ -96,13 +98,15 @@ export default function ShellModeSwitcher({
             {activeLabel}
           </span>
 
-          <span
-            data-testid="shell-resolved-badge"
-            className="hidden xl:inline px-1.5 py-0.2 rounded-md bg-white border border-slate-200 text-emerald-800 font-mono text-[10px] font-bold shadow-2xs"
-            title={`${t('shell.resolved_prefix', 'résolu')}: ${resolved} (${source})`}
-          >
-            ={resolved}
-          </span>
+          {!hideResolvedAtXl && (
+            <span
+              data-testid="shell-resolved-badge"
+              className="hidden xl:inline px-1.5 py-0.2 rounded-md bg-white border border-slate-200 text-emerald-800 font-mono text-[10px] font-bold shadow-2xs"
+              title={`${t('shell.resolved_prefix', 'résolu')}: ${resolved} (${source})`}
+            >
+              ={resolved}
+            </span>
+          )}
 
           <ChevronDown
             size={12}

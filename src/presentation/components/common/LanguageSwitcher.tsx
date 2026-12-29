@@ -2,7 +2,15 @@ import { useState, useRef, useEffect } from 'react';
 import { Languages, Check, ChevronDown } from 'lucide-react';
 import { useTranslation } from '../../../i18n/I18nContext';
 
-export default function LanguageSwitcher({ className = '' }) {
+interface LanguageSwitcherProps {
+  className?: string;
+  compactLabel?: boolean;
+}
+
+export default function LanguageSwitcher({
+  className = '',
+  compactLabel = false,
+}: LanguageSwitcherProps) {
   const { language, setLanguage, availableLanguages, t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -59,9 +67,11 @@ export default function LanguageSwitcher({ className = '' }) {
         <span className="px-1.5 py-0.2 rounded-md bg-white text-emerald-800 shadow-2xs ring-1 ring-emerald-500/20 text-[10.5px] font-bold font-mono leading-none">
           {activeLang?.flag || language.toUpperCase()}
         </span>
-        <span className="hidden xl:inline text-[11px] font-bold text-slate-700">
-          {activeLang?.label || language.toUpperCase()}
-        </span>
+        {!compactLabel && (
+          <span className="hidden xl:inline text-[11px] font-bold text-slate-700">
+            {activeLang?.label || language.toUpperCase()}
+          </span>
+        )}
         <ChevronDown
           size={12}
           className={`text-slate-500 transition-transform duration-200 shrink-0 ${isOpen ? 'rotate-180' : ''}`}

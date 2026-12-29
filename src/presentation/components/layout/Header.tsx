@@ -630,8 +630,12 @@ export default function Header({
       }`}
     >
       <div className={`flex items-center justify-between gap-1.5 sm:gap-2.5 w-full min-w-0 ${isStandardFixed ? 'px-4 sm:px-6 py-0' : 'px-2.5 sm:px-4 py-1.5 sm:py-2'}`}>
-        {/* Left: Brand Capsule & Breadcrumbs (Clean & De-duplicated in Fixed Mode) */}
-        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink">
+        {/* Left: Brand Capsule (strictly non-shrinkable; hidden on desktop in uncollapsed standard mode) */}
+        <div
+          className={`flex items-center gap-1.5 sm:gap-2 shrink-0 ${
+            isStandardFixed && !desktopSidebarCollapsed ? 'lg:hidden' : ''
+          }`}
+        >
           {/* Menu Drawer Button: visible exclusively on mobile/tablet (drawer); hidden on desktop */}
           <button
             onClick={() => setMobileMenuOpen(true)}
@@ -662,7 +666,9 @@ export default function Header({
             data-testid="header-brand-capsule"
             className={`${
               !isStandardFixed || desktopSidebarCollapsed ? 'flex' : 'flex lg:hidden'
-            } items-center gap-2 px-1.5 xl:px-2.5 py-1 rounded-full bg-white border border-zinc-200/90 shadow-[0_2px_8px_rgba(0,0,0,0.04)] hover:border-accent-main hover:shadow-md transition-all cursor-pointer shrink-0 group focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:outline-hidden`}
+            } items-center gap-2 px-1.5 ${
+              isInlineTabsActive ? '2xl:px-2.5' : 'xl:px-2.5'
+            } py-1 rounded-full bg-white border border-zinc-200/90 shadow-[0_2px_8px_rgba(0,0,0,0.04)] hover:border-accent-main hover:shadow-md transition-all cursor-pointer shrink-0 group focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:outline-hidden`}
             title="GMAO/EAM Nexus — Tableau de bord"
             aria-label="Tableau de bord GMAO/EAM Nexus"
           >
@@ -674,7 +680,7 @@ export default function Header({
               />
 
               {/* Brand Title & Subtitle */}
-              <div className="text-left leading-tight pr-0.5 hidden xl:block">
+              <div className={`text-left leading-tight pr-0.5 ${isInlineTabsActive ? 'hidden 2xl:block' : 'hidden xl:block'}`}>
                 <div className="font-bold text-[12px] tracking-tight text-zinc-900 flex items-center gap-1">
                   <span>GMAO/EAM</span>
                   <span className="text-[8.5px] font-extrabold uppercase px-1 py-0.1 rounded-md bg-accent-badge">
@@ -686,64 +692,56 @@ export default function Header({
                 </div>
               </div>
             </button>
+        </div>
 
-          {/* Smart Breadcrumb Navigation Capsule (Decongested dynamically when inline tabs are active) */}
-          <div
-            className={`items-center gap-1.5 min-w-0 shrink ${
-              isStandardFixed
-                ? `flex px-2.5 py-1 rounded-lg bg-zinc-100/80 border border-zinc-200/70 text-xs shadow-none ${
-                    hasMultipleInlineTabs
-                      ? 'max-w-[120px] xl:max-w-[175px] 2xl:max-w-[260px]'
-                      : 'max-w-[180px] lg:max-w-[260px] xl:max-w-[340px] 2xl:max-w-[440px]'
-                  }`
-                : `${
-                    hasMultipleInlineTabs ? 'hidden xl:flex' : 'hidden md:flex'
-                  } px-2.5 py-1 rounded-full bg-white border border-zinc-200/90 shadow-[0_2px_8px_rgba(0,0,0,0.04)] ${
-                    hasMultipleInlineTabs
-                      ? 'max-w-[160px] 2xl:max-w-[260px]'
-                      : 'max-w-[220px] lg:max-w-[300px] 2xl:max-w-[440px]'
-                  }`
-            }`}
-            role="navigation"
-            aria-label={t('header.breadcrumbs_aria', "Fil d'Ariane (Breadcrumbs)")}
-          >
-            <span className="w-2 h-2 rounded-full bg-accent-main animate-pulse shrink-0" aria-hidden="true" />
-            <ol className="flex items-center gap-1.5 text-xs tracking-tight truncate m-0 p-0 list-none">
-              {breadcrumbs.map((crumb, idx) => {
-                const isLast = idx === breadcrumbs.length - 1;
-                return (
-                  <li key={`${crumb.id || 'crumb'}-${idx}`} className="inline-flex items-center gap-1.5 min-w-0">
-                    {idx > 0 && (
-                      <span className="text-zinc-300 font-normal select-none shrink-0" aria-hidden="true">
-                        /
-                      </span>
-                    )}
-                    {(crumb as any).onClick && !isLast ? (
-                      <button
-                        type="button"
-                        onClick={(crumb as any).onClick}
-                        title={(crumb as any).title || `Aller à ${crumb.label}`}
-                        className="text-zinc-500 hover:text-accent-main hover:underline font-semibold cursor-pointer truncate transition-colors focus-visible:outline-hidden"
-                      >
-                        {crumb.label}
-                      </button>
-                    ) : (
-                      <span
-                        className={`truncate ${
-                          isLast
-                            ? 'font-bold text-zinc-900'
-                            : 'font-semibold text-zinc-600'
-                        }`}
-                        title={crumb.label}
-                      >
-                        {crumb.label}
-                      </span>
-                    )}
-                  </li>
-                );
-              })}
-            </ol>
-          </div>
+        {/* Smart Breadcrumb Navigation Capsule (Visually hidden when inline multi-tabs occupy the center capsule) */}
+        <div
+          className={`items-center gap-1.5 min-w-0 shrink overflow-hidden ${
+            hasMultipleInlineTabs
+              ? 'hidden'
+              : isStandardFixed
+              ? 'flex px-2.5 py-1 rounded-lg bg-zinc-100/80 border border-zinc-200/70 text-xs shadow-none max-w-[180px] lg:max-w-[260px] xl:max-w-[340px] 2xl:max-w-[440px]'
+              : 'hidden md:flex px-2.5 py-1 rounded-full bg-white border border-zinc-200/90 shadow-[0_2px_8px_rgba(0,0,0,0.04)] max-w-[220px] lg:max-w-[300px] 2xl:max-w-[440px]'
+          }`}
+          role="navigation"
+          aria-label={t('header.breadcrumbs_aria', "Fil d'Ariane (Breadcrumbs)")}
+        >
+          <span className="w-2 h-2 rounded-full bg-accent-main animate-pulse shrink-0" aria-hidden="true" />
+          <ol className="flex items-center gap-1.5 text-xs tracking-tight truncate m-0 p-0 list-none">
+            {breadcrumbs.map((crumb, idx) => {
+              const isLast = idx === breadcrumbs.length - 1;
+              return (
+                <li key={`${crumb.id || 'crumb'}-${idx}`} className="inline-flex items-center gap-1.5 min-w-0">
+                  {idx > 0 && (
+                    <span className="text-zinc-300 font-normal select-none shrink-0" aria-hidden="true">
+                      /
+                    </span>
+                  )}
+                  {(crumb as any).onClick && !isLast ? (
+                    <button
+                      type="button"
+                      onClick={(crumb as any).onClick}
+                      title={(crumb as any).title || `Aller à ${crumb.label}`}
+                      className="text-zinc-500 hover:text-accent-main hover:underline font-semibold cursor-pointer truncate transition-colors focus-visible:outline-hidden"
+                    >
+                      {crumb.label}
+                    </button>
+                  ) : (
+                    <span
+                      className={`truncate ${
+                        isLast
+                          ? 'font-bold text-zinc-900'
+                          : 'font-semibold text-zinc-600'
+                      }`}
+                      title={crumb.label}
+                    >
+                      {crumb.label}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
         </div>
 
         {/* Center: Inline Tabs Capsule (when mode === 'inline') or clean flexible spacer (when floating_top / floating_bottom) */}
@@ -802,7 +800,7 @@ export default function Header({
                 {coordUserName && (
                   <span
                     data-testid="header-central-coordinator-actor"
-                    className="hidden xl:inline font-semibold text-sky-700/90 dark:text-sky-300/90 truncate max-w-[115px]"
+                    className={`${isInlineTabsActive ? 'hidden 2xl:inline' : 'hidden xl:inline'} font-semibold text-sky-700/90 dark:text-sky-300/90 truncate max-w-[115px]`}
                   >
                     • {coordUserName}
                   </span>
@@ -912,13 +910,11 @@ export default function Header({
                     }`}
                     aria-hidden="true"
                   />
-                  <span
-                    className={`${
-                      isInlineTabsActive ? 'hidden 2xl:inline' : 'hidden xl:inline'
-                    } text-[11px] tracking-tight`}
-                  >
-                    {t('header.to_validate', 'À valider')}
-                  </span>
+                  {!isInlineTabsActive && (
+                    <span className="hidden xl:inline text-[11px] tracking-tight">
+                      {t('header.to_validate', 'À valider')}
+                    </span>
+                  )}
                   <span
                     className={`px-1.5 py-0.2 rounded-full text-[10px] font-black font-mono leading-tight ${
                       isValidationCenterActive
@@ -996,13 +992,11 @@ export default function Header({
                   <span className="relative inline-flex rounded-full h-2 w-2 bg-accent-main" />
                 </span>
                 <Cloud size={14} className="text-accent-main group-hover:scale-110 transition-transform shrink-0" />
-                <span
-                  className={`${
-                    isInlineTabsActive ? 'hidden 2xl:inline' : 'hidden xl:inline'
-                  } text-[11px] font-extrabold tracking-tight`}
-                >
-                  {t('header.sync_server', 'Sync Serveur')}
-                </span>
+                {!isInlineTabsActive && (
+                  <span className="hidden xl:inline text-[11px] font-extrabold tracking-tight">
+                    {t('header.sync_server', 'Sync Serveur')}
+                  </span>
+                )}
                 <ChevronDown
                   size={12}
                   className={`text-accent-main transition-transform duration-200 shrink-0 ${syncMenuOpen ? 'rotate-180' : ''}`}
@@ -1023,6 +1017,7 @@ export default function Header({
 
           <CommandPaletteCtrlK
             items={searchableCatalog}
+            compactTrigger={isInlineTabsActive}
             onSelectItem={(item) => {
               if (typeof setCurrentTab === 'function') {
                 setCurrentTab(item.targetTab);
@@ -1039,7 +1034,7 @@ export default function Header({
           )}
 
           {/* Offline Language Switcher (Fixed-width trigger + floating popover — NH-13) */}
-          <LanguageSwitcher />
+          <LanguageSwitcher compactLabel={isInlineTabsActive} />
 
           {/* DEPTH-DEFENSE-LIGHT: Quick Session / Screen Lock Button (replaces Light/Dark toggle in Header) */}
           <button
@@ -1064,13 +1059,11 @@ export default function Header({
                 aria-expanded={topologyMenuOpen}
               >
                 <Download size={14} className="text-accent-400 group-hover:scale-110 transition-transform shrink-0" aria-hidden="true" />
-                <span
-                  className={`text-[11px] font-mono tracking-tight text-slate-100 ${
-                    isInlineTabsActive ? 'hidden 2xl:inline' : 'hidden xl:inline'
-                  }`}
-                >
-                  {t('header.export_short', 'Export')}
-                </span>
+                {!isInlineTabsActive && (
+                  <span className="hidden xl:inline text-[11px] font-mono tracking-tight text-slate-100">
+                    {t('header.export_short', 'Export')}
+                  </span>
+                )}
                 <ChevronDown size={12} className={`text-slate-400 transition-transform duration-200 shrink-0 ${topologyMenuOpen ? 'rotate-180' : ''}`} />
               </button>
 
@@ -1190,7 +1183,7 @@ export default function Header({
                 : 'hidden md:block'
             } shrink-0`}
           >
-            <ShellModeSwitcher compact />
+            <ShellModeSwitcher compact hideResolvedAtXl={isInlineTabsActive} />
           </div>
 
           {/* Standalone Shortcuts icon kept only on ultra-wide (2xl+); always available via F1 & User Menu */}
@@ -1324,7 +1317,7 @@ export default function Header({
                   {currentUser?.avatar || 'RM'}
                 </div>
                 {/* User Name & Role matching sidebar typography */}
-                <div className="hidden 2xl:block text-left leading-tight min-w-0 pr-0.5">
+                <div className={`${isInlineTabsActive ? 'hidden' : 'hidden 2xl:block'} text-left leading-tight min-w-0 max-w-[140px] pr-0.5`}>
                   <div className="text-[11.5px] font-bold text-slate-900 truncate flex items-center gap-1">
                     <span>{currentUser?.name || 'Administrateur'}</span>
                     {currentUser?.personnelId && (
