@@ -32,7 +32,9 @@ import {
   Clock,
   Award,
   Building2,
+  Gauge,
 } from 'lucide-react';
+import { ExecutiveOeeAndBusFactorCockpit } from '../../pages/executive/ExecutiveOeeAndBusFactorCockpit';
 import {
   MonthlyReportCalculationService,
   type MonthOverMonthDelta,
@@ -145,11 +147,16 @@ export default function MonthlyExecutiveReportView({
   const workspaceProfile = useWorkspaceProfile();
   const showFinance = workspaceProfile.moduleVisibility.showFinance;
   const showStockInventory = workspaceProfile.moduleVisibility.showStockInventory;
+  const showTeamUi = workspaceProfile.moduleVisibility.showFieldRoster;
   const isSoloDirect = workspaceProfile.governanceMode === 'SOLO_DIRECT';
   const canViewReport =
     Boolean(user) && AuthorizationService.canAccessTab(user, 'executive_report');
   const canExportReport =
     Boolean(user) && AuthorizationService.hasPermission(user, 'report.export');
+  const canEditExecutiveCockpit =
+    Boolean(user) &&
+    (AuthorizationService.hasPermission(user, 'machine.edit') ||
+      AuthorizationService.hasPermission(user, 'finance.manage'));
 
   const storeSortiesExterne = useGmaoStore((s) => s.sortiesExterne || []);
   const storeMachines = useGmaoStore((s) => s.machines || []);
@@ -157,9 +164,11 @@ export default function MonthlyExecutiveReportView({
   const storeRegulatoryControls = useGmaoStore((s) => s.regulatoryControls || []);
   const storeSupplierContracts = useGmaoStore((s) => s.supplierContracts || []);
   const storeTechnicianHabilitations = useGmaoStore((s) => s.technicianHabilitations || []);
+  const appendAuditEvent = useGmaoStore((s) => s.appendAuditEvent);
   const sortiesExterne = propSortiesExterne ?? storeSortiesExterne;
   const machines = propMachines && propMachines.length > 0 ? propMachines : storeMachines;
 
+  const [activeExecutiveTab, setActiveExecutiveTab] = useState<'SYNTHESIS' | 'OEE_BUS'>('SYNTHESIS');
   const [assetClass, setAssetClass] = useState<ReportAssetClassFilter>('ALL');
   const [rollingMonths, setRollingMonths] = useState<6 | 12>(6);
   const [focusedPillar, setFocusedPillar] = useState<string | null>(null);
@@ -524,6 +533,83 @@ export default function MonthlyExecutiveReportView({
         </div>
       </div>
 
+      {/* 1B. Segmented View Switcher: Executive Synthesis vs OEE 6 Losses & ILUO Bus Factor */}
+      <div className="bg-white dark:bg-slate-900/95 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-2 shadow-xs flex flex-wrap items-center justify-between gap-2 print:hidden">
+        <div
+          role="tablist"
+          aria-label="Vues du Rapport Direction"
+          className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeExecutiveTab === 'SYNTHESIS'}
+            data-testid="executive-tab-synthesis"
+            onClick={() => setActiveExecutiveTab('SYNTHESIS')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+              activeExecutiveTab === 'SYNTHESIS'
+                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs border border-slate-200/80 dark:border-slate-700'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <FileBarChart2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+            <span>Synthèse Exécutive & Coûts</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeExecutiveTab === 'OEE_BUS'}
+            data-testid="executive-tab-oee-bus"
+            onClick={() => setActiveExecutiveTab('OEE_BUS')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+              activeExecutiveTab === 'OEE_BUS'
+                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs border border-slate-200/80 dark:border-slate-700'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Gauge className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+            <span>OEE 6 Pertes & Bus Factor ILUO</span>
+          </button>
+        </div>
+
+        {activeExecutiveTab === 'OEE_BUS' && (
+          <div className="flex items-center gap-2 px-2">
+            <Calendar className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+            <input
+              type="month"
+              value={selectedMonth}
+              onChange={(e) => {
+                if (e.target.value) {
+                  setSelectedMonth(e.target.value);
+                  setC1Page(1);
+                }
+              }}
+              aria-label="Période OEE"
+              className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-mono font-bold text-slate-800 dark:text-slate-100"
+            />
+          </div>
+        )}
+      </div>
+
+      {activeExecutiveTab === 'OEE_BUS' ? (
+        <ExecutiveOeeAndBusFactorCockpit
+          selectedMonth={selectedMonth}
+          machines={machines}
+          correctiveInterventions={correctiveInterventions}
+          preventiveExecutions={preventiveExecutions}
+          technicians={storeTechnicians}
+          technicianHabilitations={storeTechnicianHabilitations}
+          canEdit={canEditExecutiveCockpit}
+          showFinance={showFinance}
+          showTeamUi={showTeamUi && !isSoloDirect}
+          currencySymbol={currencySymbol}
+          formatCurrency={formatCurrency}
+          onAppendAuditEvent={appendAuditEvent}
+          showToast={showToast}
+        />
+      ) : (
+        <>
       {/* 2. 4-Tier Executive KPI Cards (P2.1 & P2.3) */}
       <GmaoKpiGrid columns={4}>
         {showFinance || showStockInventory ? (
@@ -2077,6 +2163,8 @@ export default function MonthlyExecutiveReportView({
           </div>
         )}
       </div>
+        </>
+      )}
 
       {/* Print-Only Official Signature Block (P2.2) */}
       <div

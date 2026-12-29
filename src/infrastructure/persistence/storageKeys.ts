@@ -118,6 +118,8 @@ export const STORAGE_KEYS = {
   SUPPLIER_CONTRACTS: 'gmao_supplier_contracts_v1',
   TECHNICIAN_HABILITATIONS: 'gmao_technician_habilitations_v1',
   SLA_POLICY_CONFIG: 'gmao_sla_policy_config_v1',
+  OEE_SHIFT_LOGS: 'gmao_oee_shift_logs_v1',
+  ILUO_POLYVALENCE_MATRIX: 'gmao_iluo_polyvalence_matrix_v1',
   IDB_OFFLOADED_KEYS: 'gmao_idb_offloaded_keys_v1',
   IDB_PRIMARY_MIGRATED: 'gmao_idb_primary_migrated_v1',
 };

@@ -860,6 +860,8 @@ export const DataGateway = {
     if (setters.setAuditEvents) setters.setAuditEvents([]);
 
     storageService.setItem(STORAGE_KEYS.CBM_MANUAL_RULES, []);
+    storageService.setItem(STORAGE_KEYS.OEE_SHIFT_LOGS, []);
+    storageService.setItem(STORAGE_KEYS.ILUO_POLYVALENCE_MATRIX, { levelsByTech: {}, requiredSkillsByMachine: {} });
 
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('preventive_tasks_updated', { detail: [] }));
@@ -919,6 +921,8 @@ export const DataGateway = {
       [STORAGE_KEYS.REGULATORY_CONTROLS]: [],
       [STORAGE_KEYS.SUPPLIER_CONTRACTS]: [],
       [STORAGE_KEYS.TECHNICIAN_HABILITATIONS]: [],
+      [STORAGE_KEYS.OEE_SHIFT_LOGS]: [],
+      [STORAGE_KEYS.ILUO_POLYVALENCE_MATRIX]: { levelsByTech: {}, requiredSkillsByMachine: {} },
       [STORAGE_KEYS.FINANCIAL_BUDGETS]: { ...EMPTY_FISCAL_BUDGET },
       [STORAGE_KEYS.AUDIT_EVENTS]: [],
     };
