@@ -1803,7 +1803,8 @@ describe('SEC-LAN-P0 + SEC-LAN-P1 — Fail-Closed Server RBAC & Server-Issued HM
       expect(seedInjectUser.status).toBe(201);
       const storedInjected = dbState.users.find((u: any) => u.id === 'USR-SEED-TEST');
       expect(storedInjected?.defaultPass).toBeUndefined();
-      expect(storedInjected?.passwordHash).toBeNull();
+      // passwordHash is now stripped entirely (not merely nulled) on non-bootstrap writes.
+      expect(storedInjected?.passwordHash).toBeUndefined();
 
       // 3. Issue ticket, connect to SSE stream, receive CONNECTED, then mutate /api/gmao/machines and receive live broadcast
       const ticketRes = await sendHttpRequest({

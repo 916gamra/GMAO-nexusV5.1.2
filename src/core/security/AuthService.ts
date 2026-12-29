@@ -971,11 +971,21 @@ export class AuthService {
     return await SecurityService.comparePassword(plainPassword, hash);
   }
 
+  /**
+   * @deprecated Use `SecurityService.hashPassword` directly. This BCrypt-named alias
+   * actually delegates to PBKDF2-SHA256 (600,000 iterations) and is retained only for
+   * backward compatibility. It will be removed in a future major release.
+   */
   hashPasswordBCrypt(plainPassword: string) {
     if (!plainPassword) return '';
     return SecurityService.hashPassword(plainPassword);
   }
 
+  /**
+   * @deprecated Use `SecurityService.comparePassword` directly. This BCrypt-named alias
+   * actually delegates to PBKDF2-SHA256 constant-time comparison and is retained only for
+   * backward compatibility. It will be removed in a future major release.
+   */
   verifyPasswordBCrypt(plainPassword: string, hash: string) {
     if (!plainPassword || !hash) return false;
     return SecurityService.comparePassword(plainPassword, hash);

@@ -12,8 +12,10 @@ import {
   constantTimeEqual,
   hmacSha256Hex,
   pbkdf2Sha256Hex,
+  PBKDF2_MIN_ITERATIONS,
+  PBKDF2_MAX_ITERATIONS,
+  PBKDF2_STANDARD_ITERATIONS,
   randomBytesHex,
-  sha256Hex,
 } from './nativeCrypto.ts';
 
 export { constantTimeEqual };
@@ -327,17 +329,41 @@ export function extractServerSessionToken(headers: Record<string, unknown> | und
 }
 
 /**
+ * Server-side PBKDF2-SHA256 password hashing producing the canonical
+ * `pbkdf2:v1:<saltHex>:<iterations>:<hashHex>` envelope. Uses a cryptographically
+ * random 16-byte salt and the standard 600,000-iteration count by default.
+ */
+export function hashPasswordPBKDF2(
+  plainPassword: string,
+  iterations = PBKDF2_STANDARD_ITERATIONS
+): string {
+  const cleanPass = String(plainPassword || '');
+  if (!cleanPass) {
+    throw new Error('hashPasswordPBKDF2: password is required.');
+  }
+  const clampedIter = Math.min(Math.max(iterations, PBKDF2_MIN_ITERATIONS), PBKDF2_MAX_ITERATIONS);
+  const saltHex = randomBytesHex(16);
+  const hashHex = pbkdf2Sha256Hex(cleanPass, saltHex, clampedIter, 32);
+  return `pbkdf2:v1:${saltHex}:${clampedIter}:${hashHex}`;
+}
+
+/**
  * Verifies plain password credentials against a stored account record (`passwordHash`).
  * Supports:
  *  - `pbkdf2:v1:<saltHex>:<iterations>:<hashHex>`
- *  - Legacy 64-hex SHA-256 digests
- * Strictly rejects all init-seed markers and prohibited default passwords in every environment.
+ * Bare unsalted SHA-256 digests (legacy 64-hex) are REJECTED outright — they are
+ * trivially crackable and must never authenticate a login. Init-seed markers and
+ * prohibited default passwords are also rejected in every environment.
+ *
+ * When a valid `pbkdf2:v1:` hash is stored with fewer than `PBKDF2_STANDARD_ITERATIONS`
+ * (600,000) rounds, the result carries `needsRehash: true` so the caller can transparently
+ * upgrade the stored hash to the modern iteration count on a successful login.
  */
 export function verifyAccountCredentials(
   account: any,
   plainPassword: string,
   _isProduction?: boolean
-): { valid: boolean; reason?: string; isDefaultSeed?: boolean } {
+): { valid: boolean; reason?: string; isDefaultSeed?: boolean; needsRehash?: boolean } {
   const cleanPass = String(plainPassword || '').trim();
   if (!account || typeof account !== 'object' || !cleanPass) {
     return { valid: false, reason: 'INVALID_CREDENTIALS' };
@@ -357,24 +383,35 @@ export function verifyAccountCredentials(
   }
 
   let isCryptographicMatch = false;
+  let needsRehash = false;
 
   if (hashStr.startsWith('pbkdf2:v1:')) {
     const parts = hashStr.split(':');
     if (parts.length === 5) {
       const [, , saltHex, iterStr, expectedHashHex] = parts;
-      const iterations = Math.min(Math.max(parseInt(iterStr, 10) || 100000, 1), 1000000);
-      if (/^[0-9a-f]+$/i.test(saltHex) && /^[0-9a-f]+$/i.test(expectedHashHex)) {
+      const parsedIter = parseInt(iterStr, 10);
+      // Enforce a sane iteration floor (1,000) and ceiling (1,000,000) to reject
+      // degenerate under-strength PBKDF2 parameters.
+      const iterations = Math.min(Math.max(parsedIter || 0, PBKDF2_MIN_ITERATIONS), PBKDF2_MAX_ITERATIONS);
+      if (
+        /^[0-9a-f]+$/i.test(saltHex) &&
+        /^[0-9a-f]+$/i.test(expectedHashHex) &&
+        Number.isFinite(parsedIter) &&
+        parsedIter >= PBKDF2_MIN_ITERATIONS &&
+        parsedIter <= PBKDF2_MAX_ITERATIONS
+      ) {
         const derivedHex = pbkdf2Sha256Hex(cleanPass, saltHex, iterations, 32);
         isCryptographicMatch = constantTimeEqual(
           derivedHex.toLowerCase(),
           expectedHashHex.toLowerCase()
         );
+        // Flag sub-standard iteration counts for transparent upgrade on success.
+        needsRehash = parsedIter < PBKDF2_STANDARD_ITERATIONS;
       }
     }
-  } else if (hashStr.length === 64 && /^[0-9a-f]+$/i.test(hashStr)) {
-    const digest = sha256Hex(cleanPass);
-    isCryptographicMatch = constantTimeEqual(digest.toLowerCase(), hashStr.toLowerCase());
   }
+  // Legacy bare 64-hex SHA-256 digests are intentionally NOT accepted: unsalted
+  // hashes are instantly reversible via rainbow tables / GPU cracking.
 
   if (!isCryptographicMatch) {
     return { valid: false, reason: 'INVALID_CREDENTIALS' };
@@ -383,6 +420,7 @@ export function verifyAccountCredentials(
   return {
     valid: true,
     isDefaultSeed: false,
+    needsRehash,
   };
 }
 
@@ -414,28 +452,57 @@ export function stripSensitiveAccountFields(entityKey: string, data: any): any {
   });
 }
 
-function sanitizeIncomingAccountItem(item: any): any {
+function sanitizeIncomingAccountItem(item: any, options?: { allowPasswordHash?: boolean }): any {
   if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
   const copy: Record<string, any> = { ...item };
-  if ('defaultPass' in copy) {
-    delete copy.defaultPass;
+  // Strip credential secrets on incoming account writes to prevent credential-injection
+  // (an attacker with entity-write access must never be able to set a pin / resetToken /
+  // apiKey / etc. to take over an account). Legitimate password changes flow through the
+  // dedicated authenticated `updateUserPassword` path, which persists directly to storage.
+  //
+  // `passwordHash` is stripped by default. It is only permitted when `allowPasswordHash`
+  // is true — i.e. during an authorized bootstrap (initial user creation), where setting
+  // an initial password is the legitimate purpose. All other writes reject it.
+  const allowPasswordHash = options?.allowPasswordHash === true;
+  const {
+    passwordHash: _ph,
+    defaultPass: _dp,
+    pinHash: _pinHash,
+    pin: _pin,
+    resetToken: _rt,
+    securityAnswer: _sa,
+    secret: _sec,
+    apiKey: _ak,
+    ...safe
+  } = copy;
+  if (allowPasswordHash && typeof copy.passwordHash === 'string' && copy.passwordHash) {
+    // Bootstrap creation: keep the passwordHash, but reject init-seed markers outright.
+    if (!copy.passwordHash.includes('_init_seed')) {
+      safe.passwordHash = copy.passwordHash;
+    }
   }
-  if (typeof copy.passwordHash === 'string' && copy.passwordHash.includes('_init_seed')) {
-    copy.passwordHash = null;
-  }
-  return copy;
+  return safe;
 }
 
 /**
- * Strips prohibited `defaultPass` plaintext fields and legacy `*_init_seed` hashes
- * from incoming `users`, `technicians`, or `authAccounts` writes before persistence.
+ * Strips credential secrets (`defaultPass`, `pinHash`, `pin`, `resetToken`,
+ * `securityAnswer`, `secret`, `apiKey`, and `passwordHash` by default) from incoming
+ * `users`, `technicians`, or `authAccounts` writes before persistence, preventing
+ * credential-injection on the general entity write path.
+ *
+ * Pass `{ allowPasswordHash: true }` ONLY for authorized bootstrap (initial user
+ * creation), where an initial passwordHash is the legitimate payload.
  */
-export function sanitizeIncomingAccountFields(entityKey: string, payload: any): any {
+export function sanitizeIncomingAccountFields(
+  entityKey: string,
+  payload: any,
+  options?: { allowPasswordHash?: boolean }
+): any {
   if (!ACCOUNT_SENSITIVE_ENTITIES.has(entityKey)) return payload;
   if (Array.isArray(payload)) {
-    return payload.map(sanitizeIncomingAccountItem);
+    return payload.map((item) => sanitizeIncomingAccountItem(item, options));
   }
-  return sanitizeIncomingAccountItem(payload);
+  return sanitizeIncomingAccountItem(payload, options);
 }
 
 /**

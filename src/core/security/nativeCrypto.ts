@@ -46,6 +46,12 @@ const AES_RCON = [0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1b, 0x36];
 
 export const PBKDF2_STANDARD_ITERATIONS = 600000;
 
+/** Hard floor for accepted PBKDF2 iteration counts (rejects degenerate under-strength rounds). */
+export const PBKDF2_MIN_ITERATIONS = 1000;
+
+/** Hard ceiling for accepted PBKDF2 iteration counts (prevents DoS via absurd round counts). */
+export const PBKDF2_MAX_ITERATIONS = 1000000;
+
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
@@ -640,6 +646,9 @@ export function aes256GcmEncryptRaw(
   plaintext: Uint8Array,
   aad: Uint8Array = new Uint8Array(0)
 ): Uint8Array {
+  if (key32.length !== 32) {
+    throw new Error('AES-256-GCM requires a 32-byte (256-bit) key.');
+  }
   if (iv12.length !== 12) {
     throw new Error('AES-256-GCM requires a 12-byte (96-bit) IV.');
   }
@@ -686,6 +695,9 @@ export function aes256GcmDecryptRaw(
   cipherAndTag: Uint8Array,
   aad: Uint8Array = new Uint8Array(0)
 ): Uint8Array {
+  if (key32.length !== 32) {
+    throw new Error('AES-256-GCM requires a 32-byte (256-bit) key.');
+  }
   if (iv12.length !== 12) {
     throw new Error('AES-256-GCM requires a 12-byte (96-bit) IV.');
   }

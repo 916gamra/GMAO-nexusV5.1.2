@@ -480,7 +480,9 @@ export function mountEntityAndStateRoutes(
       const prevStock = [...getArraySlice(dbState, 'stock')];
       const prevList = [...(dbState[entity] as unknown[])];
 
-      const sanitizedIncomingItem = sanitizeIncomingAccountFields(entity, rawItem) as ServerRecord;
+      const sanitizedIncomingItem = sanitizeIncomingAccountFields(entity, rawItem, {
+        allowPasswordHash: gmaoReq.isBootstrapAuthorized === true,
+      }) as ServerRecord;
       const actorRole = normalizeServerRole(gmaoReq.resolvedServerActor?.effectiveRole);
       const newItem: ServerRecord =
         gmaoReq.isBootstrapAuthorized === true
@@ -604,7 +606,9 @@ export function mountEntityAndStateRoutes(
       const currentList = [...getArraySlice(dbState, entity)];
       const prevRawStock = [...getArraySlice(dbState, 'rawStock')];
       const prevStock = [...getArraySlice(dbState, 'stock')];
-      const sanitizedCollectionPayload = sanitizeIncomingAccountFields(entity, payload) as ServerRecord[];
+      const sanitizedCollectionPayload = sanitizeIncomingAccountFields(entity, payload, {
+        allowPasswordHash: gmaoReq.isBootstrapAuthorized === true,
+      }) as ServerRecord[];
       const actorRole = normalizeServerRole(gmaoReq.resolvedServerActor?.effectiveRole);
       const effectivePayload =
         gmaoReq.isBootstrapAuthorized === true

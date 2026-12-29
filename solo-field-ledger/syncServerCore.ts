@@ -41,7 +41,7 @@ interface StoredRoomPacket {
   packet: Record<string, unknown>;
 }
 
-interface SyncRoomState {
+export interface SyncRoomState {
   roomCode: string;
   pinSalt: string | null;
   pinHashHex: string | null;
@@ -79,6 +79,9 @@ export function normalizeRoomCode(raw: unknown): string | null {
 function hashPin(pin: string, salt: string): string {
   return crypto.scryptSync(pin, salt, 32).toString('hex');
 }
+
+/** Minimum required length for a sync-room PIN, enforced in every environment. */
+const MIN_SYNC_ROOM_PIN_LENGTH = 4;
 
 function verifyPinMatch(pin: string, salt: string, expectedHex: string): boolean {
   const actualBuf = Buffer.from(hashPin(pin, salt), 'hex');
@@ -179,10 +182,15 @@ function verifyExistingRoomPinOnly(room: SyncRoomState, providedPinRaw: unknown)
   return verifyPinMatch(providedPin, room.pinSalt, room.pinHashHex);
 }
 
-function checkAndBindRoomPin(room: SyncRoomState, providedPinRaw: unknown): boolean {
+export function checkAndBindRoomPin(room: SyncRoomState, providedPinRaw: unknown): boolean {
   const providedPin = typeof providedPinRaw === 'string' ? providedPinRaw.trim().slice(0, 32) : '';
   if (!room.pinHashHex || !room.pinSalt) {
-    if (providedPin && room.peers.size === 0) {
+    // No PIN bound yet: only the first peer may bind one, and it must meet the
+    // minimum length floor (4 chars) in every environment. An un-PIN'd room must
+    // never be left open — fail closed when no PIN is supplied.
+    if (!providedPin) return false;
+    if (providedPin.length < MIN_SYNC_ROOM_PIN_LENGTH) return false;
+    if (room.peers.size === 0) {
       const salt = crypto.randomBytes(16).toString('hex');
       room.pinSalt = salt;
       room.pinHashHex = hashPin(providedPin, salt);
@@ -190,6 +198,7 @@ function checkAndBindRoomPin(room: SyncRoomState, providedPinRaw: unknown): bool
     return true;
   }
   if (!providedPin) return false;
+  if (providedPin.length < MIN_SYNC_ROOM_PIN_LENGTH) return false;
   return verifyPinMatch(providedPin, room.pinSalt, room.pinHashHex);
 }
 

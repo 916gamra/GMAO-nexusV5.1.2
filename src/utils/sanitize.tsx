@@ -49,6 +49,33 @@ export const sanitizeFilename = (value: unknown, fallback = 'Document'): string 
   return cleaned || fallback;
 };
 
+/**
+ * Identifier-like object keys whose string values must be preserved verbatim
+ * (never HTML-escaped) to avoid round-trip corruption of industrial IDs, codes,
+ * and references such as `MOT-ELEC/01`, `ID-SORT-EXT-001`, `REF-001`.
+ * These are machine identifiers, not display text, so escaping them changes their
+ * identity and breaks lookups/persistence.
+ */
+const IDENTIFIER_KEY_PATTERNS: readonly RegExp[] = [
+  /^id$/i,
+  /^id_/i,
+  /_id$/i,
+  /^ref$/i,
+  /^ref_/i,
+  /_ref$/i,
+  /^code$/i,
+  /^code_/i,
+  /_code$/i,
+  /^uuid$/i,
+  /^guid$/i,
+  /^key$/i,
+  /^index$/i,
+];
+
+function isIdentifierKey(key: string): boolean {
+  return IDENTIFIER_KEY_PATTERNS.some((pattern) => pattern.test(key));
+}
+
 export const sanitizeObject = <T = unknown>(obj: T): T => {
   if (Array.isArray(obj)) {
     return obj.map((entry) => sanitizeObject(entry)) as T;
@@ -57,7 +84,12 @@ export const sanitizeObject = <T = unknown>(obj: T): T => {
     const record = obj as Record<string, unknown>;
     for (const key in record) {
       if (Object.prototype.hasOwnProperty.call(record, key)) {
-        sanitized[sanitizeString(key)] = sanitizeObject(record[key]);
+        // Keys are identifiers — never escape them.
+        const value = record[key];
+        // Preserve identifier-like values verbatim; escape display-oriented strings.
+        sanitized[key] = isIdentifierKey(key)
+          ? value
+          : sanitizeObject(value);
       }
     }
     return sanitized as T;

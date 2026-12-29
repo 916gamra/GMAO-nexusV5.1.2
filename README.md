@@ -25,7 +25,7 @@
 | **المعايير الصناعية المُدمجة فعلياً** | **`5` معايير عالمية** (`ISO 14224`, `EN 13306`, `IEC 81346`, `ISO 22745`, `AFNOR`) — الموجات 1–4 + إغلاق البقايا `R1–R5` مكتملة | [`docs/INDUSTRIAL_STANDARDS_ROADMAP.md`](./docs/INDUSTRIAL_STANDARDS_ROADMAP.md) |
 | **عقود الاستيراد الرسمية (`Type A`)** | **`7` حزم ممهورة** (JSON + Excel `.xlsx` بورقة `README_TYPE_A`) + حظر حتمي لملفات `Type B` | `templates/import/*.template.json` |
 | **مجلد التخزين المحلي (`GMAO_Data/`)** | **`29` ملف JSON قياسياً** (`manifest.json` + 7 كتالوج + 19 تشغيلي + 3 إعدادات بلا أي سر/كلمة مرور) | `src/application/folderStore/` |
-| **خادم الشبكة المحلية (`LAN Host`)** | **`46` كياناً في القائمة البيضاء** (`ALLOWED_ENTITIES`) مع `SQLite WAL` و`HTTP 409 OCC` و`SSE` | `src/server/types.ts` / `server.ts` |
+| **خادم الشبكة المحلية (`LAN Host`)** | **`53` كياناً في القائمة البيضاء** (`ALLOWED_ENTITIES`) مع `SQLite WAL` و`HTTP 409 OCC` و`SSE` | `src/server/types.ts` / `server.ts` |
 | **التوثيق الحي داخل التطبيق** | **`99` وثيقة في `/docs`** منها **`74` دليلاً حياً** تُحمَّل مباشرة في `Guide Utilisateur` (`FR / AR / EN`) | `docs/modules/**` |
 
 ---
@@ -88,7 +88,7 @@
 │ • In-Memory + IDB Sync  │ │ • GMAO_Data/ (29 JSON)  │ │ • Express 5 + Node   │
 │ • IndexedDB Primary     │ │ • manifest.json         │ │ • SQLite (WAL) /     │
 │ • localStorage (<128KB) │ │ • File System Access RW │ │   Atomic JSON Queue  │
-│ • MultiLevelCache L1-L3 │ │ • webkitdirectory RO    │ │ • 46-Entity Allowlist│
+│ • MultiLevelCache L1-L3 │ │ • webkitdirectory RO    │ │ • 53-Entity Allowlist│
 │ • WebCrypto AES-256-GCM │ │ • PKZIP DEFLATE+CRC-32  │ │ • HTTP 409 OCC + SSE │
 └─────────────────────────┘ └─────────────────────────┘ └──────────────────────┘
 ```
@@ -163,7 +163,7 @@
 
 ### الضوابط الأمنية المُنفَّذة
 - **بوابة الدخول بالمفتاحين (`Dual-Key Gate`):** كود تفعيل محلي + كلمة مرور حساب المستخدم؛ لا تُحفظ كلمات المرور أو الأسرار بنص صريح أبداً، وتُستبعد من `GMAO_Data/` ومن حزم `Type A`.
-- **حوكمة الخادم (`Fail-Closed RBAC`):** قائمة بيضاء بـ **46 كياناً** (`ALLOWED_ENTITIES`)، تطهير ردود القراءة (`serverReadPolicy.ts`)، مصادقة `X-GMAO-API-TOKEN` + جلسات موقّعة قابلة للإلغاء الدائم، ومحدد معدل طلبات (`300 req/min/IP`).
+- **حوكمة الخادم (`Fail-Closed RBAC`):** قائمة بيضاء بـ **53 كياناً** (`ALLOWED_ENTITIES`)، تطهير ردود القراءة (`serverReadPolicy.ts`)، مصادقة `X-GMAO-API-TOKEN` + جلسات موقّعة قابلة للإلغاء الدائم، ومحدد معدل طلبات (`300 req/min/IP`).
 - **تأمين الأجهزة اللوحية المشتركة:** مسارات `/api/gmao/*` مضبوطة على `NetworkOnly` في `Service Worker` لمنع تسرب بيانات مستخدم لآخر.
 
 ### الحدود الهندسية الصريحة (شفافية كاملة دون مجاملة)

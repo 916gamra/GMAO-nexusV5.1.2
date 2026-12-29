@@ -6,6 +6,7 @@ import {
 } from '../../core/security/serverRbacPolicy.ts';
 import {
   extractServerSessionToken,
+  hashPasswordPBKDF2,
   signServerSession,
   verifyAccountCredentials,
   verifyServerSession,
@@ -55,9 +56,10 @@ export function mountAuthRoutes(
     loginThrottleMap: Map<string, LoginThrottleEntry>;
     isProduction: boolean;
     getSessionSecretInfo: () => SessionSecretResolution;
+    persistState?: () => void;
   }
 ): void {
-  const { dbState, sessionStore, loginThrottleMap, isProduction, getSessionSecretInfo } = deps;
+  const { dbState, sessionStore, loginThrottleMap, isProduction, getSessionSecretInfo, persistState } = deps;
 
   const findLoginAccountRecord = (
     rawIdentifier: string
@@ -226,6 +228,20 @@ export function mountAuthRoutes(
     }
 
     loginThrottleMap.delete(throttleKey);
+
+    // Transparently upgrade sub-strength PBKDF2 hashes (< 600,000 iterations) to the
+    // modern 600,000-iteration standard on a successful login. The record is a live
+    // reference into dbState, so mutating passwordHash updates in-memory state; persistState
+    // (when wired) flushes the change to durable storage.
+    if (credCheck.needsRehash && found.record && typeof found.record.passwordHash === 'string') {
+      try {
+        found.record.passwordHash = hashPasswordPBKDF2(rawPassword);
+        delete found.record.defaultPass;
+        persistState?.();
+      } catch {
+        // Rehash failure must never block an already-successful login.
+      }
+    }
 
     const canonicalSub = String(
       found.record.personnelId ||

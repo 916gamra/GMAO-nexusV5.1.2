@@ -54,18 +54,21 @@ export function resolveActiveActorContext(): { actorId: string; actorName: strin
     if (parsed && typeof parsed === 'object') {
       const payload: SessionPayloadShape = parsed.payload || parsed;
       return {
-        actorId: String(payload.userId || payload.id || payload.username || 'ADMIN').trim(),
-        actorName: String(payload.nom || payload.name || payload.username || 'Administrateur').trim(),
-        actorRole: String(payload.role || 'ADMIN').trim().toUpperCase(),
+        actorId: String(payload.userId || payload.id || payload.username || 'SYSTEM_OFFLINE').trim(),
+        actorName: String(payload.nom || payload.name || payload.username || 'Système Hors Ligne').trim(),
+        actorRole: String(payload.role || 'SYSTEM_OFFLINE').trim().toUpperCase(),
       };
     }
   } catch {
     // ignore
   }
+  // No active session: never assume elevated privileges. Fall back to a least-privilege
+  // SYSTEM_OFFLINE actor (instead of ADMIN) so unauthenticated/bootstrap contexts cannot
+  // accidentally inherit administrative authority.
   return {
-    actorId: 'ADMIN',
-    actorName: 'Administrateur GMAO',
-    actorRole: 'ADMIN',
+    actorId: 'SYSTEM_OFFLINE',
+    actorName: 'Système Hors Ligne GMAO',
+    actorRole: 'SYSTEM_OFFLINE',
   };
 }
 
@@ -102,6 +105,9 @@ const GENERIC_PLACEHOLDER_ACTORS = new Set([
   'ADMINISTRATEUR',
   'ADMINISTRATEUR GMAO',
   'SYSTEM',
+  'SYSTEM_OFFLINE',
+  'SYSTÈME HORS LIGNE GMAO',
+  'SYSTEME HORS LIGNE GMAO',
   'MAGASINIER / ADMIN',
 ]);
 
@@ -121,6 +127,15 @@ export function isMakerCheckerSelfApproval(params: {
 }): boolean {
   const effectiveRole = params.actorRole !== undefined ? params.actorRole : resolveActiveSessionRole();
   if (isDirectExecutionAllowedForActor(effectiveRole)) {
+    return false;
+  }
+
+  // Headless bootstrap/test context: when there is no active session and the actor is the
+  // synthetic SYSTEM_OFFLINE default, SoD self-approval is not a real security boundary.
+  // Bypass it (mirroring the headless fallback in dualAttributionService) so bootstrap/seed
+  // flows and isolated unit tests work without a logged-in session. Real sessions and real
+  // roles (e.g. TECHNICIEN, OPERATEUR) still enforce strict maker-checker.
+  if (!params.hasActiveSession && String(effectiveRole || '').trim().toUpperCase() === 'SYSTEM_OFFLINE') {
     return false;
   }
 

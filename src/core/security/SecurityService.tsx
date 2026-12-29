@@ -11,6 +11,8 @@ import {
   symmetricDecrypt,
   constantTimeEqual,
   PBKDF2_STANDARD_ITERATIONS,
+  PBKDF2_MIN_ITERATIONS,
+  PBKDF2_MAX_ITERATIONS,
   bytesToBase64,
   base64ToBytes,
 } from './nativeCrypto';
@@ -385,7 +387,10 @@ export class SecurityService {
   }
 
   /**
-   * Constant-time password comparison supporting PBKDF2-SHA256 and legacy SHA-256 hashes.
+   * Constant-time password comparison supporting PBKDF2-SHA256.
+   * Bare unsalted SHA-256 digests (legacy 64-hex) are REJECTED outright — they are
+   * trivially crackable and must never authenticate a login. PBKDF2 iteration counts
+   * outside the [1,000, 1,000,000] bounds are rejected to prevent degenerate parameters.
    */
   static async comparePassword(password: string, storedHash: string): Promise<boolean> {
     try {
@@ -395,7 +400,16 @@ export class SecurityService {
         const parts = storedHash.split(':');
         if (parts.length === 5) {
           const [, , saltHex, iterStr, expectedHashHex] = parts;
-          const iterations = parseInt(iterStr, 10) || PBKDF2_STANDARD_ITERATIONS;
+          const parsedIter = parseInt(iterStr, 10);
+          // Reject degenerate under-strength or absurd iteration counts.
+          if (
+            !Number.isFinite(parsedIter) ||
+            parsedIter < PBKDF2_MIN_ITERATIONS ||
+            parsedIter > PBKDF2_MAX_ITERATIONS
+          ) {
+            return false;
+          }
+          const iterations = parsedIter;
           const calculated = await this.hashPassword(password, saltHex, iterations);
           const calculatedHashHex = calculated.split(':')[4];
           return constantTimeEqual(
@@ -409,9 +423,9 @@ export class SecurityService {
         return false;
       }
 
-      if (storedHash.length === 64 && /^[0-9a-f]+$/i.test(storedHash)) {
-        return constantTimeEqual(sha256Hex(password).toLowerCase(), storedHash.toLowerCase());
-      }
+      // Legacy bare 64-hex SHA-256 digests are intentionally NOT accepted: unsalted
+      // hashes are instantly reversible via rainbow tables / GPU cracking.
+      // (sha256Hex remains imported for the device-fingerprint helper below.)
 
       return false;
     } catch (error) {
