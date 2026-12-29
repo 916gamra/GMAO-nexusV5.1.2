@@ -8,7 +8,7 @@
 ## 1. Core Architectural Truths (Non-Negotiable)
 
 1. **Single Source of Truth (SSOT):**
-   - Application state lives in `src/store/useGmaoStore.ts`, persisted exclusively via `src/application/DataGateway.ts` and canonical `STORAGE_KEYS` (`src/infrastructure/persistence/storageKeys.ts`).
+   - Application state lives in `src/store/useGmaoStore.ts`, persisted exclusively via `src/application/DataGateway.ts` and canonical `STORAGE_KEYS` (`src/infrastructure/persistence/storageKeys.ts`), governed by the 6-layer write-authority contract in [`docs/STORAGE_CONTRACT.md`](./docs/STORAGE_CONTRACT.md).
    - **Excel is NOT the internal SSOT:** Excel (`excelEngineService.ts` / `excelMirrorService.ts`) is strictly for import, export, and host-side mirror backup.
 2. **Zero Silent Seed Reinjection & Unified Ingestion Gateway:**
    - Empty collections (`0` records) are valid factory states. Never auto-inject demo seeds when storage is empty or short.
@@ -51,6 +51,7 @@
 | **Implemented Capabilities & Code Pointers** | [`CAPABILITIES_AND_STRENGTHS.md`](./CAPABILITIES_AND_STRENGTHS.md) | Read when verifying existing features, services, or automated test coverage. |
 | **Architecture & ADR Decisions** | [`ARCHITECTURE.md`](./ARCHITECTURE.md) | Read when reviewing system boundaries, 3-Tier Asset/Blueprint architecture, or ADRs (`ADR-01` to `ADR-10`). |
 | **Canonical Storage Keys & FK Schema** | [`docs/DATA_SSOT.md`](./docs/DATA_SSOT.md) | Read when touching persistence, `STORAGE_KEYS`, migrations, or entity relationships. |
+| **6-Layer Storage Authority & Conflict Contract** | [`docs/STORAGE_CONTRACT.md`](./docs/STORAGE_CONTRACT.md) | Read before touching SQLite/LAN sync, `DataGateway`, `GMAO_Data`, `OPFS` WAL, or adding any new persistence key. |
 | **Layered Data Ingestion & Bundles (`REF_PARC` / `ASSETS`)** | [`docs/DATA_INGESTION_AND_BUNDLES.md`](./docs/DATA_INGESTION_AND_BUNDLES.md) | Read when working on `UnifiedImportPipeline`, bundle schemas, or seed boundaries. |
 | **Dual-Key Gate & Commercial License (`LOGIN-LICENSE-P0`)** | [`docs/SECURITY_LICENSE_GATE.md`](./docs/SECURITY_LICENSE_GATE.md) | Read when working on `LicenseGateService`, `AuthService.login`, or license rotation. |
 | **Closed-Loop OR & Formal Engines (`ADR-15`)** | [`docs/CLOSED_LOOP_OR_AND_FORMAL_ENGINES.md`](./docs/CLOSED_LOOP_OR_AND_FORMAL_ENGINES.md) | Read when touching `PhysicalUnits`, `FiniteStateModelChecker`, `SuccinctBitsetTrigramIndex`, Bayesian, Knapsack PM, Poisson spares, or TOPSIS engines. |

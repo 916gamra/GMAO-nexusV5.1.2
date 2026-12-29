@@ -130,6 +130,16 @@ export function ExecutiveOeeAndBusFactorCockpit({
   const [riskOnlyMachines, setRiskOnlyMachines] = useState<boolean>(false);
   const [showAllMachines, setShowAllMachines] = useState<boolean>(false);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const reloadFromStorage = () => {
+      setShiftLogs(ExecutiveOeeAndBusFactorAdapter.loadOeeShiftLogs());
+      setIluoMatrix(ExecutiveOeeAndBusFactorAdapter.loadIluoMatrixState());
+    };
+    window.addEventListener('gmao:oee-iluo-updated', reloadFromStorage);
+    return () => window.removeEventListener('gmao:oee-iluo-updated', reloadFromStorage);
+  }, []);
+
   const availabilityTelemetry = useMemo(
     () =>
       ExecutiveOeeAndBusFactorAdapter.extractMonthlyAvailabilityTelemetry({

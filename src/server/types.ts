@@ -61,6 +61,11 @@ export const ALLOWED_ENTITIES = [
   'regulatoryControls',
   'supplierContracts',
   'technicianHabilitations',
+  'oeeShiftLogs',
+  'iluoPolyvalenceMatrix',
+  'tpmFuguaiTags',
+  'metrologyInstruments',
+  'metrologyMeasurements',
 ] as const;
 
 export type AllowedEntityKey = (typeof ALLOWED_ENTITIES)[number];
@@ -70,7 +75,8 @@ export type DictionaryEntityKey =
   | 'iso14224CustomCodes'
   | 'financialBudgets'
   | 'currencyConfig'
-  | 'plantLayout2D';
+  | 'plantLayout2D'
+  | 'iluoPolyvalenceMatrix';
 export type ArrayEntityKey = Exclude<AllowedEntityKey, DictionaryEntityKey>;
 
 export const ALLOWED_ENTITY_SET = new Set<string>(ALLOWED_ENTITIES);
@@ -82,6 +88,7 @@ export const OBJECT_ENTITY_SET = new Set<string>([
   'financialBudgets',
   'currencyConfig',
   'plantLayout2D',
+  'iluoPolyvalenceMatrix',
 ]);
 
 export const MAX_STATE_PAYLOAD_LIMIT = '10mb';

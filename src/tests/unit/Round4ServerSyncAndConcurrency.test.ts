@@ -305,6 +305,19 @@ describe('Round 4 — Server-Authoritative Persistence, Version Concurrency & Au
         vatRatePercent: 20,
         fiscalYear: 2026,
       },
+      oeeShiftLogs: [{ id: 'OEE-SRV-1', month: '2026-12', shiftLabel: 'Poste Matin' }],
+      iluoPolyvalenceMatrix: {
+        levelsByTech: { 'TECH-01': { ELEC: 4 } },
+        requiredSkillsByMachine: { 'M-01': ['ELEC', 'HYDR'] },
+        criticalityByMachine: { 'M-01': 'A' },
+      },
+      tpmFuguaiTags: [{ tagId: 'FUG-SRV-1', status: 'OPEN', description: 'Fuite huile' }],
+      metrologyInstruments: [
+        { instrumentId: 'INST-SRV-1', serialNumber: 'MIC-01', status: 'ACTIVE_CALIBRATED' },
+      ],
+      metrologyMeasurements: [
+        { measurementId: 'MES-SRV-1', instrumentId: 'INST-SRV-1', measuredValue: 20.01 },
+      ],
     });
 
     expect(storageService.getItem(STORAGE_KEYS.PART_GROUPS)).toEqual([{ id: 'PG-SRV', nom: 'Hydraulique' }]);
@@ -320,5 +333,22 @@ describe('Round 4 — Server-Authoritative Persistence, Version Concurrency & Au
       activeCurrencyCode: 'USD',
       fiscalYear: 2026,
     });
+    expect(storageService.getItem(STORAGE_KEYS.OEE_SHIFT_LOGS)).toEqual([
+      { id: 'OEE-SRV-1', month: '2026-12', shiftLabel: 'Poste Matin' },
+    ]);
+    expect(storageService.getItem(STORAGE_KEYS.ILUO_POLYVALENCE_MATRIX)).toEqual({
+      levelsByTech: { 'TECH-01': { ELEC: 4 } },
+      requiredSkillsByMachine: { 'M-01': ['ELEC', 'HYDR'] },
+      criticalityByMachine: { 'M-01': 'A' },
+    });
+    expect(storageService.getItem(STORAGE_KEYS.TPM_FUGUAI_TAGS)).toEqual([
+      { tagId: 'FUG-SRV-1', status: 'OPEN', description: 'Fuite huile' },
+    ]);
+    expect(storageService.getItem(STORAGE_KEYS.METROLOGY_INSTRUMENTS)).toEqual([
+      { instrumentId: 'INST-SRV-1', serialNumber: 'MIC-01', status: 'ACTIVE_CALIBRATED' },
+    ]);
+    expect(storageService.getItem(STORAGE_KEYS.METROLOGY_MEASUREMENTS)).toEqual([
+      { measurementId: 'MES-SRV-1', instrumentId: 'INST-SRV-1', measuredValue: 20.01 },
+    ]);
   });
 });

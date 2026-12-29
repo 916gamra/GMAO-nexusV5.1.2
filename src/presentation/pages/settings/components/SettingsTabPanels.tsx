@@ -156,6 +156,12 @@ export default function SettingsTabPanels({
           linkedFileHandle={linkedFileHandle}
           onDownloadBlankTemplate={onDownloadBlankTemplate}
           onExportExcel={onExportExcel}
+          onOpenDirectoryTab={
+            allowedTabIds.includes('directory') ? () => setActiveTab('directory') : undefined
+          }
+          onOpenBackupAuditTab={
+            allowedTabIds.includes('backup-audit') ? () => setActiveTab('backup-audit') : undefined
+          }
           onOpenBackupManager={() => lifecycle.setShowBackupManagerModal(true)}
           onOpenIntegrityTab={() => {
             setActiveTab('backup-audit');

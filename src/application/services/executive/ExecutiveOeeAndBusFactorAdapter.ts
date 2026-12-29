@@ -21,6 +21,7 @@ import { filterActiveMachines, filterProductionMachines } from '../../../utils/a
 import { normalizeDateToYMD } from '../../../utils/datePeriodUtils';
 import { safeId } from '../../../utils/safeId';
 import { storageService } from '../../../utils/storageService';
+import { serverSyncService } from '../../../services/serverSyncService';
 import {
   isUnapprovedFieldClaim,
   type ReportCorrectiveLike,
@@ -225,6 +226,8 @@ function countValidHabilitationsForTech(
 function persistClientValue<T>(storageKey: string, value: T): T {
   storageService.setItem(storageKey, value);
   indexedDBService.setItem(storageKey, value).catch(() => {});
+  serverSyncService.markLocalModified();
+  serverSyncService.scheduleAutoPush();
   return value;
 }
 
@@ -287,6 +290,7 @@ export class ExecutiveOeeAndBusFactorAdapter {
   public static deleteOeeShiftLog(id: string): IOeeShiftLogRecord[] {
     const existing = this.loadOeeShiftLogs();
     const next = existing.filter((entry) => entry.id !== id);
+    serverSyncService.recordDeletedEntityId('oeeShiftLogs', id);
     return persistClientValue(STORAGE_KEYS.OEE_SHIFT_LOGS, next);
   }
 

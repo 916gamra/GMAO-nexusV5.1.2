@@ -25,8 +25,10 @@ import {
   Filter,
   ArrowUpRight,
   Fingerprint,
+  History,
 } from 'lucide-react';
 import TrustAndProofCenterModal from '../../../components/trust/TrustAndProofCenterModal';
+import TimeTravelInspectorModal from '../../../components/trust/TimeTravelInspectorModal';
 import TelemetryAuditPanel from '../../../components/settings/TelemetryAuditPanel';
 import { confirmAction } from '../../../../utils/confirmAction';
 import { performanceService } from '../../../../services/performanceService';
@@ -198,9 +200,15 @@ export default function SettingsBackupAuditTab({
   const storeAuditEvents = useGmaoStore((s) => s.auditEvents);
   const [entityTypeFilter, setEntityTypeFilter] = useState<string>('ALL');
   const [showTrustCenter, setShowTrustCenter] = useState(false);
+  const [showTimeTravelModal, setShowTimeTravelModal] = useState(false);
 
   const totalDeduplicatedAuditCount = useMemo(
     () => countDeduplicatedAuditEvents(storeAuditEvents, auditLogs),
+    [storeAuditEvents, auditLogs]
+  );
+
+  const allDeduplicatedAuditEvents = useMemo<Array<IAuditEvent | LegacyAuditLogEntry>>(
+    () => mergeAndDeduplicateAuditEvents(storeAuditEvents, auditLogs, 'ALL'),
     [storeAuditEvents, auditLogs]
   );
 
@@ -224,15 +232,26 @@ export default function SettingsBackupAuditTab({
         description="Surveillance en temps réel des sessions de connexion, adresses IP des postes, points de restauration et intégrité relationnelle."
         icon={<Shield />}
         headerRight={
-          <button
-            type="button"
-            data-testid="open-trust-proof-center-btn"
-            onClick={() => setShowTrustCenter(true)}
-            className={SETTINGS_BUTTON_STYLES.primary}
-          >
-            <Fingerprint className="w-3.5 h-3.5" />
-            <span>Centre de Preuve &amp; Zero-Trust</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              data-testid="open-time-travel-inspector-btn"
+              onClick={() => setShowTimeTravelModal(true)}
+              className={SETTINGS_BUTTON_STYLES.secondary}
+            >
+              <History className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
+              <span>Historique Temporel &amp; Preuve Audit</span>
+            </button>
+            <button
+              type="button"
+              data-testid="open-trust-proof-center-btn"
+              onClick={() => setShowTrustCenter(true)}
+              className={SETTINGS_BUTTON_STYLES.primary}
+            >
+              <Fingerprint className="w-3.5 h-3.5" />
+              <span>Centre de Preuve &amp; Zero-Trust</span>
+            </button>
+          </div>
         }
       >
         <div
@@ -1261,6 +1280,13 @@ export default function SettingsBackupAuditTab({
         open={showTrustCenter}
         onClose={() => setShowTrustCenter(false)}
         initialTab="diagnostic"
+        onNotify={showToast}
+      />
+
+      <TimeTravelInspectorModal
+        open={showTimeTravelModal}
+        onClose={() => setShowTimeTravelModal(false)}
+        auditEvents={allDeduplicatedAuditEvents}
         onNotify={showToast}
       />
     </div>

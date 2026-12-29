@@ -523,6 +523,48 @@ export const serverSyncService = {
     const technicianHabilitations = Array.isArray(store.technicianHabilitations)
       ? store.technicianHabilitations
       : storageService.getItem(STORAGE_KEYS.TECHNICIAN_HABILITATIONS) || [];
+    const oeeShiftLogs = Array.isArray(store.oeeShiftLogs)
+      ? store.oeeShiftLogs
+      : storageService.getItem(STORAGE_KEYS.OEE_SHIFT_LOGS) || [];
+    const rawIluoMatrix =
+      store.iluoPolyvalenceMatrix &&
+      typeof store.iluoPolyvalenceMatrix === 'object' &&
+      !Array.isArray(store.iluoPolyvalenceMatrix)
+        ? store.iluoPolyvalenceMatrix
+        : storageService.getItem(STORAGE_KEYS.ILUO_POLYVALENCE_MATRIX) || {
+            levelsByTech: {},
+            requiredSkillsByMachine: {},
+            criticalityByMachine: {},
+          };
+    const iluoPolyvalenceMatrix = {
+      levelsByTech:
+        rawIluoMatrix &&
+        typeof (rawIluoMatrix as any).levelsByTech === 'object' &&
+        !Array.isArray((rawIluoMatrix as any).levelsByTech)
+          ? (rawIluoMatrix as any).levelsByTech
+          : {},
+      requiredSkillsByMachine:
+        rawIluoMatrix &&
+        typeof (rawIluoMatrix as any).requiredSkillsByMachine === 'object' &&
+        !Array.isArray((rawIluoMatrix as any).requiredSkillsByMachine)
+          ? (rawIluoMatrix as any).requiredSkillsByMachine
+          : {},
+      criticalityByMachine:
+        rawIluoMatrix &&
+        typeof (rawIluoMatrix as any).criticalityByMachine === 'object' &&
+        !Array.isArray((rawIluoMatrix as any).criticalityByMachine)
+          ? (rawIluoMatrix as any).criticalityByMachine
+          : {},
+    };
+    const tpmFuguaiTags = Array.isArray(store.tpmFuguaiTags)
+      ? store.tpmFuguaiTags
+      : storageService.getItem(STORAGE_KEYS.TPM_FUGUAI_TAGS) || [];
+    const metrologyInstruments = Array.isArray(store.metrologyInstruments)
+      ? store.metrologyInstruments
+      : storageService.getItem(STORAGE_KEYS.METROLOGY_INSTRUMENTS) || [];
+    const metrologyMeasurements = Array.isArray(store.metrologyMeasurements)
+      ? store.metrologyMeasurements
+      : storageService.getItem(STORAGE_KEYS.METROLOGY_MEASUREMENTS) || [];
 
     const rawFinancialBudgets =
       store.financialBudgets &&
@@ -600,6 +642,11 @@ export const serverSyncService = {
       regulatoryControls,
       supplierContracts,
       technicianHabilitations,
+      oeeShiftLogs,
+      iluoPolyvalenceMatrix,
+      tpmFuguaiTags,
+      metrologyInstruments,
+      metrologyMeasurements,
       correctiveInterventions,
       correctiveActionsByPanne,
       correctivePanneCategories,

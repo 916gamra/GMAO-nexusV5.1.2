@@ -29,6 +29,8 @@ export const SUPERVISOR_WRITABLE_ENTITIES = new Set<string>([
   'supplierContracts',
   'technicianHabilitations',
   'plantLayout2D',
+  'iluoPolyvalenceMatrix',
+  'metrologyInstruments',
 ]);
 
 export const ADMIN_ONLY_ENTITIES = new Set<string>([
@@ -61,6 +63,7 @@ export const CATALOG_PROTECTED_ENTITIES = new Set<string>([
   'blueprints',
   'machineElementsLedger',
   'machineDocuments',
+  'metrologyMeasurements',
 ]);
 
 export const FIELD_WRITABLE_ENTITIES = new Set<string>([
@@ -75,6 +78,9 @@ export const FIELD_WRITABLE_ENTITIES = new Set<string>([
   'machines',
   'atelierNotes',
   'shiftHandovers',
+  'oeeShiftLogs',
+  'tpmFuguaiTags',
+  'metrologyMeasurements',
   'auditEvents',
 ]);
 
@@ -101,6 +107,7 @@ export const MAGASIN_WRITABLE_ENTITIES = new Set<string>([
   'machineElementsLedger',
   'atelierNotes',
   'shiftHandovers',
+  'tpmFuguaiTags',
   'auditEvents',
 ]);
 

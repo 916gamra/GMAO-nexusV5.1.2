@@ -13,8 +13,6 @@ import {
   Calendar,
   FileSpreadsheet,
   Download,
-  FolderOpen,
-  ArrowRight,
 } from 'lucide-react';
 import { indexedDBService } from '../../../../utils/indexedDBService';
 import { storageService } from '../../../../utils/storageService';
@@ -22,13 +20,14 @@ import { STORAGE_KEYS } from '../../../../infrastructure/persistence/storageKeys
 import { AutoBackupService } from '../../../../core/backup/AutoBackupService';
 import { folderSyncService, type FolderSyncStatusSnapshot } from '../../../../application/folderStore';
 import { SettingsSectionCard, SETTINGS_BUTTON_STYLES } from './settingsUi';
+import StorageAuthorityClarityCard from './StorageAuthorityClarityCard';
 
 const STORAGE_CEILING_KEY = STORAGE_KEYS.STORAGE_CEILING_MB;
 
 /**
- * Overview Tab — Storage Health Summary, Browser IndexedDB Diagnostics,
+ * Overview Tab — Storage Authority Contract (SSOT), Browser IndexedDB Diagnostics,
  * Data Volume Counters, Quick Snapshot & Excel Twin Export.
- * Full Disk Folder (GMAO_Data/) & SQLite Host controls are centralized in Backups & Audit.
+ * Full Disk Folder (GMAO_Data/) & SQLite Host controls are centralized in Backups & Audit and LAN Directory.
  */
 export default function SettingsOverviewTab({
   storageUsage,
@@ -47,8 +46,11 @@ export default function SettingsOverviewTab({
   technicians,
   preventiveCount,
   preventiveTasks,
+  linkedFileName,
   onDownloadBlankTemplate,
   onExportExcel,
+  onOpenDirectoryTab,
+  onOpenBackupAuditTab,
   onOpenBackupManager,
   onOpenIntegrityTab,
   showToast,
@@ -201,69 +203,26 @@ export default function SettingsOverviewTab({
     { label: 'Tâches Prév.', count: effectivePreventiveCount, icon: Calendar },
   ];
 
-  const isLocalFolderConnected = folderSnap.connectionState === 'CONNECTED';
-
   return (
     <div className="space-y-6">
-      {/* 0. Compact Storage Hub Pointer (Single Source of Truth in Backups & Audit — zero card duplication) */}
-      <SettingsSectionCard
-        testId="overview-storage-hub-summary"
-        title="Stockage Disque PC (GMAO_Data/) & Base SQLite Hôte"
-        description="Tous les contrôles de persistance disque (SQLite ACID, dossier local GMAO_Data/, snapshots et intégrité) sont centralisés dans Sauvegardes & Audit."
-        icon={<FolderOpen />}
-        headerRight={
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
-                isLocalFolderConnected
-                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-              }`}
-            >
-              {isLocalFolderConnected
-                ? `Dossier PC lié : ${folderSnap.activeAdapterLabel || 'GMAO_Data'}`
-                : 'Mode Navigateur (IndexedDB)'}
-            </span>
-            {onOpenBackupManager && (
-              <button
-                type="button"
-                onClick={onOpenBackupManager}
-                className={SETTINGS_BUTTON_STYLES.secondary}
-              >
-                <span>Gérer Disque &amp; SQLite</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            )}
-            {onOpenIntegrityTab && (
-              <button
-                type="button"
-                onClick={onOpenIntegrityTab}
-                className={SETTINGS_BUTTON_STYLES.secondary}
-              >
-                <span>Audit d&apos;Intégrité</span>
-              </button>
-            )}
-          </div>
+      {/* 0. Unified Storage Authority Contract (SSOT Clarity Surface) */}
+      <StorageAuthorityClarityCard
+        folderSnap={folderSnap}
+        browserEngine={
+          persistenceDiag.engine === 'indexeddb-primary'
+            ? 'indexeddb-primary'
+            : 'localstorage-fallback'
         }
-      >
-        <div className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50/70 dark:bg-slate-800/50 px-4 py-2.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80 flex flex-wrap items-center justify-between gap-2">
-          <span>
-            Mode actif :{' '}
-            <b className="text-slate-900 dark:text-slate-100">
-              {folderSnap.storageMode === 'LOCAL_FOLDER_SSOT'
-                ? 'Dossier Local PC (GMAO_Data/)'
-                : 'Stockage Navigateur (IndexedDB + LAN Host)'}
-            </b>
-          </span>
-          <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-            {folderSnap.dirtyFiles.length > 0
-              ? `${folderSnap.dirtyFiles.length} fichier(s) en attente d'écriture`
-              : folderSnap.lastSyncAt
-                ? `Dernière synchro disque : ${new Date(folderSnap.lastSyncAt).toLocaleTimeString()}`
-                : 'Prêt pour sauvegarde instantanée'}
-          </span>
-        </div>
-      </SettingsSectionCard>
+        browserFailedKeysCount={
+          Array.isArray(persistenceDiag.failedKeys) ? persistenceDiag.failedKeys.length : 0
+        }
+        browserPersisted={idbInfo.isPersisted}
+        linkedFileName={linkedFileName}
+        onOpenDirectoryTab={onOpenDirectoryTab}
+        onOpenBackupAuditTab={onOpenBackupAuditTab}
+        onOpenBackupManager={onOpenBackupManager}
+        onOpenIntegrityTab={onOpenIntegrityTab}
+      />
 
       {/* 1. Browser Storage Diagnostics & Volume Metrics */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

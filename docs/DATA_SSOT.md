@@ -12,8 +12,8 @@ Toute clé absente de ce registre est considérée comme **legacy** (`LEGACY_KEY
 3. **Zéro injection automatique de seed au démarrage** : Le stockage local ne reçoit jamais de données seed de manière implicite au chargement si la collection est vide. Le chargement des données de démonstration se fait exclusivement via une action utilisateur explicite (`DataGateway.loadDemoData` / `DataGateway.loadDemoSection`).
 4. **Interdiction des seuils de longueur arbitraires** : Une collection contenant `0`, `2` ou `5` enregistrements est une donnée utilisateur valide et ne doit jamais être écrasée par un seed.
 5. **Vérité des chiffres** : Les compteurs, badges de barre latérale et indicateurs KPI reflètent strictement le nombre réel d'enregistrements stockés (`list.length`), sans valeurs codées en dur.
-6. **Hiérarchie de Stockage et Résolution de Conflits** :
-   - **Ordre de priorité** : Mémoire Zustand (`useGmaoStore`) → `localStorage` / `IndexedDB` (`DataGateway`) → Serveur Hôte LAN (`server.ts`).
+6. **Hiérarchie de Stockage et Résolution de Conflits** (voir le contrat complet des 6 couches dans [`docs/STORAGE_CONTRACT.md`](./STORAGE_CONTRACT.md)) :
+   - **Ordre de priorité** : Serveur Hôte LAN (`SQLite WAL` en mode Équipe) ⇄ Passerelle Client `DataGateway` (`useGmaoStore` + `IndexedDB` / `localStorage`, maître en mode `SOLO` / hors-ligne) ; `GMAO_Data` / Excel et `OPFS` Forensique (`.nxwl`) ne sont jamais des SSOT concurrents.
    - **Synchronisation Serveur (`server.ts`)** : Protégée par `X-GMAO-API-TOKEN`, liste blanche `ALLOWED_ENTITIES`, contrôle de rôle Fail-Closed (`serverRbacPolicy.ts` / `x-gmao-role`), file d'écriture atomique (`writeQueue`), et détection de conflit `version` (`409 Conflict`).
 
 ---
@@ -65,6 +65,11 @@ Toute clé absente de ce registre est considérée comme **legacy** (`LEGACY_KEY
 | **sortiesExterne** | `id` (`code`) | → `machines.id_machine_registered`, `warehouseItems.id` (`id_composant`) | `gmao_sortie_externe_bobinage_v1` | `src/data/movements/seedSortiesExternes.json` | `DataGateway.saveSortiesExterne` / `useGmaoStore` |
 | **financialBudgets** | `fiscalYear` | — | `gmao_financial_budgets_v1` | `[]` | `DataGateway.saveFinancialBudgets` / `useGmaoStore` |
 | **currencyConfig** | `activeCurrencyCode` | — | `gmao_currency_config_v1` | `{}` | `DataGateway.loadFullServerState` / `AutoBackupService` |
+| **oeeShiftLogs** | `id` (`OEE-*`) | → `machines.id_machine_registered` (`machineScope` optionnel) | `gmao_oee_shift_logs_v1` | `[]` | `ExecutiveOeeAndBusFactorAdapter` / `serverSyncService` / `DataGateway.loadFullServerState` |
+| **iluoPolyvalenceMatrix** | Dictionnaire (`levelsByTech` / `requiredSkillsByMachine`) | → `technicians.id_technician`, `machines.id_machine_registered` | `gmao_iluo_polyvalence_matrix_v1` | `{}` | `ExecutiveOeeAndBusFactorAdapter` / `serverSyncService` / `DataGateway.loadFullServerState` |
+| **tpmFuguaiTags** | `tagId` (`FUG-*`) | → `machines.id_machine_registered` (`machineId`), `correctiveInterventions.id` (`linkedWorkOrderId` optionnel) | `gmao_tpm_fuguai_tags_v1` | `[]` | `ShopFloorTpmAndMetrologyAdapter` / `serverSyncService` / `DataGateway.loadFullServerState` |
+| **metrologyInstruments** | `instrumentId` (`INST-*`) | → `machines.id_machine_registered` (`machineScope` optionnel) | `gmao_metrology_instruments_v1` | `[]` | `ShopFloorTpmAndMetrologyAdapter` / `serverSyncService` / `DataGateway.loadFullServerState` |
+| **metrologyMeasurements** | `measurementId` (`MES-*`) | → `metrologyInstruments.instrumentId`, `machines.id_machine_registered` (`machineCode` optionnel) | `gmao_metrology_measurements_v1` | `[]` | `ShopFloorTpmAndMetrologyAdapter` / `serverSyncService` / `DataGateway.loadFullServerState` |
 | **auditEvents** | `id` (`AUD-*`) | — (Append-Only Ledger) | `gmao_audit_events_v1` | `[]` | `AuditService.recordEvent` / `DataGateway.saveAuditEvents` |
 
 ---

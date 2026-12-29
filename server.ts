@@ -96,8 +96,13 @@ process.on('unhandledRejection', (reason: unknown) => {
 export function createGmaoApiApp(options: CreateGmaoApiAppOptions = {}) {
   const app = express();
   const portArgIdx = process.argv.indexOf('--port');
+  const portEqArg = process.argv.find((arg) => arg.startsWith('--port='));
   const cliPort =
-    portArgIdx !== -1 && process.argv[portArgIdx + 1] ? Number(process.argv[portArgIdx + 1]) : null;
+    portArgIdx !== -1 && process.argv[portArgIdx + 1]
+      ? Number(process.argv[portArgIdx + 1])
+      : portEqArg
+        ? Number(portEqArg.slice('--port='.length))
+        : null;
   const PORT = options.port ?? (cliPort || Number(process.env.GMAO_PORT) || 3000);
   const isProduction = options.isProduction ?? process.env.NODE_ENV === 'production';
 
@@ -819,6 +824,7 @@ self.addEventListener('activate', (event) => {
         return;
       }
       serverLogger.error('[Server] HTTP server error:', err);
+      process.exit(1);
     });
   };
 

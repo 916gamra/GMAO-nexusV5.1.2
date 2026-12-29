@@ -14,6 +14,7 @@ import { indexedDBService } from '../../../infrastructure/database/IndexedDBServ
 import { STORAGE_KEYS } from '../../../infrastructure/persistence/storageKeys';
 import { safeId } from '../../../utils/safeId';
 import { storageService } from '../../../utils/storageService';
+import { serverSyncService } from '../../../services/serverSyncService';
 
 export interface MetrologyInstrumentRecord extends MeasuringInstrument {
   readonly unit: string;
@@ -77,6 +78,8 @@ export const INSTRUMENT_STATUS_LABELS: Readonly<
 function persistClientValue<T>(storageKey: string, value: T): T {
   storageService.setItem(storageKey, value);
   indexedDBService.setItem(storageKey, value).catch(() => {});
+  serverSyncService.markLocalModified();
+  serverSyncService.scheduleAutoPush();
   return value;
 }
 

@@ -32,6 +32,7 @@ import {
   normalizeEn13306StrategyType,
   normalizeIsoActivityCode,
 } from './services/preventive/ComponentTemplateInheritanceService';
+import { clearPersistedForensicWal } from './services/forensics/TimeTravelForensicService';
 import type { GmaoStoreSetters } from '../types/store';
 import type { IAuditEvent } from '../types/audit';
 import type {
@@ -871,6 +872,7 @@ export const DataGateway = {
       window.dispatchEvent(new CustomEvent('preventive_executions_updated', { detail: [] }));
       window.dispatchEvent(new CustomEvent('gmao:cbm-rules-updated', { detail: [] }));
       window.dispatchEvent(new CustomEvent('gmao:tpm-metrology-reset'));
+      window.dispatchEvent(new CustomEvent('gmao:oee-iluo-updated'));
     }
 
     // Return a promise that resolves once IndexedDB batch write + entity store clear completes
@@ -951,6 +953,10 @@ export const DataGateway = {
       { label: 'store:warehouse_items', run: () => indexedDBService.clear('warehouse_items') },
       { label: 'store:users', run: () => indexedDBService.clear('users') },
       { label: 'store:bom_ledger', run: () => indexedDBService.clear('bom_ledger') },
+      {
+        label: 'opfs:forensic_wal',
+        run: () => clearPersistedForensicWal().then(() => true).catch(() => true),
+      },
       {
         label: 'legacy_keys',
         run: () => storageService.removeItemsBatchAsync(ALL_LEGACY_KEYS),
@@ -1119,6 +1125,35 @@ export const DataGateway = {
     const technicianHabilitations = (Array.isArray(serverData.technicianHabilitations)
       ? serverData.technicianHabilitations
       : []) as ITechnicianHabilitation[];
+    const oeeShiftLogs = Array.isArray(serverData.oeeShiftLogs)
+      ? (serverData.oeeShiftLogs as unknown[])
+      : null;
+    const iluoPolyvalenceMatrix =
+      serverData.iluoPolyvalenceMatrix &&
+      typeof serverData.iluoPolyvalenceMatrix === 'object' &&
+      !Array.isArray(serverData.iluoPolyvalenceMatrix)
+        ? (serverData.iluoPolyvalenceMatrix as Record<string, unknown>)
+        : null;
+    const tpmFuguaiTags = Array.isArray(serverData.tpmFuguaiTags)
+      ? (serverData.tpmFuguaiTags as unknown[])
+      : null;
+    const metrologyInstruments = Array.isArray(serverData.metrologyInstruments)
+      ? (serverData.metrologyInstruments as unknown[])
+      : null;
+    const metrologyMeasurements = Array.isArray(serverData.metrologyMeasurements)
+      ? (serverData.metrologyMeasurements as unknown[])
+      : null;
+
+    const hasIluoEntries = Boolean(
+      iluoPolyvalenceMatrix &&
+        ((iluoPolyvalenceMatrix.levelsByTech &&
+          typeof iluoPolyvalenceMatrix.levelsByTech === 'object' &&
+          Object.keys(iluoPolyvalenceMatrix.levelsByTech as Record<string, unknown>).length > 0) ||
+          (iluoPolyvalenceMatrix.requiredSkillsByMachine &&
+            typeof iluoPolyvalenceMatrix.requiredSkillsByMachine === 'object' &&
+            Object.keys(iluoPolyvalenceMatrix.requiredSkillsByMachine as Record<string, unknown>)
+              .length > 0))
+    );
 
     const hasData =
       rawStock.length > 0 ||
@@ -1138,6 +1173,11 @@ export const DataGateway = {
       regulatoryControls.length > 0 ||
       supplierContracts.length > 0 ||
       technicianHabilitations.length > 0 ||
+      (oeeShiftLogs ? oeeShiftLogs.length > 0 : false) ||
+      hasIluoEntries ||
+      (tpmFuguaiTags ? tpmFuguaiTags.length > 0 : false) ||
+      (metrologyInstruments ? metrologyInstruments.length > 0 : false) ||
+      (metrologyMeasurements ? metrologyMeasurements.length > 0 : false) ||
       auditEvents.length > 0;
 
     storageService.setItem(STORAGE_KEYS.DEMO_MODE, false);
@@ -1216,6 +1256,82 @@ export const DataGateway = {
     this.saveRegulatoryControls(regulatoryControls);
     this.saveSupplierContracts(supplierContracts);
     this.saveTechnicianHabilitations(technicianHabilitations);
+
+    let oeeOrIluoHydrated = false;
+    if (oeeShiftLogs !== null) {
+      const cleanLogs = this.sanitizePayload(
+        oeeShiftLogs.filter(
+          (entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object')
+        )
+      );
+      storageService.setItem(STORAGE_KEYS.OEE_SHIFT_LOGS, cleanLogs);
+      indexedDBService.setItem(STORAGE_KEYS.OEE_SHIFT_LOGS, cleanLogs).catch(() => {});
+      oeeOrIluoHydrated = true;
+    }
+    if (iluoPolyvalenceMatrix !== null) {
+      const sanitizedMatrix = this.sanitizePayload(iluoPolyvalenceMatrix) as Record<string, unknown>;
+      const cleanMatrix = {
+        levelsByTech:
+          sanitizedMatrix.levelsByTech &&
+          typeof sanitizedMatrix.levelsByTech === 'object' &&
+          !Array.isArray(sanitizedMatrix.levelsByTech)
+            ? sanitizedMatrix.levelsByTech
+            : {},
+        requiredSkillsByMachine:
+          sanitizedMatrix.requiredSkillsByMachine &&
+          typeof sanitizedMatrix.requiredSkillsByMachine === 'object' &&
+          !Array.isArray(sanitizedMatrix.requiredSkillsByMachine)
+            ? sanitizedMatrix.requiredSkillsByMachine
+            : {},
+        criticalityByMachine:
+          sanitizedMatrix.criticalityByMachine &&
+          typeof sanitizedMatrix.criticalityByMachine === 'object' &&
+          !Array.isArray(sanitizedMatrix.criticalityByMachine)
+            ? sanitizedMatrix.criticalityByMachine
+            : {},
+      };
+      storageService.setItem(STORAGE_KEYS.ILUO_POLYVALENCE_MATRIX, cleanMatrix);
+      indexedDBService.setItem(STORAGE_KEYS.ILUO_POLYVALENCE_MATRIX, cleanMatrix).catch(() => {});
+      oeeOrIluoHydrated = true;
+    }
+    if (oeeOrIluoHydrated && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('gmao:oee-iluo-updated'));
+    }
+
+    let tpmOrMetrologyHydrated = false;
+    if (tpmFuguaiTags !== null) {
+      const cleanTags = this.sanitizePayload(
+        tpmFuguaiTags.filter(
+          (tag): tag is Record<string, unknown> => Boolean(tag && typeof tag === 'object')
+        )
+      );
+      storageService.setItem(STORAGE_KEYS.TPM_FUGUAI_TAGS, cleanTags);
+      indexedDBService.setItem(STORAGE_KEYS.TPM_FUGUAI_TAGS, cleanTags).catch(() => {});
+      tpmOrMetrologyHydrated = true;
+    }
+    if (metrologyInstruments !== null) {
+      const cleanInstruments = this.sanitizePayload(
+        metrologyInstruments.filter(
+          (inst): inst is Record<string, unknown> => Boolean(inst && typeof inst === 'object')
+        )
+      );
+      storageService.setItem(STORAGE_KEYS.METROLOGY_INSTRUMENTS, cleanInstruments);
+      indexedDBService.setItem(STORAGE_KEYS.METROLOGY_INSTRUMENTS, cleanInstruments).catch(() => {});
+      tpmOrMetrologyHydrated = true;
+    }
+    if (metrologyMeasurements !== null) {
+      const cleanMeasurements = this.sanitizePayload(
+        metrologyMeasurements.filter(
+          (meas): meas is Record<string, unknown> => Boolean(meas && typeof meas === 'object')
+        )
+      );
+      storageService.setItem(STORAGE_KEYS.METROLOGY_MEASUREMENTS, cleanMeasurements);
+      indexedDBService.setItem(STORAGE_KEYS.METROLOGY_MEASUREMENTS, cleanMeasurements).catch(() => {});
+      tpmOrMetrologyHydrated = true;
+    }
+    if (tpmOrMetrologyHydrated && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('gmao:tpm-metrology-reset'));
+    }
 
     if (
       serverData.financialBudgets &&

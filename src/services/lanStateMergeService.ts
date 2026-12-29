@@ -72,6 +72,9 @@ export function getEntityRecordId(entity: string, item: unknown): string {
 
   const candidate =
     obj.id ??
+    obj.tagId ??
+    obj.instrumentId ??
+    obj.measurementId ??
     obj.id_machine_registered ??
     obj.id_task ??
     obj.id_execution ??
@@ -107,18 +110,23 @@ export function getRecordTimestampMs(item: unknown): number {
   const dateFields = [
     obj.updated_at,
     obj.updatedAt,
+    obj.updatedAtIso,
     obj.validated_at,
     obj.validatedAt,
     obj.reviewed_at,
     obj.reviewedAt,
     obj.cloture_at,
     obj.clotureAt,
+    obj.resolvedAtEpochMs,
+    obj.escalatedAtEpochMs,
     obj.date_retour,
     obj.submitted_at,
     obj.submittedAt,
     obj.completedAt,
     obj.completed_at,
     obj.started_at,
+    obj.recordedAtEpochMs,
+    obj.openedAtEpochMs,
     obj.created_at,
     obj.createdAt,
     obj.timestamp,
@@ -152,6 +160,7 @@ export function getRecordLifecycleRank(item: unknown): number {
     status === 'CLÔTURÉ' ||
     status === 'TERMINE' ||
     status === 'TERMINÉ' ||
+    status === 'RESOLVED' ||
     status === 'MONTE' ||
     status === 'MONTÉ'
   ) {
@@ -161,13 +170,20 @@ export function getRecordLifecycleRank(item: unknown): number {
   } else if (
     status === 'EN_COURS' ||
     status === 'EN COURS' ||
+    status === 'ESCALATED_TO_BT' ||
     status === 'EN REPARATION EXTERNE' ||
     status === 'EN RÉPARATION EXTERNE'
   ) {
     rank += 25;
   } else if (status === 'EN_ATTENTE_PDR') {
     rank += 20;
-  } else if (status === 'DEMANDE' || status === 'A FAIRE' || status === 'À FAIRE' || status === 'EN RETARD') {
+  } else if (
+    status === 'DEMANDE' ||
+    status === 'OPEN' ||
+    status === 'A FAIRE' ||
+    status === 'À FAIRE' ||
+    status === 'EN RETARD'
+  ) {
     rank += 10;
   }
 
@@ -198,6 +214,7 @@ function isTerminalOrApprovedRecord(item: unknown): boolean {
     valStatus === 'APPROVED' ||
     status === 'CLOTURE' ||
     status === 'CLÔTURÉ' ||
+    status === 'RESOLVED' ||
     obj.stock_deducted === true
   );
 }
@@ -213,6 +230,8 @@ function isPendingOrOpenDraftRecord(item: unknown): boolean {
     valStatus === 'PENDING' ||
     valStatus === 'NONE' ||
     status === 'DEMANDE' ||
+    status === 'OPEN' ||
+    status === 'ESCALATED_TO_BT' ||
     status === 'EN_COURS' ||
     status === 'EN COURS' ||
     status === 'A FAIRE' ||
@@ -388,6 +407,45 @@ export function mergeGmaoStateSnapshot(
       if (valObj) {
         if (replaceAll || !preserveServerOnly) {
           serverState[key] = valObj;
+        } else if (key === 'iluoPolyvalenceMatrix') {
+          const existingMatrix = asRecordObject(serverState[key]) || {};
+          const mergeSafeRecordMap = (
+            baseMap: unknown,
+            incomingMap: unknown,
+            deepChild = false
+          ): LanRecordObject => {
+            const out: LanRecordObject = {};
+            const baseObj = asRecordObject(baseMap) || {};
+            const incObj = asRecordObject(incomingMap) || {};
+            for (const [k, v] of Object.entries(baseObj)) {
+              if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+              out[k] = deepChild && asRecordObject(v) ? { ...(v as LanRecordObject) } : v;
+            }
+            for (const [k, v] of Object.entries(incObj)) {
+              if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+              if (deepChild && asRecordObject(v) && asRecordObject(out[k])) {
+                out[k] = mergeSafeRecordMap(out[k], v, false);
+              } else {
+                out[k] = v;
+              }
+            }
+            return out;
+          };
+          serverState[key] = {
+            ...existingMatrix,
+            ...valObj,
+            levelsByTech: mergeSafeRecordMap(existingMatrix.levelsByTech, valObj.levelsByTech, true),
+            requiredSkillsByMachine: mergeSafeRecordMap(
+              existingMatrix.requiredSkillsByMachine,
+              valObj.requiredSkillsByMachine,
+              false
+            ),
+            criticalityByMachine: mergeSafeRecordMap(
+              existingMatrix.criticalityByMachine,
+              valObj.criticalityByMachine,
+              false
+            ),
+          };
         } else {
           serverState[key] = { ...(asRecordObject(serverState[key]) || {}), ...valObj };
         }

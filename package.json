@@ -4,7 +4,7 @@
   "version": "5.1.3",
   "type": "module",
   "scripts": {
-    "dev": "tsx server.ts",
+    "dev": "node server.ts",
     "start": "node server.ts",
     "build": "vite build && VITE_BASE_PATH=/solo-mobile/ vite build solo-field-ledger --config solo-field-ledger/vite.config.ts",
     "preview": "vite preview",

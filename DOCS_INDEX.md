@@ -23,6 +23,7 @@
 | الملف | الوظيفة الهندسية |
 | :--- | :--- |
 | **[`docs/DATA_SSOT.md`](./docs/DATA_SSOT.md)** | الجدول الرسمي لجميع مفاتيح التخزين القياسية (`STORAGE_KEYS` — 36+ كياناً)، العلاقات المرجعية (`FK`)، والفلسفة الثلاثية للأصول والمخطط المعرفي (`Blueprint`) والـ `BOM Nexus`. |
+| **[`docs/STORAGE_CONTRACT.md`](./docs/STORAGE_CONTRACT.md)** | **عقد التخزين الموحد وسلطة الكتابة (`6` طبقات):** يحدد بدقة من يكتب ومن يقرأ ومن يحسم التعارض (`SQLite WAL` ⇄ `DataGateway/IDB` ⇄ `Field Ledger` ⇄ `GMAO_Data/Excel` ⇄ `OPFS Forensique` ⇄ الفهارس المشتقة)، والخطوط الحمراء، وسجل الفجوات الشفاف. |
 | **[`docs/WORKSPACE_MODES.md`](./docs/WORKSPACE_MODES.md)** | **أوضاع التشغيل وملف مساحة العمل (`TEAM_FULL` / `SOLO_EXPERT` / `SOLO_LIGHT`):** الفلسفة التشغيلية، المقارنة بين الأوضاع الثلاثة، حوكمة `SOLO_DIRECT` المحروسة، الاستقلالية الميدانية Tier 2 دون اشتراط `Blueprint`، وضمان صفر فقدان عند التبديل. |
 | **[`docs/DESIGN_SYSTEM_UI_UX.md`](./docs/DESIGN_SYSTEM_UI_UX.md)** | **الدستور البصري ونظام التصميم لتجربة وواجهة المستخدم:** المرجع الشامل لجميع المكونات المشتركة، أزرار `Action3DButton`، بطاقات `GmaoKpiCard`، شبكة `GmaoIndustrialDataGrid`، منظومة الفلاتر، قواعد الوضع الفاتح والداكن، وقالب إنشاء الصفحات الجديدة بدون ارتباك. |
 | **[`docs/COMPOSANTS_HIERARCHIE_ET_IDENTIFIANTS.md`](./docs/COMPOSANTS_HIERARCHIE_ET_IDENTIFIANTS.md)** | فلسفة الترقيم الثلاثي (`ID / CODE / REF`) والهيكل الهرمي الرباعي للمكونات (`Groupes ➔ Familles ➔ Templates ➔ Stock Entrepôt`). |

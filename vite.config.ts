@@ -21,7 +21,7 @@ export default defineConfig(({ command }) => ({
     dedupe: ['react', 'react-dom'],
   },
   optimizeDeps: {
-    entries: ['index.html', 'src/AuthenticatedApp.tsx', 'src/presentation/router/AppRouter.tsx'],
+    entries: ['index.html'],
     include: [
       'react',
       'react-dom',
@@ -30,21 +30,14 @@ export default defineConfig(({ command }) => ({
       'react/jsx-dev-runtime',
       'zustand',
       'zustand/middleware',
-      'motion',
-      'motion/react',
       'lucide-react',
-      'zod',
-      '@tanstack/react-virtual',
-      'dompurify',
-      'hyperformula',
-      'lz-string',
-      'qrcode',
-      'react-window',
     ],
   },
   plugins: [
     react(),
-    VitePWA({
+    ...(command === 'build'
+      ? [
+          VitePWA({
       registerType: 'autoUpdate',
       injectRegister: false,
       manifestFilename: 'manifest.json',
@@ -158,6 +151,8 @@ export default defineConfig(({ command }) => ({
         type: 'module',
       },
     }),
+        ]
+      : []),
   ],
   esbuild: {
     jsx: 'automatic',
@@ -270,6 +265,8 @@ export default defineConfig(({ command }) => ({
   server: {
     port: 3000,
     hmr: false,
+    ws: false,
+    allowedHosts: true,
     watch: {
       ignored: ['**/dist/**', '**/coverage/**', '**/data/**', '**/node_modules/**', '**/.git/**'],
     },

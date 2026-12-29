@@ -99,6 +99,9 @@ export function sanitizePlainRecord(value: unknown): ServerRecord | null {
 function getRecordIdentityKey(record: ServerRecord): string | null {
   const candidates = [
     record.id,
+    record.tagId,
+    record.instrumentId,
+    record.measurementId,
     record.code,
     record.ref,
     record.code_machine,
