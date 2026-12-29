@@ -385,35 +385,41 @@ export class SecurityService {
   }
 
   /**
-   * Constant-time password comparison supporting PBKDF2-SHA256 and legacy SHA-256 hashes.
+   * Constant-time password verification accepting ONLY canonical salted
+   * `pbkdf2:v1:<saltHex>:<iterations>:<hashHex>` digests within safe iteration bounds
+   * (`1,000`..`1,000,000`). Rejects bare unsalted SHA-256 and weak iteration downgrades.
    */
   static async comparePassword(password: string, storedHash: string): Promise<boolean> {
     try {
       if (!password || !storedHash || typeof storedHash !== 'string') return false;
-
-      if (storedHash.startsWith('pbkdf2:v1:')) {
-        const parts = storedHash.split(':');
-        if (parts.length === 5) {
-          const [, , saltHex, iterStr, expectedHashHex] = parts;
-          const iterations = parseInt(iterStr, 10) || PBKDF2_STANDARD_ITERATIONS;
-          const calculated = await this.hashPassword(password, saltHex, iterations);
-          const calculatedHashHex = calculated.split(':')[4];
-          return constantTimeEqual(
-            String(calculatedHashHex || '').toLowerCase(),
-            expectedHashHex.toLowerCase()
-          );
-        }
-      }
-
-      if (storedHash.startsWith('$2')) {
+      const trimmed = storedHash.trim();
+      if (!trimmed.startsWith('pbkdf2:v1:') || trimmed.includes('_init_seed')) {
         return false;
       }
 
-      if (storedHash.length === 64 && /^[0-9a-f]+$/i.test(storedHash)) {
-        return constantTimeEqual(sha256Hex(password).toLowerCase(), storedHash.toLowerCase());
+      const parts = trimmed.split(':');
+      if (parts.length !== 5) return false;
+
+      const [, , saltHex, iterStr, expectedHashHex] = parts;
+      if (
+        !/^[0-9a-f]{16,128}$/i.test(saltHex) ||
+        !/^\d{4,7}$/.test(iterStr) ||
+        !/^[0-9a-f]{64}$/i.test(expectedHashHex)
+      ) {
+        return false;
       }
 
-      return false;
+      const iterations = Number.parseInt(iterStr, 10);
+      if (!Number.isFinite(iterations) || iterations < 1_000 || iterations > 1_000_000) {
+        return false;
+      }
+
+      const calculated = await this.hashPassword(password, saltHex, iterations);
+      const calculatedHashHex = calculated.split(':')[4];
+      return constantTimeEqual(
+        String(calculatedHashHex || '').toLowerCase(),
+        expectedHashHex.toLowerCase()
+      );
     } catch (error) {
       Logger.error('Password comparison failed', error);
       return false;
@@ -422,7 +428,11 @@ export class SecurityService {
 
   static isLegacyHash(hash: string): boolean {
     if (!hash || typeof hash !== 'string') return false;
-    return !hash.startsWith('pbkdf2:v1:');
+    const trimmed = hash.trim();
+    if (!trimmed.startsWith('pbkdf2:v1:')) return true;
+    const parts = trimmed.split(':');
+    const iterations = Number.parseInt(parts[3] || '', 10);
+    return !Number.isFinite(iterations) || iterations < 100_000;
   }
 
   /**

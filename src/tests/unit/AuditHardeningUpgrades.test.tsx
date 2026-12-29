@@ -441,7 +441,9 @@ describe('Audit Hardening Upgrades (Streaming UI, Unified PWA SW, Sync PIN Secur
       const offlineActor = resolveActiveActorContext();
       expect(offlineActor.actorId).toBe('SYSTEM_OFFLINE');
       expect(offlineActor.actorName).toBe('Poste Local (Hors Session)');
+      expect(offlineActor.actorRole).toBe('SYSTEM_OFFLINE');
       expect(offlineActor.actorId).not.toBe('ADMIN');
+      expect(offlineActor.actorRole).not.toBe('ADMIN');
 
       vi.spyOn(SecurityService, 'getSessionSecure').mockReturnValue({
         payload: { userId: 'COORD-7', nom: 'Youssef Coordinator', role: 'COORDINATOR' },

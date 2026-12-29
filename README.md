@@ -25,7 +25,7 @@
 | **المعايير الصناعية ومحركات APM & Zero-Trust** | **`6` معايير عالمية** (`ISO 14224`, `EN 13306`, `IEC 81346`, `ISO 22745`, `AFNOR`, `ISO 55000`) + **5 محركات APM** + **5 محركات برهان Zero-Trust** (Glass-Box Excel, SHA-256 Chain, Self-Diagnostic, HMAC QR, Sovereign HTML Vault) | [`docs/APM_ADVANCED_ENGINES.md`](./docs/APM_ADVANCED_ENGINES.md)<br>[`docs/ZERO_TRUST_VERIFICATION_ENGINES.md`](./docs/ZERO_TRUST_VERIFICATION_ENGINES.md) |
 | **عقود الاستيراد الرسمية (`Type A`)** | **`7` حزم ممهورة** (JSON + Excel `.xlsx` بورقة `README_TYPE_A`) + Web Workers + استيراد متدفق `SQLite Staging` | `templates/import/*.template.json` |
 | **مجلد التخزين المحلي (`GMAO_Data/`)** | **`29` ملف JSON قياسياً** (`manifest.json` + 7 كتالوج + 19 تشغيلي + 3 إعدادات بلا أي سر/كلمة مرور) | `src/application/folderStore/` |
-| **خادم الشبكة المحلية (`LAN Host`)** | **`53` كياناً في القائمة البيضاء** (`ALLOWED_ENTITIES`) مع `SQLite WAL` و`HTTP 409 OCC` و`SSE` و`mDNS` اختياري | `src/server/types.ts` / `server.ts` |
+| **خادم الشبكة المحلية (`LAN Host`)** | **`58` كياناً في القائمة البيضاء** (`ALLOWED_ENTITIES`) مع `SQLite WAL` و`HTTP 409 OCC` و`SSE` و`mDNS` اختياري | `src/server/types.ts` / `server.ts` |
 | **التوثيق الحي داخل التطبيق** | **`110` وثائق في `/docs`** منها **`74` دليلاً حياً** تُحمَّل مباشرة في `Guide Utilisateur` (`FR / AR / EN`) | `docs/modules/**` |
 
 ---
@@ -47,7 +47,7 @@
 ### 3. للمبرمجين ومهندسي البرمجيات ومدققي الأمن
 - **جعل الحالات غير القانونية غير قابلة للتمثيل (`Make Illegal States Unrepresentable`):** آلة حالة محدودة `WorkOrderStateMachine`، معادلة مخزون حتمية $O(1)$ في `IncrementalStockIndex` تمنع الخصم المزدوج، أرشفة آمنة (`Soft-Archive`) تمنع اليتامى المرجعية، وعقد `Zero Silent Seed` يضمن بقاء المصنع الفارغ عند `0` بعد `F5`.
 - **أمن افتراضي (`Security-by-Default`):** بوابة دخول بالمفتاحين (`Dual-Key`)، اشتقاق `PBKDF2-HMAC-SHA256` (600,000 دورة)، تشفير `AES-256-GCM` للخزنة، جلسات موقّعة `HMAC-SHA256` مع إلغاء دائم، حراسة `Fail-Closed RBAC` على العميل والخادم، وقفل تسلسلي ذري للطفرات (`withMutationLock`) ضد سباقات التزامن.
-- **معمارية نظيفة قابلة للتدقيق:** فصل واضح بين النطاق (`domain/`)، التطبيق (`application/`)، البنية التحتية (`infrastructure/`)، العرض (`presentation/`)، والخادم (`server/`), مع `1,266` اختبار آلي (منها اختبارات خاصية `fast-check`) وفحص صارم بـ `tsconfig.strict.json`.
+- **معمارية نظيفة قابلة للتدقيق:** فصل واضح بين النطاق (`domain/`)، التطبيق (`application/`)، البنية التحتية (`infrastructure/`)، العرض (`presentation/`)، والخادم (`server/`), مع `1,354+` اختبار آلي (منها اختبارات خاصية `fast-check` ومثبتات صورية) وفحص صارم بـ `tsconfig.strict.json`.
 
 ---
 

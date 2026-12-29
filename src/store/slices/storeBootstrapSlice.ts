@@ -60,7 +60,7 @@ export function resolveActiveActorContext(): { actorId: string; actorName: strin
         return {
           actorId: actorId || 'SYSTEM_OFFLINE',
           actorName: actorName || 'Poste Local (Hors Session)',
-          actorRole: actorRole || 'ADMIN',
+          actorRole: actorRole || 'SYSTEM_OFFLINE',
         };
       }
     }
@@ -73,7 +73,7 @@ export function resolveActiveActorContext(): { actorId: string; actorName: strin
         return {
           actorId: actorId || 'SYSTEM_OFFLINE',
           actorName: actorName || 'Poste Local (Hors Session)',
-          actorRole: actorRole || 'ADMIN',
+          actorRole: actorRole || 'SYSTEM_OFFLINE',
         };
       }
     }
@@ -83,7 +83,7 @@ export function resolveActiveActorContext(): { actorId: string; actorName: strin
   return {
     actorId: 'SYSTEM_OFFLINE',
     actorName: 'Poste Local (Hors Session)',
-    actorRole: 'ADMIN',
+    actorRole: 'SYSTEM_OFFLINE',
   };
 }
 

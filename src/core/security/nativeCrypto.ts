@@ -640,6 +640,9 @@ export function aes256GcmEncryptRaw(
   plaintext: Uint8Array,
   aad: Uint8Array = new Uint8Array(0)
 ): Uint8Array {
+  if (key32.length !== 32) {
+    throw new Error('AES-256-GCM requires a 32-byte (256-bit) key.');
+  }
   if (iv12.length !== 12) {
     throw new Error('AES-256-GCM requires a 12-byte (96-bit) IV.');
   }
@@ -686,6 +689,9 @@ export function aes256GcmDecryptRaw(
   cipherAndTag: Uint8Array,
   aad: Uint8Array = new Uint8Array(0)
 ): Uint8Array {
+  if (key32.length !== 32) {
+    throw new Error('AES-256-GCM requires a 32-byte (256-bit) key.');
+  }
   if (iv12.length !== 12) {
     throw new Error('AES-256-GCM requires a 12-byte (96-bit) IV.');
   }

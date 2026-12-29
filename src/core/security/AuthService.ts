@@ -971,11 +971,21 @@ export class AuthService {
     return await SecurityService.comparePassword(plainPassword, hash);
   }
 
+  /**
+   * @deprecated Legacy alias retained for backward compatibility — delegates to
+   * PBKDF2-HMAC-SHA256 (600,000 iterations) via `SecurityService.hashPassword`, NOT bcrypt.
+   * Prefer `hashPassword()`.
+   */
   hashPasswordBCrypt(plainPassword: string) {
     if (!plainPassword) return '';
     return SecurityService.hashPassword(plainPassword);
   }
 
+  /**
+   * @deprecated Legacy alias retained for backward compatibility — delegates to
+   * PBKDF2-HMAC-SHA256 verification via `SecurityService.comparePassword`, NOT bcrypt.
+   * Prefer `verifyPassword()`.
+   */
   verifyPasswordBCrypt(plainPassword: string, hash: string) {
     if (!plainPassword || !hash) return false;
     return SecurityService.comparePassword(plainPassword, hash);

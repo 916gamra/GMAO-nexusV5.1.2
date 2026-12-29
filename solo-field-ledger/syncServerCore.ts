@@ -346,11 +346,14 @@ function verifyExistingRoomPinOnly(room: SyncRoomState, providedPinRaw: unknown)
 function checkAndBindRoomPin(room: SyncRoomState, providedPinRaw: unknown): PinCheckOutcome {
   const providedPin = typeof providedPinRaw === 'string' ? providedPinRaw.trim().slice(0, 32) : '';
   if (!room.pinHashHex || !room.pinSalt) {
-    if (isSyncPinRequired() && providedPin.length < MIN_SYNC_PIN_LENGTH) {
+    if (
+      (isSyncPinRequired() && providedPin.length < MIN_SYNC_PIN_LENGTH) ||
+      (providedPin.length > 0 && providedPin.length < MIN_SYNC_PIN_LENGTH)
+    ) {
       return {
         ok: false,
         code: 'PIN_REQUIRED',
-        error: `Un code PIN atelier (min ${MIN_SYNC_PIN_LENGTH} caractères) est requis en production pour ouvrir ce canal.`,
+        error: `Un code PIN atelier (min ${MIN_SYNC_PIN_LENGTH} caractères) est requis pour protéger ce canal.`,
       };
     }
     if (providedPin && room.peers.size === 0) {

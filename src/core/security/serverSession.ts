@@ -13,7 +13,6 @@ import {
   hmacSha256Hex,
   pbkdf2Sha256Hex,
   randomBytesHex,
-  sha256Hex,
 } from './nativeCrypto.ts';
 
 export { constantTimeEqual };
@@ -328,10 +327,9 @@ export function extractServerSessionToken(headers: Record<string, unknown> | und
 
 /**
  * Verifies plain password credentials against a stored account record (`passwordHash`).
- * Supports:
- *  - `pbkdf2:v1:<saltHex>:<iterations>:<hashHex>`
- *  - Legacy 64-hex SHA-256 digests
- * Strictly rejects all init-seed markers and prohibited default passwords in every environment.
+ * Accepts ONLY canonical salted `pbkdf2:v1:<saltHex>:<iterations>:<hashHex>` digests
+ * with bounded iterations (`MIN_PBKDF2_ITERATIONS`..`MAX_PBKDF2_ITERATIONS`).
+ * Strictly rejects bare unsalted SHA-256 digests, init-seed markers, and prohibited defaults.
  */
 export function verifyAccountCredentials(
   account: any,
@@ -356,25 +354,26 @@ export function verifyAccountCredentials(
     return { valid: false, reason: 'NO_CREDENTIAL_HASH' };
   }
 
-  let isCryptographicMatch = false;
-
-  if (hashStr.startsWith('pbkdf2:v1:')) {
-    const parts = hashStr.split(':');
-    if (parts.length === 5) {
-      const [, , saltHex, iterStr, expectedHashHex] = parts;
-      const iterations = Math.min(Math.max(parseInt(iterStr, 10) || 100000, 1), 1000000);
-      if (/^[0-9a-f]+$/i.test(saltHex) && /^[0-9a-f]+$/i.test(expectedHashHex)) {
-        const derivedHex = pbkdf2Sha256Hex(cleanPass, saltHex, iterations, 32);
-        isCryptographicMatch = constantTimeEqual(
-          derivedHex.toLowerCase(),
-          expectedHashHex.toLowerCase()
-        );
-      }
-    }
-  } else if (hashStr.length === 64 && /^[0-9a-f]+$/i.test(hashStr)) {
-    const digest = sha256Hex(cleanPass);
-    isCryptographicMatch = constantTimeEqual(digest.toLowerCase(), hashStr.toLowerCase());
+  if (!isValidStoredPasswordHash(hashStr)) {
+    return { valid: false, reason: 'INVALID_CREDENTIALS' };
   }
+
+  const parts = hashStr.split(':');
+  const [, , saltHex, iterStr, expectedHashHex] = parts;
+  const iterations = Number.parseInt(iterStr, 10);
+  if (
+    !Number.isFinite(iterations) ||
+    iterations < MIN_PBKDF2_ITERATIONS ||
+    iterations > MAX_PBKDF2_ITERATIONS
+  ) {
+    return { valid: false, reason: 'INVALID_CREDENTIALS' };
+  }
+
+  const derivedHex = pbkdf2Sha256Hex(cleanPass, saltHex, iterations, 32);
+  const isCryptographicMatch = constantTimeEqual(
+    derivedHex.toLowerCase(),
+    expectedHashHex.toLowerCase()
+  );
 
   if (!isCryptographicMatch) {
     return { valid: false, reason: 'INVALID_CREDENTIALS' };
@@ -426,6 +425,9 @@ const PROHIBITED_INCOMING_SECRET_FIELDS = [
   'plainPassword',
 ] as const;
 
+export const MIN_PBKDF2_ITERATIONS = 1_000;
+export const MAX_PBKDF2_ITERATIONS = 1_000_000;
+
 const VALID_PBKDF2_HASH_REGEX = /^pbkdf2:v1:[0-9a-f]{16,128}:(\d{4,7}):[0-9a-f]{64}$/i;
 
 /**
@@ -439,7 +441,11 @@ export function isValidStoredPasswordHash(value: unknown): boolean {
   const match = VALID_PBKDF2_HASH_REGEX.exec(trimmed);
   if (!match) return false;
   const iterations = Number.parseInt(match[1], 10);
-  return Number.isFinite(iterations) && iterations >= 1_000 && iterations <= 1_000_000;
+  return (
+    Number.isFinite(iterations) &&
+    iterations >= MIN_PBKDF2_ITERATIONS &&
+    iterations <= MAX_PBKDF2_ITERATIONS
+  );
 }
 
 function sanitizeIncomingAccountItem(item: any, entityKey?: string): any {
