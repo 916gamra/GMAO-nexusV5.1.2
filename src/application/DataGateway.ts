@@ -862,11 +862,15 @@ export const DataGateway = {
     storageService.setItem(STORAGE_KEYS.CBM_MANUAL_RULES, []);
     storageService.setItem(STORAGE_KEYS.OEE_SHIFT_LOGS, []);
     storageService.setItem(STORAGE_KEYS.ILUO_POLYVALENCE_MATRIX, { levelsByTech: {}, requiredSkillsByMachine: {} });
+    storageService.setItem(STORAGE_KEYS.TPM_FUGUAI_TAGS, []);
+    storageService.setItem(STORAGE_KEYS.METROLOGY_INSTRUMENTS, []);
+    storageService.setItem(STORAGE_KEYS.METROLOGY_MEASUREMENTS, []);
 
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('preventive_tasks_updated', { detail: [] }));
       window.dispatchEvent(new CustomEvent('preventive_executions_updated', { detail: [] }));
       window.dispatchEvent(new CustomEvent('gmao:cbm-rules-updated', { detail: [] }));
+      window.dispatchEvent(new CustomEvent('gmao:tpm-metrology-reset'));
     }
 
     // Return a promise that resolves once IndexedDB batch write + entity store clear completes
@@ -923,6 +927,9 @@ export const DataGateway = {
       [STORAGE_KEYS.TECHNICIAN_HABILITATIONS]: [],
       [STORAGE_KEYS.OEE_SHIFT_LOGS]: [],
       [STORAGE_KEYS.ILUO_POLYVALENCE_MATRIX]: { levelsByTech: {}, requiredSkillsByMachine: {} },
+      [STORAGE_KEYS.TPM_FUGUAI_TAGS]: [],
+      [STORAGE_KEYS.METROLOGY_INSTRUMENTS]: [],
+      [STORAGE_KEYS.METROLOGY_MEASUREMENTS]: [],
       [STORAGE_KEYS.FINANCIAL_BUDGETS]: { ...EMPTY_FISCAL_BUDGET },
       [STORAGE_KEYS.AUDIT_EVENTS]: [],
     };

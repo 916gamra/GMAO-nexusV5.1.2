@@ -120,6 +120,9 @@ export const STORAGE_KEYS = {
   SLA_POLICY_CONFIG: 'gmao_sla_policy_config_v1',
   OEE_SHIFT_LOGS: 'gmao_oee_shift_logs_v1',
   ILUO_POLYVALENCE_MATRIX: 'gmao_iluo_polyvalence_matrix_v1',
+  TPM_FUGUAI_TAGS: 'gmao_tpm_fuguai_tags_v1',
+  METROLOGY_INSTRUMENTS: 'gmao_metrology_instruments_v1',
+  METROLOGY_MEASUREMENTS: 'gmao_metrology_measurements_v1',
   IDB_OFFLOADED_KEYS: 'gmao_idb_offloaded_keys_v1',
   IDB_PRIMARY_MIGRATED: 'gmao_idb_primary_migrated_v1',
 };
@@ -182,6 +185,11 @@ export const IDB_PRIMARY_KEYS: ReadonlySet<string> = new Set<string>([
   STORAGE_KEYS.REGULATORY_CONTROLS,
   STORAGE_KEYS.SUPPLIER_CONTRACTS,
   STORAGE_KEYS.TECHNICIAN_HABILITATIONS,
+  STORAGE_KEYS.OEE_SHIFT_LOGS,
+  STORAGE_KEYS.ILUO_POLYVALENCE_MATRIX,
+  STORAGE_KEYS.TPM_FUGUAI_TAGS,
+  STORAGE_KEYS.METROLOGY_INSTRUMENTS,
+  STORAGE_KEYS.METROLOGY_MEASUREMENTS,
 ]);
 
 /**

@@ -23,6 +23,7 @@ import {
   Radio,
   Lock,
   Play,
+  Ruler,
 } from 'lucide-react';
 import { exportTypeBWorkbook } from '../../../utils/safeExcelExport';
 import CustomSelect from '../../components/common/CustomSelect';
@@ -53,10 +54,18 @@ import {
   AtelierOrderCard,
   STATUS_BADGE_STYLES,
 } from './components/AtelierOrderCard';
+import { ShopFloorTpmAndMetrologyPanel } from './components/ShopFloorTpmAndMetrologyPanel';
+import type { AnomalyCategory } from '../../../domain/tpm/TpmFuguaiTagEngine';
 
 interface AtelierFabricationTabProps {
   onNavigateToBt?: (btKey: string) => void;
   showToast?: (message: string, type?: string) => void;
+}
+
+function mapFuguaiCategoryToTypePanne(category: AnomalyCategory): string {
+  if (category === 'FLUID_LEAK') return 'Hydraulique';
+  if (category === 'SAFETY_GUARD_DEFECT') return 'Sécurité';
+  return 'Mécanique';
 }
 
 export const AtelierFabricationTab: React.FC<AtelierFabricationTabProps> = ({
@@ -71,6 +80,8 @@ export const AtelierFabricationTab: React.FC<AtelierFabricationTabProps> = ({
   const handleTransitionWorkshopOrderStatus = useGmaoStore(
     (state) => state.handleTransitionWorkshopOrderStatus
   );
+  const handleAddDemandeIntervention = useGmaoStore((state) => state.handleAddDemandeIntervention);
+  const appendAuditEvent = useGmaoStore((state) => state.appendAuditEvent);
 
   const { user: currentUser } = useAuth();
   const canCreate =
@@ -79,6 +90,11 @@ export const AtelierFabricationTab: React.FC<AtelierFabricationTabProps> = ({
   const canManage =
     Boolean(currentUser) &&
     AuthorizationService.hasPermission(currentUser, 'workshop.manage');
+  const canCreateCorrectiveDi =
+    Boolean(currentUser) &&
+    AuthorizationService.hasPermission(currentUser, 'corrective.execute');
+
+  const [atelierSubTab, setAtelierSubTab] = useState<'ORDERS' | 'TPM_METROLOGY'>('ORDERS');
 
   const activeMachines = useMemo(() => filterActiveMachines(machines), [machines]);
   const machineLookup = useMemo(() => {
@@ -652,17 +668,92 @@ export const AtelierFabricationTab: React.FC<AtelierFabricationTabProps> = ({
     [machineLookup, canManage, onNavigateToBt]
   );
 
+  const handleCreateEscalatedDi = (params: {
+    codeMachine: string;
+    anomalie: string;
+    category: AnomalyCategory;
+    tagId: string;
+  }): string | null => {
+    if (!canCreateCorrectiveDi) return null;
+    const created = handleAddDemandeIntervention({
+      code_machine: params.codeMachine,
+      anomalie: `[TPM Fuguai ${params.tagId}] ${params.anomalie}`,
+      type_panne: mapFuguaiCategoryToTypePanne(params.category),
+      priorite: 'Haute',
+      source: 'TPM_FUGUAI',
+      actorRole: currentUser?.role,
+    });
+    return created?.id ? String(created.id) : null;
+  };
+
   return (
     <div className="space-y-6">
-      {/* 1. Top 5 Primary KPI Metrics Bar */}
-      <AtelierKpiGrid
-        kpis={kpis}
-        statusFilter={statusFilter}
-        onSelectStatusFilter={(nextStatus) => {
-          setStatusFilter(nextStatus);
-          setCurrentPage(1);
-        }}
-      />
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="Espaces Atelier Fabrication"
+          className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 w-fit"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={atelierSubTab === 'ORDERS'}
+            data-testid="atelier-tab-orders"
+            onClick={() => setAtelierSubTab('ORDERS')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+              atelierSubTab === 'ORDERS'
+                ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Hammer className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+            <span>Bons Atelier (BR / RECT)</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={atelierSubTab === 'TPM_METROLOGY'}
+            data-testid="atelier-tab-tpm-metrology"
+            onClick={() => setAtelierSubTab('TPM_METROLOGY')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+              atelierSubTab === 'TPM_METROLOGY'
+                ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Ruler className="w-3.5 h-3.5 text-cyan-600 shrink-0" />
+            <span>TPM Fuguai &amp; Métrologie ISO 14253-1</span>
+          </button>
+        </div>
+      </div>
+
+      {atelierSubTab === 'TPM_METROLOGY' ? (
+        <ShopFloorTpmAndMetrologyPanel
+          activeMachines={activeMachines}
+          machineLookup={machineLookup}
+          openBts={openBts}
+          currentUserId={currentUser?.id || 'WORKSHOP'}
+          currentUserName={currentUser?.name || 'Section Maintenance'}
+          currentUserRole={currentUser?.role || 'TECHNICIEN'}
+          canCreate={canCreate}
+          canManage={canManage}
+          canCreateCorrectiveDi={canCreateCorrectiveDi}
+          onCreateEscalatedDi={handleCreateEscalatedDi}
+          onNavigateToBt={onNavigateToBt}
+          onAppendAuditEvent={appendAuditEvent}
+          showToast={showToast}
+        />
+      ) : (
+        <>
+          {/* 1. Top 5 Primary KPI Metrics Bar */}
+          <AtelierKpiGrid
+            kpis={kpis}
+            statusFilter={statusFilter}
+            onSelectStatusFilter={(nextStatus) => {
+              setStatusFilter(nextStatus);
+              setCurrentPage(1);
+            }}
+          />
 
       {/* 1.5. Period Filter Bar */}
       <PeriodFilterBar
@@ -1184,17 +1275,19 @@ export const AtelierFabricationTab: React.FC<AtelierFabricationTabProps> = ({
         )}
         emptyIcon={<Hammer className="w-8 h-8 text-slate-300" />}
         emptyMessage="Aucun Bon de Réalisation / Rectification trouvé pour les filtres sélectionnés."
-        pagination={{
-          currentPage,
-          setCurrentPage,
-          pageSize,
-          setPageSize,
-          totalItems,
-          pageSizeOptions: [20, 25, 50, 100, 200, 0],
-          color: 'amber',
-          itemLabel: 'bons atelier',
-        }}
-      />
+          pagination={{
+            currentPage,
+            setCurrentPage,
+            pageSize,
+            setPageSize,
+            totalItems,
+            pageSizeOptions: [20, 25, 50, 100, 200, 0],
+            color: 'amber',
+            itemLabel: 'bons atelier',
+          }}
+        />
+        </>
+      )}
     </div>
   );
 };
