@@ -10,7 +10,7 @@ interface LanguageSwitcherProps {
 export default function LanguageSwitcher({
   className = '',
   compactLabel = false,
-}: LanguageSwitcherProps) {
+}: Readonly<LanguageSwitcherProps>) {
   const { language, setLanguage, availableLanguages, t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);

@@ -23,7 +23,68 @@ export interface BayesianDiagnosticDrawerProps {
   readonly defaultExpanded?: boolean;
 }
 
-export const BayesianDiagnosticDrawer: React.FC<BayesianDiagnosticDrawerProps> = ({
+function getDrawerLabels(language: string) {
+  if (language === 'ar') {
+    return {
+      title: 'المساعد البايزي للتشخيص (ISO 14224)',
+      subtitle: 'تحديث احتمالي فوري مع ترتيب الفحوصات حسب الكسب المعلوماتي في الدقيقة',
+      entropy: 'الإنتروبيا',
+      reset: 'تصفير',
+      nextCheck: 'الفحص الأسرع حسماً الآن',
+      efficiency: 'الكفاءة',
+      yesLong: 'نعم، موجود',
+      noLong: 'لا، سليم',
+      yes: 'نعم',
+      no: 'لا',
+      minUnit: 'د',
+      checksHeading: 'قائمة الفحوصات الميدانية',
+      causesHeading: 'الأسباب الجذرية المرشحة (Posterior)',
+      applyBtn: 'اعتماد كسبب جذري',
+      toggleOpen: 'فتح المساعد البايزي',
+      toggleClose: 'طي',
+    };
+  }
+  if (language === 'en') {
+    return {
+      title: 'Bayesian Fault Assistant (ISO 14224)',
+      subtitle: 'Real-time posterior updating & next-best diagnostic check (ΔH/min)',
+      entropy: 'Entropy',
+      reset: 'Reset',
+      nextCheck: 'Best Next Diagnostic Check',
+      efficiency: 'Efficiency',
+      yesLong: 'Yes, present',
+      noLong: 'No, normal',
+      yes: 'Yes',
+      no: 'No',
+      minUnit: 'min',
+      checksHeading: 'Field Symptom Checks',
+      causesHeading: 'Ranked Root Causes (Posterior)',
+      applyBtn: 'Apply ISO 14224 Cause',
+      toggleOpen: 'Open Bayesian Assistant',
+      toggleClose: 'Collapse',
+    };
+  }
+  return {
+    title: 'Assistant Bayésien de Diagnostic (ISO 14224)',
+    subtitle: 'Mise à jour probabiliste instantanée & meilleur contrôle suivant (ΔH/min)',
+    entropy: 'Entropie',
+    reset: 'Réinit.',
+    nextCheck: 'Contrôle le plus discriminant',
+    efficiency: 'Efficacité',
+    yesLong: 'Oui, présent',
+    noLong: 'Non, conforme',
+    yes: 'Oui',
+    no: 'Non',
+    minUnit: 'min',
+    checksHeading: 'Contrôles terrain',
+    causesHeading: 'Causes racines probables (Posterior)',
+    applyBtn: 'Appliquer cette cause ISO 14224',
+    toggleOpen: 'Ouvrir Assistant Bayésien',
+    toggleClose: 'Réduire',
+  };
+}
+
+export const BayesianDiagnosticDrawer: React.FC<Readonly<BayesianDiagnosticDrawerProps>> = ({
   subsystemLabel,
   causesCatalog,
   checksCatalog,
@@ -32,7 +93,6 @@ export const BayesianDiagnosticDrawer: React.FC<BayesianDiagnosticDrawerProps> =
 }) => {
   const { language } = useTranslation();
   const isAr = language === 'ar';
-  const isEn = language === 'en';
 
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [observations, setObservations] = useState<Readonly<Record<string, boolean>>>({});
@@ -54,62 +114,7 @@ export const BayesianDiagnosticDrawer: React.FC<BayesianDiagnosticDrawerProps> =
     });
   };
 
-  const tLabel = isAr
-    ? {
-        title: 'المساعد البايزي للتشخيص (ISO 14224)',
-        subtitle: 'تحديث احتمالي فوري مع ترتيب الفحوصات حسب الكسب المعلوماتي في الدقيقة',
-        entropy: 'الإنتروبيا',
-        reset: 'تصفير',
-        nextCheck: 'الفحص الأسرع حسماً الآن',
-        efficiency: 'الكفاءة',
-        yesLong: 'نعم، موجود',
-        noLong: 'لا، سليم',
-        yes: 'نعم',
-        no: 'لا',
-        minUnit: 'د',
-        checksHeading: 'قائمة الفحوصات الميدانية',
-        causesHeading: 'الأسباب الجذرية المرشحة (Posterior)',
-        applyBtn: 'اعتماد كسبب جذري',
-        toggleOpen: 'فتح المساعد البايزي',
-        toggleClose: 'طي',
-      }
-    : isEn
-      ? {
-          title: 'Bayesian Fault Assistant (ISO 14224)',
-          subtitle: 'Real-time posterior updating & next-best diagnostic check (ΔH/min)',
-          entropy: 'Entropy',
-          reset: 'Reset',
-          nextCheck: 'Best Next Diagnostic Check',
-          efficiency: 'Efficiency',
-          yesLong: 'Yes, present',
-          noLong: 'No, normal',
-          yes: 'Yes',
-          no: 'No',
-          minUnit: 'min',
-          checksHeading: 'Field Symptom Checks',
-          causesHeading: 'Ranked Root Causes (Posterior)',
-          applyBtn: 'Apply ISO 14224 Cause',
-          toggleOpen: 'Open Bayesian Assistant',
-          toggleClose: 'Collapse',
-        }
-      : {
-          title: 'Assistant Bayésien de Diagnostic (ISO 14224)',
-          subtitle: 'Mise à jour probabiliste instantanée & meilleur contrôle suivant (ΔH/min)',
-          entropy: 'Entropie',
-          reset: 'Réinit.',
-          nextCheck: 'Contrôle le plus discriminant',
-          efficiency: 'Efficacité',
-          yesLong: 'Oui, présent',
-          noLong: 'Non, conforme',
-          yes: 'Oui',
-          no: 'Non',
-          minUnit: 'min',
-          checksHeading: 'Contrôles terrain',
-          causesHeading: 'Causes racines probables (Posterior)',
-          applyBtn: 'Appliquer cette cause ISO 14224',
-          toggleOpen: 'Ouvrir Assistant Bayésien',
-          toggleClose: 'Réduire',
-        };
+  const tLabel = getDrawerLabels(language);
 
   const getCauseText = (c: { labelAr: string; labelFr?: string }) =>
     isAr ? c.labelAr : c.labelFr || c.labelAr;

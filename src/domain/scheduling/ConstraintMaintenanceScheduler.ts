@@ -55,6 +55,41 @@ export class ConstraintMaintenanceScheduler {
     };
   }
 
+  private static findQualifiedTechnician(
+    wo: SchedulableWorkOrder,
+    techs: readonly TechnicianShift[],
+    techRemaining: ReadonlyMap<string, number>
+  ): { tech: TechnicianShift; maxRem: number } | null {
+    let chosenTech: TechnicianShift | null = null;
+    let maxRem = -1;
+    for (const tech of techs) {
+      const rem = techRemaining.get(tech.technicianId) ?? 0;
+      if (tech.skills.has(wo.requiredSkill) && rem >= wo.durationMinutes && rem > maxRem) {
+        chosenTech = tech;
+        maxRem = rem;
+      }
+    }
+    return chosenTech ? { tech: chosenTech, maxRem } : null;
+  }
+
+  private static allocateShutdownWindow(
+    wo: SchedulableWorkOrder,
+    shutdownWindows: readonly ShutdownWindow[],
+    windowRemaining: Map<string, number>
+  ): { allocated: boolean; windowId: string | null } {
+    if (!wo.requiresShutdown) {
+      return { allocated: true, windowId: null };
+    }
+    for (const w of shutdownWindows) {
+      const wRem = windowRemaining.get(w.windowId) ?? 0;
+      if (wRem >= wo.durationMinutes) {
+        windowRemaining.set(w.windowId, wRem - wo.durationMinutes);
+        return { allocated: true, windowId: w.windowId };
+      }
+    }
+    return { allocated: false, windowId: null };
+  }
+
   private static evaluateOrder(
     orderedTasks: readonly SchedulableWorkOrder[],
     techs: readonly TechnicianShift[],
@@ -83,43 +118,23 @@ export class ConstraintMaintenanceScheduler {
         continue;
       }
 
-      // Select qualified technician with highest remaining capacity (Load Balancing)
-      let chosenTech: TechnicianShift | null = null;
-      let maxRem = -1;
-      for (const tech of techs) {
-        const rem = techRemaining.get(tech.technicianId) ?? 0;
-        if (tech.skills.has(wo.requiredSkill) && rem >= wo.durationMinutes && rem > maxRem) {
-          chosenTech = tech;
-          maxRem = rem;
-        }
-      }
-
-      if (!chosenTech) {
+      const techMatch = this.findQualifiedTechnician(wo, techs, techRemaining);
+      if (!techMatch) {
         deferred.push(wo.id);
         continue;
       }
 
-      let chosenWindowId: string | null = null;
-      if (wo.requiresShutdown) {
-        for (const w of shutdownWindows) {
-          const wRem = windowRemaining.get(w.windowId) ?? 0;
-          if (wRem >= wo.durationMinutes) {
-            chosenWindowId = w.windowId;
-            windowRemaining.set(w.windowId, wRem - wo.durationMinutes);
-            break;
-          }
-        }
-        if (chosenWindowId === null) {
-          deferred.push(wo.id);
-          continue;
-        }
+      const windowResult = this.allocateShutdownWindow(wo, shutdownWindows, windowRemaining);
+      if (!windowResult.allocated) {
+        deferred.push(wo.id);
+        continue;
       }
 
-      techRemaining.set(chosenTech.technicianId, maxRem - wo.durationMinutes);
+      techRemaining.set(techMatch.tech.technicianId, techMatch.maxRem - wo.durationMinutes);
       assignments.push({
         workOrderId: wo.id,
-        technicianId: chosenTech.technicianId,
-        shutdownWindowId: chosenWindowId,
+        technicianId: techMatch.tech.technicianId,
+        shutdownWindowId: windowResult.windowId,
       });
       totalRiskMitigated += Number.isFinite(wo.rpnScore) ? wo.rpnScore : 0;
     }

@@ -39,12 +39,18 @@ const DEFER_REASON_LABELS: Record<
   CAPACITY_OR_SKILL_LIMIT: 'Capacité / Compétence saturée',
 };
 
+function getUtilizationBarClass(pct: number): string {
+  if (pct > 90) return 'bg-rose-500';
+  if (pct > 70) return 'bg-amber-500';
+  return 'bg-sky-600';
+}
+
 export default function PreventiveAutoSchedulerPanel({
   tasks,
   correctiveInterventions,
   technicians,
   stockItems,
-}: PreventiveAutoSchedulerPanelProps) {
+}: Readonly<PreventiveAutoSchedulerPanelProps>) {
   const [expanded, setExpanded] = useState(false);
   const [shiftMinutes, setShiftMinutes] = useState(420);
   const [shutdownMinutes, setShutdownMinutes] = useState(240);
@@ -218,13 +224,7 @@ export default function PreventiveAutoSchedulerPanel({
                           </div>
                           <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
                             <div
-                              className={`h-full rounded-full transition-all ${
-                                pct > 90
-                                  ? 'bg-rose-500'
-                                  : pct > 70
-                                    ? 'bg-amber-500'
-                                    : 'bg-sky-600'
-                              }`}
+                              className={`h-full rounded-full transition-all ${getUtilizationBarClass(pct)}`}
                               style={{ width: `${Math.min(100, pct)}%` }}
                             />
                           </div>

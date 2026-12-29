@@ -56,7 +56,7 @@ export const Units = {
   },
   mad(val: number): MoneyMAD {
     if (!Number.isFinite(val)) {
-      throw new Error(`INVALID_MAD_AMOUNT: ${val}`);
+      throw new TypeError(`INVALID_MAD_AMOUNT: ${val}`);
     }
     return val as MoneyMAD;
   },
@@ -91,7 +91,7 @@ export const Units = {
   },
   scaleMoney(amount: MoneyMAD, factor: number): MoneyMAD {
     if (!Number.isFinite(factor)) {
-      throw new Error('INVALID_SCALE_FACTOR');
+      throw new TypeError('INVALID_SCALE_FACTOR');
     }
     return (amount * factor) as MoneyMAD;
   },

@@ -12,16 +12,43 @@ export interface OpportunisticShutdownBannerProps {
   readonly lineDowntimeCostPerHourMad?: number;
 }
 
+interface BannerCopy {
+  readonly heading: string;
+  readonly sub: string;
+  readonly savingLabel: string;
+}
+
+function getBannerCopy(language: string, taskCount: number, minutesAllocated: number): BannerCopy {
+  if (language === 'ar') {
+    return {
+      heading: 'فرصة صيانة انتهازية (Knapsack 0/1)',
+      sub: `يمكن دمج ${taskCount} مهام وقائية خلال هذا التوقف (${minutesAllocated} د)`,
+      savingLabel: 'صافي الوفر المتوقع',
+    };
+  }
+  if (language === 'en') {
+    return {
+      heading: 'Opportunistic PM Window (0/1 Knapsack)',
+      sub: `Bundle ${taskCount} upcoming PM task(s) in this stop (${minutesAllocated} min)`,
+      savingLabel: 'Est. Net Savings',
+    };
+  }
+  return {
+    heading: 'Opportunité PM Groupée (Sac à dos 0/1)',
+    sub: `Grouper ${taskCount} tâche(s) PM pendant cet arrêt (${minutesAllocated} min)`,
+    savingLabel: 'Économie nette est.',
+  };
+}
+
 export function OpportunisticShutdownBanner({
   machineCode,
   preventiveTasks,
   expectedRepairMinutes = 120,
   lineDowntimeCostPerHourMad = 4500,
-}: OpportunisticShutdownBannerProps) {
+}: Readonly<OpportunisticShutdownBannerProps>) {
   const { formatCurrency } = useCurrency();
   const { language } = useTranslation();
   const isAr = language === 'ar';
-  const isEn = language === 'en';
 
   const plan = useMemo(
     () =>
@@ -39,17 +66,11 @@ export function OpportunisticShutdownBanner({
     return null;
   }
 
-  const heading = isAr
-    ? 'فرصة صيانة انتهازية (Knapsack 0/1)'
-    : isEn
-      ? 'Opportunistic PM Window (0/1 Knapsack)'
-      : 'Opportunité PM Groupée (Sac à dos 0/1)';
-  const sub = isAr
-    ? `يمكن دمج ${plan.recommendedTasks.length} مهام وقائية خلال هذا التوقف (${plan.totalMinutesAllocated} د)`
-    : isEn
-      ? `Bundle ${plan.recommendedTasks.length} upcoming PM task(s) in this stop (${plan.totalMinutesAllocated} min)`
-      : `Grouper ${plan.recommendedTasks.length} tâche(s) PM pendant cet arrêt (${plan.totalMinutesAllocated} min)`;
-  const savingLabel = isAr ? 'صافي الوفر المتوقع' : isEn ? 'Est. Net Savings' : 'Économie nette est.';
+  const { heading, sub, savingLabel } = getBannerCopy(
+    language,
+    plan.recommendedTasks.length,
+    plan.totalMinutesAllocated
+  );
 
   return (
     <div

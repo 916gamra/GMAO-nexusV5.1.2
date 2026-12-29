@@ -30,10 +30,16 @@ export interface LotoBlastRadiusGraphCardProps {
   interventions: readonly GmaoRawRecord[];
 }
 
+function formatWeibullRegimeLabel(regime: string | undefined): string {
+  if (regime === 'WEAR_OUT') return 'Usure (PM conseillé)';
+  if (regime === 'INFANT_MORTALITY') return 'Mortalité infantile';
+  return 'Aléatoire';
+}
+
 export default function LotoBlastRadiusGraphCard({
   machines,
   interventions,
-}: LotoBlastRadiusGraphCardProps) {
+}: Readonly<LotoBlastRadiusGraphCardProps>) {
   const graphSnapshot = useMemo(
     () => buildPlantDependencyGraph(machines, interventions),
     [machines, interventions]
@@ -296,11 +302,7 @@ export default function LotoBlastRadiusGraphCard({
                       {((item.analysis?.rSquared ?? 0) * 100).toFixed(0)}%
                     </td>
                     <td className="py-1.5 px-3 font-semibold text-slate-700 dark:text-slate-300">
-                      {item.analysis?.regime === 'WEAR_OUT'
-                        ? 'Usure (PM conseillé)'
-                        : item.analysis?.regime === 'INFANT_MORTALITY'
-                          ? 'Mortalité infantile'
-                          : 'Aléatoire'}
+                      {formatWeibullRegimeLabel(item.analysis?.regime)}
                     </td>
                     <td className="py-1.5 pl-3 text-right font-mono tabular-nums font-bold text-sky-700 dark:text-sky-400">
                       {item.nextHorizonFailureProb !== null

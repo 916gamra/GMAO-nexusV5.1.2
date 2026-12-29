@@ -238,10 +238,7 @@ class LicenseGateServiceClass {
 
   async verifyLicenseKey(
     candidateKey: unknown,
-    options: { touchLastAuth?: boolean; persistTouch?: boolean } = {
-      touchLastAuth: true,
-      persistTouch: false,
-    }
+    options: { touchLastAuth?: boolean; persistTouch?: boolean } = {}
   ): Promise<boolean> {
     const cleanKey = String(candidateKey ?? '').trim();
     if (!cleanKey) return false;

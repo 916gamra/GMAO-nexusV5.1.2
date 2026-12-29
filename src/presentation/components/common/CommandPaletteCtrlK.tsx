@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Search, Cpu, Package, Wrench, Zap, CornerDownLeft, X } from 'lucide-react';
 import {
   SuccinctBitsetTrigramIndex,
@@ -17,14 +18,73 @@ export interface CommandPaletteCtrlKProps {
   readonly compactTrigger?: boolean;
 }
 
-export const CommandPaletteCtrlK: React.FC<CommandPaletteCtrlKProps> = ({
+interface CommandPaletteLabels {
+  readonly trigger: string;
+  readonly triggerAria: string;
+  readonly placeholder: string;
+  readonly empty: (q: string, n: number) => string;
+  readonly emptyStore: string;
+  readonly hint: string;
+  readonly keys: string;
+  readonly machine: string;
+  readonly stock: string;
+  readonly wo: string;
+  readonly closeAria: string;
+}
+
+function getCommandPaletteLabels(language: string): CommandPaletteLabels {
+  if (language === 'ar') {
+    return {
+      trigger: 'بحث فوري...',
+      triggerAria: 'فتح البحث الفوري في الأصول والمخزون (Ctrl+K)',
+      placeholder: 'ابحث برمز IEC 81346، قطعة غيار (مثل: roulman 6205)، أو أمر عمل...',
+      empty: (q: string, n: number) => `لا توجد نتائج مطابقة لـ «${q}» (${n} سجل مفهرس).`,
+      emptyStore: 'الفهرس المحلي فارغ حالياً (0 سجل). أضف آلات أو قطع غيار للبدء.',
+      hint: 'فهرس Bitset Trigram محلي (يدعم الأخطاء الإملائية AR/FR)',
+      keys: '↑↓ للتنقل • Enter للفتح • Esc للإغلاق',
+      machine: 'أصل IEC',
+      stock: 'مخزون PDR',
+      wo: 'أمر عمل',
+      closeAria: 'إغلاق البحث',
+    };
+  }
+  if (language === 'en') {
+    return {
+      trigger: 'Quick search...',
+      triggerAria: 'Open instant asset and stock search (Ctrl+K)',
+      placeholder: 'Search IEC 81346 code, spare part (e.g. roulman 6205), or work order...',
+      empty: (q: string, n: number) => `No match for "${q}" (${n} indexed records).`,
+      emptyStore: 'Local index is empty (0 records). Register machines or stock to search.',
+      hint: 'Local Bitset Trigram index (typo-tolerant AR/FR)',
+      keys: '↑↓ navigate • Enter open • Esc close',
+      machine: 'IEC Asset',
+      stock: 'PDR Stock',
+      wo: 'Work Order',
+      closeAria: 'Close search',
+    };
+  }
+  return {
+    trigger: 'Recherche...',
+    triggerAria: 'Ouvrir la recherche instantanée actifs, stock et BT (Ctrl+K)',
+    placeholder: 'Code IEC 81346, pièce PDR (ex: roulman 6205), ou n° BT/DI...',
+    empty: (q: string, n: number) => `Aucun résultat pour « ${q} » (${n} enregistrements indexés).`,
+    emptyStore: 'Index local vide (0 enregistrement). Ajoutez des machines ou articles PDR.',
+    hint: 'Index Bitset Trigram local (tolérant aux fautes FR/AR)',
+    keys: '↑↓ naviguer • Entrée ouvrir • Échap fermer',
+    machine: 'Actif IEC',
+    stock: 'Stock PDR',
+    wo: 'BT / DI',
+    closeAria: 'Fermer la recherche',
+  };
+}
+
+export const CommandPaletteCtrlK: React.FC<Readonly<CommandPaletteCtrlKProps>> = ({
   items,
   onSelectItem,
   compactTrigger = false,
 }) => {
   const { language } = useTranslation();
   const isAr = language === 'ar';
-  const isEn = language === 'en';
 
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -36,55 +96,11 @@ export const CommandPaletteCtrlK: React.FC<CommandPaletteCtrlKProps> = ({
     readonly elapsedMs: number;
   }>({ query: '', indexRef: null, hits: [], elapsedMs: 0 });
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
 
   useModalDialogA11y({ open: isOpen, onClose: () => setIsOpen(false), dialogRef });
 
-  const labels = useMemo(
-    () =>
-      isAr
-        ? {
-            trigger: 'بحث فوري...',
-            triggerAria: 'فتح البحث الفوري في الأصول والمخزون (Ctrl+K)',
-            placeholder: 'ابحث برمز IEC 81346، قطعة غيار (مثل: roulman 6205)، أو أمر عمل...',
-            empty: (q: string, n: number) => `لا توجد نتائج مطابقة لـ «${q}» (${n} سجل مفهرس).`,
-            emptyStore: 'الفهرس المحلي فارغ حالياً (0 سجل). أضف آلات أو قطع غيار للبدء.',
-            hint: 'فهرس Bitset Trigram محلي (يدعم الأخطاء الإملائية AR/FR)',
-            keys: '↑↓ للتنقل • Enter للفتح • Esc للإغلاق',
-            machine: 'أصل IEC',
-            stock: 'مخزون PDR',
-            wo: 'أمر عمل',
-            closeAria: 'إغلاق البحث',
-          }
-        : isEn
-          ? {
-              trigger: 'Quick search...',
-              triggerAria: 'Open instant asset and stock search (Ctrl+K)',
-              placeholder: 'Search IEC 81346 code, spare part (e.g. roulman 6205), or work order...',
-              empty: (q: string, n: number) => `No match for "${q}" (${n} indexed records).`,
-              emptyStore: 'Local index is empty (0 records). Register machines or stock to search.',
-              hint: 'Local Bitset Trigram index (typo-tolerant AR/FR)',
-              keys: '↑↓ navigate • Enter open • Esc close',
-              machine: 'IEC Asset',
-              stock: 'PDR Stock',
-              wo: 'Work Order',
-              closeAria: 'Close search',
-            }
-          : {
-              trigger: 'Recherche...',
-              triggerAria: 'Ouvrir la recherche instantanée actifs, stock et BT (Ctrl+K)',
-              placeholder: 'Code IEC 81346, pièce PDR (ex: roulman 6205), ou n° BT/DI...',
-              empty: (q: string, n: number) => `Aucun résultat pour « ${q} » (${n} enregistrements indexés).`,
-              emptyStore: 'Index local vide (0 enregistrement). Ajoutez des machines ou articles PDR.',
-              hint: 'Index Bitset Trigram local (tolérant aux fautes FR/AR)',
-              keys: '↑↓ naviguer • Entrée ouvrir • Échap fermer',
-              machine: 'Actif IEC',
-              stock: 'Stock PDR',
-              wo: 'BT / DI',
-              closeAria: 'Fermer la recherche',
-            },
-    [isAr, isEn]
-  );
+  const labels = useMemo(() => getCommandPaletteLabels(language), [language]);
 
   const bitsetIndex = useMemo(() => {
     const idx = new SuccinctBitsetTrigramIndex<UnifiedSearchableItem>();
@@ -219,20 +235,25 @@ export const CommandPaletteCtrlK: React.FC<CommandPaletteCtrlKProps> = ({
         </kbd>
       </button>
 
-      {isOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/55 px-4 pt-16 sm:pt-20 backdrop-blur-xs"
-          onClick={() => setIsOpen(false)}
-        >
-          <div
+      {isOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] flex items-start justify-center px-4 pt-16 sm:pt-20">
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label={labels.closeAria}
+            onClick={() => setIsOpen(false)}
+            className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs cursor-default"
+          />
+          <dialog
             ref={dialogRef}
-            role="dialog"
+            open
             aria-modal="true"
             aria-label={labels.triggerAria}
             dir={isAr ? 'rtl' : 'ltr'}
             data-testid="command-palette-dialog"
-            className="w-full max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
-            onClick={(e) => e.stopPropagation()}
+            className="relative z-10 m-0 p-0 text-inherit w-full max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
           >
             <div className="flex items-center gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
               <Search className="h-5 w-5 shrink-0 text-[#3c8ce0]" aria-hidden="true" />
@@ -266,15 +287,17 @@ export const CommandPaletteCtrlK: React.FC<CommandPaletteCtrlKProps> = ({
             </div>
 
             <div className="max-h-96 overflow-y-auto p-2">
-              {items.length === 0 ? (
+              {items.length === 0 && (
                 <div className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">
                   {labels.emptyStore}
                 </div>
-              ) : hits.length === 0 ? (
+              )}
+              {items.length > 0 && hits.length === 0 && (
                 <div className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">
                   {labels.empty(query, items.length)}
                 </div>
-              ) : (
+              )}
+              {items.length > 0 && hits.length > 0 && (
                 <ul className="space-y-1" role="listbox">
                   {hits.map((hit, idx) => {
                     const active = idx === selectedIndex;
@@ -333,9 +356,10 @@ export const CommandPaletteCtrlK: React.FC<CommandPaletteCtrlKProps> = ({
               <span>{labels.hint} · {items.length}</span>
               <span className="font-mono">{labels.keys}</span>
             </div>
-          </div>
-        </div>
-      )}
+          </dialog>
+        </div>,
+          document.body
+        )}
     </>
   );
 };

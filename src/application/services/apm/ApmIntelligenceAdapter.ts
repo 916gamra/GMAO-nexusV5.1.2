@@ -92,7 +92,9 @@ export interface PlantDependencyGraphSnapshot {
 }
 
 function str(val: unknown): string {
-  return typeof val === 'string' ? val.trim() : typeof val === 'number' ? String(val) : '';
+  if (typeof val === 'string') return val.trim();
+  if (typeof val === 'number') return String(val);
+  return '';
 }
 
 function num(val: unknown, fallback = 0): number {
@@ -105,14 +107,17 @@ function num(val: unknown, fallback = 0): number {
   return fallback;
 }
 
+const HOUR_TOKEN_RE = /(\d{1,6}(?:[.,]\d{1,4})?) {0,4}h/;
+const MIN_TOKEN_RE = /(\d{1,6}(?:[.,]\d{1,4})?) {0,4}(?:min|m\b)/;
+
 function parseDurationMinutes(raw: unknown, fallbackMinutes = 45): number {
   if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
     return Math.round(raw);
   }
   const s = str(raw).toLowerCase();
   if (!s) return fallbackMinutes;
-  const hourMatch = s.match(/(\d+(?:[.,]\d+)?)\s*h/);
-  const minMatch = s.match(/(\d+(?:[.,]\d+)?)\s*(?:min|m\b)/);
+  const hourMatch = HOUR_TOKEN_RE.exec(s);
+  const minMatch = MIN_TOKEN_RE.exec(s);
   let total = 0;
   if (hourMatch?.[1]) total += Number.parseFloat(hourMatch[1].replace(',', '.')) * 60;
   if (minMatch?.[1]) total += Number.parseFloat(minMatch[1].replace(',', '.'));
@@ -157,6 +162,109 @@ function isClosedIntervention(item: GmaoRawRecord): boolean {
   return status === 'CLOTURE' || status === 'CLÔTURÉ' || status === 'TERMINE' || status === 'TERMINÉ';
 }
 
+function extractMachineTtfIntervals(
+  records: readonly GmaoRawRecord[],
+  dailyHours: number
+): number[] {
+  const datedRecords = records
+    .map((r) => ({ record: r, ts: parseInterventionTimestampMs(r) }))
+    .filter((x): x is { record: GmaoRawRecord; ts: number } => x.ts !== null)
+    .sort((a, b) => a.ts - b.ts);
+
+  const ttfIntervalsHours: number[] = [];
+  for (let i = 1; i < datedRecords.length; i++) {
+    const prev = datedRecords[i - 1];
+    const curr = datedRecords[i];
+    if (!prev || !curr) continue;
+    const diffDays = (curr.ts - prev.ts) / (1000 * 60 * 60 * 24);
+    const operatingHoursBetween = Math.max(1, Math.round(diffDays * dailyHours));
+    if (operatingHoursBetween > 0) {
+      ttfIntervalsHours.push(operatingHoursBetween);
+    }
+  }
+
+  // If counter readings on closed interventions exist and yield more intervals than calendar diffs, prefer them
+  const meterValues = records
+    .map((r) => num(r.compteur_machine ?? r.heures_machine, -1))
+    .filter((v) => v > 0)
+    .sort((a, b) => a - b);
+  const meterIntervals: number[] = [];
+  for (let i = 1; i < meterValues.length; i++) {
+    const prev = meterValues[i - 1];
+    const curr = meterValues[i];
+    if (prev !== undefined && curr !== undefined && curr > prev) {
+      meterIntervals.push(curr - prev);
+    }
+  }
+
+  return meterIntervals.length >= 3 ? meterIntervals : ttfIntervalsHours;
+}
+
+function summarizeRecordAverages(records: readonly GmaoRawRecord[]): {
+  readonly meanRepairCost: number;
+  readonly meanDowntimeHours: number;
+} {
+  if (records.length === 0) {
+    return { meanRepairCost: 0, meanDowntimeHours: 0 };
+  }
+  let totalCost = 0;
+  let totalDowntimeHours = 0;
+  for (const r of records) {
+    const cost = num(r.cout_total ?? r.cout_pdr ?? r.cout_intervention, 0);
+    totalCost += Math.max(0, cost);
+    const durationMins = parseDurationMinutes(r.temps_intervention_calc ?? r.temps_intervention, 90);
+    totalDowntimeHours += durationMins / 60;
+  }
+  return {
+    meanRepairCost: Math.round(totalCost / records.length),
+    meanDowntimeHours: Number((totalDowntimeHours / records.length).toFixed(2)),
+  };
+}
+
+function buildMachineWeibullProfile(
+  m: GmaoRawRecord,
+  records: readonly GmaoRawRecord[],
+  dailyHours: number,
+  horizonHours: number
+): MachineWeibullProfile {
+  const code = getMachineCode(m);
+  const name = str(m.designation ?? m.nom ?? code) || code;
+  const zone = str(m.id_zone_default ?? m.id_zone ?? m.zone) || 'Atelier';
+  const currentAgeHours = Math.max(0, num(m.compteur_actuel ?? m.heures_fonctionnement, 0));
+  const chosenTtfs = extractMachineTtfIntervals(records, dailyHours);
+  const analysis = WeibullReliabilityEngine.fit(chosenTtfs);
+
+  let effectiveAge = currentAgeHours;
+  if (effectiveAge <= 0 && analysis) {
+    effectiveAge = Math.round(analysis.eta * 0.5);
+  }
+
+  const nextHorizonFailureProb = analysis
+    ? WeibullReliabilityEngine.conditionalFailureProbability(
+        analysis.beta,
+        analysis.eta,
+        effectiveAge,
+        horizonHours
+      )
+    : null;
+
+  const { meanRepairCost, meanDowntimeHours } = summarizeRecordAverages(records);
+
+  return {
+    machineCode: code,
+    machineName: name,
+    zone,
+    currentAgeHours,
+    closedFailureCount: records.length,
+    ttfIntervalsHours: chosenTtfs,
+    sufficientData: analysis !== null,
+    analysis,
+    nextHorizonFailureProb,
+    meanRepairCost,
+    meanDowntimeHours,
+  };
+}
+
 /**
  * 1. Extracts Weibull Reliability Profiles per active machine from real closed corrective interventions.
  * Never fabricates synthetic failures when fewer than 3 closed breakdowns exist.
@@ -184,88 +292,9 @@ export function analyzeFleetWeibull(
     bucket.push(item);
   }
 
-  const profiles: MachineWeibullProfile[] = [];
-
-  for (const m of activeMachines) {
-    const code = getMachineCode(m);
-    const name = str(m.designation ?? m.nom ?? code) || code;
-    const zone = str(m.id_zone_default ?? m.id_zone ?? m.zone) || 'Atelier';
-    const currentAgeHours = Math.max(0, num(m.compteur_actuel ?? m.heures_fonctionnement, 0));
-    const records = closedByMachine.get(code) ?? [];
-
-    const datedRecords = records
-      .map((r) => ({ record: r, ts: parseInterventionTimestampMs(r) }))
-      .filter((x): x is { record: GmaoRawRecord; ts: number } => x.ts !== null)
-      .sort((a, b) => a.ts - b.ts);
-
-    const ttfIntervalsHours: number[] = [];
-    for (let i = 1; i < datedRecords.length; i++) {
-      const prev = datedRecords[i - 1];
-      const curr = datedRecords[i];
-      if (!prev || !curr) continue;
-      const diffDays = (curr.ts - prev.ts) / (1000 * 60 * 60 * 24);
-      const operatingHoursBetween = Math.max(1, Math.round(diffDays * dailyHours));
-      if (operatingHoursBetween > 0) {
-        ttfIntervalsHours.push(operatingHoursBetween);
-      }
-    }
-
-    // If counter readings on closed interventions exist and yield more intervals than calendar diffs, prefer them
-    const meterValues = records
-      .map((r) => num(r.compteur_machine ?? r.heures_machine, -1))
-      .filter((v) => v > 0)
-      .sort((a, b) => a - b);
-    const meterIntervals: number[] = [];
-    for (let i = 1; i < meterValues.length; i++) {
-      const prev = meterValues[i - 1];
-      const curr = meterValues[i];
-      if (prev !== undefined && curr !== undefined && curr > prev) {
-        meterIntervals.push(curr - prev);
-      }
-    }
-
-    const chosenTtfs = meterIntervals.length >= 3 ? meterIntervals : ttfIntervalsHours;
-    const analysis = WeibullReliabilityEngine.fit(chosenTtfs);
-
-    const effectiveAge =
-      currentAgeHours > 0
-        ? currentAgeHours
-        : analysis
-          ? Math.round(analysis.eta * 0.5)
-          : 0;
-
-    const nextHorizonFailureProb = analysis
-      ? WeibullReliabilityEngine.conditionalFailureProbability(
-          analysis.beta,
-          analysis.eta,
-          effectiveAge,
-          horizonHours
-        )
-      : null;
-
-    let totalCost = 0;
-    let totalDowntimeHours = 0;
-    for (const r of records) {
-      const cost = num(r.cout_total ?? r.cout_pdr ?? r.cout_intervention, 0);
-      totalCost += Math.max(0, cost);
-      const durationMins = parseDurationMinutes(r.temps_intervention_calc ?? r.temps_intervention, 90);
-      totalDowntimeHours += durationMins / 60;
-    }
-
-    profiles.push({
-      machineCode: code,
-      machineName: name,
-      zone,
-      currentAgeHours,
-      closedFailureCount: records.length,
-      ttfIntervalsHours: chosenTtfs,
-      sufficientData: analysis !== null,
-      analysis,
-      nextHorizonFailureProb,
-      meanRepairCost: records.length > 0 ? Math.round(totalCost / records.length) : 0,
-      meanDowntimeHours: records.length > 0 ? Number((totalDowntimeHours / records.length).toFixed(2)) : 0,
-    });
-  }
+  const profiles = activeMachines.map((m) =>
+    buildMachineWeibullProfile(m, closedByMachine.get(getMachineCode(m)) ?? [], dailyHours, horizonHours)
+  );
 
   return profiles.sort((a, b) => {
     if (a.sufficientData !== b.sufficientData) return a.sufficientData ? -1 : 1;
@@ -423,11 +452,12 @@ export function optimizeMaintenanceScheduleFromStore(
     const status = str(item.statut ?? item.status).toUpperCase();
     const isStopped = Boolean(item.arret_machine);
     const priorityText = str(item.priorite ?? item.urgence).toUpperCase();
-    const baseRpn = isStopped
-      ? 420
-      : /CRIT|URG|HAUTE/.test(priorityText)
-        ? 320
-        : 200;
+    let baseRpn = 200;
+    if (isStopped) {
+      baseRpn = 420;
+    } else if (/CRIT|URG|HAUTE/.test(priorityText)) {
+      baseRpn = 320;
+    }
     const requiredSkill = inferSkillCode(`${str(item.type_panne)} ${str(item.anomalie)} ${str(item.travail_a_faire)}`);
     const durationMinutes = parseDurationMinutes(item.temps_estime ?? item.duree_estimee, 90);
     const kitReady = status !== 'EN_ATTENTE_PDR';
@@ -456,7 +486,12 @@ export function optimizeMaintenanceScheduleFromStore(
     const machineCode = str(task.id_machine ?? task.code_machine ?? 'MACHINE').toUpperCase();
     const isOverdue = etat === 'EN RETARD' || etat === 'OVERDUE';
     const priorityText = str(task.priorite).toUpperCase();
-    const rpnScore = isOverdue ? 280 : /HAUTE|CRIT/.test(priorityText) ? 210 : 120;
+    let rpnScore = 120;
+    if (isOverdue) {
+      rpnScore = 280;
+    } else if (/HAUTE|CRIT/.test(priorityText)) {
+      rpnScore = 210;
+    }
     const requiredSkill = inferSkillCode(`${str(task.composant)} ${str(task.consigne)} ${str(task.action_code)} ${str(task.type_maintenance)}`);
     const durationMinutes = parseDurationMinutes(task.duree_estimee ?? task.duree, 45);
 
@@ -575,6 +610,62 @@ function isGeneralSystemMachine(machine: GmaoRawRecord): boolean {
   return /TRANSFO|TGBT|COMPRESSEUR|CHILLER|GROUPE ÉLECTROGÈNE|GROUPE ELECTROGENE|CENTRALE/.test(txt);
 }
 
+function collectUtilityFeederEdges(activeMachines: readonly GmaoRawRecord[]): DependencyEdge[] {
+  const utilityFeeders = activeMachines.filter((m) => isGeneralSystemMachine(m));
+  const productionAssets = activeMachines.filter((m) => !isGeneralSystemMachine(m));
+  const edges: DependencyEdge[] = [];
+
+  for (const feeder of utilityFeeders) {
+    const feederCode = getMachineCode(feeder);
+    const feederZone = str(feeder.id_zone_default ?? feeder.id_zone ?? feeder.zone).toUpperCase();
+    const isPlantWideUtility =
+      !feederZone || /UTILIT|GLOBAL|USINE|ENERG|CENTRAL|TECH|GENERAL/.test(feederZone);
+    const medium = inferUtilityMedium(feeder);
+
+    for (const prod of productionAssets) {
+      const prodCode = getMachineCode(prod);
+      if (prodCode === feederCode) continue;
+      const prodZone = str(prod.id_zone_default ?? prod.id_zone ?? prod.zone).toUpperCase();
+      if (isPlantWideUtility || prodZone === feederZone) {
+        edges.push({ providerTag: feederCode, consumerTag: prodCode, medium });
+      }
+    }
+  }
+  return edges;
+}
+
+function buildCycleSafeDag(candidateEdges: readonly DependencyEdge[]): AssetDependencyGraphEngine {
+  const acceptedEdges: DependencyEdge[] = [];
+  let engine = new AssetDependencyGraphEngine([]);
+  for (const edge of candidateEdges) {
+    try {
+      const next = new AssetDependencyGraphEngine([...acceptedEdges, edge]);
+      acceptedEdges.push(edge);
+      engine = next;
+    } catch {
+      // Skip cyclic or self-loop edge safely
+    }
+  }
+  return engine;
+}
+
+function collectFailingAssets(
+  interventions: readonly GmaoRawRecord[],
+  activeCodes: ReadonlySet<string>,
+  engine: AssetDependencyGraphEngine
+): string[] {
+  const failingSet = new Set<string>();
+  const knownNodes = new Set(engine.getAllNodes());
+  for (const item of interventions) {
+    if (!item || isClosedIntervention(item)) continue;
+    const code = str(item.code_machine ?? item.id_machine_registered).toUpperCase();
+    if (code && (activeCodes.has(code) || knownNodes.has(code))) {
+      failingSet.add(code);
+    }
+  }
+  return [...failingSet];
+}
+
 export function buildPlantDependencyGraph(
   machines: readonly GmaoRawRecord[],
   interventions: readonly GmaoRawRecord[] = [],
@@ -592,69 +683,23 @@ export function buildPlantDependencyGraph(
     };
   }
 
-  const candidateEdges: DependencyEdge[] = [...customEdges];
   const activeCodes = new Set(Object.keys(nodeLabels));
-
-  // Edge Type A: Operational parent line -> child machines
+  const parentLineEdges: DependencyEdge[] = [];
   for (const m of activeMachines) {
     const childCode = getMachineCode(m);
     const parentCode = str(m.parent_id).toUpperCase();
     if (parentCode && parentCode !== childCode && activeCodes.has(parentCode)) {
-      candidateEdges.push({
-        providerTag: parentCode,
-        consumerTag: childCode,
-        medium: 'MECHANICAL_DRIVE',
-      });
+      parentLineEdges.push({ providerTag: parentCode, consumerTag: childCode, medium: 'MECHANICAL_DRIVE' });
     }
   }
 
-  // Edge Type B: Utility feeders (SYSTEM_GENERAL) -> zone production machines (or plant-wide if utility zone)
-  const utilityFeeders = activeMachines.filter((m) => isGeneralSystemMachine(m));
-  const productionAssets = activeMachines.filter((m) => !isGeneralSystemMachine(m));
+  const candidateEdges: DependencyEdge[] = [
+    ...customEdges,
+    ...parentLineEdges,
+    ...collectUtilityFeederEdges(activeMachines),
+  ];
 
-  for (const feeder of utilityFeeders) {
-    const feederCode = getMachineCode(feeder);
-    const feederZone = str(feeder.id_zone_default ?? feeder.id_zone ?? feeder.zone).toUpperCase();
-    const isPlantWideUtility =
-      !feederZone || /UTILIT|GLOBAL|USINE|ENERG|CENTRAL|TECH|GENERAL/.test(feederZone);
-    const medium = inferUtilityMedium(feeder);
-
-    for (const prod of productionAssets) {
-      const prodCode = getMachineCode(prod);
-      if (prodCode === feederCode) continue;
-      const prodZone = str(prod.id_zone_default ?? prod.id_zone ?? prod.zone).toUpperCase();
-      if (isPlantWideUtility || prodZone === feederZone) {
-        candidateEdges.push({
-          providerTag: feederCode,
-          consumerTag: prodCode,
-          medium,
-        });
-      }
-    }
-  }
-
-  // Build cycle-safe DAG incrementally (never throws on noisy plant data)
-  const acceptedEdges: DependencyEdge[] = [];
-  let engine = new AssetDependencyGraphEngine([]);
-  for (const edge of candidateEdges) {
-    try {
-      const next = new AssetDependencyGraphEngine([...acceptedEdges, edge]);
-      acceptedEdges.push(edge);
-      engine = next;
-    } catch {
-      // Skip cyclic or self-loop edge safely
-    }
-  }
-
-  // Collect currently failing / open-breakdown machines
-  const failingSet = new Set<string>();
-  for (const item of interventions || []) {
-    if (!item || isClosedIntervention(item)) continue;
-    const code = str(item.code_machine ?? item.id_machine_registered).toUpperCase();
-    if (code && (activeCodes.has(code) || engine.getAllNodes().includes(code))) {
-      failingSet.add(code);
-    }
-  }
+  const engine = buildCycleSafeDag(candidateEdges);
 
   return {
     engine,
@@ -662,7 +707,7 @@ export function buildPlantDependencyGraph(
     providerTags: engine.getProviderTags(),
     allNodeTags: engine.getAllNodes(),
     nodeLabels,
-    currentlyFailingTags: [...failingSet],
+    currentlyFailingTags: collectFailingAssets(interventions, activeCodes, engine),
   };
 }
 

@@ -63,12 +63,10 @@ export interface SystemIntegrityCertificate {
 }
 
 export class SystemSelfDiagnosticEngine {
-  public static async runFullAudit(
-    snapshot: SystemStateSnapshotForAudit
-  ): Promise<SystemIntegrityCertificate> {
-    const startMs = performance.now();
-
-    // 1. O(1) stock balance verification against the full movement ledger
+  private static auditStockBalances(snapshot: SystemStateSnapshotForAudit): {
+    readonly stockViolations: string[];
+    readonly orphanViolations: string[];
+  } {
     const entriesBySku = new Map<string, number>();
     const issuesBySku = new Map<string, number>();
     const validSkuSet = new Set(snapshot.items.map((i) => i.skuId));
@@ -86,11 +84,8 @@ export class SystemSelfDiagnosticEngine {
         stockViolations.push(`كمية غير صالحة في الحركة (${mov.movementId}): ${mov.quantity}`);
         continue;
       }
-      if (mov.direction === 'ENTREE') {
-        entriesBySku.set(mov.skuId, (entriesBySku.get(mov.skuId) ?? 0) + mov.quantity);
-      } else {
-        issuesBySku.set(mov.skuId, (issuesBySku.get(mov.skuId) ?? 0) + mov.quantity);
-      }
+      const targetMap = mov.direction === 'ENTREE' ? entriesBySku : issuesBySku;
+      targetMap.set(mov.skuId, (targetMap.get(mov.skuId) ?? 0) + mov.quantity);
     }
 
     for (const item of snapshot.items) {
@@ -106,32 +101,39 @@ export class SystemSelfDiagnosticEngine {
       }
     }
 
-    // 2. Referential integrity check for work orders referencing registered machines
-    const machineMap = new Map(snapshot.machines.map((m) => [m.machineId, m]));
-    for (const wo of snapshot.workOrders) {
+    return { stockViolations, orphanViolations };
+  }
+
+  private static auditWorkOrders(
+    workOrders: readonly DiagnosticWorkOrder[],
+    machineMap: ReadonlyMap<string, DiagnosticMachine>,
+    orphanViolations: string[]
+  ): string[] {
+    const lotoViolations: string[] = [];
+    for (const wo of workOrders) {
       if (!machineMap.has(wo.machineId)) {
         orphanViolations.push(`أمر عمل (${wo.workOrderId}) مرتبط بآلة مفقودة (${wo.machineId})`);
       }
-    }
-
-    // 3. LOTO energy isolation closure governance check
-    const lotoViolations: string[] = [];
-    for (const wo of snapshot.workOrders) {
-      if (
+      const isUnsafeClosure =
         wo.status === 'CLOTURE' &&
         wo.requiresLoto &&
         !wo.lotoDeconsigneVerified &&
-        !wo.lotoBreakLockOverrideByAdmin
-      ) {
+        !wo.lotoBreakLockOverrideByAdmin;
+      if (isUnsafeClosure) {
         lotoViolations.push(
           `خرق أمان طاقي: أمر العمل (${wo.workOrderId}) أُغلق دون توثيق فك العزل LOTO`
         );
       }
     }
+    return lotoViolations;
+  }
 
-    // 4. Acyclic operational parent-line hierarchy check
+  private static auditAssetHierarchy(
+    machines: readonly DiagnosticMachine[],
+    machineMap: ReadonlyMap<string, DiagnosticMachine>
+  ): string[] {
     const cycleViolations: string[] = [];
-    for (const machine of snapshot.machines) {
+    for (const machine of machines) {
       const visited = new Set<string>([machine.machineId]);
       let currParent = machine.parentLineId;
       while (currParent !== null) {
@@ -143,6 +145,17 @@ export class SystemSelfDiagnosticEngine {
         currParent = machineMap.get(currParent)?.parentLineId ?? null;
       }
     }
+    return cycleViolations;
+  }
+
+  public static async runFullAudit(
+    snapshot: SystemStateSnapshotForAudit
+  ): Promise<SystemIntegrityCertificate> {
+    const startMs = performance.now();
+    const { stockViolations, orphanViolations } = this.auditStockBalances(snapshot);
+    const machineMap = new Map(snapshot.machines.map((m) => [m.machineId, m]));
+    const lotoViolations = this.auditWorkOrders(snapshot.workOrders, machineMap, orphanViolations);
+    const cycleViolations = this.auditAssetHierarchy(snapshot.machines, machineMap);
 
     const checks: readonly InvariantCheckResult[] = [
       {

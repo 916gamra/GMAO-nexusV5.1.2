@@ -75,20 +75,15 @@ export class MonteCarloLifecycleSimulator {
     return (rate * factor) / (factor - 1);
   }
 
-  public static simulate(
+  private static runYearlyOpexTrials(
     params: AssetLifecycleSimulationParams,
-    horizonYears = 10,
-    trials = 1500,
-    seed = 916513
-  ): LifecycleDecisionReport {
-    const safeHorizon = Math.max(1, Math.floor(horizonYears));
-    const safeTrials = Math.max(1, Math.floor(trials));
-    const safeOperatingHours = Math.max(0, params.annualOperatingHours);
-    const rng = this.createRng(seed);
-
+    safeHorizon: number,
+    safeTrials: number,
+    safeOperatingHours: number,
+    rng: () => number
+  ): { yearlyOpexSamples: number[][]; yearlyFailureCounts: number[] } {
     const yearlyOpexSamples: number[][] = Array.from({ length: safeHorizon }, () => []);
     const yearlyFailureCounts: number[] = new Array<number>(safeHorizon).fill(0);
-
     const MAX_FAILURES_PER_YEAR = 365;
 
     for (let trial = 0; trial < safeTrials; trial++) {
@@ -120,7 +115,6 @@ export class MonteCarloLifecycleSimulator {
           virtualAge += remainingHours;
         }
 
-        // Realistic ±20% cost variance around mean repair cost
         const costJitter = 0.8 + 0.4 * rng();
         const opex =
           params.annualPmFixedCost +
@@ -131,6 +125,49 @@ export class MonteCarloLifecycleSimulator {
       }
     }
 
+    return { yearlyOpexSamples, yearlyFailureCounts };
+  }
+
+  private static summarizeYearlyOpex(
+    rawSamples: readonly number[],
+    annualBudgetCeiling: number
+  ): { meanOpex: number; p95Cost: number; breachProb: number } {
+    const samples = [...rawSamples].sort((a, b) => a - b);
+    const sampleCount = Math.max(1, samples.length);
+    let sumOpex = 0;
+    let breaches = 0;
+    for (const val of samples) {
+      sumOpex += val;
+      if (val > annualBudgetCeiling) breaches++;
+    }
+    const meanOpex = sumOpex / sampleCount;
+    const p95Index = Math.min(sampleCount - 1, Math.floor(0.95 * sampleCount));
+    return {
+      meanOpex,
+      p95Cost: samples[p95Index] ?? meanOpex,
+      breachProb: breaches / sampleCount,
+    };
+  }
+
+  public static simulate(
+    params: AssetLifecycleSimulationParams,
+    horizonYears = 10,
+    trials = 1500,
+    seed = 916513
+  ): LifecycleDecisionReport {
+    const safeHorizon = Math.max(1, Math.floor(horizonYears));
+    const safeTrials = Math.max(1, Math.floor(trials));
+    const safeOperatingHours = Math.max(0, params.annualOperatingHours);
+    const rng = this.createRng(seed);
+
+    const { yearlyOpexSamples, yearlyFailureCounts } = this.runYearlyOpexTrials(
+      params,
+      safeHorizon,
+      safeTrials,
+      safeOperatingHours,
+      rng
+    );
+
     const horizonCurve: YearlyReplacementMetrics[] = [];
     let cumulativePvOpex = 0;
     let optimalYear = 1;
@@ -138,32 +175,18 @@ export class MonteCarloLifecycleSimulator {
 
     for (let y = 0; y < safeHorizon; y++) {
       const yearNum = y + 1;
-      const samples = (yearlyOpexSamples[y] ?? []).sort((a, b) => a - b);
-      const sampleCount = Math.max(1, samples.length);
+      const { meanOpex, p95Cost, breachProb } = this.summarizeYearlyOpex(
+        yearlyOpexSamples[y] ?? [],
+        params.annualBudgetCeiling
+      );
 
-      let sumOpex = 0;
-      let breaches = 0;
-      for (const val of samples) {
-        sumOpex += val;
-        if (val > params.annualBudgetCeiling) breaches++;
-      }
-
-      const meanOpex = sumOpex / sampleCount;
-      const p95Index = Math.min(sampleCount - 1, Math.floor(0.95 * sampleCount));
-      const p95Cost = samples[p95Index] ?? meanOpex;
-
-      // Present value of cumulative OPEX up to replacement year
       cumulativePvOpex += meanOpex / Math.pow(1 + params.discountRate, yearNum);
-
-      // Present value of net CAPEX at replacement year
       const salvageAtYear =
         params.salvageValueInitial * Math.exp(-params.salvageDecayRatePerYear * yearNum);
       const pvNetCapex =
         params.replacementCapex - salvageAtYear / Math.pow(1 + params.discountRate, yearNum);
 
-      const totalNpv = pvNetCapex + cumulativePvOpex;
-      const eac = totalNpv * this.capitalRecoveryFactor(params.discountRate, yearNum);
-
+      const eac = (pvNetCapex + cumulativePvOpex) * this.capitalRecoveryFactor(params.discountRate, yearNum);
       if (eac < minimumEac) {
         minimumEac = eac;
         optimalYear = yearNum;
@@ -173,7 +196,7 @@ export class MonteCarloLifecycleSimulator {
         horizonYear: yearNum,
         expectedAnnualizedCostEac: Number(eac.toFixed(2)),
         p95AnnualMaintenanceCost: Number(p95Cost.toFixed(2)),
-        budgetBreachProbability: Number((breaches / sampleCount).toFixed(4)),
+        budgetBreachProbability: Number(breachProb.toFixed(4)),
         expectedFailuresInYear: Number(((yearlyFailureCounts[y] ?? 0) / safeTrials).toFixed(2)),
       });
     }

@@ -72,7 +72,7 @@ export class AssetDependencyGraphEngine {
   }
 
   /** Cycle detection via Kahn's algorithm in O(V + E) */
-  private hasCycle(): boolean {
+  private computeInDegrees(): Map<string, number> {
     const inDegree = new Map<string, number>();
     for (const node of this.allNodes) inDegree.set(node, 0);
 
@@ -81,7 +81,25 @@ export class AssetDependencyGraphEngine {
         inDegree.set(consumer, (inDegree.get(consumer) ?? 0) + 1);
       }
     }
+    return inDegree;
+  }
 
+  private enqueueZeroInDegreeNeighbors(
+    node: string,
+    inDegree: Map<string, number>,
+    queue: string[]
+  ): void {
+    const neighbors = this.forwardAdj.get(node);
+    if (!neighbors) return;
+    for (const next of neighbors.keys()) {
+      const nextDeg = (inDegree.get(next) ?? 0) - 1;
+      inDegree.set(next, nextDeg);
+      if (nextDeg === 0) queue.push(next);
+    }
+  }
+
+  private hasCycle(): boolean {
+    const inDegree = this.computeInDegrees();
     const queue: string[] = [];
     for (const [node, deg] of inDegree.entries()) {
       if (deg === 0) queue.push(node);
@@ -93,13 +111,7 @@ export class AssetDependencyGraphEngine {
       const curr = queue[head++];
       if (curr === undefined) continue;
       visitedCount++;
-      const neighbors = this.forwardAdj.get(curr);
-      if (!neighbors) continue;
-      for (const next of neighbors.keys()) {
-        const nextDeg = (inDegree.get(next) ?? 0) - 1;
-        inDegree.set(next, nextDeg);
-        if (nextDeg === 0) queue.push(next);
-      }
+      this.enqueueZeroInDegreeNeighbors(curr, inDegree, queue);
     }
 
     return visitedCount !== this.allNodes.size;
@@ -161,36 +173,48 @@ export class AssetDependencyGraphEngine {
     };
   }
 
+  private computeAncestorDistances(startTag: string): Map<string, number> {
+    const distMap = new Map<string, number>([[startTag, 0]]);
+    const queue: string[] = [startTag];
+    let head = 0;
+
+    while (head < queue.length) {
+      const curr = queue[head++];
+      if (curr === undefined) continue;
+      const currDist = distMap.get(curr) ?? 0;
+      const parents = this.reverseAdj.get(curr);
+      if (!parents) continue;
+
+      for (const p of parents) {
+        if (!distMap.has(p)) {
+          distMap.set(p, currDist + 1);
+          queue.push(p);
+        }
+      }
+    }
+    return distMap;
+  }
+
+  private sumDistancesIfCommon(
+    candidate: string,
+    distanceMaps: readonly Map<string, number>[]
+  ): number | null {
+    let totalDist = 0;
+    for (const map of distanceMaps) {
+      const d = map.get(candidate);
+      if (d === undefined) return null;
+      totalDist += d;
+    }
+    return totalDist;
+  }
+
   /**
    * Infers the nearest common upstream root feeder explaining multiple simultaneous failures.
    */
   public inferCommonRootCause(failingAssetTags: readonly string[]): string | null {
     if (failingAssetTags.length < 2) return null;
 
-    const ancestorDistanceMaps: Map<string, number>[] = [];
-
-    for (const tag of failingAssetTags) {
-      const distMap = new Map<string, number>([[tag, 0]]);
-      const queue: string[] = [tag];
-      let head = 0;
-
-      while (head < queue.length) {
-        const curr = queue[head++];
-        if (curr === undefined) continue;
-        const currDist = distMap.get(curr) ?? 0;
-        const parents = this.reverseAdj.get(curr);
-        if (!parents) continue;
-
-        for (const p of parents) {
-          if (!distMap.has(p)) {
-            distMap.set(p, currDist + 1);
-            queue.push(p);
-          }
-        }
-      }
-      ancestorDistanceMaps.push(distMap);
-    }
-
+    const ancestorDistanceMaps = failingAssetTags.map((tag) => this.computeAncestorDistances(tag));
     const firstMap = ancestorDistanceMaps[0];
     if (!firstMap) return null;
 
@@ -198,19 +222,8 @@ export class AssetDependencyGraphEngine {
     let minTotalDistance = Number.POSITIVE_INFINITY;
 
     for (const candidate of firstMap.keys()) {
-      let totalDist = 0;
-      let commonToAll = true;
-
-      for (const map of ancestorDistanceMaps) {
-        const d = map.get(candidate);
-        if (d === undefined) {
-          commonToAll = false;
-          break;
-        }
-        totalDist += d;
-      }
-
-      if (commonToAll && totalDist > 0 && totalDist < minTotalDistance) {
+      const totalDist = this.sumDistancesIfCommon(candidate, ancestorDistanceMaps);
+      if (totalDist !== null && totalDist > 0 && totalDist < minTotalDistance) {
         minTotalDistance = totalDist;
         bestCandidate = candidate;
       }

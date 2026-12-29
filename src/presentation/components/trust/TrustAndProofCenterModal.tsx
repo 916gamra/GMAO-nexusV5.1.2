@@ -12,6 +12,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   Archive,
@@ -97,6 +98,48 @@ function triggerBlobDownload(blob: Blob, filename: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function safeText(raw: unknown, fallback = ''): string {
+  if (typeof raw === 'string') return raw;
+  if (typeof raw === 'number' || typeof raw === 'boolean') return String(raw);
+  return fallback;
+}
+
+function resolveActiveProof(params: {
+  readonly proofMode: 'CUSTOM' | 'STOCK' | 'WEIBULL' | 'RPN';
+  readonly initialProof: ExplainableMathProof | null;
+  readonly selectedSku: string;
+  readonly firstSku: string | undefined;
+  readonly firstMachineTag: string | undefined;
+  readonly rawStock: readonly TrustRawRecord[];
+  readonly mouvements: readonly TrustRawRecord[];
+  readonly rpnSafety: number;
+  readonly rpnProd: number;
+  readonly rpnProb: number;
+}): ExplainableMathProof {
+  if (params.proofMode === 'CUSTOM' && params.initialProof) {
+    return params.initialProof;
+  }
+  if (params.proofMode === 'STOCK') {
+    const ref = params.selectedSku || params.firstSku || 'SKU-DEMO';
+    return buildStockProofForSku(ref, params.rawStock, params.mouvements);
+  }
+  if (params.proofMode === 'RPN') {
+    return ExplainableMathProofEngine.proveDynamicRpn({
+      workOrderId: 'BT-RCM-LIVE',
+      safetyImpact: params.rpnSafety,
+      productionImpact: params.rpnProd,
+      probability: params.rpnProb,
+    });
+  }
+  return ExplainableMathProofEngine.proveWeibullConditionalRisk({
+    assetTag: params.firstMachineTag ?? 'MAC01-PWR-M01',
+    beta: 2.6,
+    etaHours: 4000,
+    currentAgeHours: 2800,
+    horizonDeltaHours: 500,
+  });
+}
+
 export default function TrustAndProofCenterModal({
   open,
   onClose,
@@ -105,8 +148,8 @@ export default function TrustAndProofCenterModal({
   factoryName = 'NEXUS GMAO',
   actorName = 'Administrateur',
   onNotify,
-}: TrustAndProofCenterModalProps) {
-  const dialogRef = useRef<HTMLDivElement>(null);
+}: Readonly<TrustAndProofCenterModalProps>) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
   useModalDialogA11y({ open, onClose, dialogRef });
 
   const rawStock = useGmaoStore((s) => s.rawStock) as unknown as readonly TrustRawRecord[];
@@ -166,8 +209,8 @@ export default function TrustAndProofCenterModal({
   const skuOptions = useMemo(() => {
     return rawStock
       .map((s) => ({
-        ref: String(s.ref ?? s.Ref ?? s.code ?? '').trim().toUpperCase(),
-        designation: String(s.designation ?? s.name ?? ''),
+        ref: safeText(s.ref ?? s.Ref ?? s.code).trim().toUpperCase(),
+        designation: safeText(s.designation ?? s.name),
       }))
       .filter((s) => s.ref.length > 0)
       .slice(0, 80);
@@ -175,9 +218,9 @@ export default function TrustAndProofCenterModal({
 
   const machineTagOptions = useMemo(() => {
     return machines
-      .filter((m) => String(m.status ?? m.statut ?? '').toUpperCase() !== 'ARCHIVEE')
+      .filter((m) => safeText(m.status ?? m.statut).toUpperCase() !== 'ARCHIVEE')
       .map((m) =>
-        String(m.functional_location_tag ?? m.id_machine_registered ?? m.code ?? '').trim()
+        safeText(m.functional_location_tag ?? m.id_machine_registered ?? m.code).trim()
       )
       .filter((t) => t.length > 0)
       .slice(0, 60);
@@ -319,41 +362,33 @@ export default function TrustAndProofCenterModal({
     handleGenerateQr,
   ]);
 
-  const activeProof: ExplainableMathProof = useMemo(() => {
-    if (proofMode === 'CUSTOM' && initialProof) {
-      return initialProof;
-    }
-    if (proofMode === 'STOCK') {
-      const ref = selectedSku || skuOptions[0]?.ref || 'SKU-DEMO';
-      return buildStockProofForSku(ref, rawStock, mouvements);
-    }
-    if (proofMode === 'RPN') {
-      return ExplainableMathProofEngine.proveDynamicRpn({
-        workOrderId: 'BT-RCM-LIVE',
-        safetyImpact: rpnSafety,
-        productionImpact: rpnProd,
-        probability: rpnProb,
-      });
-    }
-    return ExplainableMathProofEngine.proveWeibullConditionalRisk({
-      assetTag: machineTagOptions[0] ?? 'MAC01-PWR-M01',
-      beta: 2.6,
-      etaHours: 4000,
-      currentAgeHours: 2800,
-      horizonDeltaHours: 500,
-    });
-  }, [
-    proofMode,
-    initialProof,
-    selectedSku,
-    skuOptions,
-    rawStock,
-    mouvements,
-    rpnSafety,
-    rpnProd,
-    rpnProb,
-    machineTagOptions,
-  ]);
+  const activeProof: ExplainableMathProof = useMemo(
+    () =>
+      resolveActiveProof({
+        proofMode,
+        initialProof,
+        selectedSku,
+        firstSku: skuOptions[0]?.ref,
+        firstMachineTag: machineTagOptions[0],
+        rawStock,
+        mouvements,
+        rpnSafety,
+        rpnProd,
+        rpnProb,
+      }),
+    [
+      proofMode,
+      initialProof,
+      selectedSku,
+      skuOptions,
+      rawStock,
+      mouvements,
+      rpnSafety,
+      rpnProd,
+      rpnProb,
+      machineTagOptions,
+    ]
+  );
 
   const handleCopyFormula = async (lang: 'EN' | 'FR') => {
     const formula = lang === 'EN' ? activeProof.excelFormulaEn : activeProof.excelFormulaFr;
@@ -384,24 +419,25 @@ export default function TrustAndProofCenterModal({
     }
   };
 
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
 
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-xs"
-      role="presentation"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div
+  return createPortal(
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label="Fermer le centre de preuve"
+        onClick={onClose}
+        className="fixed inset-0 bg-slate-950/65 backdrop-blur-xs cursor-default"
+      />
+      <dialog
         ref={dialogRef}
-        role="dialog"
+        open
         aria-modal="true"
         aria-labelledby="trust-proof-center-title"
         data-testid="trust-proof-center-modal"
         tabIndex={-1}
-        className="w-full max-w-5xl max-h-[90vh] flex flex-col rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden focus:outline-none"
+        className="relative z-10 m-0 p-0 text-inherit w-full max-w-5xl max-h-[90vh] flex flex-col rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden focus:outline-none"
       >
         {/* Header */}
         <div className="flex items-center justify-between gap-3 px-6 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60">
@@ -558,9 +594,11 @@ export default function TrustAndProofCenterModal({
                         </div>
                         {chk.violations.length > 0 && (
                           <ul className="text-[11px] text-rose-700 dark:text-rose-300 space-y-1 pt-1 border-t border-slate-100 dark:border-slate-800">
-                            {chk.violations.slice(0, 5).map((v, idx) => (
-                              <li key={idx}>• {v}</li>
-                            ))}
+                            {Array.from(new Set(chk.violations))
+                              .slice(0, 5)
+                              .map((v) => (
+                                <li key={`${chk.code}:${v}`}>• {v}</li>
+                              ))}
                           </ul>
                         )}
                       </div>
@@ -1075,7 +1113,8 @@ export default function TrustAndProofCenterModal({
             </div>
           )}
         </div>
-      </div>
-    </div>
+      </dialog>
+    </div>,
+    document.body
   );
 }

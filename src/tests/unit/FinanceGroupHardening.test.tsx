@@ -157,8 +157,8 @@ describe('Group Coûts & Budgets (Finance) Hardening — RBAC, WCAG 2.2 AA, Moda
     const tablist = container.querySelector('[role="tablist"]');
     expect(tablist).not.toBeNull();
     const tabs = Array.from(tablist!.querySelectorAll('[role="tab"]')) as HTMLButtonElement[];
-    expect(tabs.length).toBe(7);
-    expect(tabs.filter((t) => t.getAttribute('aria-selected') === 'true').length).toBe(1);
+    expect(tabs).toHaveLength(7);
+    expect(tabs.filter((t) => t.getAttribute('aria-selected') === 'true')).toHaveLength(1);
 
     // Switch to Simulation ISO 55000 & Weibull tab and verify panel mounts cleanly
     const apmTab = tabs.find((t) => t.textContent?.includes('Simulation ISO 55000'));
@@ -184,7 +184,7 @@ describe('Group Coûts & Budgets (Finance) Hardening — RBAC, WCAG 2.2 AA, Moda
     const periodGroup = container.querySelector('[role="group"][aria-label="Mode de période budgétaire"]');
     expect(periodGroup).not.toBeNull();
     const periodBtns = Array.from(periodGroup!.querySelectorAll('button[aria-pressed]')) as HTMLButtonElement[];
-    expect(periodBtns.length).toBe(3);
+    expect(periodBtns).toHaveLength(3);
 
     const monthlyBtn = periodBtns.find((b) => /Mensuel/i.test(b.textContent || ''));
     expect(monthlyBtn).toBeDefined();

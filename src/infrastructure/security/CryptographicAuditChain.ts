@@ -46,7 +46,7 @@ export class CryptographicAuditChain {
     if (a.length !== b.length) return false;
     let diff = 0;
     for (let i = 0; i < a.length; i++) {
-      diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+      diff |= (a.codePointAt(i) ?? 0) ^ (b.codePointAt(i) ?? 0);
     }
     return diff === 0;
   }
@@ -60,7 +60,7 @@ export class CryptographicAuditChain {
       return `[${value.map((item) => this.canonicalize(item)).join(',')}]`;
     }
     const record = value as Record<string, unknown>;
-    const sortedKeys = Object.keys(record).sort();
+    const sortedKeys = Object.keys(record).sort((a, b) => a.localeCompare(b, 'en'));
     const entries = sortedKeys
       .filter((k) => record[k] !== undefined)
       .map((k) => `${JSON.stringify(k)}:${this.canonicalize(record[k])}`);
@@ -101,7 +101,7 @@ export class CryptographicAuditChain {
     currentChain: readonly SealedAuditBlock[],
     newEvent: AuditEventInput<T>
   ): Promise<SealedAuditBlock<T>> {
-    const lastBlock = currentChain[currentChain.length - 1];
+    const lastBlock = currentChain.at(-1);
     const sequenceIndex = lastBlock ? lastBlock.sequenceIndex + 1 : 0;
     const previousHash = lastBlock ? lastBlock.blockHash : this.GENESIS_HASH;
     const blockHash = await this.computeBlockHash(sequenceIndex, previousHash, newEvent);

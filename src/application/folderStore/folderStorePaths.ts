@@ -16,18 +16,28 @@ export const FOLDER_MANIFEST_FILENAME = 'manifest.json' as const;
  * - Collapses repeated slashes
  * - Optionally strips a leading `GMAO_Data/` root prefix when `stripRootPrefix` is enabled
  */
+function stripLeadingRelativeAndSlashes(input: string): string {
+  let s = input;
+  while (s.startsWith('./') || s.startsWith('/')) {
+    s = s.startsWith('./') ? s.slice(2) : s.slice(1);
+  }
+  while (s.endsWith('/')) {
+    s = s.slice(0, -1);
+  }
+  return s;
+}
+
 export function normalizeFolderRelativePath(
   rawPath: string,
-  options: { stripRootPrefix?: boolean } = { stripRootPrefix: true }
+  options: { stripRootPrefix?: boolean } = {}
 ): string {
   if (typeof rawPath !== 'string') return '';
-  let normalized = rawPath
-    .trim()
-    .replace(/\\/g, '/')
-    .replace(/\/+/g, '/')
-    .replace(/^(\.\/)+/, '')
-    .replace(/^\/+/, '')
-    .replace(/\/+$/, '');
+  let normalized = stripLeadingRelativeAndSlashes(
+    rawPath
+      .trim()
+      .replaceAll('\\', '/')
+      .replace(/\/+/g, '/')
+  );
 
   if (options.stripRootPrefix !== false) {
     const rootLower = GMAO_DATA_ROOT_DIR.toLowerCase();

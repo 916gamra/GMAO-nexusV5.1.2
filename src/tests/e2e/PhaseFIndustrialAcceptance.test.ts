@@ -423,8 +423,8 @@ describe('Phase F — Final Industrial Acceptance Test (FAT-01..FAT-03)', () => 
     if (techReplay.kind === 'acked') {
       expect(techReplay.alreadyIngested).toBe(true);
     }
-    expect((host1.gmao.dbState.mouvements as unknown[]).length).toBe(1); // Only PO entry so far!
-    expect((host1.gmao.dbState.sortieDemands as unknown[]).length).toBe(1);
+    expect(host1.gmao.dbState.mouvements as unknown[]).toHaveLength(1); // Only PO entry so far!
+    expect(host1.gmao.dbState.sortieDemands as unknown[]).toHaveLength(1);
 
     // Technician cannot self-approve via direct POST /api/gmao/state
     const selfApproveAttempt = await sendHttpRequest({

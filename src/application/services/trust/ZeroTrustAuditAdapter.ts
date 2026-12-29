@@ -53,12 +53,18 @@ function toFiniteNumber(value: unknown, fallback = 0): number {
   return fallback;
 }
 
+function safeStr(raw: unknown, fallback = ''): string {
+  if (typeof raw === 'string') return raw;
+  if (typeof raw === 'number' || typeof raw === 'boolean') return String(raw);
+  return fallback;
+}
+
 function normalizeCode(raw: unknown): string {
-  return String(raw ?? '').trim().toUpperCase();
+  return safeStr(raw).trim().toUpperCase();
 }
 
 function mapWorkOrderStatus(raw: unknown): DiagnosticWorkOrder['status'] {
-  const s = String(raw ?? '')
+  const s = safeStr(raw)
     .trim()
     .toUpperCase()
     .normalize('NFD')
@@ -82,43 +88,43 @@ export interface LiveStoreTrustInput {
   readonly exportedBy?: string;
 }
 
-/**
- * Builds a clean, read-only diagnostic snapshot from live GMAO store slices.
- * Uses the exact same `normalizeType` movement classifier as `IncrementalStockIndex`.
- */
-export function buildSystemStateSnapshotFromStore(
-  input: Pick<LiveStoreTrustInput, 'rawStock' | 'mouvements' | 'machines' | 'correctiveInterventions'>
-): SystemStateSnapshotForAudit {
+function extractMovementsSummary(mouvements: readonly TrustRawRecord[]): {
+  readonly normalizedMovements: DiagnosticStockMovement[];
+  readonly entriesMap: Map<string, number>;
+  readonly issuesMap: Map<string, number>;
+} {
   const normalizedMovements: DiagnosticStockMovement[] = [];
   const entriesMap = new Map<string, number>();
   const issuesMap = new Map<string, number>();
 
-  for (let i = 0; i < input.mouvements.length; i++) {
-    const m = input.mouvements[i];
+  for (let i = 0; i < mouvements.length; i++) {
+    const m = mouvements[i];
     if (!m) continue;
     const skuId = normalizeCode(m.ref ?? m.Ref ?? m.code_article ?? m.sku);
     if (!skuId) continue;
-    const norm = normalizeType(String(m.type ?? ''));
+    const norm = normalizeType(safeStr(m.type));
     if (norm !== 'ENTREE' && norm !== 'SORTIE') continue;
+
     const qty = toFiniteNumber(m.quantite ?? m.quantity ?? m.qte, 0);
-    const movementId = String(m.id ?? m.code_bon ?? `MVT-${i + 1}`);
-    normalizedMovements.push({
-      movementId,
-      skuId,
-      direction: norm,
-      quantity: qty,
-    });
+    const movementId = safeStr(m.id ?? m.code_bon, `MVT-${i + 1}`);
+    normalizedMovements.push({ movementId, skuId, direction: norm, quantity: qty });
+
     if (qty > 0) {
-      if (norm === 'ENTREE') {
-        entriesMap.set(skuId, (entriesMap.get(skuId) ?? 0) + qty);
-      } else {
-        issuesMap.set(skuId, (issuesMap.get(skuId) ?? 0) + qty);
-      }
+      const target = norm === 'ENTREE' ? entriesMap : issuesMap;
+      target.set(skuId, (target.get(skuId) ?? 0) + qty);
     }
   }
 
+  return { normalizedMovements, entriesMap, issuesMap };
+}
+
+function extractStockItemsSnapshot(
+  rawStock: readonly TrustRawRecord[],
+  entriesMap: ReadonlyMap<string, number>,
+  issuesMap: ReadonlyMap<string, number>
+): DiagnosticStockItem[] {
   const items: DiagnosticStockItem[] = [];
-  for (const item of input.rawStock) {
+  for (const item of rawStock) {
     const skuId = normalizeCode(item.ref ?? item.Ref ?? item.code ?? item.id);
     if (!skuId) continue;
     const stockInitial = toFiniteNumber(
@@ -127,44 +133,47 @@ export function buildSystemStateSnapshotFromStore(
     );
     const computedExpected =
       stockInitial + (entriesMap.get(skuId) ?? 0) - (issuesMap.get(skuId) ?? 0);
-    // If the item carries an explicit `stockActuel`, check it for drift; otherwise verify computed balance
     const reportedCurrentStock =
-      item.stockActuel !== undefined && item.stockActuel !== null
-        ? toFiniteNumber(item.stockActuel, computedExpected)
-        : computedExpected;
+      item.stockActuel === undefined || item.stockActuel === null
+        ? computedExpected
+        : toFiniteNumber(item.stockActuel, computedExpected);
 
-    items.push({
-      skuId,
-      stockInitial,
-      reportedCurrentStock,
-    });
+    items.push({ skuId, stockInitial, reportedCurrentStock });
   }
+  return items;
+}
 
+function extractMachinesSnapshot(rawMachines: readonly TrustRawRecord[]): DiagnosticMachine[] {
   const machines: DiagnosticMachine[] = [];
   const machineIdSet = new Set<string>();
-  for (const m of input.machines) {
+  for (const m of rawMachines) {
     const machineId = normalizeCode(m.id_machine_registered ?? m.id_machine ?? m.code ?? m.id);
     if (!machineId || machineIdSet.has(machineId)) continue;
     machineIdSet.add(machineId);
-    const rawParent = m.parent_id ? normalizeCode(m.parent_id) : null;
+    const rawParent = m.parent_id ? normalizeCode(m.parent_id) : '';
     machines.push({
       machineId,
-      parentLineId: rawParent && rawParent.length > 0 ? rawParent : null,
+      parentLineId: rawParent.length > 0 ? rawParent : null,
     });
   }
+  return machines;
+}
 
+function extractWorkOrdersSnapshot(
+  correctiveInterventions: readonly TrustRawRecord[]
+): DiagnosticWorkOrder[] {
   const workOrders: DiagnosticWorkOrder[] = [];
-  for (let i = 0; i < input.correctiveInterventions.length; i++) {
-    const wo = input.correctiveInterventions[i];
+  for (let i = 0; i < correctiveInterventions.length; i++) {
+    const wo = correctiveInterventions[i];
     if (!wo) continue;
-    const workOrderId = String(wo.num_bt ?? wo.code_bt ?? wo.id ?? `WO-${i + 1}`);
+    const workOrderId = safeStr(wo.num_bt ?? wo.code_bt ?? wo.id, `WO-${i + 1}`);
     const machineId = normalizeCode(wo.machine ?? wo.code_machine ?? wo.id_machine ?? wo.machine_id);
     if (!machineId) continue;
 
     const lotoObj =
       wo.loto && typeof wo.loto === 'object' ? (wo.loto as Record<string, unknown>) : null;
     const requiresLoto = Boolean(wo.requires_loto ?? lotoObj?.required ?? false);
-    const lotoStatus = String(lotoObj?.status ?? '').toUpperCase();
+    const lotoStatus = safeStr(lotoObj?.status).toUpperCase();
     const lotoDeconsigneVerified = Boolean(
       wo.loto_deconsigne_verified ?? (lotoStatus === 'DECONSIGNE' || lotoStatus === 'VERIFIED')
     );
@@ -181,12 +190,22 @@ export function buildSystemStateSnapshotFromStore(
       lotoBreakLockOverrideByAdmin,
     });
   }
+  return workOrders;
+}
 
+/**
+ * Builds a clean, read-only diagnostic snapshot from live GMAO store slices.
+ * Uses the exact same `normalizeType` movement classifier as `IncrementalStockIndex`.
+ */
+export function buildSystemStateSnapshotFromStore(
+  input: Pick<LiveStoreTrustInput, 'rawStock' | 'mouvements' | 'machines' | 'correctiveInterventions'>
+): SystemStateSnapshotForAudit {
+  const { normalizedMovements, entriesMap, issuesMap } = extractMovementsSummary(input.mouvements);
   return {
-    items,
+    items: extractStockItemsSnapshot(input.rawStock, entriesMap, issuesMap),
     movements: normalizedMovements,
-    machines,
-    workOrders,
+    machines: extractMachinesSnapshot(input.machines),
+    workOrders: extractWorkOrdersSnapshot(input.correctiveInterventions),
   };
 }
 
@@ -210,32 +229,30 @@ export async function sealAndVerifyStoreAuditChain(
 }> {
   // Sort oldest -> newest deterministically by timestamp + id
   const ordered = [...auditEvents].sort((a, b) => {
-    const tsA = String(a.ts ?? a.timestamp ?? '');
-    const tsB = String(b.ts ?? b.timestamp ?? '');
+    const tsA = safeStr(a.ts ?? a.timestamp);
+    const tsB = safeStr(b.ts ?? b.timestamp);
     if (tsA !== tsB) return tsA.localeCompare(tsB);
-    return String(a.id ?? '').localeCompare(String(b.id ?? ''));
+    return safeStr(a.id).localeCompare(safeStr(b.id));
   });
 
   const chain: SealedAuditBlock[] = [];
   for (let i = 0; i < ordered.length; i++) {
     const ev = ordered[i];
     if (!ev) continue;
+    const metaSummary =
+      ev.meta && typeof ev.meta === 'object'
+        ? (ev.meta as Record<string, unknown>).summary
+        : undefined;
     const block = await CryptographicAuditChain.appendBlock(chain, {
-      eventId: String(ev.id ?? `AUD-${i + 1}`),
-      actorId: String(ev.actorId ?? ev.actorName ?? ev.userId ?? 'SYSTEM'),
-      actionType: String(ev.actionType ?? ev.action ?? 'AUDIT_EVENT'),
-      entityRef: String(ev.entityId ?? ev.entityType ?? ev.entity ?? 'GLOBAL'),
-      timestampIso: String(ev.ts ?? ev.timestamp ?? new Date(0).toISOString()),
+      eventId: safeStr(ev.id, `AUD-${i + 1}`),
+      actorId: safeStr(ev.actorId ?? ev.actorName ?? ev.userId, 'SYSTEM'),
+      actionType: safeStr(ev.actionType ?? ev.action, 'AUDIT_EVENT'),
+      entityRef: safeStr(ev.entityId ?? ev.entityType ?? ev.entity, 'GLOBAL'),
+      timestampIso: safeStr(ev.ts ?? ev.timestamp, new Date(0).toISOString()),
       payload: {
-        entityType: String(ev.entityType ?? ev.entity ?? ''),
-        actorRole: String(ev.actorRole ?? ''),
-        summary: String(
-          (ev.meta && typeof ev.meta === 'object'
-            ? (ev.meta as Record<string, unknown>).summary
-            : undefined) ??
-            ev.summary ??
-            ''
-        ),
+        entityType: safeStr(ev.entityType ?? ev.entity),
+        actorRole: safeStr(ev.actorRole),
+        summary: safeStr(metaSummary ?? ev.summary),
       },
     });
     chain.push(block);
@@ -312,7 +329,7 @@ export function buildStockProofForSku(
   let totalIssues = 0;
   for (const m of mouvements) {
     if (normalizeCode(m.ref ?? m.Ref ?? m.code_article ?? m.sku) !== target) continue;
-    const norm = normalizeType(String(m.type ?? ''));
+    const norm = normalizeType(safeStr(m.type));
     const qty = toFiniteNumber(m.quantite ?? m.quantity ?? m.qte, 0);
     if (qty <= 0) continue;
     if (norm === 'ENTREE') totalEntries += qty;
@@ -355,14 +372,14 @@ export async function buildAutonomousVaultFromStore(
 
   const assets: VaultAssetSummary[] = input.machines
     .filter((m) => {
-      const status = String(m.status ?? m.statut ?? '').toUpperCase();
+      const status = safeStr(m.status ?? m.statut).toUpperCase();
       return status !== 'ARCHIVEE' && m.is_active !== false;
     })
     .map((m) => {
       const code = normalizeCode(m.id_machine_registered ?? m.id_machine ?? m.code ?? m.id);
-      const functionalTag = String(m.functional_location_tag ?? code);
-      const designation = String(m.nom ?? m.designation ?? m.name ?? code);
-      const zone = String(m.zone ?? m.id_zone_default ?? m.atelier ?? '—');
+      const functionalTag = safeStr(m.functional_location_tag, code);
+      const designation = safeStr(m.nom ?? m.designation ?? m.name, code);
+      const zone = safeStr(m.zone ?? m.id_zone_default ?? m.atelier, '—');
       const meterHours = toFiniteNumber(m.compteur_actuel ?? m.compteur_heures, 0);
       const healthScore = Math.min(100, Math.max(0, Math.round(toFiniteNumber(m.health_score, 95))));
       return {
@@ -381,15 +398,15 @@ export async function buildAutonomousVaultFromStore(
   }
 
   const stock: VaultStockSummary[] = input.rawStock
-    .filter((s) => s.is_active !== false && String(s.statut ?? '').toUpperCase() !== 'ARCHIVE')
+    .filter((s) => s.is_active !== false && safeStr(s.statut).toUpperCase() !== 'ARCHIVE')
     .map((s) => {
       const skuCode = normalizeCode(s.ref ?? s.Ref ?? s.code ?? s.id);
-      const rawCrit = String(s.criticite ?? 'B').trim().toUpperCase();
+      const rawCrit = safeStr(s.criticite, 'B').trim().toUpperCase();
       const criticality: 'A' | 'B' | 'C' =
         rawCrit === 'A' || rawCrit === 'B' || rawCrit === 'C' ? rawCrit : 'B';
       return {
         skuCode,
-        nounModifierName: String(s.designation ?? s.name ?? skuCode),
+        nounModifierName: safeStr(s.designation ?? s.name, skuCode),
         criticality,
         currentBalance: balanceBySku.get(skuCode) ?? toFiniteNumber(s.stockActuel, 0),
         minThreshold: toFiniteNumber(s.seuil ?? s.seuil_min ?? s.minThreshold, 0),

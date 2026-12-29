@@ -45,16 +45,22 @@ export interface SearchCatalogInput {
   readonly interventions: readonly CorrectiveInterventionItem[];
 }
 
+function asStr(val: unknown, fallback = ''): string {
+  if (typeof val === 'string') return val;
+  if (typeof val === 'number' || typeof val === 'boolean') return String(val);
+  return fallback;
+}
+
 export function buildUnifiedSearchCatalog(input: SearchCatalogInput): readonly UnifiedSearchableItem[] {
   const out: UnifiedSearchableItem[] = [];
 
   for (const m of input.machines) {
     const rec = m as unknown as Record<string, unknown>;
-    const code = String(m.code_machine || m.id || '').trim();
+    const code = (asStr(m.code_machine) || asStr(m.id)).trim();
     if (!code) continue;
-    const title = String(rec.designation || m.nom || code).trim();
-    const zone = String(m.id_zone_default || rec.zone || '').trim();
-    const status = String(m.status || 'ACTIF').trim();
+    const title = (asStr(rec.designation) || asStr(m.nom) || code).trim();
+    const zone = (asStr(m.id_zone_default) || asStr(rec.zone)).trim();
+    const status = asStr(m.status, 'ACTIF').trim() || 'ACTIF';
     out.push({
       id: `machine:${code}`,
       category: 'MACHINE',
@@ -62,6 +68,7 @@ export function buildUnifiedSearchCatalog(input: SearchCatalogInput): readonly U
       title,
       subtitle: zone ? `Zone: ${zone} · ${status}` : status,
       keywords: [rec.reference, m.famille, m.marque, m.modele, rec.numero_serie]
+        .map((v) => asStr(v))
         .filter(Boolean)
         .join(' '),
       targetTab: 'machines',
@@ -70,19 +77,21 @@ export function buildUnifiedSearchCatalog(input: SearchCatalogInput): readonly U
 
   for (const s of input.stockItems) {
     const rec = s as unknown as Record<string, unknown>;
-    const code = String(s.ref || s.id || '').trim();
+    const code = (asStr(s.ref) || asStr(s.id)).trim();
     if (!code) continue;
-    const title = String(s.designation || code).trim();
+    const title = asStr(s.designation, code).trim() || code;
     const qty = Number(rec.stock_actuel ?? rec.qte ?? s.stock_initial ?? 0);
-    const unit = String(rec.unite || s.unite_mesure || 'u').trim();
-    const empl = String(rec.emplacement || rec.zone || '').trim();
+    const unit = (asStr(rec.unite) || asStr(s.unite_mesure) || 'u').trim();
+    const empl = (asStr(rec.emplacement) || asStr(rec.zone)).trim();
+    const emplSuffix = empl ? ` · ${empl}` : '';
     out.push({
       id: `stock:${code}`,
       category: 'STOCK_PDR',
       code,
       title,
-      subtitle: `${qty} ${unit}${empl ? ` · ${empl}` : ''}`,
+      subtitle: `${qty} ${unit}${emplSuffix}`,
       keywords: [rec.categorie, rec.fournisseur, rec.famille, rec.reference_fabricant]
+        .map((v) => asStr(v))
         .filter(Boolean)
         .join(' '),
       targetTab: 'stock',
@@ -90,18 +99,19 @@ export function buildUnifiedSearchCatalog(input: SearchCatalogInput): readonly U
   }
 
   for (const wo of input.interventions) {
-    const rawId = String(wo.num_bt || wo.id || '').trim();
+    const rawId = (asStr(wo.num_bt) || asStr(wo.id)).trim();
     if (!rawId) continue;
-    const machine = String(wo.code_machine || wo.machine || '').trim();
-    const status = String(wo.statut || wo.etat || 'DEMANDE').trim();
-    const title = String(wo.anomalie || wo.travail_a_faire || wo.type_panne || rawId).trim();
+    const machine = (asStr(wo.code_machine) || asStr(wo.machine)).trim();
+    const status = (asStr(wo.statut) || asStr(wo.etat) || 'DEMANDE').trim();
+    const title = (asStr(wo.anomalie) || asStr(wo.travail_a_faire) || asStr(wo.type_panne) || rawId).trim();
     out.push({
-      id: `wo:${String(wo.id || rawId)}`,
+      id: `wo:${asStr(wo.id, rawId)}`,
       category: 'WORK_ORDER',
       code: rawId,
       title,
       subtitle: machine ? `${machine} · ${status}` : status,
       keywords: [wo.type_panne, wo.cause_racine, wo.failure_cause_code, wo.intervenant]
+        .map((v) => asStr(v))
         .filter(Boolean)
         .join(' '),
       targetTab: 'corrective',
@@ -268,7 +278,7 @@ export function buildEmpiricalBayesianCauses(
 }
 
 function parseDateMs(raw?: unknown): number | null {
-  const s = String(raw || '').trim().slice(0, 10);
+  const s = asStr(raw).trim().slice(0, 10);
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
   if (!m) return null;
   const ms = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
@@ -283,6 +293,63 @@ export interface OpportunisticPlanParams {
   readonly lineDowntimeCostPerHourMad: number;
   readonly lookaheadHorizonDays?: number;
   readonly referenceDateYmd?: string;
+}
+
+const COMPLETED_PM_STATUSES = new Set(['TERMINE', 'CLOTURE', 'ARCHIVEE', 'DONE']);
+
+function toCandidatePmTask(
+  task: PreventiveTaskItem,
+  targetMachine: string,
+  refMs: number,
+  fallbackIdx: number
+): CandidatePmTask | null {
+  const taskStatus = (asStr(task.statut) || asStr(task.status)).trim().toUpperCase();
+  if (COMPLETED_PM_STATUSES.has(taskStatus)) {
+    return null;
+  }
+
+  const assetTag = (asStr(task.code_machine) || asStr(task.machine)).trim().toUpperCase();
+  if (targetMachine && assetTag && assetTag !== targetMachine) {
+    return null;
+  }
+
+  const dueMs = parseDateMs(task.prochaine_echeance || task.date_echeance || task.next_due_date);
+  const dueInDays = dueMs === null ? 7 : Math.max(0, Math.round((dueMs - refMs) / 86_400_000));
+
+  const fallbackMin = task.duree_h === undefined ? 45 : Number(task.duree_h) * 60;
+  const rawDuration = Number(task.duree_estimee_min ?? task.duration_minutes ?? fallbackMin);
+  const durationMinutes = Number.isFinite(rawDuration) && rawDuration > 0 ? rawDuration : 45;
+
+  const rawCycle = Number(task.frequence_jours ?? task.interval_days ?? 30);
+  const cycleIntervalDays = Number.isFinite(rawCycle) && rawCycle > 0 ? rawCycle : 30;
+
+  const rawCost = Number(task.cout_pieces_estime ?? task.parts_cost ?? 0);
+  const partsCostMad = Number.isFinite(rawCost) && rawCost >= 0 ? rawCost : 0;
+
+  const requiresLineShutdown =
+    task.arret_machine_requis === true ||
+    task.requires_shutdown === true ||
+    asStr(task.condition).toUpperCase().includes('ARRET') ||
+    Boolean(targetMachine && assetTag === targetMachine);
+
+  const taskTitle = (
+    asStr(task.tache) ||
+    asStr(task.titre) ||
+    asStr(task.description) ||
+    asStr(task.id)
+  ).trim();
+
+  return {
+    pmTaskId: asStr(task.id) || asStr(task.code_tache) || `PM-${fallbackIdx}`,
+    assetTag: assetTag || targetMachine || 'ASSET',
+    taskTitle: taskTitle || undefined,
+    durationMinutes,
+    dueInDays,
+    cycleIntervalDays,
+    partsCostMad,
+    requiresLineShutdown,
+    kitAvailableInStock: task.kit_disponible !== false,
+  };
 }
 
 /**
@@ -305,50 +372,10 @@ export function computeOpportunisticShutdownPlan(
 
   const candidates: CandidatePmTask[] = [];
   for (const task of params.preventiveTasks) {
-    const taskStatus = String(task.statut || task.status || '').trim().toUpperCase();
-    if (taskStatus === 'TERMINE' || taskStatus === 'CLOTURE' || taskStatus === 'ARCHIVEE' || taskStatus === 'DONE') {
-      continue;
+    const candidate = toCandidatePmTask(task, targetMachine, refMs, candidates.length + 1);
+    if (candidate) {
+      candidates.push(candidate);
     }
-
-    const assetTag = String(task.code_machine || task.machine || '').trim().toUpperCase();
-    if (targetMachine && assetTag && assetTag !== targetMachine) {
-      continue;
-    }
-
-    const dueMs = parseDateMs(task.prochaine_echeance || task.date_echeance || task.next_due_date);
-    const dueInDays = dueMs !== null ? Math.max(0, Math.round((dueMs - refMs) / 86_400_000)) : 7;
-
-    const rawDuration = Number(
-      task.duree_estimee_min ?? task.duration_minutes ?? (task.duree_h !== undefined ? Number(task.duree_h) * 60 : 45)
-    );
-    const durationMinutes = Number.isFinite(rawDuration) && rawDuration > 0 ? rawDuration : 45;
-
-    const rawCycle = Number(task.frequence_jours ?? task.interval_days ?? 30);
-    const cycleIntervalDays = Number.isFinite(rawCycle) && rawCycle > 0 ? rawCycle : 30;
-
-    const rawCost = Number(task.cout_pieces_estime ?? task.parts_cost ?? 0);
-    const partsCostMad = Number.isFinite(rawCost) && rawCost >= 0 ? rawCost : 0;
-
-    // Treat tasks explicitly marked shutdown or belonging to the exact stopped machine as eligible
-    const requiresLineShutdown =
-      task.arret_machine_requis === true ||
-      task.requires_shutdown === true ||
-      String(task.condition || '').toUpperCase().includes('ARRET') ||
-      Boolean(targetMachine && assetTag === targetMachine);
-
-    const kitAvailableInStock = task.kit_disponible !== false;
-
-    candidates.push({
-      pmTaskId: String(task.id || task.code_tache || `PM-${candidates.length + 1}`),
-      assetTag: assetTag || targetMachine || 'ASSET',
-      taskTitle: String(task.tache || task.titre || task.description || task.id || '').trim() || undefined,
-      durationMinutes,
-      dueInDays,
-      cycleIntervalDays,
-      partsCostMad,
-      requiresLineShutdown,
-      kitAvailableInStock,
-    });
   }
 
   return OpportunisticPmGroupingEngine.optimizeWindow(candidates, {
@@ -360,12 +387,25 @@ export function computeOpportunisticShutdownPlan(
 }
 
 function normalizeVendorKey(raw: unknown): string {
-  return String(raw ?? '')
+  return asStr(raw)
     .trim()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/\s+/g, ' ')
     .toUpperCase();
+}
+
+function resolveAvgUnitPrice(
+  v: VendorPerformanceRecord,
+  priceStats?: { readonly sum: number; readonly count: number }
+): number {
+  if (priceStats && priceStats.count > 0) {
+    return priceStats.sum / priceStats.count;
+  }
+  if (v.totalPoCount > 0) {
+    return v.totalPoSpend / Math.max(1, v.totalPoCount);
+  }
+  return v.totalCombinedSpend / Math.max(1, v.totalExternalJobsCount);
 }
 
 /**
@@ -405,20 +445,14 @@ export function computeVendorTopsisRanking(
   }
 
   const metrics: VendorReliabilityMetrics[] = vendors.map((v) => {
-    const priceStats = priceAccumulator.get(v.vendorKey);
-    const avgUnitPrice =
-      priceStats && priceStats.count > 0
-        ? priceStats.sum / priceStats.count
-        : v.totalPoCount > 0
-          ? v.totalPoSpend / Math.max(1, v.totalPoCount)
-          : v.totalCombinedSpend / Math.max(1, v.totalExternalJobsCount);
+    const avgUnitPrice = resolveAvgUnitPrice(v, priceAccumulator.get(v.vendorKey));
 
     const leadSamples = leadTimeAccumulator.get(v.vendorKey) ?? [];
-    const meanLead =
-      v.avgPoLeadTimeDays ??
-      (leadSamples.length > 0
+    const sampleMean =
+      leadSamples.length > 0
         ? leadSamples.reduce((a, b) => a + b, 0) / leadSamples.length
-        : 14);
+        : 14;
+    const meanLead = v.avgPoLeadTimeDays ?? sampleMean;
 
     let stdDevLead = 0;
     if (leadSamples.length >= 2) {

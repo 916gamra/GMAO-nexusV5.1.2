@@ -15,7 +15,7 @@ export default function ShellModeSwitcher({
   hideResolvedAtXl = false,
   onModeChanged,
   className = '',
-}: ShellModeSwitcherProps) {
+}: Readonly<ShellModeSwitcherProps>) {
   const { t } = useTranslation();
   const { mode, resolved, source, setMode, clearOverride } = useAppShell();
   const [isOpen, setIsOpen] = useState(false);
@@ -59,8 +59,12 @@ export default function ShellModeSwitcher({
   const resolvedLabel = resolved === 'mobile' ? modeMobileLabel : modeDesktopLabel;
 
   if (compact) {
-    const activeLabel =
-      mode === 'auto' ? modeAutoLabel : mode === 'desktop' ? modeDesktopLabel : modeMobileLabel;
+    let activeLabel = modeMobileLabel;
+    if (mode === 'auto') {
+      activeLabel = modeAutoLabel;
+    } else if (mode === 'desktop') {
+      activeLabel = modeDesktopLabel;
+    }
     return (
       <div
         ref={containerRef}

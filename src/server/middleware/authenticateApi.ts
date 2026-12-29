@@ -27,6 +27,16 @@ import type {
   SseTicketEntry,
 } from '../types.ts';
 
+function stripTrailingSlashes(rawPath: string): string {
+  if (rawPath.length <= 1) return rawPath;
+  let end = rawPath.length;
+  while (end > 1 && rawPath.codePointAt(end - 1) === 47) {
+    end--;
+  }
+  const trimmed = end === rawPath.length ? rawPath : rawPath.slice(0, end);
+  return trimmed || '/';
+}
+
 /**
  * Factory creating the fail-closed API authentication and RBAC enforcement middleware.
  *
@@ -53,7 +63,7 @@ export function createAuthenticateApiMiddleware(deps: {
     const expectedToken = process.env.GMAO_API_TOKEN;
     const remoteAddress = req.socket?.remoteAddress;
     const rawPath = String(req.path || '').toLowerCase();
-    const normalizedPath = rawPath.length > 1 ? rawPath.replace(/\/+$/, '') || '/' : rawPath;
+    const normalizedPath = stripTrailingSlashes(rawPath);
 
     // SSE stream (EventSource cannot attach custom headers): validate & consume single-use ticket
     if (req.baseUrl === '/api/gmao' && req.method === 'GET' && normalizedPath === '/events') {
@@ -261,7 +271,7 @@ export function createAuthenticateApiMiddleware(deps: {
       }
 
       const rawFullPath = `${req.baseUrl || ''}${req.path || ''}`.toLowerCase();
-      const fullPath = rawFullPath.length > 1 ? rawFullPath.replace(/\/+$/, '') || '/' : rawFullPath;
+      const fullPath = stripTrailingSlashes(rawFullPath);
       const isMediaRead = fullPath === '/api/gmao/media' || fullPath.startsWith('/api/gmao/media/');
       const isSensitiveRead =
         fullPath === '/api/network/info' ||

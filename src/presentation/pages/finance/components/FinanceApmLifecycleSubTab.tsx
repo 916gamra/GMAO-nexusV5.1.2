@@ -44,13 +44,25 @@ const REGIME_LABELS: Record<'INFANT_MORTALITY' | 'RANDOM_FAILURE' | 'WEAR_OUT', 
   WEAR_OUT: 'Usure accélérée (β > 1.15)',
 };
 
+function getRiskColorClass(probability: number, highThreshold: number, warnThreshold: number): string {
+  if (probability >= highThreshold) return 'text-rose-600 dark:text-rose-400';
+  if (probability >= warnThreshold) return 'text-amber-600 dark:text-amber-400';
+  return 'text-emerald-600 dark:text-emerald-400';
+}
+
+function resolveDiagnosedRegime(beta: number): 'INFANT_MORTALITY' | 'RANDOM_FAILURE' | 'WEAR_OUT' {
+  if (beta < 0.9) return 'INFANT_MORTALITY';
+  if (beta > 1.15) return 'WEAR_OUT';
+  return 'RANDOM_FAILURE';
+}
+
 export default function FinanceApmLifecycleSubTab({
   machines,
   correctiveInterventions,
   budget,
   formatCurrency,
   symbol,
-}: FinanceApmLifecycleSubTabProps) {
+}: Readonly<FinanceApmLifecycleSubTabProps>) {
   const fleetProfiles = useMemo(
     () =>
       analyzeFleetWeibull(machines, correctiveInterventions, {
@@ -162,12 +174,7 @@ export default function FinanceApmLifecycleSubTab({
     [selectedProfile, activeParams]
   );
 
-  const diagnosedRegime =
-    activeParams.weibullBeta < 0.9
-      ? 'INFANT_MORTALITY'
-      : activeParams.weibullBeta > 1.15
-        ? 'WEAR_OUT'
-        : 'RANDOM_FAILURE';
+  const diagnosedRegime = resolveDiagnosedRegime(activeParams.weibullBeta);
 
   const year1Metrics = report.horizonCurve[0];
   const maxChartValue = useMemo(() => {
@@ -335,13 +342,7 @@ export default function FinanceApmLifecycleSubTab({
             <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80">
               <div className="text-[11px] text-slate-500 dark:text-slate-400">Risque panne (+500h)</div>
               <div
-                className={`text-lg font-black font-mono tabular-nums mt-0.5 ${
-                  next500hFailProb >= 0.4
-                    ? 'text-rose-600 dark:text-rose-400'
-                    : next500hFailProb >= 0.2
-                      ? 'text-amber-600 dark:text-amber-400'
-                      : 'text-emerald-600 dark:text-emerald-400'
-                }`}
+                className={`text-lg font-black font-mono tabular-nums mt-0.5 ${getRiskColorClass(next500hFailProb, 0.4, 0.2)}`}
               >
                 {(next500hFailProb * 100).toFixed(1)}%
               </div>
@@ -544,13 +545,7 @@ export default function FinanceApmLifecycleSubTab({
             Probabilité d&apos;excès budget (An 1)
           </div>
           <div
-            className={`text-2xl font-black font-mono tabular-nums mt-1 ${
-              (year1Metrics?.budgetBreachProbability ?? 0) >= 0.5
-                ? 'text-rose-600 dark:text-rose-400'
-                : (year1Metrics?.budgetBreachProbability ?? 0) >= 0.2
-                  ? 'text-amber-600 dark:text-amber-400'
-                  : 'text-emerald-600 dark:text-emerald-400'
-            }`}
+            className={`text-2xl font-black font-mono tabular-nums mt-1 ${getRiskColorClass(year1Metrics?.budgetBreachProbability ?? 0, 0.5, 0.2)}`}
           >
             {((year1Metrics?.budgetBreachProbability ?? 0) * 100).toFixed(1)}%
           </div>
@@ -724,13 +719,7 @@ export default function FinanceApmLifecycleSubTab({
                         {formatCurrency(row.p95AnnualMaintenanceCost)}
                       </td>
                       <td
-                        className={`py-2 px-3 text-right font-mono tabular-nums font-bold ${
-                          row.budgetBreachProbability >= 0.5
-                            ? 'text-rose-600 dark:text-rose-400'
-                            : row.budgetBreachProbability >= 0.2
-                              ? 'text-amber-600 dark:text-amber-400'
-                              : 'text-emerald-600 dark:text-emerald-400'
-                        }`}
+                        className={`py-2 px-3 text-right font-mono tabular-nums font-bold ${getRiskColorClass(row.budgetBreachProbability, 0.5, 0.2)}`}
                       >
                         {(row.budgetBreachProbability * 100).toFixed(1)}%
                       </td>

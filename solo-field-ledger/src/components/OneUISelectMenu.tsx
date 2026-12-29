@@ -24,6 +24,12 @@ interface OneUISelectMenuProps<T extends string> {
   onListKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => void;
 }
 
+function getOptionRowClass(isSelected: boolean, isHighlighted: boolean): string {
+  if (isSelected) return 'bg-[#E0F2FE]/90 text-[#0369A1] font-bold';
+  if (isHighlighted) return 'bg-slate-900/[0.05] text-slate-900 font-medium';
+  return 'text-slate-800 hover:bg-slate-900/[0.04] font-medium';
+}
+
 export function OneUISelectMenu<T extends string>({
   listboxId,
   ariaLabel,
@@ -43,13 +49,14 @@ export function OneUISelectMenu<T extends string>({
   onSelect,
   onClose,
   onListKeyDown,
-}: OneUISelectMenuProps<T>) {
+}: Readonly<OneUISelectMenuProps<T>>) {
   if (typeof document === 'undefined') return null;
 
   const optionsList = (
     <div
       id={listboxId}
       role="listbox"
+      tabIndex={-1}
       aria-label={ariaLabel}
       onKeyDown={onListKeyDown}
       className="overflow-y-auto overscroll-contain p-1.5 space-y-1 max-h-[54dvh] md:max-h-[268px]"
@@ -70,13 +77,7 @@ export function OneUISelectMenu<T extends string>({
               aria-selected={isSelected}
               onMouseEnter={() => onHighlight(idx)}
               onClick={() => onSelect(opt.value)}
-              className={`w-full min-h-[44px] md:min-h-[40px] px-3 py-2 rounded-2xl text-left flex items-center justify-between gap-2.5 transition-colors cursor-pointer ${
-                isSelected
-                  ? 'bg-[#E0F2FE]/90 text-[#0369A1] font-bold'
-                  : isHighlighted
-                  ? 'bg-slate-900/[0.05] text-slate-900 font-medium'
-                  : 'text-slate-800 hover:bg-slate-900/[0.04] font-medium'
-              }`}
+              className={`w-full min-h-[44px] md:min-h-[40px] px-3 py-2 rounded-2xl text-left flex items-center justify-between gap-2.5 transition-colors cursor-pointer ${getOptionRowClass(isSelected, isHighlighted)}`}
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 {opt.dotColor && (

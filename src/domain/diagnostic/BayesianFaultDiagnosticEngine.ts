@@ -121,7 +121,7 @@ export class BayesianFaultDiagnosticEngine {
     let bestEfficiency = -1;
 
     for (const chk of availableChecks) {
-      if (Object.prototype.hasOwnProperty.call(observedSymptoms, chk.symptomCode)) {
+      if (Object.hasOwn(observedSymptoms, chk.symptomCode)) {
         continue;
       }
 

@@ -53,6 +53,23 @@ export class WarehouseSlottingEngine {
     return { sum, cv: stdDev / mean };
   }
 
+  private static assignErgonomicZone(
+    weightKg: number,
+    abc: AbcClass,
+    xyz: XyzClass
+  ): ErgonomicShelfZone {
+    if (weightKg >= this.HEAVY_THRESHOLD_KG) {
+      return 'FLOOR_HEAVY_PALLET';
+    }
+    if ((abc === 'A' && (xyz === 'X' || xyz === 'Y')) || (abc === 'B' && xyz === 'X')) {
+      return 'GOLDEN_WAIST_NEAR_DOOR';
+    }
+    if (abc === 'C' && xyz === 'Z') {
+      return 'UPPER_OR_DEEP_ARCHIVE';
+    }
+    return 'MIDDLE_AISLE_STANDARD';
+  }
+
   public static optimizeSlotting(
     catalog: readonly SkuSlottingProfile[]
   ): readonly SlottingRecommendation[] {
@@ -92,19 +109,7 @@ export class WarehouseSlottingEngine {
       }
 
       // 3. التخصيص الإرغونومي الصارم (السلامة أولاً ثم سرعة السحب)
-      let zone: ErgonomicShelfZone = 'UPPER_OR_DEEP_ARCHIVE';
-      if (entry.item.weightKg >= this.HEAVY_THRESHOLD_KG) {
-        zone = 'FLOOR_HEAVY_PALLET';
-      } else if (
-        (abc === 'A' && (entry.xyz === 'X' || entry.xyz === 'Y')) ||
-        (abc === 'B' && entry.xyz === 'X')
-      ) {
-        zone = 'GOLDEN_WAIST_NEAR_DOOR';
-      } else if (abc === 'C' && entry.xyz === 'Z') {
-        zone = 'UPPER_OR_DEEP_ARCHIVE';
-      } else {
-        zone = 'MIDDLE_AISLE_STANDARD';
-      }
+      const zone = this.assignErgonomicZone(entry.item.weightKg, abc, entry.xyz);
 
       return { ...entry, abc, zone };
     });

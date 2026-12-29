@@ -54,8 +54,8 @@ function toArrayBufferView(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
 
 function bytesToHex(bytes: Uint8Array): string {
   let out = '';
-  for (let i = 0; i < bytes.length; i++) {
-    out += (bytes[i] ?? 0).toString(16).padStart(2, '0');
+  for (const byte of bytes) {
+    out += byte.toString(16).padStart(2, '0');
   }
   return out;
 }
@@ -313,7 +313,7 @@ export class OpfsWorkerStorageBridge {
 
     if (compressionFlag === FLAG_GZIP) {
       if (typeof DecompressionStream === 'undefined') {
-        throw new Error('NXWL_GZIP_DECOMPRESSION_UNAVAILABLE');
+        throw new TypeError('NXWL_GZIP_DECOMPRESSION_UNAVAILABLE');
       }
       return gzipDecompress(payload);
     }

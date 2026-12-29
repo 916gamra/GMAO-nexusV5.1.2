@@ -45,24 +45,15 @@ export class OpportunisticPmGroupingEngine {
   /** Guard against unbounded DP memory allocation if extreme repair windows are passed. */
   private static readonly MAX_WINDOW_MINUTES = 2_880; // 48 hours
 
-  public static optimizeWindow(
+  private static collectProfitableTasks(
     candidates: readonly CandidatePmTask[],
+    maxWindowMinutes: number,
     ctx: OpportunisticWindowContext
-  ): OpportunisticGroupingPlan {
-    const rawWindow = Math.floor(
-      Math.min(ctx.breakdownExpectedRepairMinutes, ctx.spareParallelTechnicianMinutes)
-    );
-    const maxWindowMinutes = Math.min(this.MAX_WINDOW_MINUTES, rawWindow);
-
-    if (
-      !Number.isFinite(maxWindowMinutes) ||
-      maxWindowMinutes <= 0 ||
-      !Number.isFinite(ctx.lineDowntimeCostPerHourMad) ||
-      ctx.lineDowntimeCostPerHourMad <= 0
-    ) {
-      return { recommendedTasks: [], totalNetSavingsMad: 0, totalMinutesAllocated: 0 };
-    }
-
+  ): Array<{
+    readonly weightMin: number;
+    readonly savingsCents: number;
+    readonly detail: SelectedOpportunisticTask;
+  }> {
     const profitable: Array<{
       readonly weightMin: number;
       readonly savingsCents: number;
@@ -71,18 +62,17 @@ export class OpportunisticPmGroupingEngine {
 
     for (const task of candidates) {
       const weightMin = Math.ceil(task.durationMinutes);
-      if (
-        !task.requiresLineShutdown ||
-        !task.kitAvailableInStock ||
-        !Number.isFinite(task.dueInDays) ||
-        task.dueInDays < 0 ||
-        task.dueInDays > ctx.lookaheadHorizonDays ||
-        !Number.isFinite(weightMin) ||
-        weightMin <= 0 ||
-        weightMin > maxWindowMinutes
-      ) {
-        continue;
-      }
+      const isEligible =
+        task.requiresLineShutdown &&
+        task.kitAvailableInStock &&
+        Number.isFinite(task.dueInDays) &&
+        task.dueInDays >= 0 &&
+        task.dueInDays <= ctx.lookaheadHorizonDays &&
+        Number.isFinite(weightMin) &&
+        weightMin > 0 &&
+        weightMin <= maxWindowMinutes;
+
+      if (!isEligible) continue;
 
       const downtimeSavedMad = (task.durationMinutes / 60) * ctx.lineDowntimeCostPerHourMad;
       const wastedLifeRatio = Math.min(1, task.dueInDays / Math.max(1, task.cycleIntervalDays));
@@ -106,11 +96,18 @@ export class OpportunisticPmGroupingEngine {
       }
     }
 
-    const n = profitable.length;
-    if (n === 0) {
-      return { recommendedTasks: [], totalNetSavingsMad: 0, totalMinutesAllocated: 0 };
-    }
+    return profitable;
+  }
 
+  private static runKnapsackDp(
+    profitable: ReadonlyArray<{
+      readonly weightMin: number;
+      readonly savingsCents: number;
+      readonly detail: SelectedOpportunisticTask;
+    }>,
+    maxWindowMinutes: number
+  ): OpportunisticGroupingPlan {
+    const n = profitable.length;
     const cols = maxWindowMinutes + 1;
     const dp = new Float64Array((n + 1) * cols);
 
@@ -124,7 +121,7 @@ export class OpportunisticPmGroupingEngine {
         const withoutItem = dp[prevRowOffset + w] ?? 0;
         if (item.weightMin <= w) {
           const withItem = (dp[prevRowOffset + (w - item.weightMin)] ?? 0) + item.savingsCents;
-          dp[currRowOffset + w] = withItem > withoutItem ? withItem : withoutItem;
+          dp[currRowOffset + w] = Math.max(withoutItem, withItem);
         } else {
           dp[currRowOffset + w] = withoutItem;
         }
@@ -138,13 +135,11 @@ export class OpportunisticPmGroupingEngine {
     for (let i = n; i >= 1; i--) {
       const currVal = dp[i * cols + remW] ?? 0;
       const prevVal = dp[(i - 1) * cols + remW] ?? 0;
-      if (currVal > prevVal) {
-        const item = profitable[i - 1];
-        if (item) {
-          chosen.push(item.detail);
-          remW -= item.weightMin;
-          allocatedMin += item.weightMin;
-        }
+      const item = profitable[i - 1];
+      if (currVal > prevVal && item) {
+        chosen.push(item.detail);
+        remW -= item.weightMin;
+        allocatedMin += item.weightMin;
       }
     }
 
@@ -156,5 +151,31 @@ export class OpportunisticPmGroupingEngine {
       totalNetSavingsMad,
       totalMinutesAllocated: allocatedMin,
     };
+  }
+
+  public static optimizeWindow(
+    candidates: readonly CandidatePmTask[],
+    ctx: OpportunisticWindowContext
+  ): OpportunisticGroupingPlan {
+    const rawWindow = Math.floor(
+      Math.min(ctx.breakdownExpectedRepairMinutes, ctx.spareParallelTechnicianMinutes)
+    );
+    const maxWindowMinutes = Math.min(this.MAX_WINDOW_MINUTES, rawWindow);
+
+    if (
+      !Number.isFinite(maxWindowMinutes) ||
+      maxWindowMinutes <= 0 ||
+      !Number.isFinite(ctx.lineDowntimeCostPerHourMad) ||
+      ctx.lineDowntimeCostPerHourMad <= 0
+    ) {
+      return { recommendedTasks: [], totalNetSavingsMad: 0, totalMinutesAllocated: 0 };
+    }
+
+    const profitable = this.collectProfitableTasks(candidates, maxWindowMinutes, ctx);
+    if (profitable.length === 0) {
+      return { recommendedTasks: [], totalNetSavingsMad: 0, totalMinutesAllocated: 0 };
+    }
+
+    return this.runKnapsackDp(profitable, maxWindowMinutes);
   }
 }

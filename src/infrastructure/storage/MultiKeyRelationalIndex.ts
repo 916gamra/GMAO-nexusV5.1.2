@@ -52,6 +52,18 @@ export class MultiKeyRelationalIndex<TRecord extends { readonly id: string }> {
     return true;
   }
 
+  private static matchesRemainingSets(
+    candidateId: string,
+    candidateSets: readonly Set<string>[]
+  ): boolean {
+    for (let i = 1; i < candidateSets.length; i++) {
+      if (!candidateSets[i]?.has(candidateId)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   /**
    * استعلام مركّب فوري O(min(|S_1|, |S_2|, ...)):
    * يرتب الفلاتر تصاعدياً حسب عدد عناصر كل مجموعة ليقطع البحث فوراً عند أصغر مجموعة!
@@ -78,17 +90,11 @@ export class MultiKeyRelationalIndex<TRecord extends { readonly id: string }> {
 
     const results: TRecord[] = [];
     for (const candidateId of smallestSet) {
-      let matchesAll = true;
-      for (let i = 1; i < candidateSets.length; i++) {
-        if (!candidateSets[i]?.has(candidateId)) {
-          matchesAll = false;
-          break;
-        }
+      if (!MultiKeyRelationalIndex.matchesRemainingSets(candidateId, candidateSets)) {
+        continue;
       }
-      if (matchesAll) {
-        const rec = this.primaryMap.get(candidateId);
-        if (rec) results.push(rec);
-      }
+      const rec = this.primaryMap.get(candidateId);
+      if (rec) results.push(rec);
     }
 
     return results;

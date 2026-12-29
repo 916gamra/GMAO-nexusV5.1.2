@@ -65,6 +65,12 @@ interface InterventionLiveDiagnosticStepProps {
   showToast?: (msg: string, type?: ToastState['type']) => void;
 }
 
+function safeStr(val: unknown): string {
+  if (typeof val === 'string') return val;
+  if (typeof val === 'number' || typeof val === 'boolean') return String(val);
+  return '';
+}
+
 export function InterventionLiveDiagnosticStep({
   activeIntervention,
   formState,
@@ -103,7 +109,7 @@ export function InterventionLiveDiagnosticStep({
   filteredSuggestions,
   smartAnomalyActions,
   showToast,
-}: InterventionLiveDiagnosticStepProps) {
+}: Readonly<InterventionLiveDiagnosticStepProps>) {
   const allInterventions = useGmaoStore((s) => s.correctiveInterventions);
   const allPreventiveTasks = useGmaoStore((s) => s.preventiveTasks);
 
@@ -120,6 +126,7 @@ export function InterventionLiveDiagnosticStep({
       rec.criticite,
       rec.priorite,
     ]
+      .map(safeStr)
       .filter(Boolean)
       .join(' ')
       .toUpperCase();
@@ -132,8 +139,8 @@ export function InterventionLiveDiagnosticStep({
     );
   }, [activeIntervention]);
 
-  const activeMachineCode = String(
-    activeIntervention.code_machine || activeIntervention.machine || ''
+  const activeMachineCode = (
+    safeStr(activeIntervention.code_machine) || safeStr(activeIntervention.machine)
   ).trim();
 
   return (
@@ -231,12 +238,12 @@ export function InterventionLiveDiagnosticStep({
 
       {/* Closed-Loop Bayesian Fault Diagnostic Assistant (ISO 14224) */}
       <BayesianDiagnosticDrawer
-        subsystemLabel={String(
-          formState.nom_composant ||
-            activeIntervention.nom_composant ||
-            activeMachineCode ||
-            'Asset'
-        )}
+        subsystemLabel={
+          safeStr(formState.nom_composant) ||
+          safeStr(activeIntervention.nom_composant) ||
+          activeMachineCode ||
+          'Asset'
+        }
         causesCatalog={bayesianCauses}
         checksCatalog={DEFAULT_ISO14224_BAYESIAN_CHECKS}
         onApplyIso14224Cause={(causeCode, causeLabel) => {

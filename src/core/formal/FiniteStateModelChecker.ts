@@ -37,6 +37,46 @@ export interface FiniteStateModelConfig<TState, TAction extends string> {
 }
 
 export class FiniteStateModelChecker {
+  private static findViolatedInvariant<TState>(
+    state: TState,
+    invariants: readonly StateInvariant<TState>[]
+  ): string | null {
+    for (const inv of invariants) {
+      if (!inv.predicate(state)) {
+        return inv.code;
+      }
+    }
+    return null;
+  }
+
+  private static expandStateTransitions<TState, TAction extends string>(
+    current: { readonly state: TState; readonly trace: readonly TAction[] },
+    config: FiniteStateModelConfig<TState, TAction>,
+    visitedKeys: Set<string>,
+    queue: Array<{ readonly state: TState; readonly trace: readonly TAction[] }>
+  ): { readonly enabledCount: number; readonly edgesAdded: number } {
+    let enabledCount = 0;
+    let edgesAdded = 0;
+
+    for (const tr of config.transitions) {
+      if (!tr.guard(current.state)) continue;
+      enabledCount++;
+      edgesAdded++;
+
+      const nextState = tr.apply(current.state);
+      const nextKey = config.serializeState(nextState);
+      if (!visitedKeys.has(nextKey)) {
+        visitedKeys.add(nextKey);
+        queue.push({
+          state: nextState,
+          trace: [...current.trace, tr.action],
+        });
+      }
+    }
+
+    return { enabledCount, edgesAdded };
+  }
+
   public static verify<TState, TAction extends string>(
     config: FiniteStateModelConfig<TState, TAction>
   ): FormalVerificationReport<TState, TAction> {
@@ -64,42 +104,23 @@ export class FiniteStateModelChecker {
       const current = queue[head++];
       if (!current) continue;
 
-      // 1. Check all safety invariants on the current reachable state
-      for (const inv of config.invariants) {
-        if (!inv.predicate(current.state)) {
-          return {
-            verified: false,
-            exploredStatesCount: visitedKeys.size,
-            exploredEdgesCount,
-            deadlockedStates,
-            violatedInvariantCode: inv.code,
-            counterexampleTrace: current.trace,
-            failingState: current.state,
-          };
-        }
+      const violatedCode = this.findViolatedInvariant(current.state, config.invariants);
+      if (violatedCode !== null) {
+        return {
+          verified: false,
+          exploredStatesCount: visitedKeys.size,
+          exploredEdgesCount,
+          deadlockedStates,
+          violatedInvariantCode: violatedCode,
+          counterexampleTrace: current.trace,
+          failingState: current.state,
+        };
       }
 
-      // 2. Enumerate all enabled outgoing transitions
-      let enabledTransitionsCount = 0;
-      for (const tr of config.transitions) {
-        if (!tr.guard(current.state)) continue;
-        enabledTransitionsCount++;
-        exploredEdgesCount++;
+      const step = this.expandStateTransitions(current, config, visitedKeys, queue);
+      exploredEdgesCount += step.edgesAdded;
 
-        const nextState = tr.apply(current.state);
-        const nextKey = config.serializeState(nextState);
-
-        if (!visitedKeys.has(nextKey)) {
-          visitedKeys.add(nextKey);
-          queue.push({
-            state: nextState,
-            trace: [...current.trace, tr.action],
-          });
-        }
-      }
-
-      // 3. Detect non-terminal deadlock states
-      if (enabledTransitionsCount === 0 && !config.isTerminalState(current.state)) {
+      if (step.enabledCount === 0 && !config.isTerminalState(current.state)) {
         deadlockedStates.push(current.state);
       }
     }

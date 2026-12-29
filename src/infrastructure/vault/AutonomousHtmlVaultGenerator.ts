@@ -36,11 +36,11 @@ export class AutonomousHtmlVaultGenerator {
   /** Strictly escapes all HTML special characters to neutralize XSS injection. */
   private static escapeHtml(raw: string | number): string {
     return String(raw)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#39;');
   }
 
   public static async buildStandaloneHtml(payload: AutonomousVaultPayload): Promise<{
