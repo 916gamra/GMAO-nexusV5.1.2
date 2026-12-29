@@ -10,6 +10,7 @@ export const ROLES = Object.freeze({
   TECHNICIEN: 'TECHNICIEN',
   OPERATEUR: 'OPERATEUR',
   VIEWER: 'VIEWER',
+  SYSTEM_OFFLINE: 'SYSTEM_OFFLINE',
 });
 
 export type CanonicalRole = (typeof ROLES)[keyof typeof ROLES];
@@ -33,6 +34,9 @@ const ROLE_ALIASES: Readonly<Record<string, CanonicalRole>> = Object.freeze({
   'VIEWER': ROLES.VIEWER,
   'OBSERVATEUR': ROLES.VIEWER,
   'VISITEUR': ROLES.VIEWER,
+  'SYSTEM_OFFLINE': ROLES.SYSTEM_OFFLINE,
+  'SYSTÈME_HORS_LIGNE': ROLES.SYSTEM_OFFLINE,
+  'SYSTEME_HORS_LIGNE': ROLES.SYSTEM_OFFLINE,
 });
 
 /**

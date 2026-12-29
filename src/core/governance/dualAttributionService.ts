@@ -387,8 +387,13 @@ export function resolveDualAttribution(
     matchedRec?.nom || matchedRec?.name || reqName || reqId || act.name || act.id || 'Système'
   ).trim();
 
+  const headlessPermissionRole =
+    isHeadlessFallbackActor && (!act.role || act.role === 'SYSTEM_OFFLINE')
+      ? 'TECHNICIEN'
+      : act.role;
+
   const effectiveActorForPermission = isHeadlessFallbackActor
-    ? { id: resolvedExecId, name: resolvedExecName, role: act.role }
+    ? { id: resolvedExecId, name: resolvedExecName, role: headlessPermissionRole }
     : { id: act.id, name: act.name, role: act.role };
 
   const permission = canRecordOnBehalfOf(effectiveActorForPermission, {
@@ -427,7 +432,7 @@ export function resolveDualAttribution(
     isHeadlessFallbackActor && !isProxy && reqId ? reqId : act.id || resolvedExecId;
   const recordedByName =
     isHeadlessFallbackActor && !isProxy && reqName ? reqName : act.name || resolvedExecName;
-  const recordedByRole = act.role || 'ADMIN';
+  const recordedByRole = act.role || 'SYSTEM_OFFLINE';
 
   const coExecutors = sanitizeCoExecutors(
     input.coExecutors,

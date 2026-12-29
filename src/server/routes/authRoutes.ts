@@ -6,6 +6,7 @@ import {
 } from '../../core/security/serverRbacPolicy.ts';
 import {
   extractServerSessionToken,
+  hashPasswordPBKDF2,
   signServerSession,
   verifyAccountCredentials,
   verifyServerSession,
@@ -55,9 +56,17 @@ export function mountAuthRoutes(
     loginThrottleMap: Map<string, LoginThrottleEntry>;
     isProduction: boolean;
     getSessionSecretInfo: () => SessionSecretResolution;
+    onAccountRehashed?: (source: 'authAccounts' | 'users', record: ServerRecord) => void;
   }
 ): void {
-  const { dbState, sessionStore, loginThrottleMap, isProduction, getSessionSecretInfo } = deps;
+  const {
+    dbState,
+    sessionStore,
+    loginThrottleMap,
+    isProduction,
+    getSessionSecretInfo,
+    onAccountRehashed,
+  } = deps;
 
   const findLoginAccountRecord = (
     rawIdentifier: string
@@ -228,6 +237,16 @@ export function mountAuthRoutes(
     }
 
     loginThrottleMap.delete(throttleKey);
+
+    if (isProduction && credCheck.needsRehash && found.source !== 'technicians') {
+      try {
+        found.record.passwordHash = hashPasswordPBKDF2(rawPassword);
+        delete found.record.defaultPass;
+        onAccountRehashed?.(found.source, found.record);
+      } catch {
+        // Rehash failure must never block an already-verified login
+      }
+    }
 
     const canonicalSub = String(
       found.record.personnelId ||

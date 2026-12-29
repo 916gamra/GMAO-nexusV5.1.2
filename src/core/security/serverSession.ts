@@ -11,6 +11,7 @@ import {
   base64ToBytes,
   constantTimeEqual,
   hmacSha256Hex,
+  PBKDF2_STANDARD_ITERATIONS,
   pbkdf2Sha256Hex,
   randomBytesHex,
 } from './nativeCrypto.ts';
@@ -326,6 +327,24 @@ export function extractServerSessionToken(headers: Record<string, unknown> | und
 }
 
 /**
+ * Hashes a plaintext password into the canonical server-stored format:
+ * `pbkdf2:v1:<32-hex-salt>:<iterations>:<64-hex-derived>`.
+ */
+export function hashPasswordPBKDF2(
+  plainPassword: string,
+  iterations = PBKDF2_STANDARD_ITERATIONS
+): string {
+  const cleanPass = String(plainPassword || '').trim();
+  const safeIter = Math.min(
+    Math.max(Math.trunc(Number(iterations) || PBKDF2_STANDARD_ITERATIONS), MIN_PBKDF2_ITERATIONS),
+    MAX_PBKDF2_ITERATIONS
+  );
+  const saltHex = randomBytesHex(16);
+  const derivedHex = pbkdf2Sha256Hex(cleanPass, saltHex, safeIter, 32);
+  return `pbkdf2:v1:${saltHex}:${safeIter}:${derivedHex}`;
+}
+
+/**
  * Verifies plain password credentials against a stored account record (`passwordHash`).
  * Accepts ONLY canonical salted `pbkdf2:v1:<saltHex>:<iterations>:<hashHex>` digests
  * with bounded iterations (`MIN_PBKDF2_ITERATIONS`..`MAX_PBKDF2_ITERATIONS`).
@@ -335,7 +354,7 @@ export function verifyAccountCredentials(
   account: any,
   plainPassword: string,
   _isProduction?: boolean
-): { valid: boolean; reason?: string; isDefaultSeed?: boolean } {
+): { valid: boolean; reason?: string; isDefaultSeed?: boolean; needsRehash?: boolean } {
   const cleanPass = String(plainPassword || '').trim();
   if (!account || typeof account !== 'object' || !cleanPass) {
     return { valid: false, reason: 'INVALID_CREDENTIALS' };
@@ -382,6 +401,7 @@ export function verifyAccountCredentials(
   return {
     valid: true,
     isDefaultSeed: false,
+    needsRehash: iterations < PBKDF2_STANDARD_ITERATIONS,
   };
 }
 

@@ -24,6 +24,8 @@ import {
   isWarehouseComponentMountedOnMachine,
   resolveCompTemplateId,
 } from '../application/services/preventive/ComponentTemplateInheritanceService';
+import { StockCalculationService } from '../domain/pdr/services/StockCalculationService';
+import { loadWorkspaceProfile } from '../core/workspace/workspaceProfile';
 
 export function useAppComplexHandlers({
   zones, setZones,
@@ -1984,6 +1986,58 @@ export function useAppComplexHandlers({
 
   const handleAddMouvement = async (newMvtOrArray) => {
     if (!assertPdrPermission('movement.create', 'enregistrer un mouvement de stock')) return false;
+
+    const enforceAvailability = Boolean(loadWorkspaceProfile().moduleVisibility.showStockInventory);
+    if (enforceAvailability) {
+      const candidates = Array.isArray(newMvtOrArray) ? newMvtOrArray : [newMvtOrArray];
+      const stockList = Array.isArray(rawStock) ? rawStock : [];
+      const currentMouvements = Array.isArray(mouvements) ? mouvements : [];
+      const pendingDeductionByRef = new Map<string, number>();
+
+      for (const candidate of candidates) {
+        if (!candidate || typeof candidate !== 'object') continue;
+        const typeLower = String(candidate.type || '').trim().toLowerCase();
+        const isSortie = typeLower.includes('sortie');
+        const actionUpper = String(candidate.action_id || '').trim().toUpperCase();
+        const isPreValidatedOrAdjustment =
+          actionUpper === 'INVENTAIRE' ||
+          Boolean(candidate.source_bt_id) ||
+          Boolean(candidate.source_pm_exec_id) ||
+          Boolean(candidate.source_sortie_demand_id) ||
+          Boolean(candidate.id_sortie_demand) ||
+          Boolean(candidate.source_demand_id) ||
+          String(candidate.validation_status || '').trim().toUpperCase() === 'APPROVED' ||
+          candidate.allowOverdraft === true;
+        if (!isSortie || isPreValidatedOrAdjustment) continue;
+
+        const refNorm = String(candidate.ref || '').trim().toUpperCase();
+        const qty = Number(candidate.quantite ?? 0);
+        if (!refNorm || !Number.isFinite(qty) || qty <= 0) continue;
+
+        const article = stockList.find(
+          (a: any) => String(a?.ref || '').trim().toUpperCase() === refNorm
+        );
+        if (!article) continue;
+
+        const alreadyClaimed = pendingDeductionByRef.get(refNorm) || 0;
+        const cumulativeQty = alreadyClaimed + qty;
+        const check = StockCalculationService.checkAvailability(
+          refNorm,
+          cumulativeQty,
+          article,
+          currentMouvements
+        );
+        if (!check.available) {
+          Logger.warn(
+            `[StockGuard] Blocked direct Sortie overdraft for ${refNorm}: requested=${cumulativeQty}, available=${check.currentStock}`
+          );
+          showToast?.(check.message, 'error');
+          return false;
+        }
+        pendingDeductionByRef.set(refNorm, cumulativeQty);
+      }
+    }
+
     const service = new TaskApplicationService();
     if (Array.isArray(newMvtOrArray)) {
       const saved = await Promise.all(newMvtOrArray.map((m) => service.createTask(m)));

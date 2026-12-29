@@ -18,6 +18,7 @@ import {
   sha256Hex,
 } from '../../core/security/nativeCrypto.ts';
 import {
+  hashPasswordPBKDF2,
   isValidStoredPasswordHash,
   MAX_PBKDF2_ITERATIONS,
   MIN_PBKDF2_ITERATIONS,
@@ -26,6 +27,8 @@ import {
   verifyAccountCredentials,
 } from '../../core/security/serverSession.ts';
 import { SecurityService } from '../../core/security/SecurityService.tsx';
+import { ROLES, normalizeRole } from '../../core/security/Roles.ts';
+import { AuthorizationService } from '../../core/security/AuthorizationService.tsx';
 import { sanitizeObject } from '../../utils/sanitize.tsx';
 import {
   attachSoloSyncRoutes,
@@ -203,9 +206,16 @@ test('PoC #1: rejects bare unsalted SHA-256 and PBKDF2 iteration downgrades on s
   assert.equal(MIN_PBKDF2_ITERATIONS, 1_000);
   assert.equal(MAX_PBKDF2_ITERATIONS, 1_000_000);
   assert.equal(isValidStoredPasswordHash(valid10k), true);
-  assert.equal(verifyAccountCredentials({ id: 'U1', passwordHash: valid10k }, strongPass, false).valid, true);
+  const check10k = verifyAccountCredentials({ id: 'U1', passwordHash: valid10k }, strongPass, false);
+  assert.equal(check10k.valid, true);
+  assert.equal(check10k.needsRehash, true);
   assert.equal(await SecurityService.comparePassword(strongPass, valid10k), true);
   assert.equal(SecurityService.isLegacyHash(valid10k), true);
+
+  const serverHash600k = hashPasswordPBKDF2(strongPass);
+  const check600k = verifyAccountCredentials({ id: 'U1', passwordHash: serverHash600k }, strongPass, true);
+  assert.equal(check600k.valid, true);
+  assert.equal(check600k.needsRehash, false);
 
   const standard600k = await SecurityService.hashPassword(strongPass);
   assert.equal(await SecurityService.comparePassword(strongPass, standard600k), true);
@@ -265,7 +275,7 @@ test('PoC #2: write-path sanitization strips secret fields, scrubs technicians, 
   assert.equal(cleanedState.authAccounts[0].apiKey, undefined);
 });
 
-test('PoC #3: sanitizeObject preserves industrial refs while neutralizing XSS and prototype pollution', () => {
+test('PoC #3: sanitizeObject preserves industrial refs while neutralizing XSS and prototype pollution, and SYSTEM_OFFLINE stays least-privilege', () => {
   const hostile = JSON.parse(
     '{"__proto__":{"polluted":true},"ref":"SKF 6205/2RS","code_pdr":"A&B-01","designation":"Pompe <script>alert(1)</script>"}'
   );
@@ -274,6 +284,12 @@ test('PoC #3: sanitizeObject preserves industrial refs while neutralizing XSS an
   assert.equal(clean.ref, 'SKF 6205/2RS');
   assert.equal(clean.code_pdr, 'A&B-01');
   assert.ok(!String(clean.designation).includes('<script>'));
+
+  assert.equal(normalizeRole('SYSTEM_OFFLINE'), ROLES.SYSTEM_OFFLINE);
+  assert.equal(normalizeRole('SYSTÈME_HORS_LIGNE'), ROLES.SYSTEM_OFFLINE);
+  assert.notEqual(normalizeRole('SYSTEM_OFFLINE'), ROLES.ADMIN);
+  assert.equal(AuthorizationService.hasPermission('SYSTEM_OFFLINE', 'stock.delete'), false);
+  assert.equal(AuthorizationService.hasPermission('SYSTEM_OFFLINE', 'movement.create'), false);
 });
 
 test('PoC #5: syncServerCore rejects weak <4-char PINs in all modes and enforces PIN in production', async () => {
