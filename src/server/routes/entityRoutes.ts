@@ -18,6 +18,7 @@ import { createSerializedMutationLock } from '../../core/concurrency/mutationLoc
 import type { AuditChainVerificationResult } from '../../core/security/auditChain.ts';
 import { readRecentAuditEntries, verifyAuditJsonlChain } from '../auditLogReader.ts';
 import { validateProjectedStockInvariant } from '../stockInvariantGuard.ts';
+import { validateProjectedLotoInvariant } from '../lotoInvariantGuard.ts';
 import {
   ALLOWED_ENTITIES,
   ALLOWED_ENTITY_SET,
@@ -323,6 +324,7 @@ export function mountEntityAndStateRoutes(
 
       const prevRawStockForGuard = getArraySlice(dbState, 'rawStock');
       const prevMouvementsForGuard = getArraySlice(dbState, 'mouvements');
+      const prevCorrectiveForGuard = getArraySlice(dbState, 'correctiveInterventions');
 
       const rawDeletedMap = effectiveIncomingState.deletedIdsByEntity;
       const isReplaceAll = effectiveIncomingState.replaceAll === true;
@@ -377,6 +379,28 @@ export function mountEntityAndStateRoutes(
             code: 'STOCK_NEGATIVE_PREVENTED',
             message: `Stock négatif interdit pour ${stockGuard.violations.map((v) => v.ref).join(', ')}.`,
             violations: stockGuard.violations,
+            version: dbState.version,
+          });
+        }
+      }
+
+      if (acceptedKeys.includes('correctiveInterventions')) {
+        const lotoGuard = validateProjectedLotoInvariant({
+          previousCorrective: prevCorrectiveForGuard,
+          nextCorrective: getArraySlice(dbState, 'correctiveInterventions'),
+          bypassForReplaceAll: effectiveIncomingState.replaceAll === true,
+        });
+
+        if (!lotoGuard.valid) {
+          rollbackSnapshot();
+          return res.status(409).json({
+            success: false,
+            error: 'Conflict',
+            code: 'LOTO_SAFETY_VIOLATION',
+            message:
+              lotoGuard.violations[0]?.reason ||
+              `Violation sécurité LOTO détectée sur ${lotoGuard.violations.map((v) => v.numBt).join(', ')}.`,
+            violations: lotoGuard.violations,
             version: dbState.version,
           });
         }
@@ -538,6 +562,26 @@ export function mountEntityAndStateRoutes(
         }
       }
 
+      if (entity === 'correctiveInterventions') {
+        const lotoGuard = validateProjectedLotoInvariant({
+          previousCorrective: prevList,
+          nextCorrective: getArraySlice(dbState, 'correctiveInterventions'),
+        });
+        if (!lotoGuard.valid) {
+          rollbackEntity();
+          return res.status(409).json({
+            success: false,
+            error: 'Conflict',
+            code: 'LOTO_SAFETY_VIOLATION',
+            message:
+              lotoGuard.violations[0]?.reason ||
+              `Violation sécurité LOTO sur ${lotoGuard.violations.map((v) => v.numBt).join(', ')}.`,
+            violations: lotoGuard.violations,
+            version: dbState.version,
+          });
+        }
+      }
+
       const itemId = String(newItem.id || newItem.code || newItem.ref || 'new');
       await persistState(
         {
@@ -665,6 +709,26 @@ export function mountEntityAndStateRoutes(
         }
       }
 
+      if (entity === 'correctiveInterventions') {
+        const lotoGuard = validateProjectedLotoInvariant({
+          previousCorrective: currentList,
+          nextCorrective: getArraySlice(dbState, 'correctiveInterventions'),
+        });
+        if (!lotoGuard.valid) {
+          rollbackEntity();
+          return res.status(409).json({
+            success: false,
+            error: 'Conflict',
+            code: 'LOTO_SAFETY_VIOLATION',
+            message:
+              lotoGuard.violations[0]?.reason ||
+              `Violation sécurité LOTO sur ${lotoGuard.violations.map((v) => v.numBt).join(', ')}.`,
+            violations: lotoGuard.violations,
+            version: dbState.version,
+          });
+        }
+      }
+
       await persistState(
         {
           actor: resolveActor(req),
@@ -760,6 +824,26 @@ export function mountEntityAndStateRoutes(
             code: 'STOCK_NEGATIVE_PREVENTED',
             message: `Stock insuffisant : solde négatif interdit pour ${stockGuard.violations.map((v) => v.ref).join(', ')}.`,
             violations: stockGuard.violations,
+            version: dbState.version,
+          });
+        }
+      }
+
+      if (entity === 'correctiveInterventions') {
+        const lotoGuard = validateProjectedLotoInvariant({
+          previousCorrective: prevList,
+          nextCorrective: getArraySlice(dbState, 'correctiveInterventions'),
+        });
+        if (!lotoGuard.valid) {
+          rollbackEntity();
+          return res.status(409).json({
+            success: false,
+            error: 'Conflict',
+            code: 'LOTO_SAFETY_VIOLATION',
+            message:
+              lotoGuard.violations[0]?.reason ||
+              `Violation sécurité LOTO sur ${lotoGuard.violations.map((v) => v.numBt).join(', ')}.`,
+            violations: lotoGuard.violations,
             version: dbState.version,
           });
         }

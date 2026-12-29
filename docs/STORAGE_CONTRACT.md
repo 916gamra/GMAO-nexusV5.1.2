@@ -75,8 +75,9 @@ Il n'existe **jamais deux sources de vérité parallèles** pour les données m�
 3. **Zero Silent Seed & Purge Totale (`START_MODE === 'empty'`) :**
    - Une collection vide (`0` enregistrements) est un état d'usine valide. Aucun seed de démonstration ne peut être réinjecté automatiquement.
    - `DataGateway.clearAllForRealFactory()` doit purger de manière atomique : `localStorage`, `IndexedDB` (`app_data` et tous les object stores), les clés legacy et les archives forensiques `OPFS` (`clearPersistedForensicWal`).
-4. **Périmètre Serveur Fermé (`Fail-Closed`) :**
+4. **Périmètre Serveur Fermé (`Fail-Closed`) & Sécurité LOTO Serveur :**
    - Seules les clés explicitement déclarées dans `ALLOWED_ENTITIES` (`src/server/types.ts`) sont acceptées par `server.ts`.
+   - Le garde-fou vital `src/server/lotoInvariantGuard.ts` rejette en `409 Conflict` (`LOTO_SAFETY_VIOLATION`) toute tentative de clôture (`CLOTURE`) ou de contournement d'un BT sous cadenas actif (`CONSIGNE`) sur `POST /api/gmao/state`, `POST/PUT /api/gmao/correctiveInterventions` et `POST /api/gmao/field-ledger/return`.
 
 ---
 
@@ -87,6 +88,8 @@ Ce document reflète l'état **réel du code** sans embellissement :
 | Sujet | État Actuel Constaté dans le Code | Risque / Limitation | Plan de Clôture |
 | :--- | :--- | :--- | :--- |
 | **5 clés des Piliers Usine** (`oeeShiftLogs`, `iluoPolyvalenceMatrix`, `tpmFuguaiTags`, `metrologyInstruments`, `metrologyMeasurements`) | **Clos (Étape 2 complétée)** : câblées de bout en bout dans `ALLOWED_ENTITIES` (`58`), `serverRbacPolicy.ts`, `lanStateMergeService.ts`, `serverSyncService.ts`, `DataGateway.loadFullServerState`, `AutoBackupService.tsx` et validées par test multi-clients SQLite (`plantPillarsLanSync.node.test.ts`). | Aucun écart de synchronisation LAN restant (`iluoPolyvalenceMatrix` & `metrologyInstruments` réservées `ADMIN / RESPONSABLE_MAINTENANCE` ; historique `metrologyMeasurements` protégé contre `DELETE` terrain). | **Terminé ✅** |
+| **Lisibilité SSOT dans l'UI Paramètres** | **Clos (Étape 3 complétée)** : carte `StorageAuthorityClarityCard.tsx` (`Vue d'ensemble`) exposant l'arbitre d'écriture actif unique et les 4 couches (`SQLite`, `DataGateway`, `GMAO_Data/Excel`, `Historique Temporel .nxwl`), avec libellés d'audit opérationnels. | Zéro ambiguïté utilisateur sur l'emplacement d'écriture actif. | **Terminé ✅** |
+| **Preuve Opérationnelle Niveau B (LAN + Field Ledger + LOTO Serveur + Backup SQLite)** | **Clos (Étape 4 complétée)** : garde-fou serveur `lotoInvariantGuard.ts` branché sur toutes les routes de mutation + preuve bout-en-bout (`levelBOperationalSmokeAndFormal.node.test.ts`) couvrant BFS `FiniteStateModelChecker`, `fast-check`, retour `Field Ledger`, rayon d'impact IEC 81346, 4 vecteurs de rejet `409 LOTO_SAFETY_VIOLATION`, `VACUUM INTO`, chaîne SHA-256 et redémarrage à froid SQLite. | Preuve exécutée sur serveur HTTP/SQLite local réel ; test physique sur 2 terminaux Wi-Fi d'atelier reste à confirmer sur le terrain. | **Terminé ✅** |
 | **`ColumnarTelemetryStore` & `MultiKeyRelationalIndex`** | Présents dans `src/infrastructure/storage/` avec tests unitaires (`HyperStorageArchitecture.test.ts`), **`0` import en production**. | Peuvent prêter à confusion sur leur statut s'ils ne sont pas marqués comme prototypes dérivés. | Restent **hors chemin d'écriture** ; activation future uniquement sur besoin mesuré (benchmark `> 50k` lignes) en cache de lecture pur. |
 
 ---

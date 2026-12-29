@@ -13,6 +13,7 @@ import {
   type SoloNexusBridgePayloadV1,
 } from '../../core/workspace/soloFieldLedgerBridge.ts';
 import { validateProjectedStockInvariant } from '../stockInvariantGuard.ts';
+import { validateProjectedLotoInvariant } from '../lotoInvariantGuard.ts';
 import type {
   AuditWriteContext,
   FieldLedgerEnvelopeRecord,
@@ -703,6 +704,25 @@ export function mountFieldLedgerRoutes(
         const ingestedAt = new Date().toISOString();
         const operatorName = String(rawPayload.operator?.fullName || actorName).trim();
         const source = String(rawPayload.source || 'FIELD_LEDGER').trim() || 'FIELD_LEDGER';
+
+        // Enforce LOTO life-safety invariant BEFORE committing any corrective updates from Field-Ledger
+        const lotoGuard = validateProjectedLotoInvariant({
+          previousCorrective: prevCorrective,
+          nextCorrective: finalCorrective,
+        });
+        if (!lotoGuard.valid) {
+          rollbackAll();
+          return res.status(409).json({
+            success: false,
+            error: 'Conflict',
+            code: 'LOTO_SAFETY_VIOLATION',
+            message:
+              lotoGuard.violations[0]?.reason ||
+              `Clôture refusée par sécurité LOTO sur ${lotoGuard.violations.map((v) => v.numBt).join(', ')}.`,
+            violations: lotoGuard.violations,
+            version: dbState.version,
+          });
+        }
 
         // Commit mutated collections atomically to dbState.
         // In SQLite mode, envelope idempotency is persisted transactionally in the indexed
