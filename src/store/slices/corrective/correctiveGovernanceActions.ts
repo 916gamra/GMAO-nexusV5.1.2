@@ -7,7 +7,7 @@ import { safeId } from '../../../utils/safeId';
 import type { CorrectiveInterventionItem } from '../../../types/store';
 import { Logger } from '../../../core/logger/LoggerService';
 import {
-  resolveActiveSessionRole,
+  resolveAuthoritativeActorRole,
   resolveActiveActorContext,
 } from '../storeBootstrapSlice';
 import {
@@ -16,6 +16,15 @@ import {
   type CorrectiveSliceKeys,
   type StoreGet,
 } from './correctiveHelpers';
+
+const GOVERNANCE_FORBIDDEN_ROLES = new Set([
+  'VIEWER',
+  'OBSERVATEUR',
+  'RESPONSABLE_MAGASIN',
+  'MAGASINIER',
+  'STOREKEEPER',
+  'RMG',
+]);
 
 export type CorrectiveGovernanceActionKeys = Pick<
   CorrectiveSliceKeys,
@@ -41,15 +50,11 @@ export function createCorrectiveGovernanceActions(get: StoreGet): CorrectiveGove
       }
 
       const actor = resolveActiveActorContext();
-      const effectiveRole = String(
-        payload?.actorRole || resolveActiveSessionRole() || actor.actorRole
-      )
-        .trim()
-        .toUpperCase();
-      if (effectiveRole === 'VIEWER' || effectiveRole === 'OBSERVATEUR') {
+      const effectiveRole = resolveAuthoritativeActorRole(payload?.actorRole, actor.actorRole);
+      if (GOVERNANCE_FORBIDDEN_ROLES.has(effectiveRole)) {
         return {
           valid: false,
-          reason: 'Profil Observateur en lecture seule : consignation LOTO refusée.',
+          reason: `Sécurité RBAC (${effectiveRole}) : consignation LOTO refusée.`,
         };
       }
 
@@ -109,15 +114,18 @@ export function createCorrectiveGovernanceActions(get: StoreGet): CorrectiveGove
       }
 
       const actor = resolveActiveActorContext();
-      const effectiveRole = String(
-        payload?.actorRole || resolveActiveSessionRole() || actor.actorRole
-      )
-        .trim()
-        .toUpperCase();
-      if (effectiveRole === 'VIEWER' || effectiveRole === 'OBSERVATEUR') {
+      const effectiveRole = resolveAuthoritativeActorRole(payload?.actorRole, actor.actorRole);
+      if (GOVERNANCE_FORBIDDEN_ROLES.has(effectiveRole)) {
         return {
           valid: false,
-          reason: 'Profil Observateur en lecture seule : déconsignation LOTO refusée.',
+          reason: `Sécurité RBAC (${effectiveRole}) : déconsignation LOTO refusée.`,
+        };
+      }
+
+      if (existing.statut === 'CLOTURE' || existing.statut === 'ANNULE') {
+        return {
+          valid: false,
+          reason: 'Déconsignation impossible sur une intervention déjà clôturée ou annulée.',
         };
       }
 
@@ -181,16 +189,18 @@ export function createCorrectiveGovernanceActions(get: StoreGet): CorrectiveGove
       }
 
       const actor = resolveActiveActorContext();
-      const effectiveRole = String(
-        context?.actorRole || resolveActiveSessionRole() || actor.actorRole
-      )
-        .trim()
-        .toUpperCase();
-      if (effectiveRole === 'VIEWER' || effectiveRole === 'OBSERVATEUR') {
+      const effectiveRole = resolveAuthoritativeActorRole(context?.actorRole, actor.actorRole);
+      if (GOVERNANCE_FORBIDDEN_ROLES.has(effectiveRole)) {
+        return {
+          valid: false,
+          reason: `Sécurité RBAC (${effectiveRole}) : enregistrement du rapport technique refusé.`,
+        };
+      }
+      if (report === null && !canManageCorrectiveValidationSession(effectiveRole)) {
         return {
           valid: false,
           reason:
-            'Profil Observateur en lecture seule : enregistrement du rapport technique refusé.',
+            'Sécurité RBAC : seul un Administrateur ou Responsable Maintenance peut supprimer un rapport RCA existant.',
         };
       }
 
@@ -265,15 +275,11 @@ export function createCorrectiveGovernanceActions(get: StoreGet): CorrectiveGove
       }
 
       const actor = resolveActiveActorContext();
-      const effectiveRole = String(
-        input?.actorRole || resolveActiveSessionRole() || actor.actorRole
-      )
-        .trim()
-        .toUpperCase();
-      if (effectiveRole === 'VIEWER' || effectiveRole === 'OBSERVATEUR') {
+      const effectiveRole = resolveAuthoritativeActorRole(input?.actorRole, actor.actorRole);
+      if (GOVERNANCE_FORBIDDEN_ROLES.has(effectiveRole)) {
         return {
           valid: false,
-          reason: 'Profil Observateur en lecture seule : ajout au journal refusé.',
+          reason: `Sécurité RBAC (${effectiveRole}) : ajout au journal refusé.`,
         };
       }
 
@@ -385,11 +391,10 @@ export function createCorrectiveGovernanceActions(get: StoreGet): CorrectiveGove
       }
 
       const actor = resolveActiveActorContext();
-      const effectiveRole = String(
-        payload?.actorRole || resolveActiveSessionRole() || actor.actorRole || 'ADMIN'
-      )
-        .trim()
-        .toUpperCase();
+      const effectiveRole = resolveAuthoritativeActorRole(
+        payload?.actorRole,
+        actor.actorRole || 'ADMIN'
+      );
       const actorId = String(payload?.actorId || actor.actorId || 'ADMIN').trim();
       const actorName = String(payload?.actorName || actor.actorName || 'Superviseur').trim();
       const nowIso = new Date().toISOString();

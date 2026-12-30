@@ -93,8 +93,19 @@ export function createCorrectiveIntakeActions(get: StoreGet): CorrectiveIntakeAc
         }
         diDualFields = attr.fields as Record<string, unknown>;
       }
+      const {
+        validation_status: _ignoredValStatus,
+        validated_by_id: _ignoredValById,
+        validated_by_name: _ignoredValByName,
+        validated_at: _ignoredValAt,
+        stock_deducted: _ignoredStockDeducted,
+        emitted_movement_ids: _ignoredMovIds,
+        date_cloture: _ignoredDateCloture,
+        ...safeInputData
+      } = (data || {}) as Record<string, any>;
+
       const created: CorrectiveInterventionItem = {
-        ...data,
+        ...safeInputData,
         ...diDualFields,
         id: String(data?.id || safeId('DI')).trim(),
         code_machine: codeMachine,
@@ -102,6 +113,7 @@ export function createCorrectiveIntakeActions(get: StoreGet): CorrectiveIntakeAc
         priorite: normalizePriorite(data?.priorite),
         statut: 'DEMANDE',
         action_fermee: 'NON',
+        stock_deducted: false,
         requires_loto: requiresLoto,
         ...(requiresLoto
           ? {
@@ -251,6 +263,16 @@ export function createCorrectiveIntakeActions(get: StoreGet): CorrectiveIntakeAc
       const existing = current.find((i) => matchesIntervention(i, id));
       if (!existing) return;
 
+      const existingMachineCode = String(
+        existing.code_machine || (existing as any).id_machine_registered || ''
+      ).trim();
+      if (existingMachineCode && isMachineArchivedInStore(get().machines || [], existingMachineCode)) {
+        Logger.warn(
+          `[CorrectiveSlice] Refused live intervention start on archived machine: ${existingMachineCode}`
+        );
+        return;
+      }
+
       // Focus the BT in Live View even when LOTO blocks EN_COURS so the operator can open the LOTO permit panel
       get().setActiveLiveInterventionId(existing.id ?? id);
 
@@ -285,13 +307,59 @@ export function createCorrectiveIntakeActions(get: StoreGet): CorrectiveIntakeAc
       const target = current.find((i) => matchesIntervention(i, id));
       if (!target) return false;
 
-      // Closure MUST flow through handleClotureIntervention / handleReviewInterventionValidation
-      // so stock deductions, LOTO/workshop/need guards, downtime math & AUDIT_EVENTS cannot be bypassed.
+      // Terminal work orders (CLOTURE / ANNULE) are immutable via generic patch updates.
+      const currentStatus = WorkOrderStateMachine.normalizeStatus(target.statut);
+      if (currentStatus === 'CLOTURE' || currentStatus === 'ANNULE') {
+        Logger.warn(
+          `[CorrectiveSlice] Blocked generic update on terminal work order (${currentStatus})`
+        );
+        return false;
+      }
+
+      // Block retargeting an intervention onto an archived machine.
+      const patchedMachineCode = String(
+        (patch as any).code_machine ?? (patch as any).id_machine_registered ?? ''
+      ).trim();
+      if (patchedMachineCode && isMachineArchivedInStore(get().machines || [], patchedMachineCode)) {
+        Logger.warn(
+          `[CorrectiveSlice] Refused retargeting BT onto archived machine: ${patchedMachineCode}`
+        );
+        return false;
+      }
+
+      // Closure & Maker-Checker approval MUST flow through handleClotureIntervention / handleReviewInterventionValidation.
       if (
-        patch.statut &&
-        WorkOrderStateMachine.normalizeStatus(patch.statut) === 'CLOTURE' &&
-        WorkOrderStateMachine.normalizeStatus(target.statut) !== 'CLOTURE'
+        (patch.statut && WorkOrderStateMachine.normalizeStatus(patch.statut) === 'CLOTURE') ||
+        String((patch as any).action_fermee || '').trim().toUpperCase() === 'OUI' ||
+        String((patch as any).validation_status || '').trim().toUpperCase() === 'APPROVED' ||
+        (patch as any).stock_deducted === true
       ) {
+        Logger.warn('[CorrectiveSlice] Blocked closure/approval bypass in handleUpdateCorrectiveIntervention');
+        return false;
+      }
+
+      // LOTO life-safety guard: cannot disable requires_loto while a padlock (CONSIGNE) is active,
+      // and cannot directly forge CONSIGNE / DECONSIGNE permit state outside LOTO governance actions.
+      const currentLotoStatus = String(target.loto_status || target.loto?.status || '')
+        .trim()
+        .toUpperCase();
+      if (currentLotoStatus === 'CONSIGNE' && (patch as any).requires_loto === false) {
+        Logger.warn('[CorrectiveSlice] Blocked disabling requires_loto while LOTO padlock is CONSIGNE');
+        return false;
+      }
+      const patchedLotoStatus = String(
+        (patch as any).loto_status || (patch as any).loto?.status || ''
+      )
+        .trim()
+        .toUpperCase();
+      if (
+        patchedLotoStatus &&
+        patchedLotoStatus !== currentLotoStatus &&
+        (patchedLotoStatus === 'CONSIGNE' || patchedLotoStatus === 'DECONSIGNE')
+      ) {
+        Logger.warn(
+          '[CorrectiveSlice] Blocked direct LOTO CONSIGNE/DECONSIGNE mutation outside LOTO permit actions'
+        );
         return false;
       }
 

@@ -97,6 +97,26 @@ export const CATALOG_PROTECTED_ENTITIES = new Set<string>([
   'metrologyMeasurements',
 ]);
 
+export const PREVENTIVE_CORRECTIVE_CATALOG_ENTITIES = new Set<string>([
+  'preventivePlans',
+  'preventiveActions',
+  'preventiveGuides',
+  'correctiveActionsByPanne',
+  'correctivePanneCategories',
+  'correctiveTravauxAFaire',
+  'correctiveIntervenants',
+]);
+
+export const MAINTENANCE_DELETE_SUPERVISOR_ENTITIES = new Set<string>([
+  'correctiveInterventions',
+  'preventiveTasks',
+  'preventiveExecutions',
+  'meterReadings',
+  'cbmManualRules',
+  'workshopOrders',
+  'needRequests',
+]);
+
 export const FIELD_WRITABLE_ENTITIES = new Set<string>([
   'correctiveInterventions',
   'preventiveTasks',
@@ -112,6 +132,17 @@ export const FIELD_WRITABLE_ENTITIES = new Set<string>([
   'oeeShiftLogs',
   'tpmFuguaiTags',
   'metrologyMeasurements',
+  'auditEvents',
+]);
+
+export const OPERATOR_WRITABLE_ENTITIES = new Set<string>([
+  'correctiveInterventions',
+  'meterReadings',
+  'machines',
+  'atelierNotes',
+  'shiftHandovers',
+  'oeeShiftLogs',
+  'tpmFuguaiTags',
   'auditEvents',
 ]);
 
@@ -770,6 +801,29 @@ export function canRoleMutateEntity(
     };
   }
 
+  if (
+    PREVENTIVE_CORRECTIVE_CATALOG_ENTITIES.has(targetEntity) &&
+    role !== 'ADMIN' &&
+    role !== 'RESPONSABLE_MAINTENANCE'
+  ) {
+    return {
+      allowed: false,
+      reason: `Role '${role}' is not authorized to mutate preventive/corrective catalog or planning entity '${targetEntity}' (requires ADMIN or RESPONSABLE_MAINTENANCE).`,
+    };
+  }
+
+  if (
+    httpMethod === 'DELETE' &&
+    MAINTENANCE_DELETE_SUPERVISOR_ENTITIES.has(targetEntity) &&
+    role !== 'ADMIN' &&
+    role !== 'RESPONSABLE_MAINTENANCE'
+  ) {
+    return {
+      allowed: false,
+      reason: `Role '${role}' cannot hard-delete maintenance record '${targetEntity}' (requires ADMIN or RESPONSABLE_MAINTENANCE).`,
+    };
+  }
+
   if (role === 'TECHNICIEN' || role === 'OPERATEUR') {
     if (STOCK_LEDGER_ENTITIES.has(targetEntity) || targetEntity === 'machineElementsLedger') {
       return {
@@ -787,6 +841,19 @@ export function canRoleMutateEntity(
       return {
         allowed: false,
         reason: `Role '${role}' is not authorized to mutate external/workshop repair orders ('sortiesExterne').`,
+      };
+    }
+    if (
+      role === 'OPERATEUR' &&
+      (targetEntity === 'preventiveTasks' ||
+        targetEntity === 'preventiveExecutions' ||
+        targetEntity === 'cbmManualRules' ||
+        targetEntity === 'workshopOrders' ||
+        targetEntity === 'needRequests')
+    ) {
+      return {
+        allowed: false,
+        reason: `Role 'OPERATEUR' is not authorized to mutate maintenance entity '${targetEntity}' (restricted to DI reporting and meter readings).`,
       };
     }
     if (ASSET_CATALOG_ENTITIES.has(targetEntity)) {
@@ -814,6 +881,19 @@ export function canRoleMutateEntity(
       return {
         allowed: false,
         reason: `Role '${role}' is not authorized to mutate asset catalog entity '${targetEntity}'.`,
+      };
+    }
+    if (
+      targetEntity === 'correctiveInterventions' ||
+      targetEntity === 'preventiveTasks' ||
+      targetEntity === 'preventiveExecutions' ||
+      targetEntity === 'meterReadings' ||
+      targetEntity === 'cbmManualRules' ||
+      targetEntity === 'workshopOrders'
+    ) {
+      return {
+        allowed: false,
+        reason: `Role 'RESPONSABLE_MAGASIN' is not authorized to mutate maintenance execution entity '${targetEntity}' (scoped to stock, warehouse, and need handoff).`,
       };
     }
     if (targetEntity === 'machines' && (httpMethod === 'POST' || httpMethod === 'DELETE')) {
@@ -1073,7 +1153,11 @@ export function sanitizeBulkStateForRole<TState extends ServerStatePayload = Ser
   }
 
   const allowedSet =
-    role === 'RESPONSABLE_MAGASIN' ? MAGASIN_WRITABLE_ENTITIES : FIELD_WRITABLE_ENTITIES;
+    role === 'RESPONSABLE_MAGASIN'
+      ? MAGASIN_WRITABLE_ENTITIES
+      : role === 'OPERATEUR'
+      ? OPERATOR_WRITABLE_ENTITIES
+      : FIELD_WRITABLE_ENTITIES;
 
   const metaKeys = new Set([
     'expectedVersion',

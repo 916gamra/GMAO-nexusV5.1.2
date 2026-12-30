@@ -28,14 +28,26 @@ export interface LotoInvariantValidationResult {
 
 const CLOSURE_STATUS_SET = new Set([
   'CLOTURE',
-  'CLÔTURÉ',
   'CLOTUREE',
+  'CLOTURER',
   'FERME',
+  'FERMEE',
   'TERMINE',
+  'TERMINEE',
   'CLOSED',
+  'CLOSE',
+  'DONE',
 ]);
 
 const IN_PROGRESS_STATUS_SET = new Set(['EN_COURS', 'IN_PROGRESS', 'LIVE']);
+
+function normalizeLotoStatusToken(raw: unknown): string {
+  return String(raw ?? '')
+    .trim()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase();
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -51,12 +63,8 @@ function getCorrectiveIdentityKeys(rec: Record<string, unknown>): string[] {
 }
 
 function getNormalizedTargetStatus(rec: Record<string, unknown>): 'CLOTURE' | 'EN_COURS' | 'OTHER' {
-  const rawStatus = String(rec.statut ?? rec.etat ?? '')
-    .trim()
-    .toUpperCase();
-  const actionFermee = String(rec.action_fermee ?? '')
-    .trim()
-    .toUpperCase();
+  const rawStatus = normalizeLotoStatusToken(rec.statut ?? rec.status ?? rec.etat ?? '');
+  const actionFermee = normalizeLotoStatusToken(rec.action_fermee ?? '');
 
   if (CLOSURE_STATUS_SET.has(rawStatus) || actionFermee === 'OUI') {
     return 'CLOTURE';

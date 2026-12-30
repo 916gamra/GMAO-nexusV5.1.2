@@ -14,7 +14,7 @@ import type {
 } from '../../../types/store';
 import type { IMouvement } from '../../../types/domain';
 import {
-  resolveActiveSessionRole,
+  resolveAuthoritativeActorRole,
   isPartAlreadyDeductedByStoreBon,
 } from '../storeBootstrapSlice';
 
@@ -176,9 +176,7 @@ export const NEED_CREATE_ROLES = new Set([
 ]);
 
 export function normalizeSessionRole(explicitRole?: unknown): string {
-  return String(explicitRole || resolveActiveSessionRole() || '')
-    .trim()
-    .toUpperCase();
+  return resolveAuthoritativeActorRole(explicitRole);
 }
 
 export function canManageCorrectiveValidationSession(explicitRole?: unknown): boolean {

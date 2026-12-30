@@ -37,6 +37,8 @@ export interface TechnicianScopedRecord {
   executorName?: string;
   submitted_by_id?: string;
   submitted_by_name?: string;
+  executed_by_id?: string;
+  executed_by_name?: string;
 }
 
 export interface TechnicianPreventiveTask extends TechnicianScopedRecord {
@@ -234,6 +236,8 @@ export function matchesTechnicianRecord(
     record.executorName,
     record.submitted_by_id,
     record.submitted_by_name,
+    record.executed_by_id,
+    record.executed_by_name,
   ];
 
   for (const val of candidateValues) {
@@ -327,17 +331,23 @@ export function buildTechnicianDashboardScope<
     ? (correctiveInterventions || []).filter((i) => matchesTechnicianRecord(i, user, technicians))
     : correctiveInterventions || [];
 
-  const openCorrective = myCorrectiveInterventions.filter((i) => i?.statut !== 'CLOTURE');
+  const openCorrective = myCorrectiveInterventions.filter(
+    (i) => i?.statut !== 'CLOTURE' && i?.statut !== 'ANNULE'
+  );
   const liveCorrective = myCorrectiveInterventions.filter((i) => i?.statut === 'EN_COURS');
   const plannedBtCorrective = myCorrectiveInterventions.filter(
     (i) => i?.statut === 'BT_PLANIFIE' || i?.statut === 'EN_ATTENTE_PDR'
   );
   const pendingValidationCorrective = myCorrectiveInterventions.filter(
-    (i) => i?.statut !== 'CLOTURE' && i?.validation_status === 'PENDING_VALIDATION'
+    (i) =>
+      i?.statut !== 'CLOTURE' &&
+      i?.statut !== 'ANNULE' &&
+      i?.validation_status === 'PENDING_VALIDATION'
   );
   const needsClarificationCorrective = myCorrectiveInterventions.filter(
     (i) =>
       i?.statut !== 'CLOTURE' &&
+      i?.statut !== 'ANNULE' &&
       (i?.validation_status === 'NEEDS_CLARIFICATION' || i?.validation_status === 'REJECTED')
   );
   const closedCorrective = myCorrectiveInterventions.filter((i) => i?.statut === 'CLOTURE');

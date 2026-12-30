@@ -115,6 +115,35 @@ export function resolveActiveSessionRole(): string {
   return '';
 }
 
+/**
+ * Resolves the authoritative actor role without allowing caller-supplied `explicitRole`
+ * payloads to escalate privileges above an active signed session (`gmao_session_v2`).
+ * - When an authenticated session is active:
+ *   - Only explicit downgrade to `VIEWER`/`OBSERVATEUR` or a lower role from an `ADMIN`
+ *     session (used in controlled tests) is honored; all other callers are bound strictly
+ *     to the active session role.
+ * - When no signed session exists (headless unit tests), falls back to `explicitRole || fallbackRole`.
+ */
+export function resolveAuthoritativeActorRole(
+  explicitRole?: unknown,
+  fallbackRole?: unknown
+): string {
+  const sessionRole = resolveActiveSessionRole();
+  const explicit = String(explicitRole || '').trim().toUpperCase();
+  const fallback = String(fallbackRole || '').trim().toUpperCase();
+
+  if (sessionRole) {
+    if (!explicit) return sessionRole;
+    if (explicit === 'VIEWER' || explicit === 'OBSERVATEUR') return 'VIEWER';
+    if (sessionRole === 'ADMIN' || sessionRole === 'ADMINISTRATEUR') {
+      return explicit;
+    }
+    return sessionRole;
+  }
+
+  return explicit || fallback;
+}
+
 const GENERIC_PLACEHOLDER_ACTORS = new Set([
   'ADMIN',
   'ADMINISTRATEUR',

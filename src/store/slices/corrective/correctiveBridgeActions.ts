@@ -17,13 +17,14 @@ import {
 } from '../../../domain/corrective/needRequestService';
 import { Logger } from '../../../core/logger/LoggerService';
 import {
-  resolveActiveSessionRole,
+  resolveAuthoritativeActorRole,
   resolveActiveActorContext,
 } from '../storeBootstrapSlice';
 import {
   canCreateNeedRequestSession,
   canCreateWorkshopOrderSession,
   canManageCorrectiveValidationSession,
+  isMachineArchivedInStore,
   matchesIntervention,
   normalizeSessionRole,
   type CorrectiveSliceKeys,
@@ -48,6 +49,25 @@ export function createCorrectiveBridgeActions(get: StoreGet): CorrectiveBridgeAc
           Logger.warn('[CorrectiveSlice] RBAC blocked handleCreateWorkshopOrder');
           return null;
         }
+        const targetMachine = String(payload?.id_machine || '').trim();
+        if (targetMachine && isMachineArchivedInStore(get().machines || [], targetMachine)) {
+          Logger.warn(
+            `[CorrectiveSlice] Refused workshop order on archived machine: ${targetMachine}`
+          );
+          return null;
+        }
+        const requestedBtKey = String(payload?.id_bt || payload?.id_di || '').trim().toUpperCase();
+        if (requestedBtKey) {
+          const linkedBt = (get().correctiveInterventions || []).find((bt) =>
+            matchesIntervention(bt, requestedBtKey)
+          );
+          if (linkedBt && (linkedBt.statut === 'CLOTURE' || linkedBt.statut === 'ANNULE')) {
+            Logger.warn(
+              `[CorrectiveSlice] Refused workshop order linked to terminal BT (${linkedBt.statut})`
+            );
+            return null;
+          }
+        }
         const existingOrders = get().workshopOrders || [];
         const created = createWorkshopOrderRecord(payload, existingOrders);
         get().setWorkshopOrders([created, ...existingOrders]);
@@ -71,6 +91,23 @@ export function createCorrectiveBridgeActions(get: StoreGet): CorrectiveBridgeAc
             })
           );
         }
+
+        const actor = resolveActiveActorContext();
+        get().appendAuditEvent?.({
+          actorId: actor.actorId,
+          actorName: actor.actorName,
+          actorRole: normalizeSessionRole((payload as any)?.actorRole) || actor.actorRole,
+          actionType: 'WORKSHOP_ORDER_CREATED',
+          entityType: 'WORKSHOP_ORDER',
+          entityId: String(created.id),
+          before: null,
+          after: {
+            code_bon: created.code_bon,
+            id_machine: created.id_machine,
+            id_bt: created.id_bt || null,
+            statut: created.statut,
+          },
+        });
         return created;
       } catch {
         return null;
@@ -168,6 +205,22 @@ export function createCorrectiveBridgeActions(get: StoreGet): CorrectiveBridgeAc
         }
       }
 
+      const actor = resolveActiveActorContext();
+      get().appendAuditEvent?.({
+        actorId: actor.actorId,
+        actorName: actor.actorName,
+        actorRole: normalizeSessionRole() || actor.actorRole,
+        actionType: 'WORKSHOP_ORDER_STATUS_CHANGED',
+        entityType: 'WORKSHOP_ORDER',
+        entityId: String(updatedOrder.id),
+        before: { statut: target.statut },
+        after: {
+          statut: updatedOrder.statut,
+          heures_atelier: updatedOrder.heures_atelier,
+          cout_atelier: updatedOrder.cout_atelier,
+        },
+      });
+
       return { valid: true, order: updatedOrder };
     },
 
@@ -176,6 +229,25 @@ export function createCorrectiveBridgeActions(get: StoreGet): CorrectiveBridgeAc
         if (!canCreateNeedRequestSession((payload as any)?.actorRole)) {
           Logger.warn('[CorrectiveSlice] RBAC blocked handleCreateNeedRequest');
           return null;
+        }
+        const targetMachine = String(payload?.id_machine || '').trim();
+        if (targetMachine && isMachineArchivedInStore(get().machines || [], targetMachine)) {
+          Logger.warn(
+            `[CorrectiveSlice] Refused need request on archived machine: ${targetMachine}`
+          );
+          return null;
+        }
+        const requestedBtKey = String(payload?.id_bt || payload?.id_di || '').trim().toUpperCase();
+        if (requestedBtKey) {
+          const linkedBt = (get().correctiveInterventions || []).find((bt) =>
+            matchesIntervention(bt, requestedBtKey)
+          );
+          if (linkedBt && (linkedBt.statut === 'CLOTURE' || linkedBt.statut === 'ANNULE')) {
+            Logger.warn(
+              `[CorrectiveSlice] Refused need request linked to terminal BT (${linkedBt.statut})`
+            );
+            return null;
+          }
         }
         const existing = get().needRequests || [];
         const materialClass = String(payload.material_class || 'PDR')
@@ -249,6 +321,23 @@ export function createCorrectiveBridgeActions(get: StoreGet): CorrectiveBridgeAc
           );
         }
 
+        const actor = resolveActiveActorContext();
+        get().appendAuditEvent?.({
+          actorId: actor.actorId,
+          actorName: actor.actorName,
+          actorRole: normalizeSessionRole((payload as any)?.actorRole) || actor.actorRole,
+          actionType: 'NEED_REQUEST_CREATED',
+          entityType: 'NEED_REQUEST',
+          entityId: String(created.id),
+          before: null,
+          after: {
+            code_demande: created.code_demande,
+            id_machine: created.id_machine,
+            material_class: created.material_class,
+            statut: created.statut,
+          },
+        });
+
         return created;
       } catch {
         return null;
@@ -264,9 +353,10 @@ export function createCorrectiveBridgeActions(get: StoreGet): CorrectiveBridgeAc
 
       const targetStatus = decisionPayload.decision as NeedRequestStatus;
       const actor = resolveActiveActorContext();
-      const role = String(
-        decisionPayload.actorRole || resolveActiveSessionRole() || actor.actorRole
-      ).trim();
+      const role = resolveAuthoritativeActorRole(
+        decisionPayload.actorRole,
+        actor.actorRole === 'SYSTEM_OFFLINE' ? '' : actor.actorRole
+      );
 
       const check = validateNeedRequestTransition(target.statut, targetStatus, {
         actorRole: role,
@@ -296,7 +386,15 @@ export function createCorrectiveBridgeActions(get: StoreGet): CorrectiveBridgeAc
           observation: decisionPayload.notes_superviseur || '',
           emetteur_user_id: decisionPayload.actorId || actor.actorId,
           emetteur_name: decisionPayload.actorName || actor.actorName,
-        });
+          ...(role ? { actorRole: role } : {}),
+        } as any);
+        if (!createdWorkshopOrder) {
+          return {
+            valid: false,
+            reason:
+              "Création du Bon d'Atelier Mécanique échouée (machine archivée, BT clôturé ou droits insuffisants) : transition vers APPROVISIONNEMENT (ATELIER) annulée.",
+          };
+        }
       }
 
       const updatedNeed: INeedRequest = {
@@ -331,6 +429,21 @@ export function createCorrectiveBridgeActions(get: StoreGet): CorrectiveBridgeAc
       get().setNeedRequests(
         currentNeeds.map((r) => (String(r.id) === String(needId) ? updatedNeed : r))
       );
+
+      get().appendAuditEvent?.({
+        actorId: decisionPayload.actorId || actor.actorId,
+        actorName: decisionPayload.actorName || actor.actorName,
+        actorRole: role || actor.actorRole,
+        actionType: 'NEED_REQUEST_REVIEWED',
+        entityType: 'NEED_REQUEST',
+        entityId: String(updatedNeed.id),
+        before: { statut: target.statut, canal_appro: target.canal_appro || null },
+        after: {
+          statut: updatedNeed.statut,
+          canal_appro: updatedNeed.canal_appro || null,
+          id_workshop_order: updatedNeed.id_workshop_order || null,
+        },
+      });
 
       return {
         valid: true,
@@ -394,6 +507,18 @@ export function createCorrectiveBridgeActions(get: StoreGet): CorrectiveBridgeAc
         currentNeeds.map((r) => (String(r.id) === String(needId) ? updatedNeed : r))
       );
 
+      const actor = resolveActiveActorContext();
+      get().appendAuditEvent?.({
+        actorId: actor.actorId,
+        actorName: actor.actorName,
+        actorRole: resolvedRole || actor.actorRole,
+        actionType: 'NEED_REQUEST_STATUS_CHANGED',
+        entityType: 'NEED_REQUEST',
+        entityId: String(updatedNeed.id),
+        before: { statut: target.statut },
+        after: { statut: updatedNeed.statut },
+      });
+
       return { valid: true, needRequest: updatedNeed };
     },
 
@@ -405,11 +530,7 @@ export function createCorrectiveBridgeActions(get: StoreGet): CorrectiveBridgeAc
       }
 
       const actor = resolveActiveActorContext();
-      const effectiveRole = String(
-        options?.actorRole || resolveActiveSessionRole() || actor.actorRole || ''
-      )
-        .trim()
-        .toUpperCase();
+      const effectiveRole = resolveAuthoritativeActorRole(options?.actorRole, actor.actorRole);
 
       const linkedWo = target.id_workshop_order
         ? (get().workshopOrders || []).find(

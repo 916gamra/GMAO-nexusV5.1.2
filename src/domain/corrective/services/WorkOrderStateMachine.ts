@@ -76,13 +76,20 @@ const STATUS_ALIASES: Record<string, WorkOrderStatus> = {
   CLOTURE: 'CLOTURE',
   CLÔTURÉ: 'CLOTURE',
   CLOTUREE: 'CLOTURE',
+  CLOTURER: 'CLOTURE',
   FERME: 'CLOTURE',
+  FERMEE: 'CLOTURE',
   TERMINE: 'CLOTURE',
+  TERMINEE: 'CLOTURE',
   CLOSED: 'CLOTURE',
+  CLOSE: 'CLOTURE',
+  DONE: 'CLOTURE',
 
   ANNULE: 'ANNULE',
   ANNULÉ: 'ANNULE',
+  ANNULEE: 'ANNULE',
   CANCELLED: 'ANNULE',
+  CANCELED: 'ANNULE',
 };
 
 /**
@@ -115,7 +122,11 @@ export class WorkOrderStateMachine {
    */
   static normalizeStatus(rawStatus?: string | null): WorkOrderStatus {
     if (!rawStatus) return 'DEMANDE';
-    const key = String(rawStatus).trim().toUpperCase();
+    const key = String(rawStatus)
+      .trim()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase();
     return STATUS_ALIASES[key] || 'DEMANDE';
   }
 

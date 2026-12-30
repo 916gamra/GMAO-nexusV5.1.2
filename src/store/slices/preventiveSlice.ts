@@ -57,6 +57,8 @@ import {
   getInitialSorties,
   resolveActiveActorContext,
   resolveActiveSessionRole,
+  resolveAuthoritativeActorRole,
+  isMachineArchivedState,
   isMakerCheckerSelfApproval,
   isPartAlreadyDeductedByStoreBon,
 } from './storeBootstrapSlice';
@@ -71,9 +73,19 @@ const PREVENTIVE_EXECUTOR_ROLES = new Set([
 ]);
 
 function resolvePreventiveRole(explicitRole?: unknown): string {
-  return String(explicitRole || resolveActiveSessionRole() || '')
-    .trim()
-    .toUpperCase();
+  return resolveAuthoritativeActorRole(explicitRole);
+}
+
+function isMachineArchivedByCode(machines: any[], machineRef: unknown): boolean {
+  const key = String(machineRef || '').trim().toUpperCase();
+  if (!key || !Array.isArray(machines)) return false;
+  const match = machines.find((m) => {
+    const ids = [m?.id_machine_registered, m?.id, m?.code_machine, m?.code]
+      .map((v) => String(v || '').trim().toUpperCase())
+      .filter(Boolean);
+    return ids.includes(key);
+  });
+  return Boolean(match && isMachineArchivedState(match));
 }
 
 function canManagePreventiveSession(explicitRole?: unknown): boolean {
@@ -286,6 +298,12 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
         Logger.warn('[PreventiveSlice] RBAC blocked handleRecordMeterReading');
         return null;
       }
+      if (isMachineArchivedByCode(get().machines || [], payload.machineId)) {
+        Logger.warn(
+          `[PreventiveSlice] Refused meter reading on archived machine: ${payload.machineId}`
+        );
+        return null;
+      }
       const result = MeterService.recordReading(
         payload,
         get().meterReadings || [],
@@ -330,6 +348,12 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
 
       for (const payload of readingsPayload) {
         if (!payload || !payload.machineId) continue;
+        if (isMachineArchivedByCode(currMachines, payload.machineId)) {
+          Logger.warn(
+            `[PreventiveSlice] Skipped batch meter reading on archived machine: ${payload.machineId}`
+          );
+          continue;
+        }
         const result = MeterService.recordReading(payload, currReadings, currMachines, currTasks);
         currReadings = result.updatedReadings;
         currMachines = result.updatedMachines;
@@ -349,6 +373,13 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
     handleUpdateTask: (id, updates) => {
       if (!canManagePreventiveSession()) {
         Logger.warn('[PreventiveSlice] RBAC blocked handleUpdateTask');
+        return;
+      }
+      const patchedMachineId = (updates as any)?.id_machine ?? (updates as any)?.machine;
+      if (patchedMachineId && isMachineArchivedByCode(get().machines || [], patchedMachineId)) {
+        Logger.warn(
+          `[PreventiveSlice] Refused retargeting PM task onto archived machine: ${patchedMachineId}`
+        );
         return;
       }
       const prevTask = (get().preventiveTasks || []).find((t) => String(t.id) === String(id));
@@ -522,6 +553,16 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
 
       const currentTasks = get().preventiveTasks || [];
       const targetTaskBefore = currentTasks.find((t) => String(t.id) === String(id));
+      if (!targetTaskBefore) {
+        Logger.warn(`[PreventiveSlice] Refused handleMarkTaskDone: task not found (${id})`);
+        return undefined;
+      }
+      if (isMachineArchivedByCode(get().machines || [], targetTaskBefore.id_machine)) {
+        Logger.warn(
+          `[PreventiveSlice] Refused handleMarkTaskDone on archived machine: ${targetTaskBefore.id_machine}`
+        );
+        return undefined;
+      }
       const actor = resolveActiveActorContext();
 
       // Server/Store-enforced Maker-Checker: Technicians / Operators CANNOT self-approve
@@ -576,7 +617,7 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
 
       const hasActiveSession = Boolean(resolveActiveSessionRole());
       const resolvedExecRoleForAttr =
-        validationData?.actorRole !== undefined ? validationData.actorRole : actor.actorRole;
+        resolveAuthoritativeActorRole(validationData?.actorRole, actor.actorRole);
       const requestedExecutorName = String(
         validationData?.executed_by_name ||
           validationData?.technicien ||
@@ -1037,6 +1078,10 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
       const hasActiveSession = Boolean(resolveActiveSessionRole());
       const explicitValidatorId = decisionData?.validated_by_id || decisionData?.reviewer_id;
       const decision = String(decisionData?.decision || 'APPROVED').trim().toUpperCase();
+      if (decision !== 'APPROVED' && decision !== 'REJECTED' && decision !== 'NEEDS_CLARIFICATION') {
+        Logger.warn(`[PreventiveSlice] Rejected unrecognized validation decision: ${decision}`);
+        return null;
+      }
       const validatorId = String(explicitValidatorId || actor.actorId).trim();
       const validatorName = String(
         decisionData?.validated_by_name ||
@@ -1608,6 +1653,13 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
         Logger.warn('[PreventiveSlice] RBAC blocked handleCreatePlanWithTasks');
         return { plan: {} as IPreventivePlanCatalogItem, tasks: [] };
       }
+      const planMachineId = String(planData?.id_machine || '').trim();
+      if (planMachineId && isMachineArchivedByCode(get().machines || [], planMachineId)) {
+        Logger.warn(
+          `[PreventiveSlice] Refused preventive plan creation on archived machine: ${planMachineId}`
+        );
+        return { plan: {} as IPreventivePlanCatalogItem, tasks: [] };
+      }
       PlanService.savePlans(get().preventivePlans || []);
       TaskService.saveTasks(get().preventiveTasks || []);
       const res = PlanService.createPlanWithTasks(planData, taskItems);
@@ -1634,9 +1686,7 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
     handlePropagateCompTemplatePmTasks: (templateId, options = {}) => {
       const normalizedTargetId = String(templateId || '').trim();
       const hasExplicitRole = Object.prototype.hasOwnProperty.call(options || {}, 'actorRole');
-      const resolvedRole = hasExplicitRole
-        ? String(options?.actorRole || '').trim().toUpperCase()
-        : resolvePreventiveRole();
+      const resolvedRole = resolveAuthoritativeActorRole(options?.actorRole);
 
       if (hasExplicitRole ? !canPropagateCompTemplatePm(resolvedRole) : Boolean(resolvedRole) && !canPropagateCompTemplatePm(resolvedRole)) {
         Logger.warn('[PreventiveSlice] RBAC blocked handlePropagateCompTemplatePmTasks', {
@@ -1943,7 +1993,11 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
     },
 
     handleClearPreventiveForRealFactory: async () => {
-      if (!canManagePreventiveSession()) {
+      const role = resolvePreventiveRole();
+      if (role && role !== 'ADMIN' && role !== 'ADMINISTRATEUR') {
+        Logger.warn('[PreventiveSlice] RBAC blocked handleClearPreventiveForRealFactory (ADMIN required)', {
+          role,
+        });
         return { cancelled: true, clearedCount: 0 };
       }
       const prevCount = (get().preventiveTasks || []).length;
@@ -2242,6 +2296,16 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
     },
 
     handleResetSortiesToBaseline: () => {
+      const role = resolvePreventiveRole();
+      if (role && role !== 'ADMIN' && role !== 'ADMINISTRATEUR') {
+        Logger.warn('[PreventiveSlice] RBAC blocked handleResetSortiesToBaseline', { role });
+        return { cancelled: true, count: 0 };
+      }
+      const startMode = String(storageService.getItem(STORAGE_KEYS.START_MODE, 'empty') || '').toLowerCase();
+      if (startMode !== 'demo') {
+        Logger.warn('[PreventiveSlice] Refused handleResetSortiesToBaseline outside demo mode');
+        return { cancelled: true, count: 0 };
+      }
       const baseline = SortieExterneService.resetToBaseline();
       get().setSortiesExterne(baseline);
       return { cancelled: false, count: baseline.length };

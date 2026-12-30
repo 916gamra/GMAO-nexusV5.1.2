@@ -7,7 +7,7 @@ import DataGateway from '../DataGateway';
 import { STORAGE_KEYS } from '../../infrastructure/persistence/storageKeys';
 import { loadCollection } from '../../infrastructure/persistence/migrateStorage';
 import { filterActiveMachines } from '../../utils/activeMachines';
-import { resolveActiveSessionRole } from '../../store/slices/storeBootstrapSlice';
+import { resolveAuthoritativeActorRole } from '../../store/slices/storeBootstrapSlice';
 import { computeTaskCycleStatus } from '../../domain/preventive/preventiveScheduleEngine';
 import type { IMachine } from '../../types/domain';
 import type { PreventiveExecutionRecord } from '../../types/preventive';
@@ -181,9 +181,7 @@ export class PreventiveService {
       throw new Error('Aucune tâche préventive valide fournie.');
     }
 
-    const resolvedRole = String(options.actorRole || resolveActiveSessionRole() || '')
-      .trim()
-      .toUpperCase();
+    const resolvedRole = resolveAuthoritativeActorRole(options.actorRole);
     const managerRoles = ['ADMIN', 'RESPONSABLE', 'RESPONSABLE_MAINTENANCE'];
     if (resolvedRole && !managerRoles.includes(resolvedRole)) {
       throw new Error(

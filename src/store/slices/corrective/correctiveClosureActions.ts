@@ -61,6 +61,14 @@ export function createCorrectiveClosureActions(get: StoreGet): CorrectiveClosure
       const existing = current.find((i) => matchesIntervention(i, id));
       if (!existing) return null;
 
+      const existingStatus = WorkOrderStateMachine.normalizeStatus(existing.statut);
+      if (existingStatus === 'CLOTURE' || existingStatus === 'ANNULE') {
+        Logger.warn(
+          `[CorrectiveSlice] Blocked handleSubmitInterventionForValidation on terminal BT (${existingStatus})`
+        );
+        return null;
+      }
+
       const nowIso = new Date().toISOString();
       const actor = resolveActiveActorContext();
       const hasActiveSession = Boolean(resolveActiveSessionRole());
@@ -246,9 +254,11 @@ export function createCorrectiveClosureActions(get: StoreGet): CorrectiveClosure
       const existing = current.find((i) => matchesIntervention(i, id));
       if (!existing) return null;
 
+      const existingStatus = WorkOrderStateMachine.normalizeStatus(existing.statut);
       if (
         String(existing.validation_status || '').toUpperCase() === 'APPROVED' ||
-        existing.statut === 'CLOTURE'
+        existingStatus === 'CLOTURE' ||
+        existingStatus === 'ANNULE'
       ) {
         return null;
       }
@@ -258,6 +268,10 @@ export function createCorrectiveClosureActions(get: StoreGet): CorrectiveClosure
       const hasActiveSession = Boolean(resolveActiveSessionRole());
       const explicitValidatorId = decisionData?.validated_by_id || decisionData?.reviewer_id;
       const decision = String(decisionData?.decision || 'APPROVED').trim().toUpperCase();
+      if (decision !== 'APPROVED' && decision !== 'REJECTED' && decision !== 'NEEDS_CLARIFICATION') {
+        Logger.warn(`[CorrectiveSlice] Rejected unrecognized validation decision: ${decision}`);
+        return null;
+      }
       const validatorId = String(explicitValidatorId || actor.actorId).trim();
       const validatorName = String(
         decisionData?.validated_by_name ||
@@ -304,7 +318,7 @@ export function createCorrectiveClosureActions(get: StoreGet): CorrectiveClosure
 
       // Enforce Segregation of Duties (SoD): submitter cannot approve their own corrective claim
       const resolvedValidatorRole =
-        decisionData?.actorRole !== undefined ? decisionData.actorRole : actor.actorRole;
+        normalizeSessionRole(decisionData?.actorRole) || actor.actorRole;
       if (
         isMakerCheckerSelfApproval({
           submitterId: existing.submitted_by_id,

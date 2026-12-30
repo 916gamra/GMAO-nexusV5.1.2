@@ -435,10 +435,13 @@ export function mountFieldLedgerRoutes(
           : prevZones;
         const effectiveZonesAdded = canAddZones ? reconciled.summary.zonesAdded : 0;
 
-        // 2. Corrective BTs — inject Dual Attribution & Maker-Checker clamp for field roles
-        const finalCorrective: ServerRecord[] = (
-          reconciled.nextCorrectiveInterventions as unknown as ServerRecord[]
-        ).map((bt) => {
+        const canMutateCorrective = isCoordinator || isFieldRole;
+        const canMutatePreventive = isCoordinator || role === 'TECHNICIEN';
+
+        // 2. Corrective BTs — inject Dual Attribution & Maker-Checker clamp for field roles; ignore for storekeepers
+        const finalCorrective: ServerRecord[] = !canMutateCorrective
+          ? prevCorrective
+          : (reconciled.nextCorrectiveInterventions as unknown as ServerRecord[]).map((bt) => {
           const btId = String(bt.id || '');
           const isNew = !prevBtIds.has(btId);
           const prevBt = !isNew
@@ -512,10 +515,10 @@ export function mountFieldLedgerRoutes(
           };
         });
 
-        // 3. Preventive Executions — inject Dual Attribution & Maker-Checker clamp
-        const finalPreventiveExecs: ServerRecord[] = (
-          reconciled.nextPreventiveExecutions as unknown as ServerRecord[]
-        ).map((exec) => {
+        // 3. Preventive Executions — inject Dual Attribution & Maker-Checker clamp; ignore for non-maintenance roles
+        const finalPreventiveExecs: ServerRecord[] = !canMutatePreventive
+          ? prevPreventiveExecs
+          : (reconciled.nextPreventiveExecutions as unknown as ServerRecord[]).map((exec) => {
           const execId = String(exec.id || '');
           if (prevPmIds.has(execId)) return exec;
 
@@ -680,12 +683,16 @@ export function mountFieldLedgerRoutes(
           }
         }
 
+        const effectiveCorrectiveAdded = canMutateCorrective ? reconciled.summary.correctiveAdded : 0;
+        const effectiveCorrectiveUpdated = canMutateCorrective ? reconciled.summary.correctiveUpdated : 0;
+        const effectivePreventiveAdded = canMutatePreventive ? reconciled.summary.preventiveAdded : 0;
+
         const ingestionSummary: FieldLedgerReturnIngestionSummary = {
           zonesAdded: effectiveZonesAdded,
           metersUpdated: reconciled.summary.metersUpdated,
-          correctiveAdded: reconciled.summary.correctiveAdded,
-          correctiveUpdated: reconciled.summary.correctiveUpdated,
-          preventiveAdded: reconciled.summary.preventiveAdded,
+          correctiveAdded: effectiveCorrectiveAdded,
+          correctiveUpdated: effectiveCorrectiveUpdated,
+          preventiveAdded: effectivePreventiveAdded,
           movementsAdded: effectiveMovementsAdded,
           pendingSortieDemandsCreated,
           makerCheckerClampedCount,
@@ -693,9 +700,9 @@ export function mountFieldLedgerRoutes(
           totalApplied:
             effectiveZonesAdded +
             reconciled.summary.metersUpdated +
-            reconciled.summary.correctiveAdded +
-            reconciled.summary.correctiveUpdated +
-            reconciled.summary.preventiveAdded +
+            effectiveCorrectiveAdded +
+            effectiveCorrectiveUpdated +
+            effectivePreventiveAdded +
             effectiveMovementsAdded +
             pendingSortieDemandsCreated,
         };

@@ -439,14 +439,35 @@ export function validateNeedRequestTransition(
     };
   }
 
+  const isOperator = roleNorm === 'OPERATEUR' || roleNorm === 'OPERATOR';
+  if (isOperator) {
+    return {
+      valid: false,
+      reason: `Sécurité RBAC : un profil Opérateur n'est pas autorisé à faire évoluer une demande de besoin (${from} ➔ ${to}).`,
+    };
+  }
+
+  const isStorekeeper =
+    roleNorm === 'RESPONSABLE_MAGASIN' || roleNorm === 'MAGASINIER' || roleNorm === 'RMG';
+  if (isStorekeeper) {
+    const storekeeperAllowedTargets: ReadonlyArray<NeedRequestStatus> = [
+      'RECU_STRUCTURE',
+      'REMIS_TECHNICIEN',
+    ];
+    if (!storekeeperAllowedTargets.includes(to)) {
+      return {
+        valid: false,
+        reason: `Sécurité RBAC : le Responsable Magasin est uniquement habilité à la réception structure et à la remise au technicien (RECU_STRUCTURE / REMIS_TECHNICIEN), pas vers ${to}.`,
+      };
+    }
+  }
+
   const isTech =
     context.isTechnician === true ||
     roleNorm === 'TECHNICIEN' ||
-    roleNorm === 'TECHNICIAN' ||
-    roleNorm === 'OPERATEUR' ||
-    roleNorm === 'OPERATOR';
+    roleNorm === 'TECHNICIAN';
 
-  // Supervisor-only transitions: REVUE_SUPERVISEUR, APPROVISIONNEMENT, RECU_STRUCTURE, REMIS_TECHNICIEN, REJETE
+  // Supervisor/Storekeeper-only transitions: REVUE_SUPERVISEUR, APPROVISIONNEMENT, RECU_STRUCTURE, REMIS_TECHNICIEN, REJETE
   const supervisorOnlyTargets: ReadonlyArray<NeedRequestStatus> = [
     'REVUE_SUPERVISEUR',
     'APPROVISIONNEMENT',
