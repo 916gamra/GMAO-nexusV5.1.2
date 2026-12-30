@@ -167,6 +167,8 @@ export function useGmaoState() {
     generalSystemTypes: store.generalSystemTypes,
     setGeneralSystemTypes: store.setGeneralSystemTypes,
     handleAddGeneralSystemType: store.handleAddGeneralSystemType,
+    handleUpdateGeneralSystemType: store.handleUpdateGeneralSystemType,
+    handleDeleteGeneralSystemType: store.handleDeleteGeneralSystemType,
     handleToggleGeneralSystemType: store.handleToggleGeneralSystemType,
     zones: store.zones,
     setZones: store.setZones,

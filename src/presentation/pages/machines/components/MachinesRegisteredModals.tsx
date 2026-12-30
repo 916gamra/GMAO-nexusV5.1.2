@@ -692,32 +692,46 @@ export function MachinesRegisteredModals({
                   <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block mb-1">
                     Technicien Responsable (G)
                   </label>
-                  <CustomSelect
-                    value={toEdit.technician || ''}
-                    onChange={(val) => setToEdit({ ...toEdit, technician: val })}
-                    options={[
-                      { value: '', label: '— Non assigné / Moi-même —' },
-                      ...technicians
-                        .filter(
+                  {(() => {
+                    const currentTechNorm = String(toEdit.technician || '').trim().toUpperCase();
+                    const matchedTech = currentTechNorm
+                      ? technicians.find(
                           (t) =>
-                            (t.is_active !== false &&
-                              t.actif !== false &&
-                              String(t.statut || '').toUpperCase() !== 'ARCHIVE') ||
-                            t.id_technician === toEdit.technician ||
-                            t.nom === toEdit.technician
+                            String(t.id_technician || '').trim().toUpperCase() === currentTechNorm ||
+                            String(t.nom || '').trim().toUpperCase() === currentTechNorm
                         )
-                        .map((t) => {
-                          const isTechArchived =
-                            t.is_active === false ||
-                            t.actif === false ||
-                            String(t.statut || '').toUpperCase() === 'ARCHIVE';
-                          return {
-                            value: t.id_technician,
-                            label: `${t.nom} (${t.id_technician})${isTechArchived ? ' — Archivé' : ''}`,
-                          };
-                        }),
-                    ]}
-                  />
+                      : undefined;
+                    const resolvedTechValue = matchedTech?.id_technician || toEdit.technician || '';
+                    return (
+                      <CustomSelect
+                        value={resolvedTechValue}
+                        onChange={(val) => setToEdit({ ...toEdit, technician: val })}
+                        options={[
+                          { value: '', label: '— Non assigné / Moi-même —' },
+                          ...technicians
+                            .filter(
+                              (t) =>
+                                (t.is_active !== false &&
+                                  t.actif !== false &&
+                                  String(t.statut || '').toUpperCase() !== 'ARCHIVE') ||
+                                String(t.id_technician || '').trim().toUpperCase() ===
+                                  currentTechNorm ||
+                                String(t.nom || '').trim().toUpperCase() === currentTechNorm
+                            )
+                            .map((t) => {
+                              const isTechArchived =
+                                t.is_active === false ||
+                                t.actif === false ||
+                                String(t.statut || '').toUpperCase() === 'ARCHIVE';
+                              return {
+                                value: t.id_technician,
+                                label: `${t.nom} (${t.id_technician})${isTechArchived ? ' — Archivé' : ''}`,
+                              };
+                            }),
+                        ]}
+                      />
+                    );
+                  })()}
                 </div>
               </div>
 

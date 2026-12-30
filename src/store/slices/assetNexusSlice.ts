@@ -1,6 +1,8 @@
 import { DataGateway } from '../../application/DataGateway';
 import { isSystemGeneralMachine } from '../../utils/activeMachines';
 import { safeId } from '../../utils/safeId';
+import { AuthService } from '../../core/security/AuthService';
+import { AuthorizationService } from '../../core/security/AuthorizationService';
 import { buildUnifiedMachineNexusElements } from '../../core/domain/Blueprint';
 import { executeAtomicComponentSwap } from '../../application/services/warehouse/AssetSwapService';
 import type {
@@ -59,6 +61,8 @@ export type AssetNexusSliceKeys = Pick<
   | 'setMachines'
   | 'setGeneralSystemTypes'
   | 'handleAddGeneralSystemType'
+  | 'handleUpdateGeneralSystemType'
+  | 'handleDeleteGeneralSystemType'
   | 'handleToggleGeneralSystemType'
   | 'setZones'
   | 'setMachineElementsLedger'
@@ -94,6 +98,19 @@ export type AssetNexusSliceKeys = Pick<
   | 'setTechnicians'
   | 'setOperations'
 >;
+
+function assertSlicePermission(permissions: string[]): boolean {
+  const currentUser = new AuthService().getCurrentUser();
+  if (
+    currentUser &&
+    !permissions.some((perm) => AuthorizationService.hasPermission(currentUser, perm as any))
+  ) {
+    return false;
+  }
+  return true;
+}
+
+const BOM_WRITE_PERMISSIONS = ['machine.edit', 'equipment.edit', 'warehouse.manage'];
 
 export function createAssetNexusSlice(set: StoreSet, get: StoreGet): AssetNexusSliceKeys {
   const initialMachines = getInitialMachines();
@@ -185,6 +202,7 @@ export function createAssetNexusSlice(set: StoreSet, get: StoreGet): AssetNexusS
     },
 
     handleAddGeneralSystemType: (payload: { name: string; code?: string; id?: string }) => {
+      if (!assertSlicePermission(['equipment.create', 'machine.create'])) return null;
       const cleanName = String(payload?.name || '').trim();
       if (!cleanName) return null;
       const cleanCode = String(
@@ -223,7 +241,101 @@ export function createAssetNexusSlice(set: StoreSet, get: StoreGet): AssetNexusS
       return created;
     },
 
+    handleUpdateGeneralSystemType: (
+      id: string,
+      payload: { code: string; name: string }
+    ): { ok: boolean; error?: string; updated?: IGeneralSystemType } => {
+      if (!assertSlicePermission(['equipment.edit', 'machine.edit'])) {
+        return {
+          ok: false,
+          error: 'Accès refusé : autorisation requise pour modifier un type de système général.',
+        };
+      }
+      const existingList = get().generalSystemTypes || [];
+      const target = existingList.find((t) => String(t.id) === String(id));
+      if (!target) {
+        return { ok: false, error: 'Type de système général introuvable.' };
+      }
+      const cleanCode = String(payload?.code || '')
+        .trim()
+        .toUpperCase()
+        .replace(/[^A-Z0-9_-]/g, '');
+      const cleanName = String(payload?.name || '').trim();
+      if (!cleanCode || cleanCode.length < 2) {
+        return {
+          ok: false,
+          error: 'Le code préfixe doit contenir au moins 2 caractères (ex: AIR, SEC, EAU).',
+        };
+      }
+      if (!cleanName) {
+        return { ok: false, error: 'Le libellé du système général est obligatoire.' };
+      }
+      const duplicate = existingList.some(
+        (t) => String(t.id) !== String(id) && String(t.code || '').trim().toUpperCase() === cleanCode
+      );
+      if (duplicate) {
+        return {
+          ok: false,
+          error: `Le code préfixe "${cleanCode}" est déjà utilisé par un autre type.`,
+        };
+      }
+      const updatedRecord: IGeneralSystemType = {
+        ...target,
+        code: cleanCode,
+        name: cleanName,
+      };
+      get().setGeneralSystemTypes((prev) =>
+        (prev || []).map((t) => (String(t.id) === String(id) ? updatedRecord : t))
+      );
+      get().appendAuditEvent?.({
+        actionType: 'GENERAL_SYSTEM_TYPE_UPDATED',
+        entityType: 'GENERAL_SYSTEM_TYPE',
+        entityId: String(target.id),
+        before: target,
+        after: updatedRecord,
+      });
+      return { ok: true, updated: updatedRecord };
+    },
+
+    handleDeleteGeneralSystemType: (
+      id: string
+    ): { ok: boolean; error?: string; linkedCount?: number } => {
+      if (!assertSlicePermission(['equipment.delete', 'machine.delete'])) {
+        return {
+          ok: false,
+          error: 'Accès refusé : autorisation requise pour supprimer un type de système général.',
+        };
+      }
+      const existingList = get().generalSystemTypes || [];
+      const target = existingList.find((t) => String(t.id) === String(id));
+      if (!target) {
+        return { ok: false, error: 'Type de système général introuvable.' };
+      }
+      const targetIdNorm = String(target.id || '').trim().toUpperCase();
+      const linkedCount = (get().machines || []).filter((m) => {
+        if (!isSystemGeneralMachine(m)) return false;
+        return String(m.id_general_system_type || '').trim().toUpperCase() === targetIdNorm;
+      }).length;
+      if (linkedCount > 0) {
+        return {
+          ok: false,
+          linkedCount,
+          error: `Suppression refusée : "${target.code}" est lié à ${linkedCount} équipement(s).`,
+        };
+      }
+      get().setGeneralSystemTypes((prev) => (prev || []).filter((t) => String(t.id) !== String(id)));
+      get().appendAuditEvent?.({
+        actionType: 'GENERAL_SYSTEM_TYPE_DELETED',
+        entityType: 'GENERAL_SYSTEM_TYPE',
+        entityId: String(target.id),
+        before: target,
+        after: null,
+      });
+      return { ok: true, linkedCount: 0 };
+    },
+
     handleToggleGeneralSystemType: (id: string, isActive?: boolean) => {
+      if (!assertSlicePermission(['equipment.edit', 'machine.edit'])) return;
       const existing = (get().generalSystemTypes || []).find(
         (t) => String(t.id) === String(id)
       );
@@ -262,6 +374,7 @@ export function createAssetNexusSlice(set: StoreSet, get: StoreGet): AssetNexusS
     },
 
     addMachineElement: (element: Partial<MachineElement>) => {
+      if (!assertSlicePermission(BOM_WRITE_PERMISSIONS)) return;
       if (!element || typeof element !== 'object') return;
       const targetMachKey = String(element.id_machine_registered || '').trim().toUpperCase();
       if (targetMachKey) {
@@ -297,6 +410,7 @@ export function createAssetNexusSlice(set: StoreSet, get: StoreGet): AssetNexusS
     },
 
     updateMachineElement: (id: string, updates: Partial<MachineElement>) => {
+      if (!assertSlicePermission(BOM_WRITE_PERMISSIONS)) return;
       const existing = (get().machineElementsLedger || []).find(
         (el) => String(el.id) === String(id)
       );
@@ -328,6 +442,9 @@ export function createAssetNexusSlice(set: StoreSet, get: StoreGet): AssetNexusS
       elements: Partial<MachineElement>[],
       options?: { sourceLabel?: string }
     ) => {
+      if (!assertSlicePermission(BOM_WRITE_PERMISSIONS)) {
+        return { addedCount: 0, updatedCount: 0, skippedSystemCount: 0 };
+      }
       if (!Array.isArray(elements) || elements.length === 0) {
         return { addedCount: 0, updatedCount: 0, skippedSystemCount: 0 };
       }
@@ -456,6 +573,9 @@ export function createAssetNexusSlice(set: StoreSet, get: StoreGet): AssetNexusS
       updatesList: Array<{ id: string; updates: Partial<MachineElement> }>,
       options?: { sourceLabel?: string }
     ) => {
+      if (!assertSlicePermission(BOM_WRITE_PERMISSIONS)) {
+        return { updatedCount: 0 };
+      }
       if (!Array.isArray(updatesList) || updatesList.length === 0) {
         return { updatedCount: 0 };
       }
@@ -505,6 +625,7 @@ export function createAssetNexusSlice(set: StoreSet, get: StoreGet): AssetNexusS
     },
 
     deleteMachineElement: (id: string) => {
+      if (!assertSlicePermission(BOM_WRITE_PERMISSIONS)) return;
       const existing = (get().machineElementsLedger || []).find(
         (el) => String(el.id) === String(id)
       );
@@ -528,6 +649,7 @@ export function createAssetNexusSlice(set: StoreSet, get: StoreGet): AssetNexusS
     },
 
     duplicateBOMToTwins: (sourceMachineId: string, targetMachineIds: string[]) => {
+      if (!assertSlicePermission(BOM_WRITE_PERMISSIONS)) return 0;
       const srcKey = String(sourceMachineId || '').trim().toUpperCase();
       if (!srcKey || !Array.isArray(targetMachineIds) || targetMachineIds.length === 0) return 0;
 

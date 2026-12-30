@@ -70,6 +70,7 @@ export function useAppComplexHandlers({
   meterReadings = [],
   setMeterReadings,
   machineDocuments = [],
+  setMachineDocuments,
   correctiveInterventions = [],
   setCorrectiveInterventions,
   machineElementsLedger = [],
@@ -935,6 +936,17 @@ export function useAppComplexHandlers({
                 ...(sd?.id_machine !== undefined ? { id_machine: newId } : {}),
               }
             : sd
+        )
+      );
+
+      setMachineDocuments?.((prev) =>
+        (prev || []).map((doc) =>
+          matchesOldMachine(doc?.machineCode)
+            ? {
+                ...doc,
+                machineCode: newId,
+              }
+            : doc
         )
       );
     }
@@ -1887,14 +1899,52 @@ export function useAppComplexHandlers({
       prev.map((t) => (t.id_technician === id || t.id === id ? updatedTech : t))
     );
 
-    // Cascade update to Machines, Mouvements, Preventive & Corrective if name changed
-    if (oldTech && oldTech.nom && updatedTech?.nom && oldTech.nom !== updatedTech.nom) {
-      const oldName = oldTech.nom;
-      const newName = updatedTech.nom;
+    const oldTechId = String(oldTech?.id_technician || oldTech?.id || id || '').trim();
+    const nextTechId = String(updatedTech?.id_technician || updatedTech?.id || oldTechId).trim();
+    const oldTechIdNorm = oldTechId.toUpperCase();
+
+    const oldName = String(oldTech?.nom || '').trim();
+    const newName = String(updatedTech?.nom || '').trim();
+    const oldNameNorm = oldName.toUpperCase();
+
+    const hasIdRename = Boolean(oldTechId && nextTechId && oldTechId !== nextTechId);
+    const hasNameRename = Boolean(oldName && newName && oldName !== newName);
+
+    // Cascade technician ID and/or legacy display-name updates across Machines
+    if (hasIdRename || hasNameRename) {
+      const resolveNextTechField = (rawVal: unknown): string | undefined => {
+        const clean = String(rawVal || '').trim();
+        if (!clean) return undefined;
+        const norm = clean.toUpperCase();
+        if (hasIdRename && norm === oldTechIdNorm) return nextTechId;
+        if (hasNameRename && norm === oldNameNorm) return newName;
+        return undefined;
+      };
 
       setMachines((prev) =>
-        prev.map((m) => (m.technician === oldName ? { ...m, technician: newName } : m))
+        (prev || []).map((m) => {
+          const nextTechnician = resolveNextTechField(m?.technician);
+          const nextTechnicien = resolveNextTechField(m?.technicien);
+          const nextResponsable = resolveNextTechField(m?.technicien_responsable);
+          if (
+            nextTechnician === undefined &&
+            nextTechnicien === undefined &&
+            nextResponsable === undefined
+          ) {
+            return m;
+          }
+          return {
+            ...m,
+            ...(nextTechnician !== undefined ? { technician: nextTechnician } : {}),
+            ...(nextTechnicien !== undefined ? { technicien: nextTechnicien } : {}),
+            ...(nextResponsable !== undefined ? { technicien_responsable: nextResponsable } : {}),
+          };
+        })
       );
+    }
+
+    // Cascade update to Mouvements, Preventive & Corrective if name changed
+    if (hasNameRename) {
       setMouvements((prev) =>
         prev.map((m) => (m.technicien === oldName ? { ...m, technicien: newName } : m))
       );

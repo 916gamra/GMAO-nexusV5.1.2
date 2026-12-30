@@ -115,6 +115,13 @@ export interface EquipmentViewProps {
   generalSystemTypes: IGeneralSystemType[];
   setGeneralSystemTypes?: (updater: StateUpdater<IGeneralSystemType[]>) => void;
   handleAddGeneralSystemType: (payload: { code: string; name: string }) => IGeneralSystemType | null | void;
+  handleUpdateGeneralSystemType?: (
+    id: string,
+    payload: { code: string; name: string }
+  ) => { ok: boolean; error?: string; updated?: IGeneralSystemType };
+  handleDeleteGeneralSystemType?: (
+    id: string
+  ) => { ok: boolean; error?: string; linkedCount?: number };
   handleToggleGeneralSystemType: (id: string) => void;
   zones: IZone[];
   technicians: ITechnician[];
@@ -155,6 +162,8 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
   generalSystemTypes = [],
   setGeneralSystemTypes,
   handleAddGeneralSystemType,
+  handleUpdateGeneralSystemType,
+  handleDeleteGeneralSystemType,
   handleToggleGeneralSystemType,
   zones = [],
   technicians = [],
@@ -186,6 +195,10 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
   const canCreate = canCreateEquipment || canCreateMachine;
   const canEdit = canEditEquipment || canEditMachine;
   const canDelete = canDeleteEquipment || canDeleteMachine;
+  const storeMeterReadings = useGmaoStore((s) => s.meterReadings) || [];
+  const storeMachineDocuments = useGmaoStore((s) => s.machineDocuments) || [];
+  const storeUpdateGeneralSystemType = useGmaoStore((s) => s.handleUpdateGeneralSystemType);
+  const storeDeleteGeneralSystemType = useGmaoStore((s) => s.handleDeleteGeneralSystemType);
 
   // Active section tab: 'equipments' | 'types'
   const [activeSection, setActiveSection] = useState<'equipments' | 'types'>('equipments');
@@ -978,31 +991,35 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
         showToast?.(`Type de système ${cleanCode} ajouté`, 'success');
       }
     } else {
-      const duplicate = (generalSystemTypes || []).some(
-        (t) => t.id !== editingType.id && String(t.code || '').toUpperCase() === cleanCode
-      );
-      if (duplicate) {
-        setTypeFormError(`Le code préfixe "${cleanCode}" est déjà utilisé par un autre type.`);
+      const updateAction = handleUpdateGeneralSystemType || storeUpdateGeneralSystemType;
+      const result = updateAction
+        ? updateAction(editingType.id, { code: cleanCode, name: cleanName })
+        : setGeneralSystemTypes
+          ? (() => {
+              const duplicate = (generalSystemTypes || []).some(
+                (t) => t.id !== editingType.id && String(t.code || '').toUpperCase() === cleanCode
+              );
+              if (duplicate) {
+                return {
+                  ok: false,
+                  error: `Le code préfixe "${cleanCode}" est déjà utilisé par un autre type.`,
+                };
+              }
+              const updatedRecord = { ...editingType, code: cleanCode, name: cleanName };
+              setGeneralSystemTypes((prev: IGeneralSystemType[]) =>
+                (prev || []).map((t) => (t.id === editingType.id ? updatedRecord : t))
+              );
+              return { ok: true, updated: updatedRecord };
+            })()
+          : { ok: false, error: 'Action de mise à jour indisponible.' };
+
+      if (!result.ok) {
+        setTypeFormError(result.error || 'Impossible de mettre à jour ce type de système.');
         return;
       }
-      if (setGeneralSystemTypes) {
-        const updatedRecord = { ...editingType, code: cleanCode, name: cleanName };
-        setGeneralSystemTypes((prev: IGeneralSystemType[]) =>
-          (prev || []).map((t) =>
-            t.id === editingType.id ? updatedRecord : t
-          )
-        );
-        useGmaoStore.getState().appendAuditEvent?.({
-          actionType: 'GENERAL_SYSTEM_TYPE_UPDATED',
-          entityType: 'GENERAL_SYSTEM_TYPE',
-          entityId: String(editingType.id),
-          before: editingType,
-          after: updatedRecord,
-        });
-        setShowTypeModal(false);
-        setEditingType(null);
-        showToast?.(`Type de système ${cleanCode} mis à jour`, 'success');
-      }
+      setShowTypeModal(false);
+      setEditingType(null);
+      showToast?.(`Type de système ${cleanCode} mis à jour`, 'success');
     }
   };
 
@@ -1016,17 +1033,23 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
       );
       return;
     }
+    const deleteAction = handleDeleteGeneralSystemType || storeDeleteGeneralSystemType;
+    if (deleteAction) {
+      const result = deleteAction(sysType.id);
+      if (!result.ok) {
+        showToast?.(
+          result.error || `Suppression refusée pour "${sysType.code}".`,
+          'warning'
+        );
+        return;
+      }
+      showToast?.(`Type de système ${sysType.code} supprimé.`, 'info');
+      return;
+    }
     if (!setGeneralSystemTypes) return;
     setGeneralSystemTypes((prev: IGeneralSystemType[]) =>
       (prev || []).filter((t) => t.id !== sysType.id)
     );
-    useGmaoStore.getState().appendAuditEvent?.({
-      actionType: 'GENERAL_SYSTEM_TYPE_DELETED',
-      entityType: 'GENERAL_SYSTEM_TYPE',
-      entityId: String(sysType.id),
-      before: sysType,
-      after: null,
-    });
     showToast?.(`Type de système ${sysType.code} supprimé.`, 'info');
   };
 
@@ -1721,7 +1744,7 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
     ];
   }, [equipCountByType, canCreate, canEdit, canDelete, handleToggleGeneralSystemType]);
 
-  // Dependencies for archive modal (pass all 8 dependency collections)
+  // Dependencies for archive modal (pass all 10 dependency collections)
   const archiveDependencies = useMemo(() => {
     if (!archiveTarget) return null;
     return dataIntegrityService.getMachineDependencies(archiveTarget.id_machine_registered, {
@@ -1733,6 +1756,8 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
       sortiesExterne,
       sortieDemands,
       warehouseItems,
+      meterReadings: storeMeterReadings,
+      machineDocuments: storeMachineDocuments,
     });
   }, [
     archiveTarget,
@@ -1744,6 +1769,8 @@ const EquipmentView: React.FC<EquipmentViewProps> = ({
     sortiesExterne,
     sortieDemands,
     warehouseItems,
+    storeMeterReadings,
+    storeMachineDocuments,
   ]);
 
   const confirmArchiveOrDelete = () => {

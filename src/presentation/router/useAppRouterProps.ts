@@ -9,6 +9,13 @@ export interface AppRouterSettersMap extends Partial<GmaoStoreSetters> {
   generalSystemTypes?: IGeneralSystemType[];
   setGeneralSystemTypes?: (updater: StateUpdater<IGeneralSystemType[]>) => void;
   handleAddGeneralSystemType?: (payload: { code: string; name: string }) => IGeneralSystemType | null | void;
+  handleUpdateGeneralSystemType?: (
+    id: string,
+    payload: { code: string; name: string }
+  ) => { ok: boolean; error?: string; updated?: IGeneralSystemType };
+  handleDeleteGeneralSystemType?: (
+    id: string
+  ) => { ok: boolean; error?: string; linkedCount?: number };
   handleToggleGeneralSystemType?: (id: string) => void;
   [key: string]: unknown;
 }
@@ -583,6 +590,8 @@ export function useAppRouterProps({
         generalSystemTypes: setters?.generalSystemTypes || [],
         setGeneralSystemTypes: setters?.setGeneralSystemTypes,
         handleAddGeneralSystemType: setters?.handleAddGeneralSystemType,
+        handleUpdateGeneralSystemType: setters?.handleUpdateGeneralSystemType,
+        handleDeleteGeneralSystemType: setters?.handleDeleteGeneralSystemType,
         handleToggleGeneralSystemType: setters?.handleToggleGeneralSystemType,
         zones,
         technicians,

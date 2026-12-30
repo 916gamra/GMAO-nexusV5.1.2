@@ -32,11 +32,13 @@ import { CategoryPlusIcon } from '../../components/common/icons/CategoryPlusIcon
 import { useI18n } from '../../../i18n/I18nContext';
 import { exportSanitizedExcelWorkbook } from '../../../utils/lazyExcelExport';
 import { useModalDialogA11y } from '../../hooks/useModalDialogA11y';
+import { useGmaoStore } from '../../../store/useGmaoStore';
 
 export default function FamilyView({
   families,
   templates,
   machines,
+  blueprints,
   search: externalSearch = '',
   setSearch: setExternalSearch,
   onAddFamily,
@@ -45,7 +47,7 @@ export default function FamilyView({
   onNavigateToTemplatesFiltered,
   onQuickCreateTemplate,
   onNavigateToMachinesByFamily,
-}) {
+}: any) {
   const { t } = useI18n();
   const canCreate = usePermission('machine.create');
   const canEdit = usePermission('machine.edit');
@@ -73,16 +75,22 @@ export default function FamilyView({
   const [toEdit, setToEdit] = useState(null);
   const [toDelete, setToDelete] = useState(null);
 
+  const storeBlueprints = useGmaoStore((s) => s.blueprints) || [];
   const safeFamilies = useMemo(() => (Array.isArray(families) ? families : []), [families]);
   const safeTemplates = useMemo(() => (Array.isArray(templates) ? templates : []), [templates]);
   const safeMachines = useMemo(() => (Array.isArray(machines) ? machines : []), [machines]);
+  const safeBlueprints = useMemo(
+    () => (Array.isArray(blueprints) ? blueprints : Array.isArray(storeBlueprints) ? storeBlueprints : []),
+    [blueprints, storeBlueprints]
+  );
 
-  // Precomputed O(1) lookup maps to eliminate O(F × (T + M)) scans on every row render
+  // Precomputed O(1) lookup maps to eliminate O(F × (T + M + B)) scans on every row render
   const templateCountByFamilyMap = useMemo(() => {
     const map = new Map<string, number>();
     for (const tpl of safeTemplates) {
-      if (tpl?.id_family) {
-        map.set(tpl.id_family, (map.get(tpl.id_family) || 0) + 1);
+      const key = String(tpl?.id_family || '').trim().toUpperCase();
+      if (key) {
+        map.set(key, (map.get(key) || 0) + 1);
       }
     }
     return map;
@@ -91,12 +99,24 @@ export default function FamilyView({
   const machineCountByFamilyMap = useMemo(() => {
     const map = new Map<string, number>();
     for (const m of safeMachines) {
-      if (m?.id_family) {
-        map.set(m.id_family, (map.get(m.id_family) || 0) + 1);
+      const key = String(m?.id_family || '').trim().toUpperCase();
+      if (key) {
+        map.set(key, (map.get(key) || 0) + 1);
       }
     }
     return map;
   }, [safeMachines]);
+
+  const blueprintCountByFamilyMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const bp of safeBlueprints) {
+      const key = String(bp?.id_family || '').trim().toUpperCase();
+      if (key) {
+        map.set(key, (map.get(key) || 0) + 1);
+      }
+    }
+    return map;
+  }, [safeBlueprints]);
 
   const autoFamilyId = useMemo(() => {
     const nums = safeFamilies
@@ -274,9 +294,9 @@ export default function FamilyView({
       [t('machines.family.col_id', 'ID Famille')]: f.id_family || '',
       [t('machines.family.col_libelle', 'Libellé / Désignation')]: f.libelle || '',
       [t('machines.family.col_templates', 'Nb Templates')]:
-        templateCountByFamilyMap.get(f.id_family) || 0,
+        templateCountByFamilyMap.get(String(f.id_family || '').trim().toUpperCase()) || 0,
       [t('machines.family.col_machines', 'Nb Machines')]:
-        machineCountByFamilyMap.get(f.id_family) || 0,
+        machineCountByFamilyMap.get(String(f.id_family || '').trim().toUpperCase()) || 0,
     }));
     await exportSanitizedExcelWorkbook({
       rows: exportRows,
@@ -579,8 +599,9 @@ export default function FamilyView({
         showRowNumber={true}
         renderRow={(f, idx) => {
           const rowNum = startIndex + idx + 1;
-          const tCount = templateCountByFamilyMap.get(f.id_family) || 0;
-          const mCount = machineCountByFamilyMap.get(f.id_family) || 0;
+          const famKey = String(f.id_family || '').trim().toUpperCase();
+          const tCount = templateCountByFamilyMap.get(famKey) || 0;
+          const mCount = machineCountByFamilyMap.get(famKey) || 0;
 
           return (
             <tr
@@ -887,9 +908,12 @@ export default function FamilyView({
         </div>
       )}
       {toDelete && (() => {
-        const linkedTemplatesCount = templateCountByFamilyMap.get(toDelete.id_family) || 0;
-        const linkedMachinesCount = machineCountByFamilyMap.get(toDelete.id_family) || 0;
-        const hasLinkedRecords = linkedTemplatesCount > 0 || linkedMachinesCount > 0;
+        const delKey = String(toDelete.id_family || '').trim().toUpperCase();
+        const linkedTemplatesCount = templateCountByFamilyMap.get(delKey) || 0;
+        const linkedMachinesCount = machineCountByFamilyMap.get(delKey) || 0;
+        const linkedBlueprintsCount = blueprintCountByFamilyMap.get(delKey) || 0;
+        const hasLinkedRecords =
+          linkedTemplatesCount > 0 || linkedMachinesCount > 0 || linkedBlueprintsCount > 0;
 
         return (
           <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
@@ -916,8 +940,9 @@ export default function FamilyView({
                   <p>
                     La famille <span className="font-mono font-bold">{toDelete.id_family}</span> est
                     encore référencée par{' '}
-                    <strong>{linkedTemplatesCount} template(s)</strong> et{' '}
-                    <strong>{linkedMachinesCount} machine(s)</strong>. Réaffectez ou archivez ces
+                    <strong>{linkedTemplatesCount} template(s)</strong>,{' '}
+                    <strong>{linkedMachinesCount} machine(s)</strong> et{' '}
+                    <strong>{linkedBlueprintsCount} blueprint(s)</strong>. Réaffectez ou archivez ces
                     éléments avant toute suppression.
                   </p>
                 </div>

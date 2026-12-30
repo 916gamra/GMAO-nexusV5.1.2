@@ -422,6 +422,8 @@ export const useMachineSlice = () =>
     generalSystemTypes: state.generalSystemTypes,
     setGeneralSystemTypes: state.setGeneralSystemTypes,
     handleAddGeneralSystemType: state.handleAddGeneralSystemType,
+    handleUpdateGeneralSystemType: state.handleUpdateGeneralSystemType,
+    handleDeleteGeneralSystemType: state.handleDeleteGeneralSystemType,
     handleToggleGeneralSystemType: state.handleToggleGeneralSystemType,
     zones: state.zones,
     setZones: state.setZones,

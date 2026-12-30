@@ -38,6 +38,11 @@ export default function MachineDocumentsVaultTab({
   machineCode,
 }: MachineDocumentsVaultTabProps) {
   const canEditMachine = usePermission('machine.edit');
+  const canEditEquipment = usePermission('equipment.edit');
+  const canDeleteMachine = usePermission('machine.delete');
+  const canDeleteEquipment = usePermission('equipment.delete');
+  const canUploadDocument = canEditMachine || canEditEquipment;
+  const canDeleteDocument = canDeleteMachine || canDeleteEquipment;
   const machineDocuments = useGmaoStore((s) => s.machineDocuments) || [];
   const handleAddMachineDocument = useGmaoStore((s) => s.handleAddMachineDocument);
   const handleDeleteMachineDocument = useGmaoStore((s) => s.handleDeleteMachineDocument);
@@ -117,7 +122,7 @@ export default function MachineDocumentsVaultTab({
       </div>
 
       {/* Upload Panel */}
-      {canEditMachine && (
+      {canUploadDocument && (
         <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <div>
@@ -291,7 +296,7 @@ export default function MachineDocumentsVaultTab({
                     <Download className="w-3.5 h-3.5" />
                     <span>Télécharger</span>
                   </a>
-                  {canEditMachine && (
+                  {canDeleteDocument && (
                     <button
                       type="button"
                       aria-label={`Supprimer ${doc.title}`}

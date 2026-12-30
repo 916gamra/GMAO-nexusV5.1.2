@@ -695,6 +695,7 @@ export function useAppEntityActions({ gmaoState, showToast, setCurrentTab }) {
     meterReadings: meterReadings || [],
     setMeterReadings,
     machineDocuments: gmaoState.machineDocuments || [],
+    setMachineDocuments: gmaoState.setMachineDocuments,
     correctiveInterventions,
     setCorrectiveInterventions: gmaoState.setCorrectiveInterventions,
     machineElementsLedger: machineElementsLedger || [],

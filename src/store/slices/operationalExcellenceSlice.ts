@@ -13,7 +13,20 @@ import { OperationalExcellenceRepo } from '../../application/repositories/Operat
 import { clampPlantPosition } from '../../domain/plant/plantLayout2DService';
 import { validateMachineDocumentUpload } from '../../domain/documents/machineDocumentValidator';
 import { safeId } from '../../utils/safeId';
+import { AuthService } from '../../core/security/AuthService';
+import { AuthorizationService } from '../../core/security/AuthorizationService';
 import { resolveActiveActorContext } from './storeBootstrapSlice';
+
+function assertMachineDocumentPermission(permissions: string[]): boolean {
+  const currentUser = new AuthService().getCurrentUser();
+  if (
+    currentUser &&
+    !permissions.some((perm) => AuthorizationService.hasPermission(currentUser, perm as any))
+  ) {
+    return false;
+  }
+  return true;
+}
 
 type StoreSet = (
   partial: Partial<GmaoStoreState> | ((state: GmaoStoreState) => Partial<GmaoStoreState>)
@@ -278,10 +291,30 @@ export const createOperationalExcellenceSlice = (set: StoreSet, get: StoreGet) =
     dataUrl: string;
     notes?: string;
   }): { ok: boolean; error?: string; document?: IMachineDocument } => {
+    if (!assertMachineDocumentPermission(['machine.edit', 'equipment.edit'])) {
+      return {
+        ok: false,
+        error: 'Accès refusé : autorisation requise pour ajouter un document technique.',
+      };
+    }
     const cleanCode = String(input.machineCode || '').trim();
     if (!cleanCode) {
       return { ok: false, error: 'Code machine requis pour attacher un document.' };
     }
+    const targetNorm = cleanCode.toUpperCase();
+    const matchedMachine = (get().machines || []).find((m) => {
+      const candidates = [m?.id_machine_registered, m?.id, m?.code];
+      return candidates.some((c) => String(c || '').trim().toUpperCase() === targetNorm);
+    });
+    if (!matchedMachine) {
+      return {
+        ok: false,
+        error: `Machine "${cleanCode}" introuvable dans le parc enregistré.`,
+      };
+    }
+    const canonicalMachineCode = String(
+      matchedMachine.id_machine_registered || matchedMachine.id || matchedMachine.code || cleanCode
+    ).trim();
     const validation = validateMachineDocumentUpload({
       fileName: input.fileName,
       mimeType: input.mimeType,
@@ -295,7 +328,7 @@ export const createOperationalExcellenceSlice = (set: StoreSet, get: StoreGet) =
     const actor = resolveActiveActorContext();
     const doc: IMachineDocument = {
       id: safeId('DOC'),
-      machineCode: cleanCode,
+      machineCode: canonicalMachineCode,
       title: validation.sanitizedTitle,
       category: input.category || 'NOTICE',
       fileName: validation.sanitizedFileName,
@@ -326,6 +359,9 @@ export const createOperationalExcellenceSlice = (set: StoreSet, get: StoreGet) =
   },
 
   handleDeleteMachineDocument: (docId: string): boolean => {
+    if (!assertMachineDocumentPermission(['machine.delete', 'equipment.delete'])) {
+      return false;
+    }
     const current = get().machineDocuments || [];
     const target = current.find((d) => d.id === docId);
     if (!target) return false;

@@ -591,6 +591,13 @@ export interface GmaoStoreState {
   setMachines: (machines: StateUpdater<IMachine[]>) => void;
   setGeneralSystemTypes: (types: StateUpdater<IGeneralSystemType[]>) => void;
   handleAddGeneralSystemType: (payload: { name: string; code?: string; id?: string }) => IGeneralSystemType | null;
+  handleUpdateGeneralSystemType: (
+    id: string,
+    payload: { code: string; name: string }
+  ) => { ok: boolean; error?: string; updated?: IGeneralSystemType };
+  handleDeleteGeneralSystemType: (
+    id: string
+  ) => { ok: boolean; error?: string; linkedCount?: number };
   handleToggleGeneralSystemType: (id: string, isActive?: boolean) => void;
   setZones: (zones: StateUpdater<IZone[]>) => void;
   setMachineElementsLedger: (ledger: StateUpdater<MachineElement[]>) => void;
