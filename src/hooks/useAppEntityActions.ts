@@ -53,7 +53,17 @@ export function useAppEntityActions({ gmaoState, showToast, setCurrentTab }) {
     appendAuditEvent,
   } = gmaoState;
 
+  const canPerformPdrAction = (permission: string, actionLabel: string): boolean => {
+    const currentUser = new AuthService().getCurrentUser();
+    if (currentUser && !AuthorizationService.hasPermission(currentUser, permission as any)) {
+      showToast?.(`Accès refusé : autorisation requise pour ${actionLabel}.`, 'error');
+      return false;
+    }
+    return true;
+  };
+
   const handleAddCompGroup = (newGrp) => {
+    if (!canPerformPdrAction('warehouse.manage', 'créer un groupe de composants')) return false;
     const codeNorm = String(newGrp?.code || newGrp?.id_groupe || newGrp?.id || '').trim().toUpperCase();
     const idNorm = String(newGrp?.id || newGrp?.id_groupe || codeNorm).trim().toUpperCase();
     const libelleClean = String(newGrp?.libelle || newGrp?.name || '').trim();
@@ -90,6 +100,7 @@ export function useAppEntityActions({ gmaoState, showToast, setCurrentTab }) {
   };
 
   const handleAddPartGroup = (newGrp) => {
+    if (!canPerformPdrAction('warehouse.manage', 'créer un groupe de parts')) return false;
     const codeNorm = String(newGrp?.code || newGrp?.id_group || newGrp?.id || '').trim().toUpperCase();
     const idNorm = String(newGrp?.id || newGrp?.id_group || newGrp?.id_groupe || codeNorm).trim().toUpperCase();
     const libelleClean = String(newGrp?.libelle || '').trim();
@@ -128,6 +139,7 @@ export function useAppEntityActions({ gmaoState, showToast, setCurrentTab }) {
   };
 
   const handleAddCompFamily = (newFam) => {
+    if (!canPerformPdrAction('warehouse.manage', 'créer une famille de composants')) return false;
     const idNorm = String(newFam?.id_family || '').trim().toUpperCase();
     const libelleClean = String(newFam?.libelle || '').trim();
     if (!idNorm || !libelleClean) {
@@ -155,6 +167,7 @@ export function useAppEntityActions({ gmaoState, showToast, setCurrentTab }) {
   };
 
   const handleAddCompTemplate = (newTpl) => {
+    if (!canPerformPdrAction('warehouse.manage', 'créer un template de composant')) return false;
     const idNorm = String(newTpl?.id_templates || '').trim().toUpperCase();
     const libelleClean = String(newTpl?.libelle || '').trim();
     if (!idNorm || !libelleClean) {
@@ -182,6 +195,7 @@ export function useAppEntityActions({ gmaoState, showToast, setCurrentTab }) {
   };
 
   const handleAddPartType = (newType) => {
+    if (!canPerformPdrAction('warehouse.manage', 'créer un type de part')) return false;
     const idNorm = String(newType?.id_type || '').trim().toUpperCase();
     const libelleClean = String(newType?.libelle || '').trim();
     if (!idNorm || !libelleClean) {
@@ -209,6 +223,7 @@ export function useAppEntityActions({ gmaoState, showToast, setCurrentTab }) {
   };
 
   const handleAddPartDesignation = (newDesig) => {
+    if (!canPerformPdrAction('warehouse.manage', 'créer une désignation de part')) return false;
     const refNorm = String(newDesig?.ref || newDesig?.id_part || newDesig?.id || '').trim().toUpperCase();
     const desigClean = String(newDesig?.designation || '').trim();
     if (!refNorm || !desigClean) {
@@ -239,15 +254,6 @@ export function useAppEntityActions({ gmaoState, showToast, setCurrentTab }) {
       after: normalized,
     });
     showToast?.(`Désignation "${refNorm}" ajoutée avec succès !`);
-    return true;
-  };
-
-  const canPerformPdrAction = (permission: string, actionLabel: string): boolean => {
-    const currentUser = new AuthService().getCurrentUser();
-    if (currentUser && !AuthorizationService.hasPermission(currentUser, permission as any)) {
-      showToast?.(`Accès refusé : autorisation requise pour ${actionLabel}.`, 'error');
-      return false;
-    }
     return true;
   };
 
@@ -688,6 +694,7 @@ export function useAppEntityActions({ gmaoState, showToast, setCurrentTab }) {
     sortieDemands: gmaoState.sortieDemands || [],
     setSortieDemands: gmaoState.setSortieDemands,
     replenishmentOrders: gmaoState.replenishmentOrders || [],
+    setReplenishmentOrders: gmaoState.setReplenishmentOrders,
     preventiveTasks,
     setPreventiveTasks: gmaoState.setPreventiveTasks,
     preventiveExecutions: gmaoState.preventiveExecutions || [],

@@ -45,6 +45,28 @@ export const STOCK_LEDGER_ENTITIES = new Set<string>([
   'replenishmentOrders',
 ]);
 
+export const WAREHOUSE_AND_PDR_CATALOG_ENTITIES = new Set<string>([
+  'warehouseItems',
+  'entrepotComponents',
+  'compGroups',
+  'compFamilies',
+  'compTemplates',
+  'partGroups',
+  'partTypes',
+  'partDesignations',
+  'pdrGroups',
+  'types',
+  'designations',
+]);
+
+export const STOCK_ADMIN_DELETE_ONLY_ENTITIES = new Set<string>([
+  ...STOCK_LEDGER_ENTITIES,
+  'pdrGroups',
+  'types',
+  'designations',
+  'sortiesExterne',
+]);
+
 export const ASSET_CATALOG_ENTITIES = new Set<string>([
   'families',
   'templates',
@@ -716,6 +738,17 @@ export function canRoleMutateEntity(
   }
 
   if (
+    role !== 'ADMIN' &&
+    httpMethod === 'DELETE' &&
+    STOCK_ADMIN_DELETE_ONLY_ENTITIES.has(targetEntity)
+  ) {
+    return {
+      allowed: false,
+      reason: `Role '${role}' cannot hard-delete '${targetEntity}' (restricted to ADMIN; matches stock.delete/movement.delete policy).`,
+    };
+  }
+
+  if (
     role === 'RESPONSABLE_MAINTENANCE' &&
     (targetEntity === 'technicians' ||
       targetEntity === 'operations' ||
@@ -742,6 +775,18 @@ export function canRoleMutateEntity(
       return {
         allowed: false,
         reason: `Role '${role}' cannot directly mutate '${targetEntity}' (Maker-Checker policy: use sortieDemands / BT validation).`,
+      };
+    }
+    if (WAREHOUSE_AND_PDR_CATALOG_ENTITIES.has(targetEntity)) {
+      return {
+        allowed: false,
+        reason: `Role '${role}' is not authorized to mutate warehouse/PDR catalog entity '${targetEntity}'.`,
+      };
+    }
+    if (targetEntity === 'sortiesExterne' && role === 'OPERATEUR') {
+      return {
+        allowed: false,
+        reason: `Role '${role}' is not authorized to mutate external/workshop repair orders ('sortiesExterne').`,
       };
     }
     if (ASSET_CATALOG_ENTITIES.has(targetEntity)) {

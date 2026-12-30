@@ -318,13 +318,26 @@ export class SortieExterneService {
     returnDataOrCost: number | SortieReturnInput = {},
     existingList?: SortieExterneItem[]
   ): SortieExterneItem | null {
+    const currentList = Array.isArray(existingList) ? existingList : this.getSorties();
+    const existing = currentList.find((s) => String(s.id) === String(id));
+    if (!existing) return null;
+    const currentEtat = String(existing.etat || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim()
+      .toUpperCase();
+    if (currentEtat.includes('MONTE') || currentEtat.includes('REFORME')) {
+      Logger.warn(`[SortieExterneService] Blocked invalid return transition from "${existing.etat}" for sortie ${id}`);
+      return null;
+    }
+
     const opts: SortieReturnInput =
       typeof returnDataOrCost === 'number'
         ? { cout_bobinage: returnDataOrCost }
         : returnDataOrCost || {};
     const { date_arrivee_reelle, cout_bobinage, note, technicien_reception } = opts;
     return this.updateSortie(
-      id,
+      existing.id,
       {
         etat: 'Retourné OK',
         date_arrivee_reelle: date_arrivee_reelle || new Date().toISOString().split('T')[0],
@@ -332,7 +345,7 @@ export class SortieExterneService {
         note: note || 'Retour atelier contrôlé OK',
         technicien_reception: technicien_reception || '',
       },
-      existingList
+      currentList
     );
   }
 
@@ -348,9 +361,22 @@ export class SortieExterneService {
     }: SortieMountedPayload & { id_machine?: string },
     existingList?: SortieExterneItem[]
   ): SortieExterneItem | null {
+    const currentList = Array.isArray(existingList) ? existingList : this.getSorties();
+    const existing = currentList.find((s) => String(s.id) === String(id));
+    if (!existing) return null;
+    const currentEtat = String(existing.etat || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim()
+      .toUpperCase();
+    if (currentEtat.includes('MONTE') || currentEtat.includes('REFORME')) {
+      Logger.warn(`[SortieExterneService] Blocked invalid mount transition from "${existing.etat}" for sortie ${id}`);
+      return null;
+    }
+
     const resolvedTargetMachine = String(id_machine_cible || id_machine || '').trim();
     return this.updateSortie(
-      id,
+      existing.id,
       {
         etat: 'Monté',
         technicien_montage: technicien_montage || 'Ismaayl',
@@ -358,7 +384,7 @@ export class SortieExterneService {
         ...(resolvedTargetMachine ? { id_machine: resolvedTargetMachine } : {}),
         note: note || 'Organe remonté et testé en charge OK',
       },
-      existingList
+      currentList
     );
   }
 

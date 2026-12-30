@@ -803,6 +803,15 @@ export function createAssetNexusSlice(set: StoreSet, get: StoreGet): AssetNexusS
       input: AtomicComponentSwapInput
     ): AtomicComponentSwapResult => {
       const state = get();
+      const activeSessionUser = new AuthService().getCurrentUser();
+      const effectiveActorRole = activeSessionUser?.role
+        ? String(activeSessionUser.role)
+        : input.actorRole;
+      const effectiveActorName =
+        activeSessionUser?.name || activeSessionUser?.username || input.actor;
+      const effectiveActorId = activeSessionUser?.id
+        ? String(activeSessionUser.id)
+        : input.actorId;
       const targetMachNorm = String(input?.machineId || '').trim().toUpperCase();
       const targetMachine = (state.machines || []).find((m) => {
         const code = String(m?.id_machine_registered || m?.id || '').trim().toUpperCase();
@@ -820,8 +829,8 @@ export function createAssetNexusSlice(set: StoreSet, get: StoreGet): AssetNexusS
         functionalTag: input.functionalTag,
         subsystemCode: input.subsystemCode,
         reason: input.reason,
-        actor: input.actor,
-        actorRole: input.actorRole,
+        actor: effectiveActorName,
+        actorRole: effectiveActorRole,
         isSoloExpert: input.isSoloExpert,
         dateIso: input.dateIso,
         fournisseurExterne: input.fournisseurExterne,
@@ -852,8 +861,8 @@ export function createAssetNexusSlice(set: StoreSet, get: StoreGet): AssetNexusS
       let inheritedPmTasksCount = 0;
       if (typeof get().handleInheritPmTasksForMountedComponent === 'function') {
         const inheritRes = get().handleInheritPmTasksForMountedComponent(outcome.updatedIncoming, {
-          actorName: input.actor,
-          actorRole: input.actorRole,
+          actorName: effectiveActorName,
+          actorRole: effectiveActorRole,
           source: 'ATOMIC_ASSET_SWAP',
         });
         inheritedPmTasksCount = inheritRes?.createdCount ?? 0;
@@ -864,9 +873,9 @@ export function createAssetNexusSlice(set: StoreSet, get: StoreGet): AssetNexusS
         actionType: 'ASSET_SWAP',
         entityType: 'WAREHOUSE_ITEM',
         entityId: outcome.functionalTag,
-        actorId: input.actorId,
-        actorName: input.actor,
-        actorRole: input.actorRole,
+        actorId: effectiveActorId,
+        actorName: effectiveActorName,
+        actorRole: effectiveActorRole,
         before: outcome.auditBefore ?? null,
         after: {
           ...(outcome.auditAfter || {}),

@@ -26,6 +26,9 @@ import { storageService } from '../../utils/storageService';
 import { STORAGE_KEYS } from '../../infrastructure/persistence/storageKeys';
 import { safeId } from '../../utils/safeId';
 import { Logger } from '../../core/logger/LoggerService';
+import { AuthService } from '../../core/security/AuthService';
+import { AuthorizationService } from '../../core/security/AuthorizationService';
+import { isArchivedMachine } from '../../utils/activeMachines';
 import {
   canApplyHseOverride,
   evaluateHseComplianceForExecutor,
@@ -1976,6 +1979,15 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
     },
 
     handleAddSortieExterne: (sortieData) => {
+      const currentUser = new AuthService().getCurrentUser();
+      if (
+        currentUser &&
+        !AuthorizationService.hasPermission(currentUser, 'workshop.create') &&
+        !AuthorizationService.hasPermission(currentUser, 'warehouse.manage')
+      ) {
+        Logger.warn('[PreventiveSlice] RBAC blocked handleAddSortieExterne', { role: currentUser.role });
+        return null as unknown as SortieExterneItem;
+      }
       const current = get().sortiesExterne || [];
       const created = SortieExterneService.addSortie(sortieData, current);
       const nextList = [created, ...current];
@@ -2002,6 +2014,15 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
     },
 
     handleUpdateSortieExterne: (id, sortieData) => {
+      const currentUser = new AuthService().getCurrentUser();
+      if (
+        currentUser &&
+        !AuthorizationService.hasPermission(currentUser, 'workshop.manage') &&
+        !AuthorizationService.hasPermission(currentUser, 'warehouse.manage')
+      ) {
+        Logger.warn('[PreventiveSlice] RBAC blocked handleUpdateSortieExterne', { role: currentUser.role });
+        return null;
+      }
       const current = get().sortiesExterne || [];
       const updated = SortieExterneService.updateSortie(id, sortieData, current);
       if (!updated) return null;
@@ -2030,12 +2051,40 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
     },
 
     handleDeleteSortieExterne: (id) => {
+      const currentUser = new AuthService().getCurrentUser();
+      if (
+        currentUser &&
+        !AuthorizationService.hasPermission(currentUser, 'stock.delete') &&
+        !AuthorizationService.hasPermission(currentUser, 'settings.manage')
+      ) {
+        Logger.warn('[PreventiveSlice] RBAC blocked handleDeleteSortieExterne', { role: currentUser.role });
+        return;
+      }
+      const existing = (get().sortiesExterne || []).find((s) => String(s.id) === String(id));
       get().setSortiesExterne((prev) =>
         (prev || []).filter((s) => String(s.id) !== String(id))
       );
+      if (existing) {
+        get().appendAuditEvent?.({
+          actionType: 'SORTIE_EXTERNE_DELETED',
+          entityType: 'SORTIE_EXTERNE',
+          entityId: String(existing.code || existing.id || id),
+          before: existing as unknown as Record<string, unknown>,
+          after: null,
+        });
+      }
     },
 
     handleMarkSortieReturned: (id, returnData) => {
+      const currentUser = new AuthService().getCurrentUser();
+      if (
+        currentUser &&
+        !AuthorizationService.hasPermission(currentUser, 'workshop.create') &&
+        !AuthorizationService.hasPermission(currentUser, 'warehouse.manage')
+      ) {
+        Logger.warn('[PreventiveSlice] RBAC blocked handleMarkSortieReturned', { role: currentUser.role });
+        return null;
+      }
       const current = get().sortiesExterne || [];
       const updated = SortieExterneService.markAsReturned(id, returnData, current);
       if (!updated) return null;
@@ -2064,7 +2113,40 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
     },
 
     handleMarkSortieMounted: (id, mountData: SortieMountedPayload) => {
+      const currentUser = new AuthService().getCurrentUser();
+      if (
+        currentUser &&
+        !AuthorizationService.hasPermission(currentUser, 'workshop.manage') &&
+        !AuthorizationService.hasPermission(currentUser, 'warehouse.manage')
+      ) {
+        Logger.warn('[PreventiveSlice] RBAC blocked handleMarkSortieMounted', { role: currentUser.role });
+        return null;
+      }
       const current = get().sortiesExterne || [];
+      const existing = current.find((s) => String(s.id) === String(id));
+      if (!existing) return null;
+
+      const resolvedTargetMachineNorm = String(
+        mountData?.id_machine_cible ||
+          (mountData as Record<string, unknown>)?.id_machine ||
+          existing.id_machine ||
+          ''
+      )
+        .trim()
+        .toUpperCase();
+      if (resolvedTargetMachineNorm) {
+        const targetMachineRecord = (get().machines || []).find((m) => {
+          const code = String(m?.id_machine_registered || m?.id || '').trim().toUpperCase();
+          return code === resolvedTargetMachineNorm;
+        });
+        if (targetMachineRecord && isArchivedMachine(targetMachineRecord)) {
+          Logger.warn(
+            `[PreventiveSlice] Blocked handleMarkSortieMounted on archived machine ${resolvedTargetMachineNorm}`
+          );
+          return null;
+        }
+      }
+
       const updated = SortieExterneService.markAsMounted(id, mountData, current);
       if (!updated) return null;
 
@@ -2087,7 +2169,7 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
           .toUpperCase();
         if (mountedCompId) {
           const mountedWhItem = syncedWarehouse.find((w) => {
-            const wKey = String(w?.id_item || w?.id || '')
+            const wKey = String(w?.id_warehouse_item || w?.id_item || w?.id || '')
               .trim()
               .toUpperCase();
             return wKey === mountedCompId;
@@ -2129,10 +2211,31 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
         get().setCorrectiveInterventions(nextInterventions);
       }
 
+      get().appendAuditEvent?.({
+        actionType: 'SORTIE_EXTERNE_MOUNTED',
+        entityType: 'SORTIE_EXTERNE',
+        entityId: String(updated.code || updated.id || id),
+        before: { etat: existing.etat, id_machine: existing.id_machine },
+        after: {
+          etat: updated.etat,
+          id_machine: updated.id_machine,
+          date_montage: updated.date_montage,
+          technicien_montage: updated.technicien_montage,
+        },
+      });
+
       return updated as SortieExterneItem;
     },
 
     handleClearSortiesForRealFactory: async () => {
+      const currentUser = new AuthService().getCurrentUser();
+      if (
+        currentUser &&
+        !AuthorizationService.hasPermission(currentUser, 'settings.manage')
+      ) {
+        Logger.warn('[PreventiveSlice] RBAC blocked handleClearSortiesForRealFactory', { role: currentUser.role });
+        return { cancelled: true, clearedCount: 0 };
+      }
       const count = (get().sortiesExterne || []).length;
       get().setSortiesExterne([]);
       return { cancelled: false, clearedCount: count };

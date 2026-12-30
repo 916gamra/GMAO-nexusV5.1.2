@@ -5,6 +5,7 @@ import { StockCalculationService } from '../../core/domain/services/StockCalcula
 import { applyReplacementMovementToLedger } from '../../core/domain/Blueprint';
 import { Logger } from '../../core/logger/LoggerService';
 import { safeId } from '../../utils/safeId';
+import { isArchivedMachine } from '../../utils/activeMachines';
 import type {
   BatchInventoryAdjustmentDetail,
   BatchInventoryResult,
@@ -361,16 +362,41 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
         return null;
       }
 
+      const targetMachineNorm = String(demandPayload.id_machine_registered || '').trim().toUpperCase();
+      if (targetMachineNorm) {
+        const matchedMachine = (get().machines || []).find((m) => {
+          const code = String(m?.id_machine_registered || m?.id || '').trim().toUpperCase();
+          return code === targetMachineNorm;
+        });
+        if (matchedMachine && isArchivedMachine(matchedMachine)) {
+          Logger.warn(`[StockSlice] Blocked SortieDemand targeting archived machine ${targetMachineNorm}`);
+          return null;
+        }
+      }
+
       const rawItems = Array.isArray(demandPayload.items) ? demandPayload.items : [];
-      const normalizedItems: ISortieDemandItem[] = rawItems
-        .map((it: any) => ({
-          ref: String(it?.ref || '').trim(),
-          designation: String(it?.designation || it?.ref || 'PDR').trim(),
-          quantite: Math.max(1, Number(it?.quantite ?? it?.qty ?? 1) || 1),
+      const normalizedItems: ISortieDemandItem[] = [];
+      for (const it of rawItems as any[]) {
+        const ref = String(it?.ref || '').trim();
+        if (!ref) continue;
+        const hasExplicitQty = it?.quantite !== undefined || it?.qty !== undefined;
+        const parsedQty = hasExplicitQty ? Number(it?.quantite ?? it?.qty) : 1;
+        if (!Number.isFinite(parsedQty) || parsedQty <= 0) {
+          Logger.warn(`[StockSlice] Rejected invalid quantity (${String(it?.quantite ?? it?.qty)}) in SortieDemand for ${ref}`);
+          return null;
+        }
+        normalizedItems.push({
+          ref,
+          designation: String(it?.designation || ref || 'PDR').trim(),
+          quantite: parsedQty,
           unite: it?.unite || it?.unit,
           prix_unitaire: Number(it?.prix_unitaire ?? it?.prix ?? 0) || 0,
-        }))
-        .filter((it) => Boolean(it.ref));
+        });
+      }
+      if (normalizedItems.length === 0) {
+        Logger.warn('[StockSlice] Rejected empty SortieDemand (no valid PDR items)');
+        return null;
+      }
 
       const resolvedTechnicianName = String(
         attribution.fields.executed_by_name ||
@@ -1106,7 +1132,18 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
       const seq = String(existingOrders.length + 1).padStart(3, '0');
       const actor = resolveActiveActorContext();
 
-      const items = Array.isArray(orderData.items) ? orderData.items : [];
+      const rawItems = Array.isArray(orderData.items) ? orderData.items : [];
+      const items = rawItems.filter(
+        (it) =>
+          Boolean(String(it?.ref || '').trim()) &&
+          Number.isFinite(Number(it?.quantite_demandee)) &&
+          Number(it?.quantite_demandee) > 0
+      );
+      if (items.length === 0) {
+        throw new Error(
+          'Commande invalide : au moins un article avec référence et quantité demandée positive (> 0) est requis.'
+        );
+      }
       const computedTotal = items.reduce(
         (sum, it) => sum + (Number(it.quantite_demandee) || 0) * (Number(it.prix_unitaire_estime) || 0),
         0
@@ -1155,6 +1192,19 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
       const target = orders.find((o) => String(o.id) === String(orderId));
       if (!target) return;
       if (target.statut === 'RECU_CONFORME' || target.statut === 'ANNULE') {
+        return;
+      }
+      // Guarded PO FSM: receipt states MUST go through handleReceiveReplenishmentOrder so stock & CUMP stay exact
+      if (status === 'RECU_CONFORME' || status === 'RECEPTION_PARTIELLE') {
+        Logger.warn(
+          `[StockSlice] Blocked direct manual transition to ${status} for PO ${orderId}; use handleReceiveReplenishmentOrder.`
+        );
+        return;
+      }
+      if (target.statut === 'RECEPTION_PARTIELLE' && (status === 'BROUILLON' || status === 'COMMANDE')) {
+        Logger.warn(
+          `[StockSlice] Blocked invalid backward PO transition ${target.statut} -> ${status} for PO ${orderId}.`
+        );
         return;
       }
 

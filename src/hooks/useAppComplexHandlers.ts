@@ -49,6 +49,7 @@ export function useAppComplexHandlers({
   setCompFamilies,
   compTemplates = [],
   setCompTemplates,
+  partGroups = [],
   setPartGroups,
   partTypes: _partTypes = [],
   setPartTypes,
@@ -63,6 +64,7 @@ export function useAppComplexHandlers({
   sortieDemands = [],
   setSortieDemands,
   replenishmentOrders = [],
+  setReplenishmentOrders,
   preventiveTasks = [],
   setPreventiveTasks,
   preventiveExecutions = [],
@@ -196,12 +198,148 @@ export function useAppComplexHandlers({
     if (hasReplenishment) reasons.push('commandes de réapprovisionnement');
 
     const hasMachineBom = (machineElementsLedger || []).some((el: any) => {
-      const candidates = [el?.ref, el?.id_pdr, el?.code_pdr, el?.pdr_ref];
+      const candidates = [el?.ref_element, el?.ref, el?.id_pdr, el?.code_pdr, el?.pdr_ref];
       return candidates.some((c) => String(c || '').trim().toUpperCase() === refNorm);
     });
     if (hasMachineBom) reasons.push('nomenclatures machines (BOM)');
 
+    const hasBlueprints = (blueprints || []).some((b: any) =>
+      Array.isArray(b?.pdr_theoriques) &&
+      b.pdr_theoriques.some((p: any) =>
+        [p?.ref, p?.id_pdr, p?.code_pdr].some(
+          (c) => String(c || '').trim().toUpperCase() === refNorm
+        )
+      )
+    );
+    if (hasBlueprints) reasons.push('blueprints machines');
+
     return { hasAny: reasons.length > 0, reasons };
+  };
+
+  const cascadePdrRefRename = (oldRefNorm: string, newRef: string, newDesigLabel?: string) => {
+    if (!oldRefNorm || !newRef || oldRefNorm === newRef) return;
+    setMouvements?.((prev) =>
+      (prev || []).map((m) =>
+        String(m?.ref || m?.code_article || '').trim().toUpperCase() === oldRefNorm
+          ? {
+              ...m,
+              ref: newRef,
+              ...(m?.code_article !== undefined ? { code_article: newRef } : {}),
+              ...(newDesigLabel ? { designation: newDesigLabel } : {}),
+            }
+          : m
+      )
+    );
+    setSortieDemands?.((prev) =>
+      (prev || []).map((sd) => {
+        const topMatch = String(sd?.ref || '').trim().toUpperCase() === oldRefNorm;
+        const hasItemMatch =
+          Array.isArray(sd?.items) &&
+          sd.items.some((it: any) => String(it?.ref || '').trim().toUpperCase() === oldRefNorm);
+        if (!topMatch && !hasItemMatch) return sd;
+        return {
+          ...sd,
+          ...(topMatch ? { ref: newRef } : {}),
+          ...(Array.isArray(sd?.items)
+            ? {
+                items: sd.items.map((it: any) =>
+                  String(it?.ref || '').trim().toUpperCase() === oldRefNorm
+                    ? { ...it, ref: newRef, ...(newDesigLabel ? { designation: newDesigLabel } : {}) }
+                    : it
+                ),
+              }
+            : {}),
+        };
+      })
+    );
+    setReplenishmentOrders?.((prev) =>
+      (prev || []).map((po: any) => {
+        const topMatch =
+          String(po?.ref || '').trim().toUpperCase() === oldRefNorm ||
+          String(po?.code_article || '').trim().toUpperCase() === oldRefNorm;
+        const hasItemMatch =
+          Array.isArray(po?.items) &&
+          po.items.some(
+            (it: any) =>
+              String(it?.ref || '').trim().toUpperCase() === oldRefNorm ||
+              String(it?.code_article || '').trim().toUpperCase() === oldRefNorm
+          );
+        if (!topMatch && !hasItemMatch) return po;
+        return {
+          ...po,
+          ...(String(po?.ref || '').trim().toUpperCase() === oldRefNorm ? { ref: newRef } : {}),
+          ...(String(po?.code_article || '').trim().toUpperCase() === oldRefNorm
+            ? { code_article: newRef }
+            : {}),
+          ...(Array.isArray(po?.items)
+            ? {
+                items: po.items.map((it: any) => {
+                  const match =
+                    String(it?.ref || '').trim().toUpperCase() === oldRefNorm ||
+                    String(it?.code_article || '').trim().toUpperCase() === oldRefNorm;
+                  return match
+                    ? {
+                        ...it,
+                        ref: newRef,
+                        ...(it?.code_article !== undefined ? { code_article: newRef } : {}),
+                        ...(newDesigLabel ? { designation: newDesigLabel } : {}),
+                      }
+                    : it;
+                }),
+              }
+            : {}),
+        };
+      })
+    );
+    setMachineElementsLedger?.((prev) =>
+      (prev || []).map((el: any) => {
+        const match = [el?.ref_element, el?.ref, el?.id_pdr, el?.code_pdr, el?.pdr_ref].some(
+          (c) => String(c || '').trim().toUpperCase() === oldRefNorm
+        );
+        if (!match) return el;
+        return {
+          ...el,
+          ...(String(el?.ref_element || '').trim().toUpperCase() === oldRefNorm
+            ? { ref_element: newRef }
+            : {}),
+          ...(String(el?.ref || '').trim().toUpperCase() === oldRefNorm ? { ref: newRef } : {}),
+          ...(String(el?.id_pdr || '').trim().toUpperCase() === oldRefNorm ? { id_pdr: newRef } : {}),
+          ...(String(el?.code_pdr || '').trim().toUpperCase() === oldRefNorm ? { code_pdr: newRef } : {}),
+          ...(String(el?.pdr_ref || '').trim().toUpperCase() === oldRefNorm ? { pdr_ref: newRef } : {}),
+          ...(newDesigLabel ? { designation: newDesigLabel } : {}),
+        };
+      })
+    );
+    setBlueprints?.((prev) =>
+      (prev || []).map((bp: any) => {
+        if (!Array.isArray(bp?.pdr_theoriques)) return bp;
+        const hasMatch = bp.pdr_theoriques.some((p: any) =>
+          [p?.ref, p?.id_pdr, p?.code_pdr].some(
+            (c) => String(c || '').trim().toUpperCase() === oldRefNorm
+          )
+        );
+        if (!hasMatch) return bp;
+        return {
+          ...bp,
+          pdr_theoriques: bp.pdr_theoriques.map((p: any) => {
+            const pMatch = [p?.ref, p?.id_pdr, p?.code_pdr].some(
+              (c) => String(c || '').trim().toUpperCase() === oldRefNorm
+            );
+            return pMatch
+              ? {
+                  ...p,
+                  ...(String(p?.ref || '').trim().toUpperCase() === oldRefNorm ? { ref: newRef } : {}),
+                  ...(String(p?.id_pdr || '').trim().toUpperCase() === oldRefNorm ? { id_pdr: newRef } : {}),
+                  ...(String(p?.code_pdr || '').trim().toUpperCase() === oldRefNorm
+                    ? { code_pdr: newRef }
+                    : {}),
+                  ...(newDesigLabel ? { designation: newDesigLabel } : {}),
+                }
+              : p;
+          }),
+        };
+      })
+    );
   };
   const handleUpdateZone = (id, updatedZone) => {
     if (!assertPdrPermission('zone.edit', 'modifier une zone')) return false;
@@ -1226,42 +1364,7 @@ export function useAppComplexHandlers({
     setRawStock((prev) => prev.map(updater));
     setDesignations?.((prev) => (prev || []).map(updater));
 
-    if (oldRefNorm && newRef && oldRefNorm !== newRef) {
-      setMouvements?.((prev) =>
-        (prev || []).map((m) =>
-          String(m?.ref || m?.code_article || '').trim().toUpperCase() === oldRefNorm
-            ? {
-                ...m,
-                ref: newRef,
-                ...(m?.code_article !== undefined ? { code_article: newRef } : {}),
-                ...(newDesigLabel ? { designation: newDesigLabel } : {}),
-              }
-            : m
-        )
-      );
-      setSortieDemands?.((prev) =>
-        (prev || []).map((sd) => {
-          const topMatch = String(sd?.ref || '').trim().toUpperCase() === oldRefNorm;
-          const hasItemMatch =
-            Array.isArray(sd?.items) &&
-            sd.items.some((it: any) => String(it?.ref || '').trim().toUpperCase() === oldRefNorm);
-          if (!topMatch && !hasItemMatch) return sd;
-          return {
-            ...sd,
-            ...(topMatch ? { ref: newRef } : {}),
-            ...(Array.isArray(sd?.items)
-              ? {
-                  items: sd.items.map((it: any) =>
-                    String(it?.ref || '').trim().toUpperCase() === oldRefNorm
-                      ? { ...it, ref: newRef }
-                      : it
-                  ),
-                }
-              : {}),
-          };
-        })
-      );
-    }
+    cascadePdrRefRename(oldRefNorm, newRef, newDesigLabel);
 
     appendAuditEvent?.({
       actionType: 'PDR_DESIGNATION_UPDATED',
@@ -1443,30 +1546,85 @@ export function useAppComplexHandlers({
 
   // COMPONENT GROUPS, FAMILIES & TEMPLATES CRUD
   const handleUpdateCompGroup = (id, updatedGroup) => {
-    setCompGroups((prev) =>
-      prev.map((g) => (g.id === id || g.id_group === id || g.id_groupe === id ? updatedGroup : g))
+    if (!assertPdrPermission('warehouse.manage', 'modifier un groupe de composants')) return false;
+    const oldIdNorm = String(id || '').trim().toUpperCase();
+    const beforeGrp = (compGroups || []).find((g) =>
+      [g?.id, g?.id_group, g?.id_groupe, g?.code].some(
+        (v) => String(v || '').trim().toUpperCase() === oldIdNorm
+      )
     );
-    const newGroupId = updatedGroup.id_group || updatedGroup.id_groupe || updatedGroup.id;
-    if (newGroupId && id !== newGroupId) {
-      setCompFamilies((prev) =>
-        prev.map((f) =>
-          f.id_group === id || f.id_groupe === id ? { ...f, id_group: newGroupId, id_groupe: newGroupId } : f
+    const newGroupId = String(
+      updatedGroup?.id_group || updatedGroup?.id_groupe || updatedGroup?.id || updatedGroup?.code || beforeGrp?.id_groupe || id || ''
+    )
+      .trim()
+      .toUpperCase();
+    const newLibelle = String(updatedGroup?.libelle || updatedGroup?.name || beforeGrp?.libelle || '').trim();
+    if (!newGroupId || !newLibelle) {
+      showToast?.('Le code et le libellé du groupe de composants sont obligatoires.', 'warning');
+      return false;
+    }
+    const oldKeys = new Set(
+      [id, beforeGrp?.id, beforeGrp?.id_group, beforeGrp?.id_groupe, beforeGrp?.code]
+        .map((v) => String(v || '').trim().toUpperCase())
+        .filter(Boolean)
+    );
+    const collision = (compGroups || []).some((g) => {
+      const gKeys = [g?.id, g?.id_group, g?.id_groupe, g?.code]
+        .map((v) => String(v || '').trim().toUpperCase())
+        .filter(Boolean);
+      const isSelf = gKeys.some((k) => oldKeys.has(k));
+      return !isSelf && gKeys.includes(newGroupId);
+    });
+    if (collision) {
+      showToast?.(`Impossible de renommer : le groupe "${newGroupId}" existe déjà.`, 'error');
+      return false;
+    }
+    const normalizedGroup = {
+      ...(beforeGrp || {}),
+      ...updatedGroup,
+      id: newGroupId,
+      id_group: newGroupId,
+      id_groupe: newGroupId,
+      code: String(updatedGroup?.code || newGroupId).trim().toUpperCase(),
+      libelle: newLibelle,
+    };
+    setCompGroups((prev) =>
+      prev.map((g) =>
+        [g?.id, g?.id_group, g?.id_groupe, g?.code].some((v) =>
+          oldKeys.has(String(v || '').trim().toUpperCase())
         )
+          ? normalizedGroup
+          : g
+      )
+    );
+    if (!oldKeys.has(newGroupId)) {
+      setCompFamilies((prev) =>
+        prev.map((f) => {
+          const fKey = String(f?.id_group || f?.id_groupe || f?.groupe || '').trim().toUpperCase();
+          return oldKeys.has(fKey)
+            ? { ...f, id_group: newGroupId, id_groupe: newGroupId }
+            : f;
+        })
       );
     }
     appendAuditEvent?.({
       actionType: 'COMP_GROUP_UPDATED',
       entityType: 'COMP_GROUP',
-      entityId: String(newGroupId || id || '').trim(),
-      before: { id },
-      after: updatedGroup,
+      entityId: newGroupId,
+      before: beforeGrp || { id },
+      after: normalizedGroup,
     });
-    showToast?.(`Groupe "${updatedGroup.libelle || id}" mis à jour avec succès !`);
+    showToast?.(`Groupe "${newLibelle}" mis à jour avec succès !`);
+    return true;
   };
 
   const handleDeleteCompGroup = (id) => {
-    const targetGrp = (compGroups || []).find(
-      (g) => g.id === id || g.id_group === id || g.id_groupe === id || g.code === id
+    if (!assertPdrPermission('warehouse.manage', 'supprimer un groupe de composants')) return false;
+    const idNorm = String(id || '').trim().toUpperCase();
+    const targetGrp = (compGroups || []).find((g) =>
+      [g?.id, g?.id_group, g?.id_groupe, g?.code].some(
+        (v) => String(v || '').trim().toUpperCase() === idNorm
+      )
     );
     const matchKeys = new Set(
       [id, targetGrp?.id, targetGrp?.id_group, targetGrp?.id_groupe, targetGrp?.code]
@@ -1482,10 +1640,15 @@ export function useAppComplexHandlers({
         `Suppression refusée : le groupe "${id}" contient ${linkedFamilies} famille(s) d'organes.`,
         'warning'
       );
-      return;
+      return false;
     }
     setCompGroups((prev) =>
-      prev.filter((g) => g.id !== id && g.id_group !== id && g.id_groupe !== id)
+      prev.filter(
+        (g) =>
+          ![g?.id, g?.id_group, g?.id_groupe, g?.code].some((v) =>
+            matchKeys.has(String(v || '').trim().toUpperCase())
+          )
+      )
     );
     appendAuditEvent?.({
       actionType: 'COMP_GROUP_DELETED',
@@ -1495,40 +1658,88 @@ export function useAppComplexHandlers({
       after: null,
     });
     showToast?.(`Groupe supprimé avec succès !`, 'info');
+    return true;
   };
 
   const handleUpdateCompFamily = (id, updatedFam) => {
-    setCompFamilies((prev) => prev.map((f) => (f.id_family === id ? updatedFam : f)));
-    if (id !== updatedFam.id_family) {
+    if (!assertPdrPermission('warehouse.manage', 'modifier une famille de composants')) return false;
+    const oldIdNorm = String(id || '').trim().toUpperCase();
+    const beforeFam = (compFamilies || []).find(
+      (f) => String(f?.id_family || '').trim().toUpperCase() === oldIdNorm
+    );
+    const nextIdNorm = String(updatedFam?.id_family || beforeFam?.id_family || id || '').trim().toUpperCase();
+    const nextLibelle = String(updatedFam?.libelle || beforeFam?.libelle || '').trim();
+    if (!nextIdNorm || !nextLibelle) {
+      showToast?.('Le code et le libellé de la famille de composants sont obligatoires.', 'warning');
+      return false;
+    }
+    if (nextIdNorm !== oldIdNorm) {
+      const collision = (compFamilies || []).some(
+        (f) => String(f?.id_family || '').trim().toUpperCase() === nextIdNorm
+      );
+      if (collision) {
+        showToast?.(`Impossible de renommer : la famille de composants "${nextIdNorm}" existe déjà.`, 'error');
+        return false;
+      }
+    }
+    const normalizedFam = {
+      ...(beforeFam || {}),
+      ...updatedFam,
+      id_family: nextIdNorm,
+      libelle: nextLibelle,
+    };
+    setCompFamilies((prev) =>
+      prev.map((f) => (String(f?.id_family || '').trim().toUpperCase() === oldIdNorm ? normalizedFam : f))
+    );
+    if (oldIdNorm !== nextIdNorm) {
       setCompTemplates((prev) =>
-        prev.map((t) => (t.id_family === id ? { ...t, id_family: updatedFam.id_family } : t))
+        prev.map((t) =>
+          String(t?.id_family || '').trim().toUpperCase() === oldIdNorm
+            ? { ...t, id_family: nextIdNorm }
+            : t
+        )
       );
       setWarehouseItems((prev) =>
-        prev.map((w) => (w.id_family === id ? { ...w, id_family: updatedFam.id_family } : w))
+        prev.map((w) =>
+          String(w?.id_family || '').trim().toUpperCase() === oldIdNorm
+            ? { ...w, id_family: nextIdNorm }
+            : w
+        )
       );
     }
     appendAuditEvent?.({
       actionType: 'COMP_FAMILY_UPDATED',
       entityType: 'COMP_FAMILY',
-      entityId: String(updatedFam?.id_family || id || '').trim(),
-      before: { id_family: id },
-      after: updatedFam,
+      entityId: nextIdNorm,
+      before: beforeFam || { id_family: id },
+      after: normalizedFam,
     });
+    return true;
   };
   const handleDeleteCompFamily = (id) => {
-    const linkedTemplates = (compTemplates || []).filter((t) => t.id_family === id).length;
-    const linkedWh = (warehouseItems || []).filter((w) => w.id_family === id).length;
+    if (!assertPdrPermission('warehouse.manage', 'supprimer une famille de composants')) return false;
+    const idNorm = String(id || '').trim().toUpperCase();
+    const linkedTemplates = (compTemplates || []).filter(
+      (t) => String(t?.id_family || '').trim().toUpperCase() === idNorm
+    ).length;
+    const linkedWh = (warehouseItems || []).filter(
+      (w) => String(w?.id_family || '').trim().toUpperCase() === idNorm
+    ).length;
     const linkedBp = (blueprints || []).filter((b) =>
-      (b.components_theoriques || []).some((c) => c.id_family === id)
+      (b.components_theoriques || []).some(
+        (c) => String(c?.id_family || '').trim().toUpperCase() === idNorm
+      )
     ).length;
     if (linkedTemplates > 0 || linkedWh > 0 || linkedBp > 0) {
       showToast?.(
         `Suppression refusée : la famille "${id}" est liée à ${linkedWh} organe(s) Entrepôt, ${linkedTemplates} modèle(s) et ${linkedBp} blueprint(s).`,
         'warning'
       );
-      return;
+      return false;
     }
-    setCompFamilies((prev) => prev.filter((f) => f.id_family !== id));
+    setCompFamilies((prev) =>
+      prev.filter((f) => String(f?.id_family || '').trim().toUpperCase() !== idNorm)
+    );
     appendAuditEvent?.({
       actionType: 'COMP_FAMILY_DELETED',
       entityType: 'COMP_FAMILY',
@@ -1537,40 +1748,87 @@ export function useAppComplexHandlers({
       after: null,
     });
     showToast?.(`Famille d'organes "${id}" supprimée.`, 'info');
+    return true;
   };
 
   const handleUpdateCompTemplate = (id, updatedTpl) => {
-    setCompTemplates((prev) => prev.map((t) => (t.id_templates === id ? updatedTpl : t)));
-    if (id !== updatedTpl.id_templates) {
+    if (!assertPdrPermission('warehouse.manage', 'modifier un modèle de composant')) return false;
+    const oldIdNorm = String(id || '').trim().toUpperCase();
+    const beforeTpl = (compTemplates || []).find(
+      (t) => String(t?.id_templates || '').trim().toUpperCase() === oldIdNorm
+    );
+    const nextIdNorm = String(updatedTpl?.id_templates || beforeTpl?.id_templates || id || '')
+      .trim()
+      .toUpperCase();
+    const nextLibelle = String(updatedTpl?.libelle || beforeTpl?.libelle || '').trim();
+    if (!nextIdNorm || !nextLibelle) {
+      showToast?.('Le code et le libellé du modèle de composant sont obligatoires.', 'warning');
+      return false;
+    }
+    if (nextIdNorm !== oldIdNorm) {
+      const collision = (compTemplates || []).some(
+        (t) => String(t?.id_templates || '').trim().toUpperCase() === nextIdNorm
+      );
+      if (collision) {
+        showToast?.(`Impossible de renommer : le modèle de composant "${nextIdNorm}" existe déjà.`, 'error');
+        return false;
+      }
+    }
+    const normalizedTpl = {
+      ...(beforeTpl || {}),
+      ...updatedTpl,
+      id_templates: nextIdNorm,
+      libelle: nextLibelle,
+    };
+    setCompTemplates((prev) =>
+      prev.map((t) =>
+        String(t?.id_templates || '').trim().toUpperCase() === oldIdNorm ? normalizedTpl : t
+      )
+    );
+    if (oldIdNorm !== nextIdNorm) {
       setWarehouseItems((prev) =>
-        prev.map((w) =>
-          w.id_templates === id ? { ...w, id_templates: updatedTpl.id_templates } : w
-        )
+        prev.map((w) => {
+          const match =
+            String(w?.id_templates || '').trim().toUpperCase() === oldIdNorm ||
+            String(w?.id_template || '').trim().toUpperCase() === oldIdNorm;
+          return match ? { ...w, id_templates: nextIdNorm, id_template: nextIdNorm } : w;
+        })
       );
     }
     appendAuditEvent?.({
       actionType: 'COMP_TEMPLATE_UPDATED',
       entityType: 'COMP_TEMPLATE',
-      entityId: String(updatedTpl?.id_templates || id || '').trim(),
-      before: { id_templates: id },
-      after: updatedTpl,
+      entityId: nextIdNorm,
+      before: beforeTpl || { id_templates: id },
+      after: normalizedTpl,
     });
+    return true;
   };
   const handleDeleteCompTemplate = (id) => {
+    if (!assertPdrPermission('warehouse.manage', 'supprimer un modèle de composant')) return false;
+    const idNorm = String(id || '').trim().toUpperCase();
     const linkedWh = (warehouseItems || []).filter(
-      (w) => w.id_templates === id || w.id_template === id
+      (w) =>
+        String(w?.id_templates || '').trim().toUpperCase() === idNorm ||
+        String(w?.id_template || '').trim().toUpperCase() === idNorm
     ).length;
     const linkedBp = (blueprints || []).filter((b) =>
-      (b.components_theoriques || []).some((c) => c.id_template === id || c.id_templates === id)
+      (b.components_theoriques || []).some(
+        (c) =>
+          String(c?.id_template || '').trim().toUpperCase() === idNorm ||
+          String(c?.id_templates || '').trim().toUpperCase() === idNorm
+      )
     ).length;
     if (linkedWh > 0 || linkedBp > 0) {
       showToast?.(
         `Suppression refusée : le modèle "${id}" est lié à ${linkedWh} organe(s) Entrepôt et ${linkedBp} blueprint(s).`,
         'warning'
       );
-      return;
+      return false;
     }
-    setCompTemplates((prev) => prev.filter((t) => t.id_templates !== id));
+    setCompTemplates((prev) =>
+      prev.filter((t) => String(t?.id_templates || '').trim().toUpperCase() !== idNorm)
+    );
     appendAuditEvent?.({
       actionType: 'COMP_TEMPLATE_DELETED',
       entityType: 'COMP_TEMPLATE',
@@ -1579,49 +1837,112 @@ export function useAppComplexHandlers({
       after: null,
     });
     showToast?.(`Modèle d'organe "${id}" supprimé.`, 'info');
+    return true;
   };
 
   // PART GROUPS, PART TYPES & PART DESIGNATIONS CRUD
   const handleUpdatePartGroup = (id, updatedGroup) => {
-    setPartGroups?.((prev) =>
-      (prev || []).map((g) =>
-        g.id === id || g.id_groupe === id || g.id_group === id ? updatedGroup : g
+    if (!assertPdrPermission('warehouse.manage', 'modifier un groupe de parts')) return false;
+    const oldIdNorm = String(id || '').trim().toUpperCase();
+    const beforeGrp = (partGroups || []).find((g) =>
+      [g?.id, g?.id_group, g?.id_groupe, g?.code].some(
+        (v) => String(v || '').trim().toUpperCase() === oldIdNorm
       )
     );
-    const newGroupId = updatedGroup.id_group || updatedGroup.id_groupe || updatedGroup.id;
-    if (newGroupId && id !== newGroupId) {
-      setPartTypes?.((prev) =>
-        (prev || []).map((t) =>
-          t.id_group === id || t.id_groupe === id ? { ...t, id_group: newGroupId, id_groupe: newGroupId } : t
+    const newGroupId = String(
+      updatedGroup?.id_group || updatedGroup?.id_groupe || updatedGroup?.id || updatedGroup?.code || beforeGrp?.id_group || id || ''
+    )
+      .trim()
+      .toUpperCase();
+    const newLibelle = String(updatedGroup?.libelle || beforeGrp?.libelle || '').trim();
+    if (!newGroupId || !newLibelle) {
+      showToast?.('Le code et le libellé du groupe de parts sont obligatoires.', 'warning');
+      return false;
+    }
+    const oldKeys = new Set(
+      [id, beforeGrp?.id, beforeGrp?.id_group, beforeGrp?.id_groupe, beforeGrp?.code]
+        .map((v) => String(v || '').trim().toUpperCase())
+        .filter(Boolean)
+    );
+    const collision = (partGroups || []).some((g) => {
+      const gKeys = [g?.id, g?.id_group, g?.id_groupe, g?.code]
+        .map((v) => String(v || '').trim().toUpperCase())
+        .filter(Boolean);
+      const isSelf = gKeys.some((k) => oldKeys.has(k));
+      return !isSelf && gKeys.includes(newGroupId);
+    });
+    if (collision) {
+      showToast?.(`Impossible de renommer : le groupe de parts "${newGroupId}" existe déjà.`, 'error');
+      return false;
+    }
+    const normalizedGroup = {
+      ...(beforeGrp || {}),
+      ...updatedGroup,
+      id: newGroupId,
+      id_group: newGroupId,
+      id_groupe: newGroupId,
+      code: String(updatedGroup?.code || newGroupId).trim().toUpperCase(),
+      libelle: newLibelle,
+    };
+    setPartGroups?.((prev) =>
+      (prev || []).map((g) =>
+        [g?.id, g?.id_group, g?.id_groupe, g?.code].some((v) =>
+          oldKeys.has(String(v || '').trim().toUpperCase())
         )
+          ? normalizedGroup
+          : g
+      )
+    );
+    if (!oldKeys.has(newGroupId)) {
+      setPartTypes?.((prev) =>
+        (prev || []).map((t) => {
+          const tKey = String(t?.id_group || t?.id_groupe || '').trim().toUpperCase();
+          return oldKeys.has(tKey) ? { ...t, id_group: newGroupId, id_groupe: newGroupId } : t;
+        })
       );
       setWarehouseItems?.((prev) =>
-        (prev || []).map((w) =>
-          w.id_group === id || w.id_groupe === id ? { ...w, id_group: newGroupId, id_groupe: newGroupId } : w
-        )
+        (prev || []).map((w) => {
+          const wKey = String(w?.id_group || w?.id_groupe || '').trim().toUpperCase();
+          return oldKeys.has(wKey) ? { ...w, id_group: newGroupId, id_groupe: newGroupId } : w;
+        })
       );
     }
     appendAuditEvent?.({
       actionType: 'PART_GROUP_UPDATED',
       entityType: 'PART_GROUP',
-      entityId: String(newGroupId || id || '').trim(),
-      before: { id },
-      after: updatedGroup,
+      entityId: newGroupId,
+      before: beforeGrp || { id },
+      after: normalizedGroup,
     });
-    showToast?.(`Groupe Part "${updatedGroup.libelle || id}" mis à jour avec succès !`);
+    showToast?.(`Groupe Part "${newLibelle}" mis à jour avec succès !`);
+    return true;
   };
 
   const handleDeletePartGroup = (id) => {
-    const linkedTypesCount = (_partTypes || []).filter(
-      (t) => t.id_group === id || t.id_groupe === id
+    if (!assertPdrPermission('warehouse.manage', 'supprimer un groupe de parts')) return false;
+    const idNorm = String(id || '').trim().toUpperCase();
+    const targetGrp = (partGroups || []).find((g) =>
+      [g?.id, g?.id_group, g?.id_groupe, g?.code].some(
+        (v) => String(v || '').trim().toUpperCase() === idNorm
+      )
+    );
+    const matchKeys = new Set(
+      [id, targetGrp?.id, targetGrp?.id_group, targetGrp?.id_groupe, targetGrp?.code]
+        .map((v) => String(v || '').trim().toUpperCase())
+        .filter(Boolean)
+    );
+    const linkedTypesCount = (_partTypes || []).filter((t) =>
+      matchKeys.has(String(t?.id_group || t?.id_groupe || '').trim().toUpperCase())
     ).length;
-    const linkedWhCount = (warehouseItems || []).filter(
-      (w) => w.id_group === id || w.id_groupe === id
+    const linkedWhCount = (warehouseItems || []).filter((w) =>
+      matchKeys.has(String(w?.id_group || w?.id_groupe || '').trim().toUpperCase())
     ).length;
     if (linkedTypesCount > 0 || linkedWhCount > 0) {
       setPartGroups?.((prev) =>
         (prev || []).map((g) =>
-          g.id === id || g.id_groupe === id || g.id_group === id
+          [g?.id, g?.id_group, g?.id_groupe, g?.code].some((v) =>
+            matchKeys.has(String(v || '').trim().toUpperCase())
+          )
             ? { ...g, is_active: false }
             : g
         )
@@ -1630,42 +1951,76 @@ export function useAppComplexHandlers({
         actionType: 'PART_GROUP_ARCHIVED',
         entityType: 'PART_GROUP',
         entityId: String(id || '').trim(),
-        before: { id, is_active: true },
+        before: targetGrp || { id, is_active: true },
         after: { id, is_active: false, linkedTypesCount, linkedWhCount },
       });
       showToast?.(
         `Groupe Part "${id}" désactivé (non supprimé) car lié à ${linkedTypesCount} type(s) et ${linkedWhCount} part(s) en entrepôt.`,
         'info'
       );
-      return;
+      return true;
     }
     setPartGroups?.((prev) =>
-      (prev || []).filter((g) => g.id !== id && g.id_groupe !== id && g.id_group !== id)
+      (prev || []).filter(
+        (g) =>
+          ![g?.id, g?.id_group, g?.id_groupe, g?.code].some((v) =>
+            matchKeys.has(String(v || '').trim().toUpperCase())
+          )
+      )
     );
     appendAuditEvent?.({
       actionType: 'PART_GROUP_DELETED',
       entityType: 'PART_GROUP',
       entityId: String(id || '').trim(),
-      before: { id },
+      before: targetGrp || { id },
       after: null,
     });
     showToast?.(`Groupe Part "${id}" supprimé avec succès !`, 'info');
+    return true;
   };
 
   const handleUpdatePartType = (id, updatedType) => {
-    setPartTypes((prev) => prev.map((t) => (t.id_type === id ? updatedType : t)));
-    if (id !== updatedType.id_type) {
+    if (!assertPdrPermission('warehouse.manage', 'modifier un type de part')) return false;
+    const oldIdNorm = String(id || '').trim().toUpperCase();
+    const beforeType = (_partTypes || []).find(
+      (t) => String(t?.id_type || '').trim().toUpperCase() === oldIdNorm
+    );
+    const nextIdNorm = String(updatedType?.id_type || beforeType?.id_type || id || '').trim().toUpperCase();
+    const nextLibelle = String(updatedType?.libelle || beforeType?.libelle || '').trim();
+    if (!nextIdNorm || !nextLibelle) {
+      showToast?.('Le code et le libellé du type de part sont obligatoires.', 'warning');
+      return false;
+    }
+    if (nextIdNorm !== oldIdNorm) {
+      const collision = (_partTypes || []).some(
+        (t) => String(t?.id_type || '').trim().toUpperCase() === nextIdNorm
+      );
+      if (collision) {
+        showToast?.(`Impossible de renommer : le type de part "${nextIdNorm}" existe déjà.`, 'error');
+        return false;
+      }
+    }
+    const normalizedType = {
+      ...(beforeType || {}),
+      ...updatedType,
+      id_type: nextIdNorm,
+      libelle: nextLibelle,
+    };
+    setPartTypes((prev) =>
+      prev.map((t) => (String(t?.id_type || '').trim().toUpperCase() === oldIdNorm ? normalizedType : t))
+    );
+    if (oldIdNorm !== nextIdNorm) {
       setPartDesignations((prev) =>
         prev.map((d) =>
-          d.id_type === id
-            ? { ...d, id_type: updatedType.id_type, type: updatedType.id_type }
+          String(d?.id_type || d?.type || '').trim().toUpperCase() === oldIdNorm
+            ? { ...d, id_type: nextIdNorm, type: nextIdNorm }
             : d
         )
       );
       setWarehouseItems((prev) =>
         prev.map((w) =>
-          w.id_type === id
-            ? { ...w, id_type: updatedType.id_type, type: updatedType.id_type }
+          String(w?.id_type || w?.type || '').trim().toUpperCase() === oldIdNorm
+            ? { ...w, id_type: nextIdNorm, type: nextIdNorm }
             : w
         )
       );
@@ -1673,29 +2028,36 @@ export function useAppComplexHandlers({
     appendAuditEvent?.({
       actionType: 'PART_TYPE_UPDATED',
       entityType: 'PART_TYPE',
-      entityId: String(updatedType?.id_type || id || '').trim(),
-      before: { id_type: id },
-      after: updatedType,
+      entityId: nextIdNorm,
+      before: beforeType || { id_type: id },
+      after: normalizedType,
     });
+    return true;
   };
   const handleDeletePartType = (id) => {
+    if (!assertPdrPermission('warehouse.manage', 'supprimer un type de part')) return false;
+    const idNorm = String(id || '').trim().toUpperCase();
     const linkedDesig = (partDesignations || []).filter(
-      (d) => d.id_type === id || d.type === id
+      (d) =>
+        String(d?.id_type || '').trim().toUpperCase() === idNorm ||
+        String(d?.type || '').trim().toUpperCase() === idNorm
     ).length;
     const linkedWh = (warehouseItems || []).filter(
-      (w) => w.id_type === id || w.type === id
+      (w) =>
+        String(w?.id_type || '').trim().toUpperCase() === idNorm ||
+        String(w?.type || '').trim().toUpperCase() === idNorm
     ).length;
     const linkedBp = (blueprints || []).filter((b) =>
-      (b.parts_theoriques || []).some((p) => p.id_type === id)
+      (b.parts_theoriques || []).some((p) => String(p?.id_type || '').trim().toUpperCase() === idNorm)
     ).length;
     if (linkedDesig > 0 || linkedWh > 0 || linkedBp > 0) {
       showToast?.(
         `Suppression refusée : le type "${id}" est lié à ${linkedDesig} désignation(s), ${linkedWh} élément(s) Entrepôt et ${linkedBp} blueprint(s).`,
         'warning'
       );
-      return;
+      return false;
     }
-    setPartTypes((prev) => prev.filter((t) => t.id_type !== id));
+    setPartTypes((prev) => prev.filter((t) => String(t?.id_type || '').trim().toUpperCase() !== idNorm));
     appendAuditEvent?.({
       actionType: 'PART_TYPE_DELETED',
       entityType: 'PART_TYPE',
@@ -1704,23 +2066,72 @@ export function useAppComplexHandlers({
       after: null,
     });
     showToast?.(`Type de pièce "${id}" supprimé.`, 'info');
+    return true;
   };
 
   const handleUpdatePartDesignation = (id, updatedDesig) => {
+    if (!assertPdrPermission('warehouse.manage', 'modifier une désignation de part')) return false;
+    const oldIdNorm = String(id || '').trim().toUpperCase();
+    const beforeDesig = (partDesignations || []).find((d) =>
+      [d?.id, d?.ref, d?.id_part].some((v) => String(v || '').trim().toUpperCase() === oldIdNorm)
+    );
+    const nextRefNorm = String(
+      updatedDesig?.ref || updatedDesig?.id_part || updatedDesig?.id || beforeDesig?.ref || id || ''
+    )
+      .trim()
+      .toUpperCase();
+    const nextDesigLabel = String(updatedDesig?.designation || beforeDesig?.designation || '').trim();
+    if (!nextRefNorm || !nextDesigLabel) {
+      showToast?.('La référence et la désignation de la part sont obligatoires.', 'warning');
+      return false;
+    }
+    const oldKeys = new Set(
+      [id, beforeDesig?.id, beforeDesig?.ref, beforeDesig?.id_part]
+        .map((v) => String(v || '').trim().toUpperCase())
+        .filter(Boolean)
+    );
+    const collision = (partDesignations || []).some((d) => {
+      const dKeys = [d?.id, d?.ref, d?.id_part]
+        .map((v) => String(v || '').trim().toUpperCase())
+        .filter(Boolean);
+      const isSelf = dKeys.some((k) => oldKeys.has(k));
+      return !isSelf && dKeys.includes(nextRefNorm);
+    });
+    if (collision) {
+      showToast?.(`Impossible de renommer : la désignation de part "${nextRefNorm}" existe déjà.`, 'error');
+      return false;
+    }
+    const normalizedDesig = {
+      ...(beforeDesig || {}),
+      ...updatedDesig,
+      id: nextRefNorm,
+      id_part: nextRefNorm,
+      ref: nextRefNorm,
+      designation: nextDesigLabel,
+    };
     setPartDesignations((prev) =>
-      prev.map((d) => (d.id === id || d.ref === id || d.id_part === id ? updatedDesig : d))
+      prev.map((d) =>
+        [d?.id, d?.ref, d?.id_part].some((v) => oldKeys.has(String(v || '').trim().toUpperCase()))
+          ? normalizedDesig
+          : d
+      )
     );
     setWarehouseItems((prev) =>
       prev.map((w) =>
-        w.id_part_designation === id || w.ref === id || w.id_warehouse_item === id
+        [w?.id_part_designation, w?.ref, w?.id_warehouse_item].some((v) =>
+          oldKeys.has(String(v || '').trim().toUpperCase())
+        )
           ? {
               ...w,
-              ref: updatedDesig.ref || w.ref,
-              designation: updatedDesig.designation || w.designation,
-              id_type: updatedDesig.id_type || w.id_type,
-              type: updatedDesig.id_type || w.type,
-              emplacement: updatedDesig.emplacement || w.emplacement,
-              seuil: updatedDesig.seuil !== undefined ? Number(updatedDesig.seuil) : w.seuil,
+              ...(oldKeys.has(String(w?.id_part_designation || '').trim().toUpperCase())
+                ? { id_part_designation: nextRefNorm }
+                : {}),
+              ref: nextRefNorm,
+              designation: nextDesigLabel,
+              id_type: updatedDesig?.id_type || w.id_type,
+              type: updatedDesig?.id_type || w.type,
+              emplacement: updatedDesig?.emplacement || w.emplacement,
+              seuil: updatedDesig?.seuil !== undefined ? Number(updatedDesig.seuil) : w.seuil,
             }
           : w
       )
@@ -1728,40 +2139,57 @@ export function useAppComplexHandlers({
     appendAuditEvent?.({
       actionType: 'PART_DESIGNATION_UPDATED',
       entityType: 'PART_DESIGNATION',
-      entityId: String(updatedDesig?.ref || updatedDesig?.id_part || id || '').trim(),
-      before: { id },
-      after: updatedDesig,
+      entityId: nextRefNorm,
+      before: beforeDesig || { id },
+      after: normalizedDesig,
     });
+    return true;
   };
   const handleDeletePartDesignation = (id) => {
-    const linkedWh = (warehouseItems || []).filter(
-      (w) =>
-        w.id_part_designation === id ||
-        w.id_diag === id ||
-        w.ref === id ||
-        w.id_warehouse_item === id
+    if (!assertPdrPermission('warehouse.manage', 'supprimer une désignation de part')) return false;
+    const idNorm = String(id || '').trim().toUpperCase();
+    const targetDesig = (partDesignations || []).find((d) =>
+      [d?.id, d?.ref, d?.id_part].some((v) => String(v || '').trim().toUpperCase() === idNorm)
+    );
+    const matchKeys = new Set(
+      [id, targetDesig?.id, targetDesig?.ref, targetDesig?.id_part]
+        .map((v) => String(v || '').trim().toUpperCase())
+        .filter(Boolean)
+    );
+    const linkedWh = (warehouseItems || []).filter((w) =>
+      [w?.id_part_designation, w?.id_diag, w?.ref, w?.id_warehouse_item].some((v) =>
+        matchKeys.has(String(v || '').trim().toUpperCase())
+      )
     ).length;
     const linkedBp = (blueprints || []).filter((b) =>
-      (b.parts_theoriques || []).some((p) => p.id_part === id || p.ref === id)
+      (b.parts_theoriques || []).some((p) =>
+        [p?.id_part, p?.ref].some((v) => matchKeys.has(String(v || '').trim().toUpperCase()))
+      )
     ).length;
     if (linkedWh > 0 || linkedBp > 0) {
       showToast?.(
         `Suppression refusée : la désignation "${id}" est liée à ${linkedWh} élément(s) Entrepôt et ${linkedBp} blueprint(s).`,
         'warning'
       );
-      return;
+      return false;
     }
     setPartDesignations((prev) =>
-      prev.filter((d) => d.id !== id && d.ref !== id && d.id_part !== id)
+      prev.filter(
+        (d) =>
+          ![d?.id, d?.ref, d?.id_part].some((v) =>
+            matchKeys.has(String(v || '').trim().toUpperCase())
+          )
+      )
     );
     appendAuditEvent?.({
       actionType: 'PART_DESIGNATION_DELETED',
       entityType: 'PART_DESIGNATION',
       entityId: String(id || '').trim(),
-      before: { id },
+      before: targetDesig || { id },
       after: null,
     });
     showToast?.(`Désignation "${id}" supprimée.`, 'info');
+    return true;
   };
 
   const handleUpdateTemplate = (id, updatedTpl) => {
@@ -2319,9 +2747,24 @@ export function useAppComplexHandlers({
   const handleAddMouvement = async (newMvtOrArray) => {
     if (!assertPdrPermission('movement.create', 'enregistrer un mouvement de stock')) return false;
 
+    const candidates = Array.isArray(newMvtOrArray) ? newMvtOrArray : [newMvtOrArray];
+    for (const candidate of candidates) {
+      if (!candidate || typeof candidate !== 'object') {
+        showToast?.('Mouvement invalide.', 'warning');
+        return false;
+      }
+      const qty = Number(candidate.quantite ?? 0);
+      if (!Number.isFinite(qty) || qty <= 0) {
+        showToast?.(
+          `Quantité invalide (${String(candidate.quantite ?? '')}) : la quantité d’un mouvement doit être strictement positive (> 0).`,
+          'error'
+        );
+        return false;
+      }
+    }
+
     const enforceAvailability = Boolean(loadWorkspaceProfile().moduleVisibility.showStockInventory);
     if (enforceAvailability) {
-      const candidates = Array.isArray(newMvtOrArray) ? newMvtOrArray : [newMvtOrArray];
       const stockList = Array.isArray(rawStock) ? rawStock : [];
       const currentMouvements = Array.isArray(mouvements) ? mouvements : [];
       const pendingDeductionByRef = new Map<string, number>();
@@ -2350,6 +2793,18 @@ export function useAppComplexHandlers({
           (a: any) => String(a?.ref || '').trim().toUpperCase() === refNorm
         );
         if (!article) continue;
+
+        const isArchivedArt =
+          article.is_active === false ||
+          article.actif === false ||
+          String(article.statut || '').trim().toUpperCase() === 'ARCHIVE';
+        if (isArchivedArt) {
+          showToast?.(
+            `Sortie refusée : l'article "${refNorm}" est archivé (désactivé).`,
+            'error'
+          );
+          return false;
+        }
 
         const alreadyClaimed = pendingDeductionByRef.get(refNorm) || 0;
         const cumulativeQty = alreadyClaimed + qty;
@@ -2447,25 +2902,47 @@ export function useAppComplexHandlers({
         String(a?.id_designation || '').trim().toUpperCase() === idNorm
     );
     const oldRefNorm = String(beforeItem?.ref || id || '').trim().toUpperCase();
-    const nextRefNorm = String(updatedArt?.ref || beforeItem?.ref || id || '').trim().toUpperCase();
+    const nextRefNorm = String(
+      updatedArt?.ref !== undefined ? updatedArt.ref : (beforeItem?.ref || id || '')
+    )
+      .trim()
+      .toUpperCase();
+    const nextDesigLabel = String(
+      updatedArt?.designation !== undefined ? updatedArt.designation : (beforeItem?.designation || '')
+    ).trim();
+
+    if (!nextRefNorm || (updatedArt?.designation !== undefined && !nextDesigLabel)) {
+      showToast?.('La référence et la désignation de l’article sont obligatoires.', 'warning');
+      return false;
+    }
 
     if (nextRefNorm && nextRefNorm !== oldRefNorm) {
-      const collision = (rawStock || []).some((a: any) => {
-        const isSelf =
-          a.id === id ||
-          (a.id != null && id != null && String(a.id) === String(id)) ||
-          (beforeItem?.id && a.id === beforeItem.id) ||
-          String(a?.ref || '').trim().toUpperCase() === oldRefNorm;
-        return !isSelf && String(a?.ref || '').trim().toUpperCase() === nextRefNorm;
-      });
-      if (collision) {
+      const isSelfRecord = (a: any) =>
+        a.id === id ||
+        (a.id != null && id != null && String(a.id) === String(id)) ||
+        (beforeItem?.id && a.id === beforeItem.id) ||
+        String(a?.ref || '').trim().toUpperCase() === oldRefNorm ||
+        String(a?.id_designation || '').trim().toUpperCase() === oldRefNorm;
+      const collisionInStock = (rawStock || []).some(
+        (a: any) =>
+          !isSelfRecord(a) &&
+          (String(a?.ref || '').trim().toUpperCase() === nextRefNorm ||
+            String(a?.id_designation || '').trim().toUpperCase() === nextRefNorm)
+      );
+      const collisionInDesigs = (designations || []).some(
+        (d: any) =>
+          !isSelfRecord(d) &&
+          (String(d?.ref || '').trim().toUpperCase() === nextRefNorm ||
+            String(d?.id_designation || '').trim().toUpperCase() === nextRefNorm)
+      );
+      if (collisionInStock || collisionInDesigs) {
         showToast?.(`Erreur : La référence "${nextRefNorm}" existe déjà.`, 'error');
         return false;
       }
     }
 
-    const service = new SparePartApplicationService();
     try {
+      const service = new SparePartApplicationService();
       await service.updateSparePart(id, updatedArt);
     } catch (err) {
       Logger.warn('[useAppComplexHandlers] SparePart update warning:', err);
@@ -2481,12 +2958,14 @@ export function useAppComplexHandlers({
             ...updatedArt,
             ref: nextRefNorm || a.ref,
             id_designation: nextRefNorm || a.id_designation || a.ref,
+            designation: nextDesigLabel || a.designation,
             type: updatedArt?.id_type || updatedArt?.type || a.type,
             id_type: updatedArt?.id_type || updatedArt?.type || a.id_type,
           }
         : a;
     setRawStock((prev) => prev.map(articleUpdater));
     setDesignations?.((prev) => (prev || []).map(articleUpdater));
+    cascadePdrRefRename(oldRefNorm, nextRefNorm, nextDesigLabel || undefined);
     appendAuditEvent?.({
       actionType: 'STOCK_ARTICLE_UPDATED',
       entityType: 'STOCK_ARTICLE',
@@ -2541,8 +3020,8 @@ export function useAppComplexHandlers({
       return true;
     }
 
-    const service = new SparePartApplicationService();
     try {
+      const service = new SparePartApplicationService();
       await service.deleteSparePart(targetItem?.id || id);
     } catch (err) {
       Logger.warn('[useAppComplexHandlers] SparePart delete warning:', err);
@@ -2575,6 +3054,46 @@ export function useAppComplexHandlers({
     const targetId = oldMvt?.id ?? id;
     const isMatch = (m: any) => (matchedById ? m.id === matchedById.id : oldMvt ? m === oldMvt || (oldMvt.id != null ? m.id === oldMvt.id : m.code_bon === id) : m.id === id);
 
+    const mergedMvt = { ...(oldMvt || {}), ...(updatedMvt || {}) };
+    if (mergedMvt.quantite !== undefined) {
+      const nextQty = Number(mergedMvt.quantite);
+      if (!Number.isFinite(nextQty) || nextQty <= 0) {
+        showToast?.(
+          `Modification refusée : la quantité (${String(mergedMvt.quantite)}) doit être strictement positive (> 0).`,
+          'error'
+        );
+        return false;
+      }
+    }
+
+    const enforceAvailability = Boolean(loadWorkspaceProfile().moduleVisibility.showStockInventory);
+    if (enforceAvailability && oldMvt && mergedMvt.allowOverdraft !== true) {
+      const projectedList = mvtList.map((m) => (isMatch(m) ? mergedMvt : m));
+      const refsToVerify = new Set<string>(
+        [oldMvt.ref, oldMvt.code_article, mergedMvt.ref, mergedMvt.code_article]
+          .map((r) => String(r || '').trim().toUpperCase())
+          .filter(Boolean)
+      );
+      const stockList = Array.isArray(rawStock) ? rawStock : [];
+      for (const refNorm of refsToVerify) {
+        const article = stockList.find(
+          (a: any) => String(a?.ref || '').trim().toUpperCase() === refNorm
+        );
+        if (!article) continue;
+        const projectedStock = StockCalculationService.calculateStockActuel(article, projectedList);
+        if (projectedStock < 0) {
+          Logger.warn(
+            `[StockGuard] Blocked movement edit overdraft for ${refNorm}: projectedStock=${projectedStock}`
+          );
+          showToast?.(
+            `Modification refusée : cette opération rendrait le stock de "${refNorm}" négatif (${projectedStock}).`,
+            'error'
+          );
+          return false;
+        }
+      }
+    }
+
     const service = new TaskApplicationService();
     try {
       await service.updateTask(targetId, updatedMvt);
@@ -2582,10 +3101,10 @@ export function useAppComplexHandlers({
       Logger.warn('[useAppComplexHandlers] Task update warning:', err);
     }
     if (oldMvt) {
-      movementRepository.edit(oldMvt, { ...oldMvt, ...updatedMvt });
+      movementRepository.edit(oldMvt, mergedMvt);
       const reconciliation = reconcileMakerCheckerOnMovementUpdate(
         oldMvt,
-        { ...oldMvt, ...updatedMvt },
+        mergedMvt,
         {
           correctiveInterventions,
           preventiveExecutions,
@@ -2617,7 +3136,7 @@ export function useAppComplexHandlers({
       entityType: 'MOVEMENT',
       entityId: String(oldMvt?.id || id || ''),
       before: oldMvt ? { id: oldMvt.id, code_bon: oldMvt.code_bon, ref: oldMvt.ref, quantite: oldMvt.quantite, statut: oldMvt.statut } : null,
-      after: { ...(oldMvt || {}), ...updatedMvt },
+      after: mergedMvt,
     });
     return true;
   };
@@ -2768,7 +3287,31 @@ export function useAppComplexHandlers({
     return instRes.tasksToCreate.length;
   };
 
+  const assertActiveTargetMachineForWarehouseItem = (item: Record<string, any>): boolean => {
+    const rattach = String(item?.rattachement_type || '').trim().toUpperCase();
+    if (rattach !== 'MACHINE') return true;
+    const machNorm = String(
+      item?.id_machine_registered || item?.id_machine || item?.machineId || item?.id_machine_actuelle || ''
+    )
+      .trim()
+      .toUpperCase();
+    if (!machNorm) return true;
+    const targetMachine = (activeMachines || []).find(
+      (m: any) =>
+        String(m?.id_machine_registered || m?.id || '').trim().toUpperCase() === machNorm
+    );
+    if (targetMachine && isArchivedMachine(targetMachine)) {
+      showToast?.(
+        `Montage refusé : la machine "${machNorm}" est archivée et ne peut pas recevoir de composant/pièce.`,
+        'error'
+      );
+      return false;
+    }
+    return true;
+  };
+
   const handleAddWarehouseItem = (newItem) => {
+    if (!assertPdrPermission('warehouse.manage', 'ajouter un élément à l’entrepôt')) return false;
     const codeNorm = String(newItem?.id_warehouse_item || '').trim().toUpperCase();
     const desigClean = String(newItem?.designation || '').trim();
     if (!codeNorm || !desigClean) {
@@ -2782,6 +3325,8 @@ export function useAppComplexHandlers({
       showToast?.(`Erreur : L’élément entrepôt "${codeNorm}" existe déjà.`, 'error');
       return false;
     }
+    if (!assertActiveTargetMachineForWarehouseItem(newItem || {})) return false;
+
     const normalized = {
       ...newItem,
       id_warehouse_item: codeNorm,
@@ -2808,74 +3353,178 @@ export function useAppComplexHandlers({
   };
 
   const handleUpdateWarehouseItem = (idOrCode, updatedItem) => {
-    const beforeItem = (warehouseItems || []).find(
-      (it) => it.id_warehouse_item === idOrCode || it.id === idOrCode
+    if (!assertPdrPermission('warehouse.manage', 'modifier un élément de l’entrepôt')) return false;
+    const oldIdNorm = String(idOrCode || '').trim().toUpperCase();
+    const beforeItem = (warehouseItems || []).find((it) =>
+      [it?.id_warehouse_item, it?.id, it?.code].some(
+        (v) => String(v || '').trim().toUpperCase() === oldIdNorm
+      )
     );
+    const nextCodeNorm = String(
+      updatedItem?.id_warehouse_item !== undefined
+        ? updatedItem.id_warehouse_item
+        : (beforeItem?.id_warehouse_item || idOrCode || '')
+    )
+      .trim()
+      .toUpperCase();
+    const nextDesig = String(
+      updatedItem?.designation !== undefined ? updatedItem.designation : (beforeItem?.designation || '')
+    ).trim();
+    if (!nextCodeNorm || (updatedItem?.designation !== undefined && !nextDesig)) {
+      showToast?.('Le code et la désignation de l’élément entrepôt sont obligatoires.', 'warning');
+      return false;
+    }
+
+    const oldKeys = new Set(
+      [idOrCode, beforeItem?.id_warehouse_item, beforeItem?.id, beforeItem?.code]
+        .map((v) => String(v || '').trim().toUpperCase())
+        .filter(Boolean)
+    );
+    const collision = (warehouseItems || []).some((it) => {
+      const itKeys = [it?.id_warehouse_item, it?.id, it?.code]
+        .map((v) => String(v || '').trim().toUpperCase())
+        .filter(Boolean);
+      const isSelf = itKeys.some((k) => oldKeys.has(k));
+      return !isSelf && itKeys.includes(nextCodeNorm);
+    });
+    if (collision) {
+      showToast?.(`Impossible de renommer : l'élément entrepôt "${nextCodeNorm}" existe déjà.`, 'error');
+      return false;
+    }
+
+    const normalizedUpdated = {
+      ...(beforeItem || {}),
+      ...updatedItem,
+      id_warehouse_item: nextCodeNorm,
+      ...(nextDesig ? { designation: nextDesig } : {}),
+    };
+    if (!assertActiveTargetMachineForWarehouseItem(normalizedUpdated)) return false;
+
     setWarehouseItems((prev) =>
-      prev.map((it) => (it.id_warehouse_item === idOrCode || it.id === idOrCode ? updatedItem : it))
+      prev.map((it) =>
+        [it?.id_warehouse_item, it?.id, it?.code].some((v) =>
+          oldKeys.has(String(v || '').trim().toUpperCase())
+        )
+          ? normalizedUpdated
+          : it
+      )
     );
-    if (idOrCode && updatedItem?.id_warehouse_item && idOrCode !== updatedItem.id_warehouse_item) {
-      const nextCode = updatedItem.id_warehouse_item;
+    if (!oldKeys.has(nextCodeNorm)) {
+      const nextCode = nextCodeNorm;
+      const matchesOldKey = (val: unknown) => oldKeys.has(String(val || '').trim().toUpperCase());
       setMouvements((prev) =>
-        prev.map((m) => (m.ref === idOrCode ? { ...m, ref: nextCode } : m))
+        prev.map((m) =>
+          matchesOldKey(m?.ref) || matchesOldKey(m?.code_article)
+            ? {
+                ...m,
+                ...(matchesOldKey(m?.ref) ? { ref: nextCode } : {}),
+                ...(matchesOldKey(m?.code_article) ? { code_article: nextCode } : {}),
+              }
+            : m
+        )
       );
       setCorrectiveInterventions?.((prev) =>
         (prev || []).map((ci) =>
-          ci.id_composant === idOrCode
-            ? { ...ci, id_composant: nextCode }
-            : ci.id_part === idOrCode
-              ? { ...ci, id_part: nextCode }
-              : ci
+          matchesOldKey(ci?.id_composant) || matchesOldKey(ci?.id_part)
+            ? {
+                ...ci,
+                ...(matchesOldKey(ci?.id_composant) ? { id_composant: nextCode } : {}),
+                ...(matchesOldKey(ci?.id_part) ? { id_part: nextCode } : {}),
+              }
+            : ci
         )
       );
       setPreventiveTasks?.((prev) =>
         (prev || []).map((t) =>
-          t.id_composant === idOrCode
-            ? { ...t, id_composant: nextCode }
-            : t.id_part === idOrCode
-              ? { ...t, id_part: nextCode }
-              : t
+          matchesOldKey(t?.id_composant) || matchesOldKey(t?.id_part)
+            ? {
+                ...t,
+                ...(matchesOldKey(t?.id_composant) ? { id_composant: nextCode } : {}),
+                ...(matchesOldKey(t?.id_part) ? { id_part: nextCode } : {}),
+              }
+            : t
         )
       );
       setPreventiveExecutions?.((prev) =>
         (prev || []).map((pe) =>
-          pe.id_composant === idOrCode
-            ? { ...pe, id_composant: nextCode }
-            : pe.id_part === idOrCode
-              ? { ...pe, id_part: nextCode }
-              : pe
+          matchesOldKey(pe?.id_composant) || matchesOldKey(pe?.id_part)
+            ? {
+                ...pe,
+                ...(matchesOldKey(pe?.id_composant) ? { id_composant: nextCode } : {}),
+                ...(matchesOldKey(pe?.id_part) ? { id_part: nextCode } : {}),
+              }
+            : pe
+        )
+      );
+      setSortiesExterne?.((prev) =>
+        (prev || []).map((s: any) =>
+          [s?.code_moteur_reel, s?.code_moteur, s?.id_composant, s?.id_part, s?.id_warehouse_item].some(
+            matchesOldKey
+          )
+            ? {
+                ...s,
+                ...(matchesOldKey(s?.code_moteur_reel) ? { code_moteur_reel: nextCode } : {}),
+                ...(matchesOldKey(s?.code_moteur) ? { code_moteur: nextCode } : {}),
+                ...(matchesOldKey(s?.id_composant) ? { id_composant: nextCode } : {}),
+                ...(matchesOldKey(s?.id_part) ? { id_part: nextCode } : {}),
+                ...(matchesOldKey(s?.id_warehouse_item) ? { id_warehouse_item: nextCode } : {}),
+              }
+            : s
+        )
+      );
+      setMachineElementsLedger?.((prev) =>
+        (prev || []).map((el: any) =>
+          matchesOldKey(el?.ref_element) || matchesOldKey(el?.ref)
+            ? {
+                ...el,
+                ...(matchesOldKey(el?.ref_element) ? { ref_element: nextCode } : {}),
+                ...(matchesOldKey(el?.ref) ? { ref: nextCode } : {}),
+              }
+            : el
         )
       );
     }
     appendAuditEvent?.({
       actionType: 'WAREHOUSE_ITEM_UPDATED',
       entityType: 'WAREHOUSE_ITEM',
-      entityId: String(updatedItem?.id_warehouse_item || idOrCode || '').trim(),
+      entityId: nextCodeNorm,
       before: beforeItem || { id_warehouse_item: idOrCode },
-      after: updatedItem,
+      after: normalizedUpdated,
     });
-    const inheritedCount = inheritPmTasksOnComponentMount(updatedItem);
+    const inheritedCount = inheritPmTasksOnComponentMount(normalizedUpdated);
     if (inheritedCount > 0) {
       const targetMachineCode = String(
-        updatedItem?.machineId ||
-          updatedItem?.id_machine ||
-          updatedItem?.id_machine_actuelle ||
-          updatedItem?.id_machine_registered ||
+        normalizedUpdated?.machineId ||
+          normalizedUpdated?.id_machine ||
+          normalizedUpdated?.id_machine_actuelle ||
+          normalizedUpdated?.id_machine_registered ||
           ''
       ).trim();
       showToast?.(
-        `+${inheritedCount} tâche(s) PM EN 13306 héritée(s) du modèle pour ${updatedItem?.id_warehouse_item || idOrCode} sur ${targetMachineCode}.`,
+        `+${inheritedCount} tâche(s) PM EN 13306 héritée(s) du modèle pour ${nextCodeNorm} sur ${targetMachineCode}.`,
         'success'
       );
     }
+    return true;
   };
 
   const handleDeleteWarehouseItem = (idOrCode) => {
-    const target = (warehouseItems || []).find(
-      (it) => it.id_warehouse_item === idOrCode || it.id === idOrCode || it.code === idOrCode
+    if (!assertPdrPermission('warehouse.manage', 'supprimer un élément de l’entrepôt')) return false;
+    const idNorm = String(idOrCode || '').trim().toUpperCase();
+    const target = (warehouseItems || []).find((it) =>
+      [it?.id_warehouse_item, it?.id, it?.code].some(
+        (v) => String(v || '').trim().toUpperCase() === idNorm
+      )
     );
+    const matchKeys = new Set(
+      [idOrCode, target?.id_warehouse_item, target?.id, target?.code]
+        .map((v) => String(v || '').trim().toUpperCase())
+        .filter(Boolean)
+    );
+    const matchesTargetKey = (val: unknown) => matchKeys.has(String(val || '').trim().toUpperCase());
+
     const attachedMachine =
-      target?.rattachement_type === 'MACHINE'
+      String(target?.rattachement_type || '').trim().toUpperCase() === 'MACHINE'
         ? target?.id_machine_registered || target?.id_machine
         : '';
 
@@ -2884,32 +3533,49 @@ export function useAppComplexHandlers({
         `Suppression refusée : l'élément "${idOrCode}" est actuellement monté sur la machine ${attachedMachine}. Détachez-le vers l'Entrepôt d'abord.`,
         'warning'
       );
-      return;
+      return false;
     }
 
     const hasMovements = (mouvements || []).some(
-      (m) => m.ref === idOrCode || m.code_article === idOrCode
+      (m) => matchesTargetKey(m?.ref) || matchesTargetKey(m?.code_article)
     );
     const hasInterventions = (correctiveInterventions || []).some(
-      (i) => i.id_composant === idOrCode || i.id_part === idOrCode
+      (i) => matchesTargetKey(i?.id_composant) || matchesTargetKey(i?.id_part)
     );
     const hasPreventive =
       (preventiveTasks || []).some(
-        (t) => t.id_composant === idOrCode || t.id_part === idOrCode
+        (t) => matchesTargetKey(t?.id_composant) || matchesTargetKey(t?.id_part)
       ) ||
       (preventiveExecutions || []).some(
-        (e) => e.id_composant === idOrCode || e.id_part === idOrCode
+        (e) => matchesTargetKey(e?.id_composant) || matchesTargetKey(e?.id_part)
       );
-    const hasSortieExterne = (sortiesExterne || []).some(
-      (s) => s.code_moteur === idOrCode || s.id_warehouse_item === idOrCode || s.id_composant === idOrCode
+    const hasSortieExterne = (sortiesExterne || []).some((s: any) =>
+      [
+        s?.code_moteur_reel,
+        s?.code_moteur,
+        s?.id_warehouse_item,
+        s?.id_composant,
+        s?.id_part,
+        s?.ref_moteur,
+      ].some(matchesTargetKey)
+    );
+    const hasMachineBom = (machineElementsLedger || []).some(
+      (el: any) => matchesTargetKey(el?.ref_element) || matchesTargetKey(el?.ref)
     );
     const hasBobinageHistory = Array.isArray(target?.historique_bobinage) && target.historique_bobinage.length > 0;
 
-    if (hasMovements || hasInterventions || hasPreventive || hasSortieExterne || hasBobinageHistory) {
+    if (
+      hasMovements ||
+      hasInterventions ||
+      hasPreventive ||
+      hasSortieExterne ||
+      hasMachineBom ||
+      hasBobinageHistory
+    ) {
       const archiveStamp = new Date().toISOString();
       setWarehouseItems((prev) =>
         prev.map((it) =>
-          it.id_warehouse_item === idOrCode || it.id === idOrCode
+          [it?.id_warehouse_item, it?.id, it?.code].some(matchesTargetKey)
             ? {
                 ...it,
                 status: 'Hors service',
@@ -2924,7 +3590,7 @@ export function useAppComplexHandlers({
       appendAuditEvent?.({
         actionType: 'WAREHOUSE_ITEM_ARCHIVED',
         entityType: 'WAREHOUSE_ITEM',
-        entityId: String(idOrCode || '').trim(),
+        entityId: String(target?.id_warehouse_item || idOrCode || '').trim(),
         before: target || { id_warehouse_item: idOrCode },
         after: { is_active: false, statut: 'Archivé', date_archivage: archiveStamp },
       });
@@ -2932,20 +3598,21 @@ export function useAppComplexHandlers({
         `Élément "${idOrCode}" archivé (Hors service) pour préserver l'historique des interventions et mouvements.`,
         'info'
       );
-      return;
+      return true;
     }
 
     setWarehouseItems((prev) =>
-      prev.filter((it) => it.id_warehouse_item !== idOrCode && it.id !== idOrCode)
+      prev.filter((it) => ![it?.id_warehouse_item, it?.id, it?.code].some(matchesTargetKey))
     );
     appendAuditEvent?.({
       actionType: 'WAREHOUSE_ITEM_DELETED',
       entityType: 'WAREHOUSE_ITEM',
-      entityId: String(idOrCode || '').trim(),
+      entityId: String(target?.id_warehouse_item || idOrCode || '').trim(),
       before: target || { id_warehouse_item: idOrCode },
       after: null,
     });
     showToast?.(`Élément "${idOrCode}" supprimé définitivement.`, 'success');
+    return true;
   };
 
   const handleDirectAdjustStock = async (article, newTargetStock) => {
@@ -2963,12 +3630,15 @@ export function useAppComplexHandlers({
       return false;
     }
 
-    const entrees = Number(article.entrees || 0);
-    const sorties = Number(article.sorties || 0);
-    const currentStock =
-      article.stockActuel !== undefined && article.stockActuel !== null
+    const refNorm = String(article.ref).trim().toUpperCase();
+    const liveRawArticle = (rawStock || []).find(
+      (s: any) => String(s?.ref || '').trim().toUpperCase() === refNorm
+    );
+    const currentStock = liveRawArticle
+      ? StockCalculationService.calculateStockActuel(liveRawArticle, mouvements || [])
+      : article.stockActuel !== undefined && article.stockActuel !== null
         ? Number(article.stockActuel)
-        : Number(article.stockInitial || 0) + entrees - sorties;
+        : Number(article.stockInitial || 0) + Number(article.entrees || 0) - Number(article.sorties || 0);
     const diff = clampedTarget - currentStock;
     if (diff === 0) return true;
 
