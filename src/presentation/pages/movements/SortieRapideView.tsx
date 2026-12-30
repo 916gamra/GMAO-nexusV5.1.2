@@ -581,6 +581,17 @@ export default function SortieRapideView({
   };
 
   const activeMachinesList = useMemo(() => filterActiveMachines(machines), [machines]);
+  const activeTechniciansList = useMemo(
+    () =>
+      (technicians || []).filter(
+        (t) =>
+          t &&
+          t.is_active !== false &&
+          t.actif !== false &&
+          String(t.statut || '').trim().toUpperCase() !== 'ARCHIVE'
+      ),
+    [technicians]
+  );
 
   // Form State
   const [form, setForm] = useState<SortieFormState>({
@@ -605,8 +616,8 @@ export default function SortieRapideView({
     id_machine_registered: activeMachinesList[0]?.id_machine_registered || '',
     linked_bt_id: '',
     linked_pm_task_id: '',
-    technicien: technicians[0]?.nom || '',
-    id_technician: technicians[0]?.id_technician || '',
+    technicien: activeTechniciansList[0]?.nom || '',
+    id_technician: activeTechniciansList[0]?.id_technician || '',
     operation: '',
     id_operation: '',
     fournisseur: 'Fournisseur Central Industriel',
@@ -2538,7 +2549,7 @@ export default function SortieRapideView({
               supplierOptions={supplierOptions}
               machines={machines}
               activeMachinesList={activeMachinesList}
-              technicians={technicians}
+              technicians={activeTechniciansList}
               activeExternalRepairs={activeExternalRepairs}
               handleReceiveRepairReturn={handleReceiveRepairReturn}
             />

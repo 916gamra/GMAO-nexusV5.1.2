@@ -530,6 +530,11 @@ export function useAppEntityActions({ gmaoState, showToast, setCurrentTab }) {
   };
 
   const handleAddZone = (newZone) => {
+    const currentUser = new AuthService().getCurrentUser();
+    if (currentUser && !AuthorizationService.hasPermission(currentUser, 'zone.create')) {
+      showToast?.('Accès refusé : autorisation requise pour créer une zone.', 'error');
+      return false;
+    }
     const cleanId = String(newZone?.id_zone || '').trim().toUpperCase();
     const cleanCode = String(newZone?.code_zone || newZone?.code || cleanId).trim().toUpperCase();
     const cleanLibelle = String(newZone?.libelle || '').trim();

@@ -124,8 +124,14 @@ export function createAuthenticateApiMiddleware(deps: {
     const dbUsers = Array.isArray(dbState.users) ? dbState.users : [];
     const dbTechnicians = Array.isArray(dbState.technicians) ? dbState.technicians : [];
     const dbAuthAccounts = Array.isArray(dbState.authAccounts) ? dbState.authAccounts : [];
+    const dbOperations = Array.isArray(dbState.operations) ? dbState.operations : [];
 
-    const registryInitialized = isRegistryInitialized(dbUsers, dbTechnicians, dbAuthAccounts);
+    const registryInitialized = isRegistryInitialized(
+      dbUsers,
+      dbTechnicians,
+      dbAuthAccounts,
+      dbOperations
+    );
     const serverSessionToken = extractServerSessionToken(req.headers as Record<string, unknown>);
 
     let resolvedActor: ReturnType<typeof resolveEffectiveServerRole> & {
@@ -134,7 +140,8 @@ export function createAuthenticateApiMiddleware(deps: {
       req.headers as Record<string, unknown>,
       dbUsers,
       dbTechnicians,
-      dbAuthAccounts
+      dbAuthAccounts,
+      dbOperations
     );
 
     if (serverSessionToken) {
@@ -179,7 +186,8 @@ export function createAuthenticateApiMiddleware(deps: {
         },
         dbUsers,
         dbTechnicians,
-        dbAuthAccounts
+        dbAuthAccounts,
+        dbOperations
       );
 
       if (

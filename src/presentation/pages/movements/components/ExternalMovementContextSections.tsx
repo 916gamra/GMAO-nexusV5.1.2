@@ -34,6 +34,9 @@ export interface ExternalMachineOption {
 export interface ExternalTechnicianOption {
   id_technician?: string;
   nom: string;
+  is_active?: boolean;
+  actif?: boolean;
+  statut?: string;
 }
 
 export interface ExternalRepairTicket {
@@ -217,11 +220,19 @@ export const ExternalMovementContextSections: React.FC<ExternalMovementContextSe
                   id_technician: t?.id_technician || '',
                 });
               }}
-              options={technicians.map((t) => ({
-                value: t.nom,
-                label: t.nom,
-                badge: t.id_technician,
-              }))}
+              options={technicians
+                .filter(
+                  (t) =>
+                    t &&
+                    t.is_active !== false &&
+                    t.actif !== false &&
+                    String(t.statut || '').trim().toUpperCase() !== 'ARCHIVE'
+                )
+                .map((t) => ({
+                  value: t.nom,
+                  label: t.nom,
+                  badge: t.id_technician,
+                }))}
               placeholder="-- Technicien émetteur --"
             />
           </div>
@@ -400,7 +411,15 @@ export const ExternalMovementContextSections: React.FC<ExternalMovementContextSe
               <CustomSelect
                 value={form.technicien}
                 onChange={(val) => setForm({ ...form, technicien: val })}
-                options={technicians.map((t) => ({ value: t.nom, label: t.nom }))}
+                options={technicians
+                  .filter(
+                    (t) =>
+                      t &&
+                      t.is_active !== false &&
+                      t.actif !== false &&
+                      String(t.statut || '').trim().toUpperCase() !== 'ARCHIVE'
+                  )
+                  .map((t) => ({ value: t.nom, label: t.nom }))}
                 placeholder="-- Demandeur --"
               />
             </div>

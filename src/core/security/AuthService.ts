@@ -56,6 +56,25 @@ export function validatePasswordPolicy(rawPassword: string): string {
   return cleanPass;
 }
 
+function isPersonnelRecordArchived(record: unknown): boolean {
+  if (!record || typeof record !== 'object') return false;
+  const rec = record as Record<string, unknown>;
+  const statusNorm = String(rec.statut ?? rec.status ?? '')
+    .trim()
+    .toUpperCase();
+  return (
+    rec.is_active === false ||
+    rec.actif === false ||
+    rec.isActive === false ||
+    statusNorm === 'ARCHIVE' ||
+    statusNorm === 'ARCHIVED' ||
+    statusNorm === 'ARCHIVEE' ||
+    statusNorm === 'INACTIF' ||
+    statusNorm === 'INACTIVE' ||
+    statusNorm === 'DISABLED'
+  );
+}
+
 function buildAvatar(nameOrCode = '') {
   const clean = String(nameOrCode || '').trim();
   if (!clean) return 'TC';
@@ -416,11 +435,14 @@ export class AuthService {
               parsedTechs.forEach((tech: any) => {
                 const techId = String(tech?.id_technician || tech?.id || '').trim();
                 if (!techId) return;
+                const techArchived = isPersonnelRecordArchived(tech);
                 const existingIdx = users.findIndex(
                   (u) => u.personnelId === techId || u.code === techId || u.id === `acct-${techId}`
                 );
                 if (existingIdx === -1) {
-                  users.push(this.buildTechnicianAccount(tech, null, { activateByDefault: true }));
+                  users.push(
+                    this.buildTechnicianAccount(tech, null, { activateByDefault: !techArchived })
+                  );
                   updated = true;
                 }
               });
@@ -433,11 +455,14 @@ export class AuthService {
               parsedOps.forEach((op: any) => {
                 const opId = String(op?.id_operation || op?.id || '').trim();
                 if (!opId) return;
+                const opArchived = isPersonnelRecordArchived(op);
                 const existingIdx = users.findIndex(
                   (u) => u.personnelId === opId || u.code === opId || u.id === `acct-${opId}`
                 );
                 if (existingIdx === -1) {
-                  users.push(this.buildOperationAccount(op, null, { activateByDefault: true }));
+                  users.push(
+                    this.buildOperationAccount(op, null, { activateByDefault: !opArchived })
+                  );
                   updated = true;
                 }
               });
@@ -471,14 +496,23 @@ export class AuthService {
       technicians.forEach((tech) => {
         const techId = String(tech?.id_technician || tech?.id || '').trim();
         if (!techId) return;
+        const techArchived = isPersonnelRecordArchived(tech);
         const idx = users.findIndex(
           (u) => u.personnelId === techId || u.code === techId || u.id === `acct-${techId}`
         );
         if (idx === -1) {
-          users.push(this.buildTechnicianAccount(tech, null, { activateByDefault }));
+          users.push(
+            this.buildTechnicianAccount(tech, null, {
+              activateByDefault: techArchived ? false : activateByDefault,
+            })
+          );
         } else {
           users[idx] = this.buildTechnicianAccount(tech, users[idx], {
-            isActive: users[idx].isActive !== undefined ? users[idx].isActive : activateByDefault,
+            isActive: techArchived
+              ? false
+              : users[idx].isActive !== undefined
+              ? users[idx].isActive
+              : activateByDefault,
           });
         }
       });
@@ -503,14 +537,23 @@ export class AuthService {
       operations.forEach((op) => {
         const opId = String(op?.id_operation || op?.id || '').trim();
         if (!opId) return;
+        const opArchived = isPersonnelRecordArchived(op);
         const idx = users.findIndex(
           (u) => u.personnelId === opId || u.code === opId || u.id === `acct-${opId}`
         );
         if (idx === -1) {
-          users.push(this.buildOperationAccount(op, null, { activateByDefault }));
+          users.push(
+            this.buildOperationAccount(op, null, {
+              activateByDefault: opArchived ? false : activateByDefault,
+            })
+          );
         } else {
           users[idx] = this.buildOperationAccount(op, users[idx], {
-            isActive: users[idx].isActive !== undefined ? users[idx].isActive : activateByDefault,
+            isActive: opArchived
+              ? false
+              : users[idx].isActive !== undefined
+              ? users[idx].isActive
+              : activateByDefault,
           });
         }
       });
@@ -827,6 +870,20 @@ export class AuthService {
     };
 
     this.saveStoredUsersList(users, true);
+    if (!isActive) {
+      const currentSession = this.getCurrentUser();
+      if (
+        currentSession &&
+        (String(currentSession.id || '').toLowerCase() === String(users[idx].id || '').toLowerCase() ||
+          String(currentSession.username || '').toLowerCase() ===
+            String(users[idx].username || '').toLowerCase() ||
+          (users[idx].personnelId &&
+            String(currentSession.personnelId || '').toLowerCase() ===
+              String(users[idx].personnelId || '').toLowerCase()))
+      ) {
+        this.logout();
+      }
+    }
     return users[idx];
   }
 
@@ -845,7 +902,49 @@ export class AuthService {
     );
     if (nextUsers.length !== users.length) {
       this.saveStoredUsersList(nextUsers, true);
+      const currentSession = this.getCurrentUser();
+      if (
+        currentSession &&
+        (String(currentSession.personnelId || '').toLowerCase() === target ||
+          String(currentSession.code || '').toLowerCase() === target ||
+          String(currentSession.id || '').toLowerCase() === `acct-${target}`)
+      ) {
+        this.logout();
+      }
       return true;
+    }
+    return false;
+  }
+
+  /**
+   * Checks whether a personnel-linked account points to an archived technician or operation member
+   * in the persisted field roster (`STORAGE_KEYS.TECHNICIANS` / `STORAGE_KEYS.OPERATIONS`).
+   */
+  private isLinkedPersonnelArchived(personnelId: string | null | undefined): boolean {
+    const target = String(personnelId || '').trim().toUpperCase();
+    if (!target) return false;
+    try {
+      const ls = getSafeLocalStorage();
+      if (!ls) return false;
+      const collections = [STORAGE_KEYS.TECHNICIANS, STORAGE_KEYS.OPERATIONS];
+      for (const key of collections) {
+        const raw = ls.getItem(key);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) continue;
+        const matched = parsed.find((entry: any) => {
+          if (!entry || typeof entry !== 'object') return false;
+          const ids = [entry.id_technician, entry.id_operation, entry.id, entry.code]
+            .map((v) => String(v || '').trim().toUpperCase())
+            .filter(Boolean);
+          return ids.includes(target);
+        });
+        if (matched && isPersonnelRecordArchived(matched)) {
+          return true;
+        }
+      }
+    } catch {
+      return false;
     }
     return false;
   }
@@ -854,8 +953,12 @@ export class AuthService {
     const users = this.getStoredUsersList();
     return users
       .filter((u) => !(u.id === 'tech' && u.username === 'tech' && !u.personnelId))
-      .filter((u) => (includeInactive ? true : u.isActive !== false))
       .map((u) => ({
+        user: u,
+        effectivelyActive: u.isActive !== false && !this.isLinkedPersonnelArchived(u.personnelId),
+      }))
+      .filter(({ effectivelyActive }) => (includeInactive ? true : effectivelyActive))
+      .map(({ user: u, effectivelyActive }) => ({
         id: u.id,
         code: u.code || u.personnelId || u.username,
         username: u.username,
@@ -870,7 +973,7 @@ export class AuthService {
         personnelName: u.personnelName || u.name || null,
         id_zone: u.id_zone || null,
         specialite: u.specialite || null,
-        isActive: u.isActive !== false,
+        isActive: effectivelyActive,
         hasPassword: Boolean(u.passwordHash && !String(u.passwordHash).includes('_init_seed')),
       }));
   }
@@ -992,6 +1095,12 @@ export class AuthService {
   }
 
   switchSessionToUser(usernameOrId: string) {
+    const currentSession = this.getCurrentUser();
+    if (currentSession && String(currentSession.role || '').toUpperCase() !== 'ADMIN') {
+      throw new Error(
+        'Accès refusé : seul un Administrateur peut basculer vers une autre session.'
+      );
+    }
     const users = this.getStoredUsersList();
     const target = String(usernameOrId || '').trim().toLowerCase();
     const user = users.find(
@@ -1004,8 +1113,8 @@ export class AuthService {
     if (!user) {
       throw new Error(`Compte "${usernameOrId}" introuvable.`);
     }
-    if (user.isActive === false) {
-      throw new Error(`Le compte "${user.name || usernameOrId}" est actuellement désactivé.`);
+    if (user.isActive === false || this.isLinkedPersonnelArchived(user.personnelId)) {
+      throw new Error(`Le compte "${user.name || usernameOrId}" est actuellement désactivé ou archivé.`);
     }
     const sessionPayload = {
       ...user,
@@ -1283,8 +1392,10 @@ export class AuthService {
       );
     }
 
-    if (user.isActive === false) {
-      throw new Error("Ce compte d'accès est désactivé par l'administrateur.");
+    if (user.isActive === false || this.isLinkedPersonnelArchived(user.personnelId)) {
+      throw new Error(
+        "Ce compte d'accès est désactivé ou le profil personnel associé est archivé."
+      );
     }
 
     const storedHash = String(user.passwordHash || '').trim();

@@ -493,7 +493,7 @@ export const SortieInterneContextSection: React.FC<SortieInterneContextSectionPr
                   <CustomSelect
                     value={form.technicien}
                     onChange={(val) => {
-                      const tech = technicians.find((t) => t.nom === val);
+                      const tech = availableTechs.find((t) => t.nom === val);
                       setForm((prev) => ({
                         ...prev,
                         technicien: val,
@@ -505,7 +505,7 @@ export const SortieInterneContextSection: React.FC<SortieInterneContextSectionPr
                         id_machine_registered: '',
                       }));
                     }}
-                    options={technicians.map((t) => ({
+                    options={availableTechs.map((t) => ({
                       value: t.nom,
                       label: t.nom,
                       badge: t.id_technician,

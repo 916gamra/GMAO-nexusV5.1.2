@@ -148,6 +148,7 @@ export function useAppComplexHandlers({
     return { hasAny: reasons.length > 0, reasons };
   };
   const handleUpdateZone = (id, updatedZone) => {
+    if (!assertPdrPermission('zone.edit', 'modifier une zone')) return false;
     const targetIdNorm = String(id || '').trim().toUpperCase();
     const oldZone = (zones || []).find(
       (z) =>
@@ -309,6 +310,7 @@ export function useAppComplexHandlers({
     return true;
   };
   const handleDeleteZone = (id) => {
+    if (!assertPdrPermission('zone.delete', 'supprimer une zone')) return false;
     const targetZone = (zones || []).find((z) => z.id_zone === id || z.code_zone === id);
     const resolvedId = String(targetZone?.id_zone || targetZone?.code_zone || id || '').trim();
     const zIdNorm = String(targetZone?.id_zone || id || '').trim().toUpperCase();
@@ -323,28 +325,53 @@ export function useAppComplexHandlers({
       if (!raw) return false;
       return raw.split(',').some((token) => matchesZoneToken(token));
     };
-    const hasMachines = activeMachines.some(
+    const machinesCount = activeMachines.filter(
       (m) => matchesZone(m.id_zone_default) || matchesZone(m.id_zone)
-    );
-    const hasTechs = (technicians || []).some((t) => matchesZone(t.id_zone));
-    const hasOps = (operations || []).some(
+    ).length;
+    const techsCount = (technicians || []).filter((t) => matchesZone(t.id_zone)).length;
+    const opsCount = (operations || []).filter(
       (o) =>
         matchesZone(o.id_zone) ||
         (Array.isArray(o.zones) && o.zones.some((zId) => matchesZone(zId)))
-    );
-    const hasWarehouse = (warehouseItems || []).some(
+    ).length;
+    const warehouseCount = (warehouseItems || []).filter(
       (w: any) => matchesZone(w.id_zone_default) || matchesZone(w.id_zone)
-    );
-    const hasDirectHistory =
-      (correctiveInterventions || []).some((ci: any) => matchesZone(ci?.id_zone)) ||
-      (preventiveTasks || []).some((pt: any) => matchesZone(pt?.id_zone)) ||
-      (mouvements || []).some((m: any) => matchesZone(m?.id_zone));
-    if (hasMachines || hasTechs || hasOps || hasWarehouse || hasDirectHistory) {
+    ).length;
+    const correctiveCount = (correctiveInterventions || []).filter(
+      (ci: any) => matchesZone(ci?.id_zone) || matchesZone(ci?.zone)
+    ).length;
+    const preventiveTasksCount = (preventiveTasks || []).filter((pt: any) =>
+      matchesZone(pt?.id_zone)
+    ).length;
+    const preventiveExecsCount = (preventiveExecutions || []).filter((ex: any) =>
+      matchesZone(ex?.id_zone)
+    ).length;
+    const mouvementsCount = (mouvements || []).filter((m: any) => matchesZone(m?.id_zone)).length;
+    const sortieDemandsCount = (sortieDemands || []).filter((sd: any) =>
+      matchesZone(sd?.id_zone)
+    ).length;
+    const bomLedgerCount = (machineElementsLedger || []).filter((el: any) =>
+      matchesZone(el?.id_zone)
+    ).length;
+
+    const depParts: string[] = [];
+    if (machinesCount > 0) depParts.push(`${machinesCount} machine(s)`);
+    if (techsCount > 0) depParts.push(`${techsCount} technicien(s)`);
+    if (opsCount > 0) depParts.push(`${opsCount} opérateur(s)/responsable(s)`);
+    if (warehouseCount > 0) depParts.push(`${warehouseCount} article(s) entrepôt`);
+    if (correctiveCount > 0) depParts.push(`${correctiveCount} BT correctif(s)`);
+    if (preventiveTasksCount > 0) depParts.push(`${preventiveTasksCount} tâche(s) PM`);
+    if (preventiveExecsCount > 0) depParts.push(`${preventiveExecsCount} exécution(s) PM`);
+    if (mouvementsCount > 0) depParts.push(`${mouvementsCount} mouvement(s)`);
+    if (sortieDemandsCount > 0) depParts.push(`${sortieDemandsCount} demande(s) de sortie`);
+    if (bomLedgerCount > 0) depParts.push(`${bomLedgerCount} élément(s) BOM`);
+
+    if (depParts.length > 0) {
       showToast?.(
-        `Suppression refusée : la zone ${resolvedId} contient des machines ou techniciens actifs (ou membres/articles d'entrepôt/historiques liés). Réaffectez-les d'abord.`,
+        `Suppression refusée : la zone ${resolvedId} est référencée par ${depParts.join(', ')}. Réaffectez ou détachez ces enregistrements d'abord.`,
         'warning'
       );
-      return;
+      return false;
     }
     setZones((prev) =>
       (prev || []).filter((z) => !matchesZoneToken(z?.id_zone) && !matchesZoneToken(z?.code_zone || z?.code))
@@ -357,9 +384,11 @@ export function useAppComplexHandlers({
       after: null,
     });
     showToast?.(`Zone ${resolvedId} supprimée.`, 'info');
+    return true;
   };
 
   const handleUpdateOperation = (id, updatedOp) => {
+    if (!assertPdrPermission('users.manage', 'modifier un opérateur ou responsable')) return false;
     const oldOp = (operations || []).find((o) => o.id_operation === id || o.id === id);
     setOperations((prev) =>
       (prev || []).map((o) => (o.id_operation === id || o.id === id ? updatedOp : o))
@@ -439,7 +468,10 @@ export function useAppComplexHandlers({
       after: updatedOp,
     });
   };
-  const handleDeleteOperation = (id): 'ARCHIVED' | 'DELETED' => {
+  const handleDeleteOperation = (id): 'ARCHIVED' | 'DELETED' | 'DENIED' => {
+    if (!assertPdrPermission('users.manage', 'archiver ou supprimer un opérateur/responsable')) {
+      return 'DENIED';
+    }
     const targetOp = (operations || []).find((o) => o.id_operation === id || o.id === id);
     const opName = String(targetOp?.nom || targetOp?.name || id || '').trim();
     const opIdNorm = String(id || '').trim().toUpperCase();
@@ -1810,6 +1842,7 @@ export function useAppComplexHandlers({
     includeOpenBts?: boolean;
     includeActivePm?: boolean;
   }) => {
+    if (!assertRosterManagePermission('réaffecter la charge d’un technicien')) return null;
     const srcId = String(params?.sourceTechId || '').trim();
     const tgtId = String(params?.targetTechId || '').trim();
     if (!srcId || !tgtId || srcId.toUpperCase() === tgtId.toUpperCase()) {
@@ -1882,6 +1915,7 @@ export function useAppComplexHandlers({
   };
 
   const handleAddOperation = (newOp) => {
+    if (!assertPdrPermission('users.manage', 'ajouter un opérateur ou responsable')) return false;
     setOperations((prev) => [...prev, newOp]);
     appendAuditEvent?.({
       actionType: 'OPERATION_CREATED',
@@ -1890,6 +1924,7 @@ export function useAppComplexHandlers({
       before: null,
       after: newOp,
     });
+    return true;
   };
 
   const handleAddMachine = async (newMch) => {

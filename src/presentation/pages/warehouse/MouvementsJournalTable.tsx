@@ -1497,9 +1497,17 @@ export default function MouvementsJournalTable({
                   placeholder="Nom du technicien"
                 />
                 <datalist id="table-edit-mvt-techs">
-                  {technicians.map((t) => (
-                    <option key={t.id || t.nom} value={t.nom || t.id} />
-                  ))}
+                  {technicians
+                    .filter(
+                      (t: any) =>
+                        t &&
+                        t.is_active !== false &&
+                        t.actif !== false &&
+                        String(t.statut || '').trim().toUpperCase() !== 'ARCHIVE'
+                    )
+                    .map((t) => (
+                      <option key={t.id || t.nom} value={t.nom || t.id} />
+                    ))}
                 </datalist>
               </div>
 

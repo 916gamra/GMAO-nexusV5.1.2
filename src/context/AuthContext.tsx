@@ -498,6 +498,11 @@ export const AuthProvider = ({ children }) => {
 
   const switchSessionToUser = useCallback(
     async (username, licenseKey) => {
+      if (user && String(user.role || '').toUpperCase() !== 'ADMIN') {
+        throw new Error(
+          'Accès refusé : seul un Administrateur peut basculer vers une autre session.'
+        );
+      }
       if (LicenseGateService.isLicenseActive()) {
         const cleanKey = typeof licenseKey === 'string' ? licenseKey.trim() : '';
         if (!cleanKey) {
@@ -519,7 +524,7 @@ export const AuthProvider = ({ children }) => {
       setUser(newSession);
       return newSession;
     },
-    [authService]
+    [authService, user]
   );
 
   const resetAllAccountsToDefaults = useCallback(

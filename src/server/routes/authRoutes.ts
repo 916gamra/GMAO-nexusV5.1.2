@@ -115,7 +115,8 @@ export function mountAuthRoutes(
     if (!pid) return false;
     const linkedUsers = getArrayCollection(dbState, 'users');
     const linkedTechs = getArrayCollection(dbState, 'technicians');
-    const linked = [...linkedUsers, ...linkedTechs].find((entry) =>
+    const linkedOps = getArrayCollection(dbState, 'operations');
+    const linked = [...linkedUsers, ...linkedTechs, ...linkedOps].find((entry) =>
       [entry.id, entry.id_technician, entry.id_operation, entry.code]
         .map((v) => String(v || '').trim().toUpperCase())
         .includes(pid)
@@ -349,7 +350,8 @@ export function mountAuthRoutes(
       },
       getArrayCollection(dbState, 'users'),
       getArrayCollection(dbState, 'technicians'),
-      getArrayCollection(dbState, 'authAccounts')
+      getArrayCollection(dbState, 'authAccounts'),
+      getArrayCollection(dbState, 'operations')
     );
 
     if (liveActor.isArchivedActor || liveActor.identityStatus === 'ARCHIVED') {

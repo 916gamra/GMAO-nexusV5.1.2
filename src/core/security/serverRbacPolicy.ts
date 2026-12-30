@@ -259,12 +259,14 @@ function isRecordArchived(record: ServerActorRecord | null | undefined): boolean
 export function isRegistryInitialized(
   dbUsers: ReadonlyArray<ServerActorRecord> = [],
   dbTechnicians: ReadonlyArray<ServerActorRecord> = [],
-  dbAuthAccounts: ReadonlyArray<ServerActorRecord> = []
+  dbAuthAccounts: ReadonlyArray<ServerActorRecord> = [],
+  dbOperations: ReadonlyArray<ServerActorRecord> = []
 ): boolean {
   return (
     (Array.isArray(dbUsers) && dbUsers.length > 0) ||
     (Array.isArray(dbTechnicians) && dbTechnicians.length > 0) ||
-    (Array.isArray(dbAuthAccounts) && dbAuthAccounts.length > 0)
+    (Array.isArray(dbAuthAccounts) && dbAuthAccounts.length > 0) ||
+    (Array.isArray(dbOperations) && dbOperations.length > 0)
   );
 }
 
@@ -272,7 +274,8 @@ export function resolveEffectiveServerRole(
   headers: Record<string, unknown>,
   dbUsers: ReadonlyArray<ServerActorRecord> = [],
   dbTechnicians: ReadonlyArray<ServerActorRecord> = [],
-  dbAuthAccounts: ReadonlyArray<ServerActorRecord> = []
+  dbAuthAccounts: ReadonlyArray<ServerActorRecord> = [],
+  dbOperations: ReadonlyArray<ServerActorRecord> = []
 ): ResolvedServerActor {
   const rawRole = readHeaderValue(headers, 'x-gmao-role');
   const claimedRole = normalizeServerRole(rawRole);
@@ -301,6 +304,7 @@ export function resolveEffectiveServerRole(
   const usersList = Array.isArray(dbUsers) ? dbUsers : [];
   const techList = Array.isArray(dbTechnicians) ? dbTechnicians : [];
   const authAccountsList = Array.isArray(dbAuthAccounts) ? dbAuthAccounts : [];
+  const opsList = Array.isArray(dbOperations) ? dbOperations : [];
   const matchByIdOnly = !isIdGenericOrEmpty;
 
   // 2. Lookup in registered users (ID match is authoritative if actorId was provided)
@@ -407,6 +411,63 @@ export function resolveEffectiveServerRole(
     };
   }
 
+  // 3a. Lookup in registered operations roster (OPERATEUR / RESPONSABLE)
+  const matchedOp = opsList.find((o) => {
+    if (!o || typeof o !== 'object') return false;
+    const candidateIds = [o.id_operation, o.id, o.code, o.username]
+      .map((v) => String(v || '').trim().toUpperCase())
+      .filter(Boolean);
+
+    if (matchByIdOnly) {
+      return candidateIds.includes(normId);
+    }
+    const candidateNames = [o.nom, o.name]
+      .map((v) => String(v || '').trim().toUpperCase())
+      .filter(Boolean);
+    return candidateNames.includes(normName);
+  });
+
+  if (matchedOp) {
+    const resolvedDisplayName =
+      actorName || String(matchedOp.nom || matchedOp.name || 'web-operator').trim();
+    if (isRecordArchived(matchedOp)) {
+      return {
+        claimedRole,
+        effectiveRole: 'VIEWER',
+        identityStatus: 'ARCHIVED',
+        actorName: resolvedDisplayName,
+        actorId,
+        roleSpoofDetected: claimedRole !== 'VIEWER',
+        isArchivedActor: true,
+      };
+    }
+
+    const opTypeNorm = String(matchedOp.type || '').trim().toUpperCase();
+    const fallbackOpRole =
+      opTypeNorm === 'RESPONSABLE' ? 'RESPONSABLE_MAINTENANCE' : 'OPERATEUR';
+    const opRole = matchedOp.role
+      ? resolveRecordCanonicalRole(matchedOp, fallbackOpRole)
+      : fallbackOpRole;
+    const claimedRank = ROLE_PRIVILEGE_RANK[claimedRole] ?? 0;
+    const opRank = ROLE_PRIVILEGE_RANK[opRole] ?? 1;
+    const roleSpoofDetected = claimedRank > opRank;
+    const effectiveRole = roleSpoofDetected
+      ? opRole
+      : rawRole
+      ? claimedRole
+      : opRole;
+
+    return {
+      claimedRole,
+      effectiveRole,
+      identityStatus: 'VERIFIED',
+      actorName: resolvedDisplayName,
+      actorId,
+      roleSpoofDetected,
+      isArchivedActor: false,
+    };
+  }
+
   // 3b. Lookup in registered gateway/auth accounts (e.g. admin, magasinier/RESP-04, viewer)
   const matchedAuth = authAccountsList.find((a) => {
     if (!a || typeof a !== 'object') return false;
@@ -426,7 +487,24 @@ export function resolveEffectiveServerRole(
   if (matchedAuth) {
     const resolvedDisplayName =
       actorName || String(matchedAuth.name || matchedAuth.username || 'web-operator').trim();
-    if (isRecordArchived(matchedAuth)) {
+    const linkedPersonnelId = String(matchedAuth.personnelId || '').trim().toUpperCase();
+    const isLinkedProfileArchived = Boolean(
+      linkedPersonnelId &&
+        [...usersList, ...techList, ...opsList].some((entry) => {
+          if (!entry || typeof entry !== 'object') return false;
+          const entryIds = [
+            entry.id,
+            entry.id_technician,
+            entry.id_operation,
+            entry.code,
+            entry.personnelId,
+          ]
+            .map((v) => String(v || '').trim().toUpperCase())
+            .filter(Boolean);
+          return entryIds.includes(linkedPersonnelId) && isRecordArchived(entry);
+        })
+    );
+    if (isRecordArchived(matchedAuth) || isLinkedProfileArchived) {
       return {
         claimedRole,
         effectiveRole: 'VIEWER',
@@ -630,13 +708,12 @@ export function canRoleMutateEntity(
 
   if (
     role === 'RESPONSABLE_MAINTENANCE' &&
-    targetEntity === 'technicians' &&
+    (targetEntity === 'technicians' || targetEntity === 'operations' || targetEntity === 'zones') &&
     httpMethod === 'DELETE'
   ) {
     return {
       allowed: false,
-      reason:
-        "Role 'RESPONSABLE_MAINTENANCE' cannot hard-delete 'technicians' (use soft-archive is_active: false via PUT/POST).",
+      reason: `Role 'RESPONSABLE_MAINTENANCE' cannot hard-delete '${targetEntity}' (restricted to ADMIN; use soft-archive via PUT/POST where applicable).`,
     };
   }
 

@@ -100,8 +100,10 @@ describe('Phase 1 — RBAC Drift Closure & Field Roster vs Auth Accounts Separat
         currencyConfig: { activeCurrencyCode: 'EUR' },
         deletedIdsByEntity: {
           technicians: ['TECH-99'],
+          operations: ['OP-01'],
           users: ['U1'],
           zones: ['Z-01'],
+          preventiveTasks: ['PM-01'],
         },
       });
       expect(normalBulk.allowed).toBe(true);
@@ -116,11 +118,17 @@ describe('Phase 1 — RBAC Drift Closure & Field Roster vs Auth Accounts Separat
         (normalBulk.sanitizedState.deletedIdsByEntity as Record<string, unknown>).technicians
       ).toBeUndefined();
       expect(
+        (normalBulk.sanitizedState.deletedIdsByEntity as Record<string, unknown>).operations
+      ).toBeUndefined();
+      expect(
         (normalBulk.sanitizedState.deletedIdsByEntity as Record<string, unknown>).users
       ).toBeUndefined();
       expect(
         (normalBulk.sanitizedState.deletedIdsByEntity as Record<string, unknown>).zones
-      ).toEqual(['Z-01']);
+      ).toBeUndefined();
+      expect(
+        (normalBulk.sanitizedState.deletedIdsByEntity as Record<string, unknown>).preventiveTasks
+      ).toEqual(['PM-01']);
     });
 
     it('grants ADMIN full roster, accounts, currencyConfig, hard-delete, and replaceAll authority', () => {

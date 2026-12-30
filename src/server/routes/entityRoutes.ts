@@ -213,7 +213,8 @@ export function mountEntityAndStateRoutes(
           req.headers as Record<string, unknown>,
           getArraySlice(dbState, 'users'),
           getArraySlice(dbState, 'technicians'),
-          getArraySlice(dbState, 'authAccounts')
+          getArraySlice(dbState, 'authAccounts'),
+          getArraySlice(dbState, 'operations')
         );
 
       if (!isBootstrapAuthorized && resolvedActor.identityStatus !== 'VERIFIED') {
