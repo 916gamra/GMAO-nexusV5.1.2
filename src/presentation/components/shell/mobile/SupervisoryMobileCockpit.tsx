@@ -22,6 +22,7 @@ import { hasPreventiveExecutionAnomaly } from '../../../../application/services/
 import { buildShiftOrWeeklyReport } from '../../../../application/services/MonthlyReportCalculationService';
 import { useWorkspaceProfile } from '../../../../core/workspace/workspaceProfile';
 import { launchFieldLedgerPreferLan } from '../../../../services/fieldLedgerLanClient';
+import { filterActiveMachines } from '../../../../utils/activeMachines';
 import ShellModeSwitcher from '../../common/ShellModeSwitcher';
 
 interface SupervisoryMobileCockpitProps {
@@ -1009,7 +1010,7 @@ export default function SupervisoryMobileCockpit({
                   className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 text-xs text-white"
                 >
                   <option value="">-- Choisir la machine --</option>
-                  {machines.map((m: any) => {
+                  {filterActiveMachines(machines).map((m: any) => {
                     const code = m.id_machine_registered || m.id || m.code;
                     return (
                       <option key={code} value={code}>

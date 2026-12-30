@@ -1,5 +1,6 @@
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { exportSanitizedExcelWorkbook } from '../../../utils/lazyExcelExport';
+import { isArchivedMachine } from '../../../utils/activeMachines';
 import AccessibleModalBackdrop from '../../components/common/AccessibleModalBackdrop';
 import { CubeIcon } from '../../components/common/icons/CubeIcon';
 import {
@@ -1521,11 +1522,18 @@ export default function MouvementsJournalTable({
                   className="w-full h-8 px-2 rounded-xl border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                 >
                   <option value="">Aucune machine / Non spécifiée (INCONNU)</option>
-                  {machines.map((mc) => (
-                    <option key={mc.id_machine_registered} value={mc.id_machine_registered}>
-                      {mc.id_machine_registered} - {mc.designation}
-                    </option>
-                  ))}
+                  {machines
+                    .filter((mc) => {
+                      const code = String(mc.id_machine_registered || '').trim().toUpperCase();
+                      const selected = String(editFormData.id_machine_registered || '').trim().toUpperCase();
+                      return !isArchivedMachine(mc) || (Boolean(selected) && code === selected);
+                    })
+                    .map((mc) => (
+                      <option key={mc.id_machine_registered} value={mc.id_machine_registered}>
+                        {mc.id_machine_registered} - {mc.designation}
+                        {isArchivedMachine(mc) ? ' (Archivée)' : ''}
+                      </option>
+                    ))}
                 </select>
               </div>
 

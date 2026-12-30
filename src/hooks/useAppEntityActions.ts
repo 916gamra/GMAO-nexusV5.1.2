@@ -330,7 +330,35 @@ export function useAppEntityActions({ gmaoState, showToast, setCurrentTab }) {
     return true;
   };
 
+  const assertAssetPermission = (permissions: string[], actionLabel: string): boolean => {
+    const currentUser = new AuthService().getCurrentUser();
+    if (
+      currentUser &&
+      !permissions.some((perm) => AuthorizationService.hasPermission(currentUser, perm as any))
+    ) {
+      showToast?.(`Accès refusé : autorisation requise pour ${actionLabel}.`, 'error');
+      return false;
+    }
+    return true;
+  };
+
+  // Tier 3 (Rule 4): A Blueprint is strictly virtual and NEVER owns physical Zone or Technician fields.
+  const stripPhysicalBlueprintFields = (raw: Record<string, any>): Record<string, any> => {
+    const {
+      id_zone: _omitZone,
+      id_zone_default: _omitZoneDef,
+      technician: _omitTech,
+      technicien: _omitTechnicien,
+      technicien_responsable: _omitTechResp,
+      ...virtualFields
+    } = raw || {};
+    return virtualFields;
+  };
+
   const handleAddFamily = (newFam) => {
+    if (!assertAssetPermission(['machine.create', 'equipment.create'], 'créer une famille machine')) {
+      return false;
+    }
     const codeNorm = String(newFam?.id_family || '').trim().toUpperCase();
     const libelleClean = String(newFam?.libelle || '').trim();
     if (!codeNorm || !libelleClean) {
@@ -357,6 +385,9 @@ export function useAppEntityActions({ gmaoState, showToast, setCurrentTab }) {
   };
 
   const handleAddTemplate = (newTpl) => {
+    if (!assertAssetPermission(['machine.create', 'equipment.create'], 'créer un modèle template')) {
+      return false;
+    }
     const codeNorm = String(newTpl?.id_templates || '').trim().toUpperCase();
     const libelleClean = String(newTpl?.libelle || '').trim();
     const familyNorm = String(newTpl?.id_family || '').trim().toUpperCase();
@@ -389,6 +420,9 @@ export function useAppEntityActions({ gmaoState, showToast, setCurrentTab }) {
   };
 
   const handleAddBlueprint = (newBlueprint) => {
+    if (!assertAssetPermission(['machine.create', 'equipment.create'], 'créer un blueprint')) {
+      return false;
+    }
     const codeNorm = String(newBlueprint?.id_blueprint || '').trim().toUpperCase();
     if (!codeNorm) {
       showToast?.('Veuillez renseigner un code Blueprint valide.', 'warning');
@@ -399,14 +433,15 @@ export function useAppEntityActions({ gmaoState, showToast, setCurrentTab }) {
       showToast?.(`Erreur : Le Blueprint "${codeNorm}" existe déjà.`, 'error');
       return false;
     }
-    const normalized = {
-      ...newBlueprint,
+    const virtualPayload = stripPhysicalBlueprintFields(newBlueprint);
+    const normalized: Record<string, any> = {
+      ...virtualPayload,
       id_blueprint: codeNorm,
-      preventivePlanItems: Array.isArray(newBlueprint?.preventivePlanItems)
-        ? newBlueprint.preventivePlanItems
+      preventivePlanItems: Array.isArray(virtualPayload?.preventivePlanItems)
+        ? virtualPayload.preventivePlanItems
         : [],
-      commonFailures: Array.isArray(newBlueprint?.commonFailures)
-        ? newBlueprint.commonFailures
+      commonFailures: Array.isArray(virtualPayload?.commonFailures)
+        ? virtualPayload.commonFailures
         : [],
     };
     setBlueprints((prev) => [...prev, normalized]);
@@ -427,29 +462,46 @@ export function useAppEntityActions({ gmaoState, showToast, setCurrentTab }) {
   };
 
   const handleUpdateBlueprint = (idOrObj, updated) => {
+    if (!assertAssetPermission(['machine.edit', 'equipment.edit'], 'modifier un blueprint')) {
+      return false;
+    }
     const isObj = typeof idOrObj === 'object' && idOrObj !== null;
     const targetId = isObj ? idOrObj.id_blueprint : idOrObj;
     const payload = isObj ? idOrObj : updated;
-    if (!targetId || !payload) return;
+    if (!targetId || !payload) return false;
     const targetNorm = String(targetId).trim().toUpperCase();
+    const nextCodeNorm = String(payload.id_blueprint || targetId).trim().toUpperCase();
+    if (!nextCodeNorm) {
+      showToast?.('Veuillez renseigner un code Blueprint valide.', 'warning');
+      return false;
+    }
     const existingList = blueprints || gmaoState.blueprints || [];
+    if (
+      nextCodeNorm !== targetNorm &&
+      existingList.some((b) => String(b?.id_blueprint || '').trim().toUpperCase() === nextCodeNorm)
+    ) {
+      showToast?.(`Renommage refusé : le Blueprint "${nextCodeNorm}" existe déjà.`, 'error');
+      return false;
+    }
     const oldBp = existingList.find(
       (b) => String(b?.id_blueprint || '').trim().toUpperCase() === targetNorm
     );
+    const virtualPayload = stripPhysicalBlueprintFields(payload);
 
     setBlueprints((prev) =>
       prev.map((b) =>
         String(b?.id_blueprint || '').trim().toUpperCase() === targetNorm
           ? {
-              ...b,
-              ...payload,
-              preventivePlanItems: Array.isArray(payload.preventivePlanItems)
-                ? payload.preventivePlanItems
+              ...stripPhysicalBlueprintFields(b),
+              ...virtualPayload,
+              id_blueprint: nextCodeNorm,
+              preventivePlanItems: Array.isArray(virtualPayload.preventivePlanItems)
+                ? virtualPayload.preventivePlanItems
                 : Array.isArray(b.preventivePlanItems)
                 ? b.preventivePlanItems
                 : [],
-              commonFailures: Array.isArray(payload.commonFailures)
-                ? payload.commonFailures
+              commonFailures: Array.isArray(virtualPayload.commonFailures)
+                ? virtualPayload.commonFailures
                 : Array.isArray(b.commonFailures)
                 ? b.commonFailures
                 : [],
@@ -457,17 +509,39 @@ export function useAppEntityActions({ gmaoState, showToast, setCurrentTab }) {
           : b
       )
     );
+
+    if (nextCodeNorm !== targetNorm) {
+      setMachines?.((prev) =>
+        (prev || []).map((m) =>
+          String(m?.id_blueprint || '').trim().toUpperCase() === targetNorm
+            ? { ...m, id_blueprint: nextCodeNorm }
+            : m
+        )
+      );
+      gmaoState.setPreventiveTasks?.((prev) =>
+        (prev || []).map((t) =>
+          String(t?.id_blueprint || '').trim().toUpperCase() === targetNorm
+            ? { ...t, id_blueprint: nextCodeNorm }
+            : t
+        )
+      );
+    }
+
     appendAuditEvent?.({
       actionType: 'BLUEPRINT_UPDATED',
       entityType: 'BLUEPRINT',
-      entityId: String(targetId).trim(),
+      entityId: nextCodeNorm,
       before: oldBp ? { id_blueprint: oldBp.id_blueprint, libelle: oldBp.libelle, revision: oldBp.revision, statut: oldBp.statut } : null,
-      after: { id_blueprint: payload.id_blueprint || targetId, libelle: payload.libelle, revision: payload.revision, statut: payload.statut },
+      after: { id_blueprint: nextCodeNorm, libelle: virtualPayload.libelle, revision: virtualPayload.revision, statut: virtualPayload.statut },
     });
-    showToast(`Blueprint "${targetId}" mis à jour avec succès !`);
+    showToast(`Blueprint "${nextCodeNorm}" mis à jour avec succès !`);
+    return true;
   };
 
   const handleDeleteBlueprint = (id) => {
+    if (!assertAssetPermission(['machine.delete', 'equipment.delete'], 'supprimer un blueprint')) {
+      return false;
+    }
     const targetNorm = String(id || '').trim().toUpperCase();
     const linkedMachines = (machines || []).filter(
       (m) => String(m?.id_blueprint || '').trim().toUpperCase() === targetNorm
@@ -480,7 +554,7 @@ export function useAppEntityActions({ gmaoState, showToast, setCurrentTab }) {
         `Suppression refusée : Blueprint "${id}" est lié à ${linkedMachines.length} machine(s) et ${linkedTasks.length} tâche(s) préventive(s).`,
         'warning'
       );
-      return;
+      return false;
     }
     const existingList = blueprints || gmaoState.blueprints || [];
     const oldBp = existingList.find(
@@ -497,9 +571,13 @@ export function useAppEntityActions({ gmaoState, showToast, setCurrentTab }) {
       after: null,
     });
     showToast(`Blueprint "${id}" supprimé avec succès !`, 'info');
+    return true;
   };
 
   const handleApplyBlueprintPreventivePlan = (blueprint) => {
+    if (!assertAssetPermission(['preventive.manage', 'machine.edit'], 'appliquer un plan préventif Blueprint')) {
+      return { addedCount: 0, targetMachinesCount: 0 };
+    }
     if (!blueprint) return { addedCount: 0, targetMachinesCount: 0 };
     const { addedTasks, updatedTasks, targetMachinesCount } = applyBlueprintPlanToActiveMachines(
       blueprint,
@@ -616,6 +694,7 @@ export function useAppEntityActions({ gmaoState, showToast, setCurrentTab }) {
     setPreventiveExecutions: gmaoState.setPreventiveExecutions,
     meterReadings: meterReadings || [],
     setMeterReadings,
+    machineDocuments: gmaoState.machineDocuments || [],
     correctiveInterventions,
     setCorrectiveInterventions: gmaoState.setCorrectiveInterventions,
     machineElementsLedger: machineElementsLedger || [],

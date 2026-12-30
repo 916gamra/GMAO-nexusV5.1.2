@@ -125,6 +125,8 @@ export function MachinesRegisteredModals({
   const { formatCurrency, currencySymbol } = useCurrency();
   const workspaceProfile = useWorkspaceProfile();
   const { showFinance, showBlueprintsInPrimaryNav } = workspaceProfile.moduleVisibility;
+  const meterReadings = useGmaoStore((s) => s.meterReadings) || [];
+  const machineDocuments = useGmaoStore((s) => s.machineDocuments) || [];
 
   const [editError, setEditError] = useState('');
   const [allowMeterReset, setAllowMeterReset] = useState(false);
@@ -775,9 +777,12 @@ export function MachinesRegisteredModals({
           sortiesExterne,
           sortieDemands,
           warehouseItems,
+          meterReadings,
+          machineDocuments,
         });
         const parentPolicy = evaluateParentArchivePolicy(toDelete.id_machine_registered, machines);
-        const willSoftArchive = !deps.canHardDelete || parentPolicy.hasActiveChildren;
+        const hasAnyChildRefs = parentPolicy.allChildrenIds.length > 0;
+        const willSoftArchive = !deps.canHardDelete || hasAnyChildRefs;
 
         return (
           <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
@@ -821,7 +826,7 @@ export function MachinesRegisteredModals({
                   <div className="mt-3 w-full text-left text-[11px] text-amber-950 bg-amber-50 border border-amber-200 rounded-2xl p-3 space-y-2">
                     <div className="font-bold flex items-center gap-1.5 text-amber-900">
                       <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                      <span>Cette machine possède {deps.total} liaison(s) active(s) ou historiques :</span>
+                      <span>Cette machine possède {deps.total + (hasAnyChildRefs ? parentPolicy.allChildrenIds.length : 0)} liaison(s) active(s) ou historiques :</span>
                     </div>
                     <ul className="list-disc list-inside space-y-0.5 text-amber-800 font-medium pl-1">
                       {deps.preventiveCount > 0 && <li>{deps.preventiveCount} tâche(s) préventive(s) planifiée(s)</li>}
@@ -832,14 +837,19 @@ export function MachinesRegisteredModals({
                       {deps.warehouseCount > 0 && <li>{deps.warehouseCount} organe(s) d&apos;entrepôt rattaché(s)</li>}
                       {deps.externalSortiesCount > 0 && <li>{deps.externalSortiesCount} dossier(s) de bobinage externe</li>}
                       {deps.sortieDemandsCount > 0 && <li>{deps.sortieDemandsCount} demande(s) de sortie PDR</li>}
+                      {deps.meterReadingsCount > 0 && <li>{deps.meterReadingsCount} relevé(s) horomètre / compteur</li>}
+                      {deps.documentsCount > 0 && <li>{deps.documentsCount} document(s) technique(s)</li>}
+                      {!parentPolicy.hasActiveChildren && hasAnyChildRefs && (
+                        <li>{parentPolicy.allChildrenIds.length} équipement(s) enfant(s) archivé(s)</li>
+                      )}
                     </ul>
                     <p className="text-[10.5px] text-amber-800 pt-1 border-t border-amber-200/70">
                       Conformément à la règle <b>Safe Archive</b>, la machine passera en statut <b>ARCHIVEE</b>, ses gammes préventives seront suspendues automatiquement, et son historique restera intact.
                     </p>
                   </div>
                 ) : (
-                  <div className="mt-3 w-full text-[11px] text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-2xl p-2.5">
-                    Aucune dépendance historique détectée (0 BT, 0 PM, 0 mouvement, 0 BOM). Cet équipement sera <b>supprimé définitivement</b> du référentiel.
+                  <div className="mt-3 w-full text-left text-[11px] text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-2xl p-2.5">
+                    Aucune dépendance historique détectée (0 BT, 0 PM, 0 mouvement, 0 BOM, 0 relevé compteur). Cet équipement sera <b>supprimé définitivement</b> du référentiel.
                   </div>
                 )}
               </div>

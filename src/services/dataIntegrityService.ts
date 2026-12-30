@@ -217,6 +217,22 @@ export interface RelinkForeignKeyParams {
   };
 }
 
+export interface IntegrityMeterReadingRecord {
+  id?: string | number;
+  machineId?: string;
+  id_machine?: string;
+  code_machine?: string;
+  id_machine_registered?: string;
+}
+
+export interface IntegrityMachineDocumentRecord {
+  id?: string | number;
+  machineCode?: string;
+  id_machine?: string;
+  code_machine?: string;
+  id_machine_registered?: string;
+}
+
 export interface MachineDependenciesParams {
   preventiveTasks?: IntegrityTaskRecord[];
   preventiveExecutions?: IntegrityExecutionRecord[];
@@ -226,6 +242,8 @@ export interface MachineDependenciesParams {
   sortiesExterne?: IntegrityTaskRecord[];
   sortieDemands?: IntegrityTaskRecord[];
   warehouseItems?: IntegrityTaskRecord[];
+  meterReadings?: IntegrityMeterReadingRecord[];
+  machineDocuments?: IntegrityMachineDocumentRecord[];
 }
 
 export interface PreviewClearImpactParams {
@@ -995,6 +1013,8 @@ class DataIntegrityService {
       sortiesExterne = [],
       sortieDemands = [],
       warehouseItems = [],
+      meterReadings = [],
+      machineDocuments = [],
     }: MachineDependenciesParams = {}
   ) {
     const id = String(machineId || '').trim().toUpperCase();
@@ -1009,6 +1029,8 @@ class DataIntegrityService {
         externalSortiesCount: 0,
         sortieDemandsCount: 0,
         warehouseCount: 0,
+        meterReadingsCount: 0,
+        documentsCount: 0,
         total: 0,
         canHardDelete: true,
         preventiveSample: [] as Array<string | undefined>,
@@ -1078,6 +1100,22 @@ class DataIntegrityService {
         matchMachine(w.code_machine)
     );
 
+    const meterHits = (meterReadings || []).filter(
+      (r) =>
+        matchMachine(r.machineId) ||
+        matchMachine(r.id_machine) ||
+        matchMachine(r.code_machine) ||
+        matchMachine(r.id_machine_registered)
+    );
+
+    const documentHits = (machineDocuments || []).filter(
+      (d) =>
+        matchMachine(d.machineCode) ||
+        matchMachine(d.id_machine) ||
+        matchMachine(d.code_machine) ||
+        matchMachine(d.id_machine_registered)
+    );
+
     const total =
       preventiveHits.length +
       executionHits.length +
@@ -1086,7 +1124,9 @@ class DataIntegrityService {
       bomHits.length +
       externalHits.length +
       demandHits.length +
-      warehouseHits.length;
+      warehouseHits.length +
+      meterHits.length +
+      documentHits.length;
 
     return {
       machineId,
@@ -1099,6 +1139,8 @@ class DataIntegrityService {
       externalSortiesCount: externalHits.length,
       sortieDemandsCount: demandHits.length,
       warehouseCount: warehouseHits.length,
+      meterReadingsCount: meterHits.length,
+      documentsCount: documentHits.length,
       total,
       hasHistory: total > 0,
       canHardDelete: total === 0,

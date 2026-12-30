@@ -13,7 +13,10 @@ import {
   isArchivedMachine,
   transitionMachineLifecycle,
 } from '../utils/activeMachines';
-import { evaluateParentArchivePolicy } from '../utils/assetHierarchy';
+import {
+  evaluateParentArchivePolicy,
+  wouldCreateHierarchyCycle,
+} from '../utils/assetHierarchy';
 import { AuthService } from '../core/security/AuthService';
 import { AuthorizationService } from '../core/security/AuthorizationService';
 import { safeId } from '../utils/safeId';
@@ -36,6 +39,7 @@ export function useAppComplexHandlers({
   types = [], setTypes,
   rawStock, setRawStock,
   designations = [], setDesignations,
+  families = [],
   setFamilies,
   templates = [],
   setTemplates,
@@ -63,8 +67,9 @@ export function useAppComplexHandlers({
   setPreventiveTasks,
   preventiveExecutions = [],
   setPreventiveExecutions,
-  meterReadings: _meterReadings = [],
+  meterReadings = [],
   setMeterReadings,
+  machineDocuments = [],
   correctiveInterventions = [],
   setCorrectiveInterventions,
   machineElementsLedger = [],
@@ -82,6 +87,56 @@ export function useAppComplexHandlers({
       return false;
     }
     return true;
+  };
+
+  const assertAssetPermission = (permissions: string[], actionLabel: string): boolean => {
+    const currentUser = new AuthService().getCurrentUser();
+    if (
+      currentUser &&
+      !permissions.some((perm) => AuthorizationService.hasPermission(currentUser, perm as any))
+    ) {
+      showToast?.(`Accès refusé : autorisation requise pour ${actionLabel}.`, 'error');
+      return false;
+    }
+    return true;
+  };
+
+  const validateMachineParentAssignment = (
+    machineCodeNorm: string,
+    rawParentId: unknown
+  ): { ok: boolean; normalizedParentId: string | null } => {
+    const nextParentNorm = String(rawParentId ?? '').trim().toUpperCase();
+    if (!nextParentNorm) {
+      return { ok: true, normalizedParentId: null };
+    }
+    if (machineCodeNorm && nextParentNorm === machineCodeNorm) {
+      showToast?.(
+        `Rattachement refusé : la machine "${machineCodeNorm}" ne peut pas être son propre parent.`,
+        'error'
+      );
+      return { ok: false, normalizedParentId: null };
+    }
+    const parentMachine = (activeMachines || []).find(
+      (m) => String(m?.id_machine_registered || m?.id || '').trim().toUpperCase() === nextParentNorm
+    );
+    if (parentMachine && isArchivedMachine(parentMachine)) {
+      showToast?.(
+        `Rattachement refusé : l'équipement parent "${nextParentNorm}" est archivé.`,
+        'error'
+      );
+      return { ok: false, normalizedParentId: null };
+    }
+    if (
+      machineCodeNorm &&
+      wouldCreateHierarchyCycle(activeMachines || [], machineCodeNorm, nextParentNorm)
+    ) {
+      showToast?.(
+        `Rattachement refusé : le lien "${machineCodeNorm}" → "${nextParentNorm}" créerait une boucle hiérarchique.`,
+        'error'
+      );
+      return { ok: false, normalizedParentId: null };
+    }
+    return { ok: true, normalizedParentId: nextParentNorm };
   };
 
   const findPdrReferenceDependencies = (refNorm: string): { hasAny: boolean; reasons: string[] } => {
@@ -568,20 +623,70 @@ export function useAppComplexHandlers({
   };
 
   const handleUpdateMachine = (id, updatedMch) => {
+    if (!assertAssetPermission(['machine.edit', 'equipment.edit'], 'modifier un équipement')) {
+      return false;
+    }
     const oldCodeNorm = String(id || '').trim().toUpperCase();
-    const newId = updatedMch?.id_machine_registered || id;
-    const newCodeNorm = String(newId || '').trim().toUpperCase();
+    const newId = String(updatedMch?.id_machine_registered || id || '').trim();
+    const newCodeNorm = newId.toUpperCase();
     const newName = updatedMch?.designation || updatedMch?.nom;
+
+    if (!newCodeNorm) {
+      showToast?.('Erreur : Le code équipement est obligatoire.', 'warning');
+      return false;
+    }
+
+    if (oldCodeNorm && newCodeNorm !== oldCodeNorm) {
+      const collision = (activeMachines || []).some(
+        (m) => String(m?.id_machine_registered || m?.id || '').trim().toUpperCase() === newCodeNorm
+      );
+      if (collision) {
+        showToast?.(
+          `Renommage refusé : le code équipement "${newCodeNorm}" existe déjà dans le parc.`,
+          'error'
+        );
+        return false;
+      }
+    }
 
     const existingMachine = (activeMachines || []).find(
       (m) => String(m?.id_machine_registered || m?.id || '').trim().toUpperCase() === oldCodeNorm
     );
 
+    const candidateParentRaw =
+      updatedMch?.parent_id !== undefined
+        ? updatedMch.parent_id
+        : updatedMch?.id_parent !== undefined
+        ? updatedMch.id_parent
+        : existingMachine?.parent_id ?? existingMachine?.id_parent ?? null;
+    const parentValidation = validateMachineParentAssignment(oldCodeNorm || newCodeNorm, candidateParentRaw);
+    if (!parentValidation.ok) {
+      return false;
+    }
+    if (newCodeNorm !== oldCodeNorm && parentValidation.normalizedParentId === newCodeNorm) {
+      showToast?.(
+        `Rattachement refusé : la machine "${newCodeNorm}" ne peut pas être son propre parent.`,
+        'error'
+      );
+      return false;
+    }
+
+    const sanitizedUpdatedMch = {
+      ...updatedMch,
+      id_machine_registered: newId,
+      ...(updatedMch?.parent_id !== undefined || updatedMch?.id_parent !== undefined
+        ? {
+            parent_id: parentValidation.normalizedParentId,
+            id_parent: parentValidation.normalizedParentId,
+          }
+        : {}),
+    };
+
     const prevStatusStr = String(existingMachine?.status || existingMachine?.statut || 'En Service').trim();
-    const nextStatusStr = String(updatedMch?.status || updatedMch?.statut || prevStatusStr).trim();
+    const nextStatusStr = String(sanitizedUpdatedMch?.status || sanitizedUpdatedMch?.statut || prevStatusStr).trim();
     const wasArchived = isArchivedMachine(existingMachine);
     const targetArchived = isArchivedMachine({
-      ...updatedMch,
+      ...sanitizedUpdatedMch,
       status: nextStatusStr,
       statut: nextStatusStr,
     });
@@ -592,10 +697,10 @@ export function useAppComplexHandlers({
       (wasArchived !== targetArchived ||
         prevStatusStr.toUpperCase() !== effectiveTargetStatus.toUpperCase());
 
-    let finalMachinePayload = updatedMch;
+    let finalMachinePayload = sanitizedUpdatedMch;
     if (statusOrLifecycleChanged) {
       const transition = transitionMachineLifecycle({
-        machine: { ...existingMachine, ...updatedMch, status: prevStatusStr },
+        machine: { ...existingMachine, ...sanitizedUpdatedMch, status: prevStatusStr },
         targetStatus: effectiveTargetStatus,
         preventiveTasks,
         reason: targetArchived
@@ -833,9 +938,13 @@ export function useAppComplexHandlers({
         )
       );
     }
+    return true;
   };
 
   const handleDeleteMachine = (id) => {
+    if (!assertAssetPermission(['machine.delete', 'equipment.delete'], 'supprimer ou archiver un équipement')) {
+      return false;
+    }
     const deps = dataIntegrityService.getMachineDependencies(id, {
       preventiveTasks,
       preventiveExecutions,
@@ -845,11 +954,14 @@ export function useAppComplexHandlers({
       sortiesExterne,
       sortieDemands,
       warehouseItems,
+      meterReadings,
+      machineDocuments,
     });
 
     const parentPolicy = evaluateParentArchivePolicy(id, activeMachines || []);
+    const hasAnyChildRefs = parentPolicy.allChildrenIds.length > 0;
 
-    if (!deps.canHardDelete || parentPolicy.hasActiveChildren) {
+    if (!deps.canHardDelete || hasAnyChildRefs) {
       const targetCodeNorm = String(id || '').trim().toUpperCase();
       const archiveTimestamp = new Date().toISOString();
 
@@ -862,8 +974,12 @@ export function useAppComplexHandlers({
       if (deps.warehouseCount) parts.push(`${deps.warehouseCount} organe(s) d'entrepôt`);
       if (deps.externalSortiesCount) parts.push(`${deps.externalSortiesCount} bobinage(s) externe(s)`);
       if (deps.sortieDemandsCount) parts.push(`${deps.sortieDemandsCount} demande(s) PDR`);
+      if (deps.meterReadingsCount) parts.push(`${deps.meterReadingsCount} relevé(s) compteur`);
+      if (deps.documentsCount) parts.push(`${deps.documentsCount} document(s) technique(s)`);
       if (parentPolicy.hasActiveChildren) {
         parts.push(`${parentPolicy.activeChildrenIds.length} équipement(s) enfant(s) actif(s)`);
+      } else if (hasAnyChildRefs) {
+        parts.push(`${parentPolicy.allChildrenIds.length} équipement(s) enfant(s) archivé(s)`);
       }
 
       const archiveReason = `Archivage automatique (historique protégé : ${parts.join(', ')})`;
@@ -914,14 +1030,21 @@ export function useAppComplexHandlers({
         `Machine ${id} archivée (et ses gammes suspendues${parentPolicy.hasActiveChildren ? `, ${parentPolicy.activeChildrenIds.length} enfant(s) détaché(s)` : ''}) car liée à : ${parts.join(', ')}. L'historique est préservé.`,
         'info'
       );
-      return;
+      return 'ARCHIVED';
     }
 
     // No dependencies → hard delete
-    const targetToDelete = (activeMachines || []).find((m) => m.id_machine_registered === id) || {
+    const targetCodeNorm = String(id || '').trim().toUpperCase();
+    const targetToDelete = (activeMachines || []).find(
+      (m) => String(m?.id_machine_registered || m?.id || '').trim().toUpperCase() === targetCodeNorm
+    ) || {
       id_machine_registered: id,
     };
-    setMachines((prev) => prev.filter((m) => m.id_machine_registered !== id));
+    setMachines((prev) =>
+      prev.filter(
+        (m) => String(m?.id_machine_registered || m?.id || '').trim().toUpperCase() !== targetCodeNorm
+      )
+    );
     appendAuditEvent?.({
       actionType: 'MACHINE_DELETED',
       entityType: 'MACHINE',
@@ -930,6 +1053,7 @@ export function useAppComplexHandlers({
       after: null,
     });
     showToast?.(`Machine ${id} supprimée définitivement.`, 'success');
+    return 'DELETED';
   };
 
   const handleUpdateType = (id, updatedType) => {
@@ -1209,40 +1333,91 @@ export function useAppComplexHandlers({
   const handleDeleteDiagnostic = handleDeleteDesignation;
 
   const handleUpdateFamily = (id, updatedFamily) => {
-    setFamilies((prev) => prev.map((f) => (f.id_family === id ? updatedFamily : f)));
-    if (id !== updatedFamily.id_family) {
+    if (!assertAssetPermission(['machine.edit', 'equipment.edit'], 'modifier une famille machine')) {
+      return false;
+    }
+    const oldNorm = String(id || '').trim().toUpperCase();
+    const nextIdNorm = String(updatedFamily?.id_family || id || '').trim().toUpperCase();
+    const nextLibelle = String(updatedFamily?.libelle || '').trim();
+    if (!nextIdNorm || !nextLibelle) {
+      showToast?.('Le code et le libellé de la famille sont obligatoires.', 'warning');
+      return false;
+    }
+    if (oldNorm && nextIdNorm !== oldNorm) {
+      const collision = (families || []).some(
+        (f) => String(f?.id_family || '').trim().toUpperCase() === nextIdNorm
+      );
+      if (collision) {
+        showToast?.(`Renommage refusé : la famille "${nextIdNorm}" existe déjà.`, 'error');
+        return false;
+      }
+    }
+    const normalizedFamily = {
+      ...updatedFamily,
+      id_family: nextIdNorm,
+      libelle: nextLibelle,
+    };
+    setFamilies((prev) =>
+      (prev || []).map((f) =>
+        String(f?.id_family || '').trim().toUpperCase() === oldNorm ? normalizedFamily : f
+      )
+    );
+    if (oldNorm && oldNorm !== nextIdNorm) {
       setTemplates((prev) =>
-        prev.map((t) => (t.id_family === id ? { ...t, id_family: updatedFamily.id_family } : t))
+        (prev || []).map((t) =>
+          String(t?.id_family || '').trim().toUpperCase() === oldNorm
+            ? { ...t, id_family: nextIdNorm }
+            : t
+        )
       );
       setMachines((prev) =>
-        prev.map((m) => (m.id_family === id ? { ...m, id_family: updatedFamily.id_family } : m))
+        (prev || []).map((m) =>
+          String(m?.id_family || '').trim().toUpperCase() === oldNorm
+            ? { ...m, id_family: nextIdNorm }
+            : m
+        )
       );
       setBlueprints?.((prev) =>
         (prev || []).map((b) =>
-          b.id_family === id ? { ...b, id_family: updatedFamily.id_family } : b
+          String(b?.id_family || '').trim().toUpperCase() === oldNorm
+            ? { ...b, id_family: nextIdNorm }
+            : b
         )
       );
     }
     appendAuditEvent?.({
       actionType: 'FAMILY_UPDATED',
       entityType: 'MACHINE_FAMILY',
-      entityId: String(updatedFamily?.id_family || id || '').trim(),
+      entityId: nextIdNorm,
       before: { id_family: id },
-      after: updatedFamily,
+      after: normalizedFamily,
     });
+    return true;
   };
   const handleDeleteFamily = (id) => {
-    const linkedTemplates = (templates || []).filter((t) => t.id_family === id).length;
-    const linkedMachines = (machines || []).filter((m) => m.id_family === id).length;
-    const linkedBlueprints = (blueprints || []).filter((b) => b.id_family === id).length;
+    if (!assertAssetPermission(['machine.delete', 'equipment.delete'], 'supprimer une famille machine')) {
+      return false;
+    }
+    const targetNorm = String(id || '').trim().toUpperCase();
+    const linkedTemplates = (templates || []).filter(
+      (t) => String(t?.id_family || '').trim().toUpperCase() === targetNorm
+    ).length;
+    const linkedMachines = (activeMachines || []).filter(
+      (m) => String(m?.id_family || '').trim().toUpperCase() === targetNorm
+    ).length;
+    const linkedBlueprints = (blueprints || []).filter(
+      (b) => String(b?.id_family || '').trim().toUpperCase() === targetNorm
+    ).length;
     if (linkedTemplates > 0 || linkedMachines > 0 || linkedBlueprints > 0) {
       showToast?.(
         `Suppression refusée : la famille "${id}" est utilisée (${linkedMachines} machine(s), ${linkedTemplates} modèle(s), ${linkedBlueprints} blueprint(s)).`,
         'warning'
       );
-      return;
+      return false;
     }
-    setFamilies((prev) => prev.filter((f) => f.id_family !== id));
+    setFamilies((prev) =>
+      (prev || []).filter((f) => String(f?.id_family || '').trim().toUpperCase() !== targetNorm)
+    );
     appendAuditEvent?.({
       actionType: 'FAMILY_DELETED',
       entityType: 'MACHINE_FAMILY',
@@ -1251,6 +1426,7 @@ export function useAppComplexHandlers({
       after: null,
     });
     showToast?.(`Famille "${id}" supprimée.`, 'info');
+    return true;
   };
 
   // COMPONENT GROUPS, FAMILIES & TEMPLATES CRUD
@@ -1577,20 +1753,58 @@ export function useAppComplexHandlers({
   };
 
   const handleUpdateTemplate = (id, updatedTpl) => {
-    setTemplates((prev) => prev.map((t) => (t.id_templates === id ? updatedTpl : t)));
-    if (id !== updatedTpl.id_templates) {
+    if (!assertAssetPermission(['machine.edit', 'equipment.edit'], 'modifier un modèle template')) {
+      return false;
+    }
+    const oldNorm = String(id || '').trim().toUpperCase();
+    const nextIdNorm = String(updatedTpl?.id_templates || id || '').trim().toUpperCase();
+    const nextLibelle = String(updatedTpl?.libelle || '').trim();
+    const nextFamilyNorm = String(updatedTpl?.id_family || '').trim().toUpperCase();
+    if (!nextIdNorm || !nextLibelle) {
+      showToast?.('Le code et le libellé du modèle sont obligatoires.', 'warning');
+      return false;
+    }
+    if (oldNorm && nextIdNorm !== oldNorm) {
+      const collision = (templates || []).some(
+        (t) => String(t?.id_templates || '').trim().toUpperCase() === nextIdNorm
+      );
+      if (collision) {
+        showToast?.(`Renommage refusé : le modèle "${nextIdNorm}" existe déjà.`, 'error');
+        return false;
+      }
+    }
+    const normalizedTpl = {
+      ...updatedTpl,
+      id_templates: nextIdNorm,
+      libelle: nextLibelle,
+      ...(nextFamilyNorm ? { id_family: nextFamilyNorm } : {}),
+    };
+    setTemplates((prev) =>
+      (prev || []).map((t) =>
+        String(t?.id_templates || '').trim().toUpperCase() === oldNorm ? normalizedTpl : t
+      )
+    );
+    if (oldNorm && oldNorm !== nextIdNorm) {
       setMachines((prev) =>
-        prev.map((m) =>
-          m.id_templates === id ? { ...m, id_templates: updatedTpl.id_templates } : m
+        (prev || []).map((m) =>
+          String(m?.id_templates || '').trim().toUpperCase() === oldNorm ||
+          String(m?.id_template || '').trim().toUpperCase() === oldNorm
+            ? {
+                ...m,
+                id_templates: nextIdNorm,
+                ...(m?.id_template !== undefined ? { id_template: nextIdNorm } : {}),
+              }
+            : m
         )
       );
       setBlueprints?.((prev) =>
         (prev || []).map((b) =>
-          b.id_templates === id || b.id_template === id
+          String(b?.id_templates || '').trim().toUpperCase() === oldNorm ||
+          String(b?.id_template || '').trim().toUpperCase() === oldNorm
             ? {
                 ...b,
-                id_templates: updatedTpl.id_templates,
-                ...(b.id_template !== undefined ? { id_template: updatedTpl.id_templates } : {}),
+                id_templates: nextIdNorm,
+                ...(b.id_template !== undefined ? { id_template: nextIdNorm } : {}),
               }
             : b
         )
@@ -1599,26 +1813,37 @@ export function useAppComplexHandlers({
     appendAuditEvent?.({
       actionType: 'TEMPLATE_UPDATED',
       entityType: 'MACHINE_TEMPLATE',
-      entityId: String(updatedTpl?.id_templates || id || '').trim(),
+      entityId: nextIdNorm,
       before: { id_templates: id },
-      after: updatedTpl,
+      after: normalizedTpl,
     });
+    return true;
   };
   const handleDeleteTemplate = (id) => {
-    const linkedMachines = (machines || []).filter(
-      (m) => m.id_templates === id || m.id_template === id
+    if (!assertAssetPermission(['machine.delete', 'equipment.delete'], 'supprimer un modèle template')) {
+      return false;
+    }
+    const targetNorm = String(id || '').trim().toUpperCase();
+    const linkedMachines = (activeMachines || []).filter(
+      (m) =>
+        String(m?.id_templates || '').trim().toUpperCase() === targetNorm ||
+        String(m?.id_template || '').trim().toUpperCase() === targetNorm
     ).length;
     const linkedBp = (blueprints || []).filter(
-      (b) => b.id_templates === id || b.id_template === id
+      (b) =>
+        String(b?.id_templates || '').trim().toUpperCase() === targetNorm ||
+        String(b?.id_template || '').trim().toUpperCase() === targetNorm
     ).length;
     if (linkedMachines > 0 || linkedBp > 0) {
       showToast?.(
         `Suppression refusée : le modèle "${id}" est lié à ${linkedMachines} machine(s) et ${linkedBp} blueprint(s).`,
         'warning'
       );
-      return;
+      return false;
     }
-    setTemplates((prev) => prev.filter((t) => t.id_templates !== id));
+    setTemplates((prev) =>
+      (prev || []).filter((t) => String(t?.id_templates || '').trim().toUpperCase() !== targetNorm)
+    );
     appendAuditEvent?.({
       actionType: 'TEMPLATE_DELETED',
       entityType: 'MACHINE_TEMPLATE',
@@ -1627,6 +1852,7 @@ export function useAppComplexHandlers({
       after: null,
     });
     showToast?.(`Modèle "${id}" supprimé.`, 'info');
+    return true;
   };
 
   const assertRosterManagePermission = (actionLabel: string): boolean => {
@@ -1928,9 +2154,16 @@ export function useAppComplexHandlers({
   };
 
   const handleAddMachine = async (newMch) => {
+    if (!assertAssetPermission(['machine.create', 'equipment.create'], 'créer un équipement')) {
+      return false;
+    }
     const codeNorm = String(newMch?.id_machine_registered || newMch?.id || '').trim().toUpperCase();
+    const designationClean = String(newMch?.designation || newMch?.nom || '').trim();
+    if (!codeNorm || !designationClean) {
+      showToast?.('Veuillez renseigner le code et la désignation de la machine.', 'warning');
+      return false;
+    }
     if (
-      codeNorm &&
       (activeMachines || []).some(
         (m) => String(m?.id_machine_registered || m?.id || '').trim().toUpperCase() === codeNorm
       )
@@ -1938,8 +2171,22 @@ export function useAppComplexHandlers({
       showToast?.(`Erreur : Le code machine "${codeNorm}" existe déjà dans le parc.`, 'error');
       return false;
     }
+    const parentValidation = validateMachineParentAssignment(
+      codeNorm,
+      newMch?.parent_id ?? newMch?.id_parent ?? null
+    );
+    if (!parentValidation.ok) {
+      return false;
+    }
+    const normalizedInput = {
+      ...newMch,
+      id_machine_registered: codeNorm,
+      designation: designationClean,
+      parent_id: parentValidation.normalizedParentId,
+      id_parent: parentValidation.normalizedParentId,
+    };
     const service = new MachineApplicationService();
-    const saved = await service.createMachine(newMch);
+    const saved = await service.createMachine(normalizedInput);
     setMachines((prev) => [...prev, saved]);
     appendAuditEvent?.({
       actionType: 'MACHINE_CREATED',

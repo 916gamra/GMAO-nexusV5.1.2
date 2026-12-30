@@ -45,6 +45,14 @@ export const STOCK_LEDGER_ENTITIES = new Set<string>([
   'replenishmentOrders',
 ]);
 
+export const ASSET_CATALOG_ENTITIES = new Set<string>([
+  'families',
+  'templates',
+  'blueprints',
+  'machineDocuments',
+  'generalSystemTypes',
+]);
+
 export const CATALOG_PROTECTED_ENTITIES = new Set<string>([
   'warehouseItems',
   'entrepotComponents',
@@ -63,6 +71,7 @@ export const CATALOG_PROTECTED_ENTITIES = new Set<string>([
   'blueprints',
   'machineElementsLedger',
   'machineDocuments',
+  'generalSystemTypes',
   'metrologyMeasurements',
 ]);
 
@@ -708,7 +717,11 @@ export function canRoleMutateEntity(
 
   if (
     role === 'RESPONSABLE_MAINTENANCE' &&
-    (targetEntity === 'technicians' || targetEntity === 'operations' || targetEntity === 'zones') &&
+    (targetEntity === 'technicians' ||
+      targetEntity === 'operations' ||
+      targetEntity === 'zones' ||
+      targetEntity === 'machines' ||
+      ASSET_CATALOG_ENTITIES.has(targetEntity)) &&
     httpMethod === 'DELETE'
   ) {
     return {
@@ -731,6 +744,18 @@ export function canRoleMutateEntity(
         reason: `Role '${role}' cannot directly mutate '${targetEntity}' (Maker-Checker policy: use sortieDemands / BT validation).`,
       };
     }
+    if (ASSET_CATALOG_ENTITIES.has(targetEntity)) {
+      return {
+        allowed: false,
+        reason: `Role '${role}' is not authorized to mutate asset catalog entity '${targetEntity}'.`,
+      };
+    }
+    if (targetEntity === 'machines' && (httpMethod === 'POST' || httpMethod === 'DELETE')) {
+      return {
+        allowed: false,
+        reason: `Role '${role}' cannot ${httpMethod} records on 'machines' (creation and deletion require supervisor/ADMIN privileges).`,
+      };
+    }
     if (httpMethod === 'DELETE' && CATALOG_PROTECTED_ENTITIES.has(targetEntity)) {
       return {
         allowed: false,
@@ -740,7 +765,19 @@ export function canRoleMutateEntity(
   }
 
   if (role === 'RESPONSABLE_MAGASIN') {
-    if (httpMethod === 'DELETE' && (targetEntity === 'machines' || targetEntity === 'preventivePlans')) {
+    if (ASSET_CATALOG_ENTITIES.has(targetEntity)) {
+      return {
+        allowed: false,
+        reason: `Role '${role}' is not authorized to mutate asset catalog entity '${targetEntity}'.`,
+      };
+    }
+    if (targetEntity === 'machines' && (httpMethod === 'POST' || httpMethod === 'DELETE')) {
+      return {
+        allowed: false,
+        reason: `Role '${role}' cannot ${httpMethod} records on 'machines'.`,
+      };
+    }
+    if (httpMethod === 'DELETE' && targetEntity === 'preventivePlans') {
       return {
         allowed: false,
         reason: `Role '${role}' is not authorized to delete records from '${targetEntity}'.`,
