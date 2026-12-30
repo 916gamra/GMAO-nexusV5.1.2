@@ -158,6 +158,11 @@ export function sanitizeSlaPolicyConfig(
   };
 }
 
+/**
+ * @storagePolicy device-local-only (`docs/STORAGE_CONTRACT.md`, Section 4)
+ * Persisted locally in browser `storageService` (`STORAGE_KEYS.SLA_POLICY_CONFIG`), intentionally
+ * excluded from the 58-entity LAN SQLite sync (`ALLOWED_ENTITIES`).
+ */
 export function loadSlaPolicyConfig(): ISlaPolicyConfig {
   try {
     const raw = storageService.getItem(STORAGE_KEYS.SLA_POLICY_CONFIG);

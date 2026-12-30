@@ -253,7 +253,8 @@ if (typeof window !== 'undefined' && (typeof process === 'undefined' || process.
   cacheManager.startCleanup();
 }
 
-// Legacy keys for migration only (secure salt via environment variables)
+// Legacy keys for migration only (secure salt via environment variables).
+// Security contract (G0-07): hardcoded fallback below is strictly dev-only and rejected in production (`PROD` / `NODE_ENV=production`).
 const ENV_CRYPTO_KEY = import.meta.env.VITE_CRYPTO_KEY;
 
 function getLegacyPersistenceSecret() {

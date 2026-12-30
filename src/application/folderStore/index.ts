@@ -66,7 +66,10 @@ export {
 
 export {
   folderSyncService,
+  normalizeGmaoStorageMode,
   type GmaoStorageMode,
+  type GmaoStorageModeInput,
+  type LegacyGmaoStorageModeAlias,
   type FolderConnectionState,
   type FolderSyncStatusSnapshot,
 } from './folderSyncService';

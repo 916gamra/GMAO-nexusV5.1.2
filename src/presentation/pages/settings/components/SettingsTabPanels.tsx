@@ -304,6 +304,13 @@ export default function SettingsTabPanels({
           handleClearErrorReports={lifecycle.handleClearErrorReports}
           handleClearAnalytics={lifecycle.handleClearAnalytics}
           onOpenPerformanceTab={() => setActiveTab('performance')}
+          onOpenOverviewTab={
+            allowedTabIds.includes('overview') ? () => setActiveTab('overview') : undefined
+          }
+          onOpenDirectoryTab={
+            allowedTabIds.includes('directory') ? () => setActiveTab('directory') : undefined
+          }
+          linkedFileName={linkedFileName}
           showToast={showToast}
         />
       )}

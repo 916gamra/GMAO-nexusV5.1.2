@@ -310,7 +310,8 @@ describe('FOLDER-SSOT-L1 & L2 — Canonical Data Folder Structure, Repair Engine
 
     const adapter = new MemoryFolderFsAdapter('Test_PC_GMAO_Data');
     await folderSyncService.initializeEmptyFolderWithLiveState(adapter);
-    expect(folderSyncService.getStorageMode()).toBe('LOCAL_FOLDER_SSOT');
+    expect(folderSyncService.getStorageMode()).toBe('LOCAL_FOLDER_MIRROR');
+    expect(folderSyncService.getSnapshot().writePolicy).toBe('mirror-only');
 
     // Verify preferences were serialized to config/preferences.json
     const prefsText = await adapter.readTextFile('config/preferences.json');
@@ -417,7 +418,7 @@ describe('FOLDER-SSOT-L1 & L2 — Canonical Data Folder Structure, Repair Engine
   it('Phase L2: automatically marks affected JSON files dirty and flushes them to the folder on live state/preference change', async () => {
     const adapter = new MemoryFolderFsAdapter('Live_Dirty_Sync_Test');
     await folderSyncService.initializeEmptyFolderAsBlankFactory(adapter);
-    expect(folderSyncService.getStorageMode()).toBe('LOCAL_FOLDER_SSOT');
+    expect(folderSyncService.getStorageMode()).toBe('LOCAL_FOLDER_MIRROR');
 
     // Mutate a UI preference via storageService.setItem
     storageService.setItem(STORAGE_KEYS.ACCENT_COLOR, 'rose');
@@ -828,8 +829,9 @@ describe('FOLDER-SSOT-L1 & L2 — Canonical Data Folder Structure, Repair Engine
       return null;
     });
 
-    // Simulate reload in LOCAL_FOLDER_SSOT mode before permission re-grant
+    // Simulate reload with legacy persisted alias 'LOCAL_FOLDER_SSOT' -> normalizes seamlessly to LOCAL_FOLDER_MIRROR
     folderSyncService.setStorageMode('LOCAL_FOLDER_SSOT');
+    expect(folderSyncService.getStorageMode()).toBe('LOCAL_FOLDER_MIRROR');
     const bootResult = await folderSyncService.bootstrapFromSavedHandle();
     expect(bootResult.restored).toBe(false);
     expect(bootResult.needsPermission).toBe(true);

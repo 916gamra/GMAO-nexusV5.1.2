@@ -208,11 +208,7 @@ export default function SettingsOverviewTab({
       {/* 0. Unified Storage Authority Contract (SSOT Clarity Surface) */}
       <StorageAuthorityClarityCard
         folderSnap={folderSnap}
-        browserEngine={
-          persistenceDiag.engine === 'indexeddb-primary'
-            ? 'indexeddb-primary'
-            : 'localstorage-fallback'
-        }
+        browserEngine={persistenceDiag.engine}
         browserFailedKeysCount={
           Array.isArray(persistenceDiag.failedKeys) ? persistenceDiag.failedKeys.length : 0
         }
@@ -231,11 +227,19 @@ export default function SettingsOverviewTab({
           description="Stockage interne du navigateur (cache rapide localStorage + base IndexedDB gérée dynamiquement par l'OS)."
           icon={<HardDrive />}
           headerRight={
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/70">
+            <span
+              className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-3 py-1 rounded-full border ${
+                persistenceDiag.engine === 'memory-degraded'
+                  ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-300/80 dark:border-amber-800/70'
+                  : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-800/70'
+              }`}
+            >
               <Sparkles className="w-3 h-3" />
               {persistenceDiag.engine === 'indexeddb-primary'
                 ? 'IndexedDB Principal'
-                : 'Mode Fallback'}
+                : persistenceDiag.engine === 'memory-degraded'
+                  ? 'Mémoire dégradée (RAM)'
+                  : 'Fallback localStorage'}
             </span>
           }
         >

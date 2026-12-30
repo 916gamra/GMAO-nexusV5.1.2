@@ -8,6 +8,11 @@ export type StorageAuthorityTone = 'active' | 'ready' | 'offline' | 'readonly' |
 
 export type StorageSyncStatus = 'IDLE' | 'SYNCING' | 'SUCCESS' | 'ERROR' | 'CONFLICT';
 
+export type BrowserPersistenceEngine =
+  | 'indexeddb-primary'
+  | 'localstorage-fallback'
+  | 'memory-degraded';
+
 export interface StorageAuthorityInput {
   hostOnline: boolean;
   hostVersion: number | null;
@@ -17,7 +22,7 @@ export interface StorageAuthorityInput {
   lastSyncAt: string | null;
   lastSyncStatus: StorageSyncStatus;
   hasUnresolvedConflict: boolean;
-  browserEngine: 'indexeddb-primary' | 'localstorage-fallback';
+  browserEngine: BrowserPersistenceEngine;
   browserPersisted: boolean;
   browserFailedKeysCount: number;
   pendingSyncQueueCount: number;
@@ -47,10 +52,21 @@ export interface StorageAuthoritySummary {
   headlineNote: string;
   hasAttentionWarning: boolean;
   attentionMessage: string | null;
+  deviceLocalOnlyKeys: readonly string[];
+  deviceLocalPolicyNote: string;
   layers: readonly StorageAuthorityLayerRow[];
 }
 
 export const DEFAULT_HOST_SQLITE_ENTITY_COUNT = 58;
+
+/**
+ * Operational browser-scoped keys intentionally excluded from the 58-entity LAN SQLite sync
+ * per `docs/STORAGE_CONTRACT.md` (Section 4 — Device-Local Policy).
+ */
+export const DEVICE_LOCAL_ONLY_KEYS = ['cycle_count_sessions', 'sla_policy_config'] as const;
+
+export const DEVICE_LOCAL_POLICY_NOTE =
+  'Hors synchro LAN SQLite (local au poste uniquement) : sessions de comptage cyclique (cycle_count_sessions, purgées lors du reset usine) et politique SLA locale (sla_policy_config).';
 
 function formatShortTime(iso: string | null): string | null {
   if (!iso) return null;
@@ -69,7 +85,7 @@ function sanitizeCount(value: number): number {
 
 /**
  * Pure projection of NEXUS GMAO's STORAGE_CONTRACT.md onto the 4 operational
- * storage surfaces shown in Settings Overview.
+ * storage surfaces shown in Settings Overview and Backups & Audit.
  * Zero side effects, zero DOM access, strictly deterministic from real diagnostics.
  */
 export function buildStorageAuthoritySummary(
@@ -90,16 +106,22 @@ export function buildStorageAuthoritySummary(
       ? Math.floor(input.hostVersion)
       : null;
 
+  const isMemoryDegraded = input.browserEngine === 'memory-degraded';
   const hasSyncConflict = input.hasUnresolvedConflict || input.lastSyncStatus === 'CONFLICT';
   const hasSyncError = input.lastSyncStatus === 'ERROR';
-  const hasStorageIssue = failedKeysCount > 0;
+  const hasStorageIssue = failedKeysCount > 0 || isMemoryDegraded;
   const hasAttentionWarning = hasSyncConflict || hasSyncError || hasStorageIssue;
 
   let attentionMessage: string | null = null;
   if (hasSyncConflict) {
     attentionMessage =
       'Conflit de révision détecté avec le serveur LAN : vérifiez la synchronisation dans Réseau LAN & SQLite.';
-  } else if (hasStorageIssue) {
+  } else if (isMemoryDegraded) {
+    attentionMessage =
+      failedKeysCount > 0
+        ? `Mode mémoire dégradée (RAM non persistée, ${failedKeysCount} clé(s) en échec) : exportez un Snapshot JSON ou connectez le serveur LAN avant de fermer l’onglet.`
+        : 'Mode mémoire dégradée (RAM non persistée) : le stockage disque navigateur est indisponible — exportez un Snapshot JSON ou connectez le serveur LAN avant de fermer l’onglet.';
+  } else if (failedKeysCount > 0) {
     attentionMessage = `${failedKeysCount} clé(s) de persistance locale en échec : vérifiez l’espace navigateur ou lancez une sauvegarde.`;
   } else if (hasSyncError) {
     attentionMessage =
@@ -146,13 +168,27 @@ export function buildStorageAuthoritySummary(
   // Layer 2: Browser DataGateway (Local SSOT / Offline cache)
   const isBrowserPrimary = !input.hostOnline;
   const engineLabel =
-    input.browserEngine === 'indexeddb-primary' ? 'IndexedDB' : 'Fallback localStorage';
-  const persistLabel = input.browserPersisted ? 'Verrouillé OS' : 'Standard';
+    input.browserEngine === 'indexeddb-primary'
+      ? 'IndexedDB'
+      : isMemoryDegraded
+        ? 'Mémoire dégradée (RAM — volatil)'
+        : 'Fallback localStorage';
+  const persistLabel = isMemoryDegraded
+    ? 'Non persisté'
+    : input.browserPersisted
+      ? 'Verrouillé OS'
+      : 'Standard';
 
   let browserStatusLabel: string;
   let browserTone: StorageAuthorityTone;
 
-  if (hasStorageIssue) {
+  if (isMemoryDegraded) {
+    browserStatusLabel =
+      failedKeysCount > 0
+        ? `Mémoire dégradée (${failedKeysCount} échec(s))`
+        : 'Mémoire dégradée (volatil)';
+    browserTone = 'warning';
+  } else if (failedKeysCount > 0) {
     browserStatusLabel = `${failedKeysCount} erreur(s) d'écriture`;
     browserTone = 'warning';
   } else if (isBrowserPrimary) {
@@ -223,8 +259,8 @@ export function buildStorageAuthoritySummary(
     {
       id: 'disk_folder_excel',
       title: 'Dossier Disque (GMAO_Data/) & Excel',
-      roleLabel: 'Miroir sortant & Import Type A',
-      writePolicy: 'Miroir uniquement (non-SSOT)',
+      roleLabel: 'Miroir sortant (LOCAL_FOLDER_MIRROR) & Import Type A',
+      writePolicy: 'Miroir uniquement (non-SSOT · sans auto-chargement au boot)',
       statusLabel: diskStatusLabel,
       detailLabel: diskDetailParts.join(' · '),
       tone: diskTone,
@@ -246,7 +282,9 @@ export function buildStorageAuthoritySummary(
     ? 'Base Équipe SQLite (Serveur LAN)'
     : input.browserEngine === 'indexeddb-primary'
       ? 'Base Locale Navigateur (IndexedDB)'
-      : 'Base Locale Navigateur (Fallback)';
+      : isMemoryDegraded
+        ? 'Mémoire Navigateur Dégradée (Volatil — Non persisté)'
+        : 'Base Locale Navigateur (Fallback localStorage)';
 
   const activeWriterTone: StorageAuthorityTone = hasAttentionWarning
     ? 'warning'
@@ -256,7 +294,9 @@ export function buildStorageAuthoritySummary(
 
   const headlineNote = input.hostOnline
     ? 'Le serveur SQLite LAN arbitre toutes les écritures métier (Stock, BT, PM, Indicateurs Usine) ; le navigateur maintient un relais local sécurisé.'
-    : 'Serveur LAN non connecté : le navigateur enregistre vos opérations localement dans DataGateway et synchronisera dès qu’un poste hôte est disponible.';
+    : isMemoryDegraded
+      ? 'Serveur LAN non connecté et stockage navigateur dégradé en mémoire vive (RAM) : exportez immédiatement un Snapshot JSON ou reconnectez le poste hôte.'
+      : 'Serveur LAN non connecté : le navigateur enregistre vos opérations localement dans DataGateway et synchronisera dès qu’un poste hôte est disponible.';
 
   return {
     activeWriterLabel,
@@ -264,6 +304,8 @@ export function buildStorageAuthoritySummary(
     headlineNote,
     hasAttentionWarning,
     attentionMessage,
+    deviceLocalOnlyKeys: DEVICE_LOCAL_ONLY_KEYS,
+    deviceLocalPolicyNote: DEVICE_LOCAL_POLICY_NOTE,
     layers,
   };
 }

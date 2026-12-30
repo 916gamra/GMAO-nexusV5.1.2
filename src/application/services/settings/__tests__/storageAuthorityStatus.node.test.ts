@@ -117,7 +117,11 @@ test('Connected GMAO_Data disk folder and linked Excel remain strictly non-SSOT 
   const diskLayer = folderSummary.layers.find((l) => l.id === 'disk_folder_excel');
   assert.ok(diskLayer);
   assert.equal(diskLayer.isPrimaryWriter, false);
-  assert.equal(diskLayer.writePolicy, 'Miroir uniquement (non-SSOT)');
+  assert.equal(
+    diskLayer.writePolicy,
+    'Miroir uniquement (non-SSOT · sans auto-chargement au boot)'
+  );
+  assert.ok(diskLayer.roleLabel.includes('LOCAL_FOLDER_MIRROR'));
   assert.equal(diskLayer.tone, 'warning');
   assert.ok(diskLayer.statusLabel.includes('1 fichier(s) à écrire'));
   assert.ok(diskLayer.detailLabel.includes('GMAO_Data_Usine'));
@@ -132,4 +136,32 @@ test('Connected GMAO_Data disk folder and linked Excel remain strictly non-SSOT 
   assert.equal(excelLayer?.statusLabel, 'Classeur Excel lié');
   assert.equal(excelLayer?.detailLabel, 'Stock_PDR_Usine.xlsx');
   assert.equal(excelLayer?.isPrimaryWriter, false);
+});
+
+test('G0-08 & G0-06: memory-degraded renders distinct warning state (not localstorage-fallback) and exposes device-local policy keys', () => {
+  const degradedSummary = buildStorageAuthoritySummary(
+    makeBaseInput({
+      hostOnline: false,
+      browserEngine: 'memory-degraded',
+      browserPersisted: false,
+      browserFailedKeysCount: 0,
+    })
+  );
+
+  assert.equal(
+    degradedSummary.activeWriterLabel,
+    'Mémoire Navigateur Dégradée (Volatil — Non persisté)'
+  );
+  assert.equal(degradedSummary.activeWriterTone, 'warning');
+  assert.equal(degradedSummary.hasAttentionWarning, true);
+  assert.ok(degradedSummary.attentionMessage?.includes('Mode mémoire dégradée'));
+  assert.deepEqual(degradedSummary.deviceLocalOnlyKeys, [
+    'cycle_count_sessions',
+    'sla_policy_config',
+  ]);
+
+  const browserLayer = degradedSummary.layers.find((l) => l.id === 'browser_datagateway');
+  assert.equal(browserLayer?.tone, 'warning');
+  assert.ok(browserLayer?.detailLabel.includes('Mémoire dégradée (RAM — volatil)'));
+  assert.ok(browserLayer?.detailLabel.includes('Non persisté'));
 });

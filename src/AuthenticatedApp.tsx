@@ -355,8 +355,8 @@ export default function AuthenticatedApp() {
       // Delegates to AutoBackupService.createSnapshot across all canonical STORAGE_KEYS
       backupService.startAutoBackup(null, currentUserNameRef.current);
     });
-    // L2.3: Restore saved local folder handle (or mark NEEDS_PERMISSION) so LOCAL_FOLDER_SSOT
-    // stays active and queues changes across the entire workspace after reload.
+    // L2.3: Restore saved local folder handle (or mark NEEDS_PERMISSION) so LOCAL_FOLDER_MIRROR
+    // keeps flushing outbound mirror edits after reload without ever auto-loading over Host SQLite/DataGateway.
     void folderSyncService.bootstrapFromSavedHandle();
 
     return () => {

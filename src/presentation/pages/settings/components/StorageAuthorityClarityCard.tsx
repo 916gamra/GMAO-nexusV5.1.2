@@ -20,6 +20,7 @@ import { syncQueueService } from '../../../../services/syncQueueService';
 import type { FolderSyncStatusSnapshot } from '../../../../application/folderStore';
 import {
   buildStorageAuthoritySummary,
+  type BrowserPersistenceEngine,
   type StorageAuthorityLayerId,
   type StorageAuthorityTone,
 } from '../../../../application/services/settings/storageAuthorityStatus';
@@ -27,10 +28,12 @@ import { SettingsSectionCard, SETTINGS_BUTTON_STYLES } from './settingsUi';
 
 export interface StorageAuthorityClarityCardProps {
   folderSnap: FolderSyncStatusSnapshot;
-  browserEngine: 'indexeddb-primary' | 'localstorage-fallback';
+  browserEngine: BrowserPersistenceEngine;
   browserFailedKeysCount: number;
   browserPersisted: boolean;
   linkedFileName?: string | null;
+  variant?: 'full' | 'compact';
+  onOpenOverviewTab?: () => void;
   onOpenDirectoryTab?: () => void;
   onOpenBackupAuditTab?: () => void;
   onOpenBackupManager?: () => void;
@@ -87,6 +90,8 @@ export default function StorageAuthorityClarityCard({
   browserFailedKeysCount,
   browserPersisted,
   linkedFileName = null,
+  variant = 'full',
+  onOpenOverviewTab,
   onOpenDirectoryTab,
   onOpenBackupAuditTab,
   onOpenBackupManager,
@@ -194,11 +199,21 @@ export default function StorageAuthorityClarityCard({
 
   const activeStatus = getStatusPresentation(summary.activeWriterTone);
 
+  const isCompact = variant === 'compact';
+
   return (
     <SettingsSectionCard
-      testId="overview-storage-hub-summary"
-      title="Où sont enregistrées vos données ? (Contrat SSOT)"
-      description="Source d’écriture unique active et rôle autorisé de chaque couche de stockage — sans base métier parallèle."
+      testId={isCompact ? 'backup-storage-authority-compact' : 'overview-storage-hub-summary'}
+      title={
+        isCompact
+          ? 'Repère SSOT : Base Hôte SQLite vs Miroir Disque vs Snapshots Navigateur'
+          : 'Où sont enregistrées vos données ? (Contrat SSOT)'
+      }
+      description={
+        isCompact
+          ? 'Distinction opérationnelle entre sauvegardes SQLite hôte (VACUUM INTO), miroir dossier PC (GMAO_Data/) et snapshots locaux navigateur.'
+          : 'Source d’écriture unique active et rôle autorisé de chaque couche de stockage — sans base métier parallèle.'
+      }
       icon={<Database />}
       headerRight={
         <div className="flex flex-wrap items-center gap-2">
@@ -212,6 +227,17 @@ export default function StorageAuthorityClarityCard({
             <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
             <span>Actualiser</span>
           </button>
+          {isCompact && onOpenOverviewTab && (
+            <button
+              type="button"
+              data-testid="storage-authority-open-overview-btn"
+              onClick={onOpenOverviewTab}
+              className={SETTINGS_BUTTON_STYLES.secondary}
+            >
+              <span>Contrat complet (Vue d&apos;ensemble)</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          )}
           {onOpenDirectoryTab && (
             <button
               type="button"
@@ -223,7 +249,7 @@ export default function StorageAuthorityClarityCard({
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           )}
-          {onOpenBackupManager ? (
+          {!isCompact && onOpenBackupManager ? (
             <button
               type="button"
               data-testid="storage-authority-open-backups-btn"
@@ -234,6 +260,7 @@ export default function StorageAuthorityClarityCard({
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           ) : (
+            !isCompact &&
             onOpenBackupAuditTab && (
               <button
                 type="button"
@@ -246,7 +273,7 @@ export default function StorageAuthorityClarityCard({
               </button>
             )
           )}
-          {onOpenIntegrityTab && (
+          {!isCompact && onOpenIntegrityTab && (
             <button
               type="button"
               data-testid="storage-authority-open-integrity-btn"
@@ -296,73 +323,127 @@ export default function StorageAuthorityClarityCard({
           )}
         </div>
 
-        {/* 4-Layer Contract Matrix */}
-        <div className="overflow-x-auto rounded-xl border border-slate-200/80 dark:border-slate-800/90">
-          <table
-            data-testid="storage-authority-table"
-            className="w-full min-w-[640px] text-left border-collapse"
+        {/* 4-Layer Contract Matrix (Compact Grid in Backup/Audit, Full Table in Overview) */}
+        {isCompact ? (
+          <div
+            data-testid="storage-authority-compact-grid"
+            className="grid grid-cols-1 md:grid-cols-2 gap-2.5"
           >
-            <thead>
-              <tr className="bg-slate-50/70 dark:bg-slate-950/40 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                <th scope="col" className="py-2.5 pl-4 pr-3">
-                  Couche de stockage
-                </th>
-                <th scope="col" className="py-2.5 px-3">
-                  Rôle autorisé
-                </th>
-                <th scope="col" className="py-2.5 px-3">
-                  Politique d&apos;écriture
-                </th>
-                <th scope="col" className="py-2.5 pl-3 pr-4 text-right">
-                  État en direct
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs">
-              {summary.layers.map((layer) => {
-                const statusUi = getStatusPresentation(layer.tone);
-                return (
-                  <tr
-                    key={layer.id}
-                    data-testid={`storage-authority-row-${layer.id}`}
-                    className={
-                      layer.isPrimaryWriter
-                        ? 'bg-sky-50/50 dark:bg-sky-950/25'
-                        : 'hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition-colors'
-                    }
+            {summary.layers.map((layer) => {
+              const statusUi = getStatusPresentation(layer.tone);
+              return (
+                <div
+                  key={layer.id}
+                  data-testid={`storage-authority-row-${layer.id}`}
+                  className={`rounded-xl border px-3.5 py-2.5 flex items-start justify-between gap-2.5 ${
+                    layer.isPrimaryWriter
+                      ? 'border-sky-300/80 dark:border-sky-800/80 bg-sky-50/50 dark:bg-sky-950/25'
+                      : 'border-slate-200/80 dark:border-slate-800 bg-white/80 dark:bg-slate-900/50'
+                  }`}
+                >
+                  <div className="flex items-start gap-2 min-w-0">
+                    <span className="mt-0.5">{getLayerIcon(layer.id)}</span>
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-slate-900 dark:text-slate-100 leading-snug">
+                        {layer.title}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                        {layer.writePolicy}
+                      </div>
+                      <div className="text-[10.5px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums truncate">
+                        {layer.detailLabel}
+                      </div>
+                    </div>
+                  </div>
+                  <span
+                    className={`inline-flex items-center gap-1 text-[11px] font-semibold whitespace-nowrap shrink-0 tabular-nums ${statusUi.textClass}`}
                   >
-                    <td className="py-3 pl-4 pr-3 align-top">
-                      <div className="flex items-start gap-2.5 min-w-0">
-                        <span className="mt-0.5">{getLayerIcon(layer.id)}</span>
-                        <div className="min-w-0">
-                          <div className="font-bold text-slate-900 dark:text-slate-100 leading-snug">
-                            {layer.title}
-                          </div>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
-                            {layer.detailLabel}
+                    {statusUi.icon}
+                    <span>{layer.statusLabel}</span>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="overflow-x-auto rounded-xl border border-slate-200/80 dark:border-slate-800/90">
+            <table
+              data-testid="storage-authority-table"
+              className="w-full min-w-[640px] text-left border-collapse"
+            >
+              <thead>
+                <tr className="bg-slate-50/70 dark:bg-slate-950/40 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <th scope="col" className="py-2.5 pl-4 pr-3">
+                    Couche de stockage
+                  </th>
+                  <th scope="col" className="py-2.5 px-3">
+                    Rôle autorisé
+                  </th>
+                  <th scope="col" className="py-2.5 px-3">
+                    Politique d&apos;écriture
+                  </th>
+                  <th scope="col" className="py-2.5 pl-3 pr-4 text-right">
+                    État en direct
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs">
+                {summary.layers.map((layer) => {
+                  const statusUi = getStatusPresentation(layer.tone);
+                  return (
+                    <tr
+                      key={layer.id}
+                      data-testid={`storage-authority-row-${layer.id}`}
+                      className={
+                        layer.isPrimaryWriter
+                          ? 'bg-sky-50/50 dark:bg-sky-950/25'
+                          : 'hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition-colors'
+                      }
+                    >
+                      <td className="py-3 pl-4 pr-3 align-top">
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <span className="mt-0.5">{getLayerIcon(layer.id)}</span>
+                          <div className="min-w-0">
+                            <div className="font-bold text-slate-900 dark:text-slate-100 leading-snug">
+                              {layer.title}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                              {layer.detailLabel}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    </td>
-                    <td className="py-3 px-3 align-top text-slate-700 dark:text-slate-300 font-medium tabular-nums">
-                      {layer.roleLabel}
-                    </td>
-                    <td className="py-3 px-3 align-top text-slate-600 dark:text-slate-400 font-medium">
-                      {layer.writePolicy}
-                    </td>
-                    <td className="py-3 pl-3 pr-4 align-top text-right whitespace-nowrap">
-                      <span
-                        className={`inline-flex items-center justify-end gap-1.5 font-semibold tabular-nums ${statusUi.textClass}`}
-                      >
-                        {statusUi.icon}
-                        <span>{layer.statusLabel}</span>
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                      </td>
+                      <td className="py-3 px-3 align-top text-slate-700 dark:text-slate-300 font-medium tabular-nums">
+                        {layer.roleLabel}
+                      </td>
+                      <td className="py-3 px-3 align-top text-slate-600 dark:text-slate-400 font-medium">
+                        {layer.writePolicy}
+                      </td>
+                      <td className="py-3 pl-3 pr-4 align-top text-right whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center justify-end gap-1.5 font-semibold tabular-nums ${statusUi.textClass}`}
+                        >
+                          {statusUi.icon}
+                          <span>{layer.statusLabel}</span>
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* Explicit Device-Local Policy Notice (G0-06) */}
+        <div
+          data-testid="storage-authority-device-local-note"
+          className="rounded-xl border border-slate-200/75 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 px-3.5 py-2.5 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed"
+        >
+          <span className="font-bold text-slate-800 dark:text-slate-100">
+            Périmètre local au poste uniquement :
+          </span>{' '}
+          {summary.deviceLocalPolicyNote}
         </div>
       </div>
     </SettingsSectionCard>

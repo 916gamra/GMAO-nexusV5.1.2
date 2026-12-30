@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import {
   Shield,
   Laptop,
@@ -43,6 +43,12 @@ import Action3DButton from '../../../components/common/Action3DButton';
 import { SettingsSectionCard, SETTINGS_BUTTON_STYLES } from './settingsUi';
 import SqliteHostDatabaseCard from './SqliteHostDatabaseCard';
 import DataFolderPhaseL1Card from './DataFolderPhaseL1Card';
+import StorageAuthorityClarityCard from './StorageAuthorityClarityCard';
+import { storageService } from '../../../../utils/storageService';
+import {
+  folderSyncService,
+  type FolderSyncStatusSnapshot,
+} from '../../../../application/folderStore';
 import {
   mergeAndDeduplicateAuditEvents,
   countDeduplicatedAuditEvents,
@@ -102,6 +108,9 @@ export interface SettingsBackupAuditTabProps {
   auditSubTab: string;
   setAuditSubTab: (tab: string) => void;
   onOpenPerformanceTab?: () => void;
+  onOpenOverviewTab?: () => void;
+  onOpenDirectoryTab?: () => void;
+  linkedFileName?: string | null;
   accessLogs?: AccessLogEntry[];
   auditLogs?: LegacyAuditLogEntry[];
   backupsList?: Array<BackupSummaryEntry | string>;
@@ -147,6 +156,9 @@ export default function SettingsBackupAuditTab({
   auditSubTab,
   setAuditSubTab,
   onOpenPerformanceTab,
+  onOpenOverviewTab,
+  onOpenDirectoryTab,
+  linkedFileName = null,
   accessLogs = [],
   auditLogs = [],
   backupsList = [],
@@ -201,6 +213,39 @@ export default function SettingsBackupAuditTab({
   const [entityTypeFilter, setEntityTypeFilter] = useState<string>('ALL');
   const [showTrustCenter, setShowTrustCenter] = useState(false);
   const [showTimeTravelModal, setShowTimeTravelModal] = useState(false);
+  const [folderSnap, setFolderSnap] = useState<FolderSyncStatusSnapshot>(() =>
+    folderSyncService.getSnapshot()
+  );
+  const [persistenceDiag, setPersistenceDiag] = useState(() =>
+    storageService.getPersistenceDiagnostics()
+  );
+  const [browserPersisted, setBrowserPersisted] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    const unsubFolder = folderSyncService.subscribe((next) => {
+      if (mounted) setFolderSnap(next);
+    });
+    const refreshDiag = () => {
+      if (mounted) setPersistenceDiag(storageService.getPersistenceDiagnostics());
+    };
+    window.addEventListener('gmao:storage_health_changed', refreshDiag);
+    window.addEventListener('gmao:idb_hydrated', refreshDiag);
+    if (typeof navigator !== 'undefined' && navigator.storage?.persisted) {
+      void navigator.storage
+        .persisted()
+        .then((persisted) => {
+          if (mounted) setBrowserPersisted(Boolean(persisted));
+        })
+        .catch(() => {});
+    }
+    return () => {
+      mounted = false;
+      unsubFolder();
+      window.removeEventListener('gmao:storage_health_changed', refreshDiag);
+      window.removeEventListener('gmao:idb_hydrated', refreshDiag);
+    };
+  }, []);
 
   const totalDeduplicatedAuditCount = useMemo(
     () => countDeduplicatedAuditEvents(storeAuditEvents, auditLogs),
@@ -681,6 +726,18 @@ export default function SettingsBackupAuditTab({
       {/* SUBTAB 3: BACKUPS & RESTORE */}
       {auditSubTab === 'backups' && (
         <div className="space-y-4">
+          <StorageAuthorityClarityCard
+            variant="compact"
+            folderSnap={folderSnap}
+            browserEngine={persistenceDiag.engine}
+            browserFailedKeysCount={
+              Array.isArray(persistenceDiag.failedKeys) ? persistenceDiag.failedKeys.length : 0
+            }
+            browserPersisted={browserPersisted}
+            linkedFileName={linkedFileName}
+            onOpenOverviewTab={onOpenOverviewTab}
+            onOpenDirectoryTab={onOpenDirectoryTab}
+          />
           <SqliteHostDatabaseCard showToast={showToast} />
           <DataFolderPhaseL1Card
             showToast={showToast}

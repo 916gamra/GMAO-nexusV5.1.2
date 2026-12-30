@@ -157,5 +157,63 @@ describe('StorageAuthorityClarityCard UI', () => {
     expect(byTestId('storage-authority-warning')?.textContent).toContain('Conflit de révision');
     expect(byTestId('storage-authority-row-browser_datagateway')?.textContent).toContain('2 en attente LAN');
     expect(byTestId('storage-authority-row-disk_folder_excel')?.textContent).toContain('GMAO_Data_Usine');
+    expect(byTestId('storage-authority-device-local-note')?.textContent).toContain('cycle_count_sessions');
+    expect(byTestId('storage-authority-device-local-note')?.textContent).toContain('sla_policy_config');
+  });
+
+  it('G0-08 & G0-05: renders distinct memory-degraded warning state (never collapsed into localstorage-fallback) and supports compact Backup/Audit variant', async () => {
+    vi.spyOn(networkConfigService, 'getNodeMode').mockReturnValue('HOST');
+    vi.spyOn(networkConfigService, 'fetchHostNetworkInfo').mockResolvedValue(null);
+    vi.spyOn(serverSyncService, 'getOperationalSyncStatus').mockReturnValue({
+      lastSyncAt: null,
+      lastServerVersion: 0,
+      localModifiedAt: null,
+      lastSyncStatus: 'IDLE',
+      lastSyncError: null,
+      lastSyncAttemptAt: null,
+      hasUnresolvedConflict: false,
+      unresolvedConflict: null,
+    });
+    vi.spyOn(syncQueueService, 'getQueue').mockResolvedValue([]);
+
+    const onOpenOverviewTab = vi.fn();
+
+    act(() => {
+      root.render(
+        <StorageAuthorityClarityCard
+          variant="compact"
+          folderSnap={makeFolderSnap({
+            storageMode: 'LOCAL_FOLDER_MIRROR',
+            writePolicy: 'mirror-only',
+          })}
+          browserEngine="memory-degraded"
+          browserFailedKeysCount={2}
+          browserPersisted={false}
+          linkedFileName={null}
+          onOpenOverviewTab={onOpenOverviewTab}
+        />
+      );
+    });
+    await flushAsync();
+
+    expect(byTestId('backup-storage-authority-compact')).not.toBeNull();
+    expect(byTestId('storage-authority-compact-grid')).not.toBeNull();
+    expect(byTestId('storage-authority-active-writer')?.textContent).toContain(
+      'Mémoire Navigateur Dégradée (Volatil — Non persisté)'
+    );
+    expect(byTestId('storage-authority-active-writer')?.textContent).not.toContain('Fallback localStorage');
+    expect(byTestId('storage-authority-warning')?.textContent).toContain('Mode mémoire dégradée');
+    expect(byTestId('storage-authority-row-browser_datagateway')?.textContent).toContain(
+      'Mémoire dégradée (RAM — volatil)'
+    );
+    expect(byTestId('storage-authority-row-disk_folder_excel')?.textContent).toContain(
+      'sans auto-chargement au boot'
+    );
+    expect(byTestId('storage-authority-device-local-note')?.textContent).toContain('cycle_count_sessions');
+
+    act(() => {
+      byTestId('storage-authority-open-overview-btn')?.click();
+    });
+    expect(onOpenOverviewTab).toHaveBeenCalledTimes(1);
   });
 });

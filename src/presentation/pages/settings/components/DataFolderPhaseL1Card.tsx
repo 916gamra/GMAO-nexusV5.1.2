@@ -211,7 +211,7 @@ export default function DataFolderPhaseL1Card({
   }, []);
 
   const handleSwitchStorageMode = (nextMode: GmaoStorageMode) => {
-    if (nextMode === 'LOCAL_FOLDER_SSOT' && !canUseDirectReadWrite) {
+    if (nextMode === 'LOCAL_FOLDER_MIRROR' && !canUseDirectReadWrite) {
       showToast?.(
         capability === 'BLOCKED_IN_IFRAME'
           ? "L'écriture directe sur votre disque est bloquée dans un aperçu intégré (iframe). Ouvrez l'application dans un onglet Chrome/Edge PC indépendant pour activer ce mode."
@@ -227,8 +227,8 @@ export default function DataFolderPhaseL1Card({
     } else {
       showToast?.(
         report?.accessMode === 'readwrite-disk'
-          ? `Mode Dossier Local PC activé (${report.adapter.getLabel()}).`
-          : 'Mode Dossier Local PC sélectionné — choisissez ou réautorisez un dossier sur votre ordinateur ci-dessous.',
+          ? `Mode Miroir Dossier Local PC activé — écriture sortante uniquement (${report.adapter.getLabel()}).`
+          : 'Mode Miroir Dossier Local PC sélectionné — choisissez ou réautorisez un dossier sur votre ordinateur ci-dessous.',
         'success'
       );
     }
@@ -539,15 +539,15 @@ export default function DataFolderPhaseL1Card({
 
   const statusMeta = report ? STATUS_BADGE_MAP[report.inspection.status] : null;
   const connBadge = CONNECTION_BADGE_MAP[syncSnapshot.connectionState];
-  const isLocalFolderMode = syncSnapshot.storageMode === 'LOCAL_FOLDER_SSOT';
+  const isLocalFolderMode = syncSnapshot.storageMode === 'LOCAL_FOLDER_MIRROR';
   const isReadWriteReport = report?.accessMode === 'readwrite-disk';
   const presentFilesSet = new Set(report?.inspection.presentFiles ?? []);
   const dirtyFilesSet = new Set(syncSnapshot.dirtyFiles);
 
   return (
     <SettingsSectionCard
-      title="Stockage Local sur Ordinateur & Dossier GMAO_Data"
-      description={`Arborescence canonique ${GMAO_DATA_ROOT_DIR}/ alignée sur les 7 paquets Type A (schema v${FOLDER_SCHEMA_VERSION}) : 100 % des tables + préférences d'interface dans des fichiers JSON lisibles sur votre disque.`}
+      title="Miroir Dossier Disque Local (GMAO_Data/ — Non-SSOT)"
+      description={`Arborescence canonique ${GMAO_DATA_ROOT_DIR}/ alignée sur les 7 paquets Type A (schema v${FOLDER_SCHEMA_VERSION}) : miroir sortant et import manuel explicite uniquement — ne remplace jamais la base SQLite LAN ni DataGateway au démarrage.`}
       icon={<FolderOpen className="w-5 h-5" />}
       headerRight={
         <span
@@ -652,7 +652,7 @@ export default function DataFolderPhaseL1Card({
 
           <button
             type="button"
-            onClick={() => handleSwitchStorageMode('LOCAL_FOLDER_SSOT')}
+            onClick={() => handleSwitchStorageMode('LOCAL_FOLDER_MIRROR')}
             className={`flex items-start justify-between gap-2.5 p-3 rounded-lg border text-left transition cursor-pointer min-w-0 ${
               isLocalFolderMode
                 ? 'bg-white dark:bg-slate-800 border-emerald-500 dark:border-emerald-500/80 shadow-xs text-slate-900 dark:text-white'
@@ -669,12 +669,12 @@ export default function DataFolderPhaseL1Card({
               />
               <div className="min-w-0">
                 <div className="text-xs font-bold break-words">
-                  Mode 2 — Dossier Local sur Ordinateur ({GMAO_DATA_ROOT_DIR}/)
+                  Mode 2 — Miroir Disque Local PC ({GMAO_DATA_ROOT_DIR}/ — non-SSOT)
                 </div>
                 <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
                   {canUseDirectReadWrite
-                    ? 'Lecture/écriture JSON directe par table + préférences sur votre disque'
-                    : 'Écriture directe disponible uniquement sur Chrome/Edge PC hors iframe'}
+                    ? 'Miroir JSON sortant par table (aucune lecture automatique au démarrage)'
+                    : 'Écriture miroir directe disponible uniquement sur Chrome/Edge PC hors iframe'}
                 </div>
               </div>
             </div>

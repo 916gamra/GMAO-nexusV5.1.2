@@ -23,7 +23,24 @@ import {
 import { FOLDER_MANIFEST_FILENAME, GMAO_DATA_ROOT_DIR } from './folderStorePaths';
 import { getFolderFilesForStorageKey } from './folderStructure';
 
-export type GmaoStorageMode = 'BROWSER_STORAGE' | 'LOCAL_FOLDER_SSOT';
+/**
+ * Canonical storage mode values.
+ * `LOCAL_FOLDER_MIRROR` writes outbound mirror snapshots to `GMAO_Data/` (`writePolicy: 'mirror-only'`).
+ * It NEVER auto-loads from disk on boot over Host SQLite or browser `DataGateway`.
+ */
+export type GmaoStorageMode = 'BROWSER_STORAGE' | 'LOCAL_FOLDER_MIRROR';
+
+/** @deprecated Legacy persisted alias kept strictly for seamless upgrade of existing localStorage entries. */
+export type LegacyGmaoStorageModeAlias = 'LOCAL_FOLDER_SSOT';
+
+export type GmaoStorageModeInput = GmaoStorageMode | LegacyGmaoStorageModeAlias;
+
+export function normalizeGmaoStorageMode(raw: unknown): GmaoStorageMode {
+  if (raw === 'LOCAL_FOLDER_MIRROR' || raw === 'LOCAL_FOLDER_SSOT') {
+    return 'LOCAL_FOLDER_MIRROR';
+  }
+  return 'BROWSER_STORAGE';
+}
 
 export type FolderConnectionState =
   | 'DISCONNECTED'
@@ -34,6 +51,8 @@ export type FolderConnectionState =
 
 export interface FolderSyncStatusSnapshot {
   storageMode: GmaoStorageMode;
+  /** Contract invariant (`docs/STORAGE_CONTRACT.md`): disk folder is strictly an outbound mirror, never a live SSOT writer. */
+  writePolicy: 'mirror-only';
   connectionState: FolderConnectionState;
   activeAdapterLabel: string | null;
   activeAdapterKind: 'browser-fs' | 'memory' | null;
@@ -66,7 +85,7 @@ class FolderSyncService {
   private ensureStorageHookSubscribed(): void {
     if (this.unsubscribeStorageListener) return;
     this.unsubscribeStorageListener = storageService.subscribeKeyChange((changedKeys) => {
-      if (this.getStorageMode() !== 'LOCAL_FOLDER_SSOT') return;
+      if (this.getStorageMode() !== 'LOCAL_FOLDER_MIRROR') return;
 
       // Queue dirty paths even while `NEEDS_PERMISSION` after a browser reload so zero edits are lost!
       let touched = false;
@@ -94,7 +113,7 @@ class FolderSyncService {
 
     const triggerEagerFlush = () => {
       if (
-        this.getStorageMode() === 'LOCAL_FOLDER_SSOT' &&
+        this.getStorageMode() === 'LOCAL_FOLDER_MIRROR' &&
         this.activeAdapter &&
         this.dirtyPaths.size > 0
       ) {
@@ -114,12 +133,13 @@ class FolderSyncService {
 
   public getStorageMode(): GmaoStorageMode {
     const raw = storageService.getItem(STORAGE_KEYS.STORAGE_MODE);
-    return raw === 'LOCAL_FOLDER_SSOT' ? 'LOCAL_FOLDER_SSOT' : 'BROWSER_STORAGE';
+    return normalizeGmaoStorageMode(raw);
   }
 
-  public setStorageMode(mode: GmaoStorageMode): void {
-    storageService.setItem(STORAGE_KEYS.STORAGE_MODE, mode);
-    if (mode === 'LOCAL_FOLDER_SSOT' && this.activeAdapter && this.dirtyPaths.size > 0) {
+  public setStorageMode(mode: GmaoStorageModeInput): void {
+    const normalized = normalizeGmaoStorageMode(mode);
+    storageService.setItem(STORAGE_KEYS.STORAGE_MODE, normalized);
+    if (normalized === 'LOCAL_FOLDER_MIRROR' && this.activeAdapter && this.dirtyPaths.size > 0) {
       this.scheduleDebouncedFlush(50);
     }
     this.notifyListeners();
@@ -159,6 +179,7 @@ class FolderSyncService {
   public getSnapshot(): FolderSyncStatusSnapshot {
     return {
       storageMode: this.getStorageMode(),
+      writePolicy: 'mirror-only',
       connectionState: this.computeConnectionState(),
       activeAdapterLabel: this.activeAdapter ? this.activeAdapter.getLabel() : null,
       activeAdapterKind: this.activeAdapter ? this.activeAdapter.kind : null,
@@ -203,6 +224,9 @@ class FolderSyncService {
 
   /**
    * Restores a previously selected `FileSystemDirectoryHandle` from IndexedDB on app boot.
+   * CONTRACT INVARIANT (`docs/STORAGE_CONTRACT.md`):
+   * - Strictly restores the outbound mirror handle (and reads `manifest.json` metadata only).
+   * - NEVER auto-loads or hydrates live domain data from disk on boot over Host SQLite or `DataGateway`.
    * - If browser permission is already `'granted'`, binds the adapter immediately (`CONNECTED`).
    * - If browser permission is `'prompt'` (standard Chromium security after page reload),
    *   stores the handle in `pendingSavedHandle` and sets `connectionState = 'NEEDS_PERMISSION'`
@@ -235,7 +259,7 @@ class FolderSyncService {
       this.setActiveAdapter(candidate);
       const manifestRaw = await candidate.readTextFile(FOLDER_MANIFEST_FILENAME);
       this.captureManifestCreatedAt(manifestRaw);
-      if (this.getStorageMode() === 'LOCAL_FOLDER_SSOT' && this.dirtyPaths.size > 0) {
+      if (this.getStorageMode() === 'LOCAL_FOLDER_MIRROR' && this.dirtyPaths.size > 0) {
         this.scheduleDebouncedFlush(50);
       }
       return { restored: true, needsPermission: false, adapter: candidate };
@@ -276,7 +300,7 @@ class FolderSyncService {
     this.captureManifestCreatedAt(manifestRaw);
 
     let flushedFiles: string[] = [];
-    if (this.getStorageMode() === 'LOCAL_FOLDER_SSOT' && this.dirtyPaths.size > 0) {
+    if (this.getStorageMode() === 'LOCAL_FOLDER_MIRROR' && this.dirtyPaths.size > 0) {
       flushedFiles = await this.flushDirtyFilesNow();
     }
 
@@ -433,7 +457,7 @@ class FolderSyncService {
 
   /**
    * Writes 100% of current live application state (`catalog/`, `operational/`, `config/`, `manifest.json`)
-   * into the target folder adapter and activates `LOCAL_FOLDER_SSOT` mode.
+   * into the target folder adapter and activates `LOCAL_FOLDER_MIRROR` outbound mirror mode.
    */
   public async pushLiveStateToFolder(
     adapter?: IFolderFsAdapter,
@@ -481,7 +505,7 @@ class FolderSyncService {
       this.dirtyPaths.clear();
       this.setActiveAdapter(target);
       if (options.activateFolderMode !== false) {
-        this.setStorageMode('LOCAL_FOLDER_SSOT');
+        this.setStorageMode('LOCAL_FOLDER_MIRROR');
       }
       this.lastError = null;
       this.setLastSyncAt(nowIso);
@@ -532,7 +556,7 @@ class FolderSyncService {
 
       this.dirtyPaths.clear();
       this.setActiveAdapter(adapter);
-      this.setStorageMode('LOCAL_FOLDER_SSOT');
+      this.setStorageMode('LOCAL_FOLDER_MIRROR');
       this.setLastSyncAt(nowIso);
 
       const filesMap = await adapter.readAllTextFiles();
@@ -549,9 +573,10 @@ class FolderSyncService {
   }
 
   /**
-   * Workflow 2 (`VALID_FULL` folder ➔ Pull & Hydrate Live State):
-   * Reads all JSON files from the folder, hydrates `DataGateway` + `useGmaoStore` + `storageService`,
-   * rebuilds `IncrementalStockIndex`, runs Nexus missing-reference discovery, and activates `LOCAL_FOLDER_SSOT`.
+   * Workflow 2 (`VALID_FULL` folder ➔ Explicit Manual Import & Hydrate Live State):
+   * Reads all JSON files from the folder ONLY upon explicit user action (never auto-invoked on boot),
+   * hydrates `DataGateway` + `useGmaoStore` + `storageService`, rebuilds `IncrementalStockIndex`,
+   * runs Nexus missing-reference discovery, and activates `LOCAL_FOLDER_MIRROR`.
    */
   public async loadLiveStateFromFolder(
     adapter?: IFolderFsAdapter,
@@ -574,7 +599,7 @@ class FolderSyncService {
       this.dirtyPaths.clear();
       this.setActiveAdapter(target);
       if (options.activateFolderMode !== false) {
-        this.setStorageMode('LOCAL_FOLDER_SSOT');
+        this.setStorageMode('LOCAL_FOLDER_MIRROR');
       }
       this.lastError = null;
       this.setLastSyncAt(new Date().toISOString());

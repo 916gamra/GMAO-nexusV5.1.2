@@ -317,6 +317,11 @@ export function evaluateCycleCountSession(session: CycleCountSession): CycleCoun
   };
 }
 
+/**
+ * @storagePolicy device-local-only (`docs/STORAGE_CONTRACT.md`, Section 4)
+ * Persisted locally in browser `storageService` (`STORAGE_KEYS.CYCLE_COUNT_SESSIONS`), intentionally
+ * excluded from the 58-entity LAN SQLite sync (`ALLOWED_ENTITIES`) and purged by `DataGateway.clearAllForRealFactory()`.
+ */
 export function loadCycleCountSessions(): CycleCountSession[] {
   try {
     const raw = storageService.getItem(STORAGE_KEYS.CYCLE_COUNT_SESSIONS);
