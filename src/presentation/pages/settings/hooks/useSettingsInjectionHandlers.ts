@@ -8,10 +8,22 @@ import { executeDemoModeToggle } from '../utils/settingsDemoToggleLogic';
 export interface UseSettingsInjectionHandlersParams {
   canManageSettings: boolean;
   onLoadDemoData?: () => void;
-  onClearAllForRealFactory?: () => void;
+  onClearAllForRealFactory?: () => Promise<unknown> | void;
   onLoadDemoSection?: (section: string) => void;
   onClearDemoSection?: (section: string) => void;
   showToast?: (message: string, type?: string) => void;
+}
+
+/**
+ * Pure helper ensuring saving directory/sync settings in Real Factory Mode
+ * (`START_MODE === 'custom'`, `isDemoMode === false`) never clobbers `'custom'` back to `'empty'`.
+ */
+export function resolveStartModeOnSettingsSave(
+  isDemoMode: boolean,
+  currentStartMode: unknown
+): 'demo' | 'custom' | 'empty' {
+  if (isDemoMode) return 'demo';
+  return currentStartMode === 'custom' ? 'custom' : 'empty';
 }
 
 const DEMO_GROUP_LABELS: Record<string, string> = {
@@ -58,10 +70,12 @@ export function useSettingsInjectionHandlers({
       showToast?.('Accès refusé : privilèges Administrateur requis.', 'error');
       return;
     }
+    const currentStartMode = storageService.getItem(STORAGE_KEYS.START_MODE);
+    const resolvedStartMode = resolveStartModeOnSettingsSave(isDemoMode, currentStartMode);
     storageService.setItem(STORAGE_KEYS.SHARED_FOLDER_PATH, sharedFolderPath);
     storageService.setItem(STORAGE_KEYS.AUTO_WRITE_EXCEL, String(autoWriteExcel));
     storageService.setItem(STORAGE_KEYS.POLLING_INTERVAL, pollingInterval);
-    storageService.setItem(STORAGE_KEYS.START_MODE, isDemoMode ? 'demo' : 'empty');
+    storageService.setItem(STORAGE_KEYS.START_MODE, resolvedStartMode);
     storageService.setItem(STORAGE_KEYS.DEMO_MODE, isDemoMode);
     if (typeof window !== 'undefined') {
       window.dispatchEvent(
@@ -90,7 +104,7 @@ export function useSettingsInjectionHandlers({
     if (!confirmed) return false;
 
     if (typeof onClearAllForRealFactory === 'function') {
-      onClearAllForRealFactory();
+      await onClearAllForRealFactory();
     } else {
       await useGmaoStore.getState().handleClearAllForRealFactory();
     }

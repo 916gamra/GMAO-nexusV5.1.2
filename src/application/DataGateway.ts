@@ -33,6 +33,7 @@ import {
   normalizeIsoActivityCode,
 } from './services/preventive/ComponentTemplateInheritanceService';
 import { clearPersistedForensicWal } from './services/forensics/TimeTravelForensicService';
+import { syncQueueService } from '../services/syncQueueService';
 import type { GmaoStoreSetters } from '../types/store';
 import type { IAuditEvent } from '../types/audit';
 import type {
@@ -738,6 +739,7 @@ export const DataGateway = {
     storageService.setItem(STORAGE_KEYS.DEMO_MODE, false);
     storageService.setItem(STORAGE_KEYS.START_MODE, 'empty');
     storageService.removeItem(STORAGE_KEYS.FULL_STATE_SNAPSHOT);
+    storageService.removeItem('gmao_pending_deleted_ids_v1');
 
     // Purge all legacy keys so Stage 2 of loadCollection can never resurrect old data
     this.purgeLegacyKeysFor(null);
@@ -866,6 +868,7 @@ export const DataGateway = {
     storageService.setItem(STORAGE_KEYS.TPM_FUGUAI_TAGS, []);
     storageService.setItem(STORAGE_KEYS.METROLOGY_INSTRUMENTS, []);
     storageService.setItem(STORAGE_KEYS.METROLOGY_MEASUREMENTS, []);
+    storageService.setItem(STORAGE_KEYS.CYCLE_COUNT_SESSIONS, []);
 
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('preventive_tasks_updated', { detail: [] }));
@@ -932,6 +935,7 @@ export const DataGateway = {
       [STORAGE_KEYS.TPM_FUGUAI_TAGS]: [],
       [STORAGE_KEYS.METROLOGY_INSTRUMENTS]: [],
       [STORAGE_KEYS.METROLOGY_MEASUREMENTS]: [],
+      [STORAGE_KEYS.CYCLE_COUNT_SESSIONS]: [],
       [STORAGE_KEYS.FINANCIAL_BUDGETS]: { ...EMPTY_FISCAL_BUDGET },
       [STORAGE_KEYS.AUDIT_EVENTS]: [],
     };
@@ -940,6 +944,10 @@ export const DataGateway = {
       {
         label: 'app_data:FULL_STATE_SNAPSHOT',
         run: () => indexedDBService.removeItem(STORAGE_KEYS.FULL_STATE_SNAPSHOT),
+      },
+      {
+        label: 'app_data:pending_deleted_ids',
+        run: () => indexedDBService.removeItem('gmao_pending_deleted_ids_v1'),
       },
       {
         label: 'app_data:emptyBatch',
@@ -953,6 +961,10 @@ export const DataGateway = {
       { label: 'store:warehouse_items', run: () => indexedDBService.clear('warehouse_items') },
       { label: 'store:users', run: () => indexedDBService.clear('users') },
       { label: 'store:bom_ledger', run: () => indexedDBService.clear('bom_ledger') },
+      {
+        label: 'sync_queue:outbox',
+        run: () => syncQueueService.clearQueue().then(() => true).catch(() => true),
+      },
       {
         label: 'opfs:forensic_wal',
         run: () => clearPersistedForensicWal().then(() => true).catch(() => true),

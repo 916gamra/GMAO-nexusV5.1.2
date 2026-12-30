@@ -81,7 +81,7 @@ export interface SettingsViewProps {
   onResetCorrective?: () => void;
   onBulkImportCorrective?: (items: CorrectiveInterventionItem[]) => void;
   onLoadDemoData?: () => void;
-  onClearAllForRealFactory?: () => void;
+  onClearAllForRealFactory?: () => Promise<unknown> | void;
   onLoadDemoSection?: (section: string) => void;
   onClearDemoSection?: (section: string) => void;
   onExportExcel?: () => void;
