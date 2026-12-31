@@ -19,6 +19,7 @@ import {
   type StockReorderAlertsSummary,
 } from '../../core/security/validationReconciliation';
 import {
+  isExcludedCancelledOrSkippedRecord,
   isUnapprovedFieldClaim,
   resolveCorrectiveBtCosts,
   type ConsumedPartSummary,
@@ -34,6 +35,11 @@ import {
   type ReportStockItemLike,
   type TechnicianMonthlySummary,
 } from './MonthlyReportCalculationService';
+
+function safeShiftNonNeg(value: unknown, fallback = 0): number {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
 
 export type ReportAssetClassFilter = 'ALL' | 'PRODUCTION' | 'SYSTEM_GENERAL';
 
@@ -355,9 +361,7 @@ export function computePmWindowCompliance({
   const pendingClaimTaskIds = new Set<string>();
 
   (preventiveExecutions || []).forEach((ex) => {
-    if (!ex) return;
-    const statusUpper = String(ex.status || '').trim().toUpperCase();
-    if (statusUpper === 'SKIPPED') return;
+    if (!ex || isExcludedCancelledOrSkippedRecord(ex)) return;
 
     const tid = String(ex.taskId || ex.id_tache || ex.id || '').trim();
     const linkedTask = tid ? (preventiveTasks || []).find((pt) => String(pt?.id || pt?.code_tache || '').trim() === tid) : null;
@@ -675,8 +679,9 @@ export function buildShiftOrWeeklyReport({
   const stockPriceMap = new Map<string, number>();
   (stockItems || []).forEach((item) => {
     const ref = String(item?.ref || item?.reference || item?.code_article || '').trim().toUpperCase();
-    const price = Number(
-      item?.prix_unitaire ?? item?.prixUnitaire ?? item?.prix_achat_ht ?? item?.prix ?? item?.unitPrice ?? 0
+    const price = safeShiftNonNeg(
+      item?.prix_unitaire ?? item?.prixUnitaire ?? item?.prix_achat_ht ?? item?.prix ?? item?.unitPrice,
+      0
     );
     if (ref && price > 0) {
       stockPriceMap.set(ref, price);
@@ -789,7 +794,11 @@ export function buildShiftOrWeeklyReport({
       return;
     }
 
-    if (!isClosed && status !== 'ANNULE' && status !== 'REJECTED' && matchesClassFilter(meta.assetClass)) {
+    if (isExcludedCancelledOrSkippedRecord(ci)) {
+      return;
+    }
+
+    if (!isClosed && matchesClassFilter(meta.assetClass)) {
       correctiveOpenSnapshotCount++;
     }
 
@@ -925,6 +934,8 @@ export function buildShiftOrWeeklyReport({
       return;
     }
 
+    if (isExcludedCancelledOrSkippedRecord(ex)) return;
+
     if (!isWithinRange(eDate)) return;
 
     if (meta.assetClass === 'SYSTEM_GENERAL') {
@@ -934,10 +945,11 @@ export function buildShiftOrWeeklyReport({
 
     if (!matchesClassFilter(meta.assetClass)) return;
 
-    const exOfficialCost = Number(ex.totalCost ?? ex.sparesCost ?? 0) || 0;
+    const exOfficialCost = safeShiftNonNeg(ex.totalCost ?? ex.sparesCost, 0);
+    const exDurationMin = safeShiftNonNeg(ex.durationMinutes, 0);
     preventiveExecutedInPeriodCount++;
     preventiveTotalCost += exOfficialCost;
-    totalPreventiveMinutes += Number(ex.durationMinutes) || 0;
+    totalPreventiveMinutes += exDurationMin;
 
     const costRow = ensureMachineCostRow(meta);
     costRow.preventiveCount++;
@@ -948,9 +960,7 @@ export function buildShiftOrWeeklyReport({
 
     const tEntry = ensureTech(ex.executorName || 'Technicien');
     tEntry.preventiveCount++;
-    tEntry.totalHours = Number(
-      (tEntry.totalHours + (Number(ex.durationMinutes) || 0) / 60).toFixed(1)
-    );
+    tEntry.totalHours = Number((tEntry.totalHours + exDurationMin / 60).toFixed(1));
   });
 
   const preventiveLaborHours = Number((totalPreventiveMinutes / 60).toFixed(1));
@@ -1073,7 +1083,7 @@ export function buildShiftOrWeeklyReport({
   const officialMovementsInPeriod: OfficialMovementExportRow[] = [];
 
   (mouvements || []).forEach((m) => {
-    if (!m || isUnapprovedFieldClaim(m)) return;
+    if (!m || isUnapprovedFieldClaim(m) || isExcludedCancelledOrSkippedRecord(m)) return;
     const mDate = normalizeDateToYMD(m.date);
     if (!isWithinRange(mDate)) return;
 
@@ -1086,9 +1096,11 @@ export function buildShiftOrWeeklyReport({
 
     const ref = String(m.ref || m.reference || m.id_article || 'PDR').trim();
     const fallbackPrice = stockPriceMap.get(ref.toUpperCase()) || 0;
-    const qty = Math.abs(Number(m.quantite || 1));
-    const price = Number(m.prix_unitaire ?? m.prix_achat_ht ?? m.prix ?? 0) || fallbackPrice;
-    const cost = qty * (price > 0 ? price : 0);
+    const rawQty = Number(m.quantite ?? 1);
+    const qty = Number.isFinite(rawQty) ? Math.abs(rawQty) : 0;
+    const explicitPrice = safeShiftNonNeg(m.prix_unitaire ?? m.prix_achat_ht ?? m.prix, 0);
+    const price = explicitPrice > 0 ? explicitPrice : fallbackPrice;
+    const cost = qty * price;
 
     officialMovementsInPeriod.push({
       id: String(m.id || `MVT-${officialMovementsInPeriod.length + 1}`),
@@ -1170,7 +1182,7 @@ export function buildShiftOrWeeklyReport({
   let externalBobinageCount = 0;
   let externalBobinageCost = 0;
   (sortiesExterne || []).forEach((se) => {
-    if (!se || isUnapprovedFieldClaim(se)) return;
+    if (!se || isUnapprovedFieldClaim(se) || isExcludedCancelledOrSkippedRecord(se)) return;
     const seDate = normalizeDateToYMD(
       se.date_montage ||
         se.date_arrivee_reelle ||
@@ -1184,8 +1196,10 @@ export function buildShiftOrWeeklyReport({
     if (!isWithinRange(seDate)) return;
     const meta = resolveRecordAssetClass(se, 'id_machine');
     if (!matchesClassFilter(meta.assetClass)) return;
-    const extCost =
-      Number(se.cout_bobinage ?? se.cout_reparation ?? se.cout ?? se.montant ?? 0) || 0;
+    const extCost = safeShiftNonNeg(
+      se.cout_bobinage ?? se.cout_reparation ?? se.cout ?? se.montant,
+      0
+    );
     externalBobinageCount++;
     externalBobinageCost += extCost;
 

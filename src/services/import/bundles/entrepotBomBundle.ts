@@ -31,11 +31,13 @@ import {
 } from '../types/unifiedImportTypes';
 import {
   cleanStr,
+  evaluateImportBundleRbac,
   FORBIDDEN_ENTREPOT_BOM_ROOT_KEYS,
   FORBIDDEN_ENTREPOT_BOM_ROW_KEYS,
   normalizeBomPolicyTags,
   normKey,
   notifyPipelineCommitSync,
+  resolveImportActorRole,
 } from '../pipelineShared';
 
 /**
@@ -54,7 +56,7 @@ export function validateAndCommitEntrepotBomBundle(
   const origin: ImportSourceOrigin = options.origin || 'JSON_BUNDLE';
   const commitPolicy: ImportCommitPolicy = options.commitPolicy || 'ATOMIC';
   const dryRun = Boolean(options.dryRun);
-  const actorRole = normKey(options.actorRole || 'ADMIN');
+  const actorRole = resolveImportActorRole(options.actorRole);
 
   const store = useGmaoStore.getState();
   const existingCompGroups = options.existingCompGroups ?? store.compGroups ?? [];
@@ -96,13 +98,14 @@ export function validateAndCommitEntrepotBomBundle(
     },
   });
 
-  if (mode === 'REPLACE_CATALOG' && actorRole !== 'ADMIN') {
+  const rbac = evaluateImportBundleRbac('ENTREPOT_BOM', mode, actorRole);
+  if (!rbac.allowed) {
     rejected.push({
       stage: '06_COMP_GROUPS',
       entity: 'ENTREPOT_BOM',
       row: 0,
       code: 'RBAC_DENIED',
-      message: 'Accès refusé : le mode REPLACE_CATALOG est strictement réservé au rôle ADMIN.',
+      message: rbac.message || 'Accès refusé pour l’import ENTREPOT_BOM.',
       blocking: true,
     });
     return abortReport();

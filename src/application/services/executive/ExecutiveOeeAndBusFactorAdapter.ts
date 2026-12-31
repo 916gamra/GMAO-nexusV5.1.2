@@ -22,10 +22,69 @@ import { normalizeDateToYMD } from '../../../utils/datePeriodUtils';
 import { safeId } from '../../../utils/safeId';
 import { storageService } from '../../../utils/storageService';
 import { serverSyncService } from '../../../services/serverSyncService';
+import { PermissionError } from '../../../core/errors/ApplicationError';
+import { resolveAuthoritativeActorRole } from '../../../store/slices/storeBootstrapSlice';
 import {
   isUnapprovedFieldClaim,
   type ReportCorrectiveLike,
 } from '../MonthlyReportCalculationService';
+
+function assertExecutiveAdapterRole(
+  requirement: 'SUPERVISOR' | 'OEE_LOG_WRITER',
+  actionLabel: string
+): void {
+  const role = resolveAuthoritativeActorRole();
+  if (!role) return; // Headless unit test without active signed session
+  const upper = role.toUpperCase();
+  const isSupervisor =
+    upper === 'ADMIN' ||
+    upper === 'ADMINISTRATEUR' ||
+    upper === 'RESPONSABLE' ||
+    upper === 'RESPONSABLE_MAINTENANCE' ||
+    upper === 'CHEF' ||
+    upper === 'CHEF_EQUIPE';
+
+  if (requirement === 'SUPERVISOR') {
+    if (!isSupervisor) {
+      throw new PermissionError(
+        `Accès refusé : le rôle '${upper}' ne peut pas exécuter '${actionLabel}'.`
+      );
+    }
+    return;
+  }
+
+  const isFieldOeeWriter =
+    isSupervisor ||
+    upper === 'TECHNICIEN' ||
+    upper === 'TECHNICIAN' ||
+    upper === 'TECH' ||
+    upper === 'OPERATEUR' ||
+    upper === 'OPERATOR';
+  if (!isFieldOeeWriter) {
+    throw new PermissionError(
+      `Accès refusé : le rôle '${upper}' ne peut pas enregistrer de relevé TRS/OEE.`
+    );
+  }
+}
+
+function finiteNonNeg(value: unknown, fallback = 0): number {
+  const num = Number(value);
+  return Number.isFinite(num) && num >= 0 ? num : fallback;
+}
+
+function isCancelledStatus(record: { statut?: unknown; etat?: unknown; status?: unknown }): boolean {
+  const st = String(record.statut || record.etat || record.status || '')
+    .trim()
+    .toUpperCase();
+  return (
+    st === 'ANNULE' ||
+    st === 'ANNULÉ' ||
+    st === 'CANCELLED' ||
+    st === 'REJECTED' ||
+    st === 'REJETEE' ||
+    st === 'SKIPPED'
+  );
+}
 
 export interface IndustrialSkillDef {
   readonly code: string;
@@ -251,16 +310,17 @@ export class ExecutiveOeeAndBusFactorAdapter {
     readonly inProcessDefectUnits: number;
     readonly grossMarginPerGoodUnitMad: number;
   }): { readonly record: IOeeShiftLogRecord; readonly logs: IOeeShiftLogRecord[] } {
+    assertExecutiveAdapterRole('OEE_LOG_WRITER', 'saveOeeShiftLog');
     const shiftInput: OeeShiftInput = {
-      plannedProductionMinutes: Units.minutes(Math.max(1, params.plannedProductionMinutes)),
-      unplannedBreakdownMinutes: Units.minutes(Math.max(0, params.unplannedBreakdownMinutes)),
-      setupAndChangeoverMinutes: Units.minutes(Math.max(0, params.setupAndChangeoverMinutes)),
-      minorStopsMinutes: Units.minutes(Math.max(0, params.minorStopsMinutes)),
-      idealCycleTimeMinutesPerUnit: Math.max(0.01, params.idealCycleTimeMinutesPerUnit),
-      totalProducedUnits: Math.max(0, Math.round(params.totalProducedUnits)),
-      startupRejectUnits: Math.max(0, Math.round(params.startupRejectUnits)),
-      inProcessDefectUnits: Math.max(0, Math.round(params.inProcessDefectUnits)),
-      grossMarginPerGoodUnitMad: Units.mad(Math.max(0, params.grossMarginPerGoodUnitMad)),
+      plannedProductionMinutes: Units.minutes(Math.max(1, finiteNonNeg(params.plannedProductionMinutes, 1))),
+      unplannedBreakdownMinutes: Units.minutes(finiteNonNeg(params.unplannedBreakdownMinutes, 0)),
+      setupAndChangeoverMinutes: Units.minutes(finiteNonNeg(params.setupAndChangeoverMinutes, 0)),
+      minorStopsMinutes: Units.minutes(finiteNonNeg(params.minorStopsMinutes, 0)),
+      idealCycleTimeMinutesPerUnit: Math.max(0.01, finiteNonNeg(params.idealCycleTimeMinutesPerUnit, 0.01)),
+      totalProducedUnits: Math.round(finiteNonNeg(params.totalProducedUnits, 0)),
+      startupRejectUnits: Math.round(finiteNonNeg(params.startupRejectUnits, 0)),
+      inProcessDefectUnits: Math.round(finiteNonNeg(params.inProcessDefectUnits, 0)),
+      grossMarginPerGoodUnitMad: Units.mad(finiteNonNeg(params.grossMarginPerGoodUnitMad, 0)),
     };
 
     const report = OeeSixBigLossesEngine.compute(shiftInput);
@@ -288,6 +348,7 @@ export class ExecutiveOeeAndBusFactorAdapter {
   }
 
   public static deleteOeeShiftLog(id: string): IOeeShiftLogRecord[] {
+    assertExecutiveAdapterRole('SUPERVISOR', 'deleteOeeShiftLog');
     const existing = this.loadOeeShiftLogs();
     const next = existing.filter((entry) => entry.id !== id);
     serverSyncService.recordDeletedEntityId('oeeShiftLogs', id);
@@ -314,6 +375,7 @@ export class ExecutiveOeeAndBusFactorAdapter {
   }
 
   public static saveIluoMatrixState(state: IluoPolyvalenceMatrixState): IluoPolyvalenceMatrixState {
+    assertExecutiveAdapterRole('SUPERVISOR', 'saveIluoMatrixState');
     return persistClientValue(STORAGE_KEYS.ILUO_POLYVALENCE_MATRIX, state);
   }
 
@@ -350,7 +412,7 @@ export class ExecutiveOeeAndBusFactorAdapter {
     let breakdownMinutesFromBt = 0;
     let breakdownCountFromBt = 0;
     for (const ci of params.correctiveInterventions || []) {
-      if (!ci || isUnapprovedFieldClaim(ci)) continue;
+      if (!ci || isUnapprovedFieldClaim(ci) || isCancelledStatus(ci)) continue;
       const ymd = resolveCorrectiveDateYmd(ci);
       if (!ymd || ymd.slice(0, 7) !== params.selectedMonth) continue;
       const code = resolveCorrectiveMachineCode(ci);
@@ -364,7 +426,13 @@ export class ExecutiveOeeAndBusFactorAdapter {
     let preventiveStopMinutesFromPm = 0;
     let preventiveCountFromPm = 0;
     for (const exec of params.preventiveExecutions || []) {
-      if (!exec || isUnapprovedFieldClaim(exec as unknown as ReportCorrectiveLike)) continue;
+      if (
+        !exec ||
+        isUnapprovedFieldClaim(exec as unknown as ReportCorrectiveLike) ||
+        isCancelledStatus(exec as unknown as { status?: unknown })
+      ) {
+        continue;
+      }
       const execMonth =
         String(exec.periodMonth || '').trim() ||
         (normalizeDateToYMD(String(exec.executedAt || '')) ?? '').slice(0, 7);

@@ -7,14 +7,14 @@
  * native numeric and boolean cell types for spreadsheet aggregations.
  */
 
-const FORMULA_TRIGGER_REGEX = /^(?:[\t\r]|[ ]*[=+\-@])/;
+const FORMULA_TRIGGER_REGEX = /^(?:[\t\r\n]|[\s\u00A0]*[=+\-@])/;
 
 /**
  * Sanitizes a single spreadsheet cell value.
  * - Numbers and booleans are preserved natively (preventing numeric sum breakage).
  * - Null/undefined normalize to empty string `''`.
  * - Single standalone dash `'-'` is preserved as a visual empty marker.
- * - Strings starting with `=`, `+`, `-`, `@`, `\t`, `\r` (or spaces followed by `=`, `+`, `-`, `@`)
+ * - Strings starting with `=`, `+`, `-`, `@`, `\t`, `\r`, `\n` (or whitespace followed by `=`, `+`, `-`, `@`)
  *   are prefixed with a single quote `'` so Excel / LibreOffice / Google Sheets treat them strictly as text.
  */
 export function sanitizeSpreadsheetCell<T>(value: T): T | string {

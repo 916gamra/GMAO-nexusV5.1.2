@@ -1,4 +1,5 @@
 import { Logger } from '../core/logger/LoggerService';
+import { sanitizeCsvCell } from '../utils/spreadsheetSanitize';
 
 /**
  * Service de Surveillance et Mesure des Performances (Performance Monitoring)
@@ -179,17 +180,17 @@ class PerformanceService {
    */
   convertToCSV(data: any[]) {
     const headers = ['Opération', 'Moyenne (ms)', 'Min (ms)', 'Max (ms)', 'P95 (ms)', 'Échantillons', 'Erreurs'];
-    const rows = data.map((item: any) => [
-      `"${item.name}"`,
-      item.stats?.avg ?? 'N/A',
-      item.stats?.min ?? 'N/A',
-      item.stats?.max ?? 'N/A',
-      item.stats?.p95 ?? 'N/A',
-      item.stats?.count ?? 0,
-      item.stats?.errors ?? 0,
+    const rows = (Array.isArray(data) ? data : []).map((item: any) => [
+      sanitizeCsvCell(item?.name ?? ''),
+      sanitizeCsvCell(item?.stats?.avg ?? 'N/A'),
+      sanitizeCsvCell(item?.stats?.min ?? 'N/A'),
+      sanitizeCsvCell(item?.stats?.max ?? 'N/A'),
+      sanitizeCsvCell(item?.stats?.p95 ?? 'N/A'),
+      sanitizeCsvCell(item?.stats?.count ?? 0),
+      sanitizeCsvCell(item?.stats?.errors ?? 0),
     ]);
 
-    return [headers.join(','), ...rows.map((row) => row.join(','))].join('\n');
+    return [headers.map((h) => sanitizeCsvCell(h)).join(','), ...rows.map((row) => row.join(','))].join('\n');
   }
 
   /**

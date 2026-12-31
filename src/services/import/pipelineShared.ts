@@ -1,4 +1,5 @@
 import { storageService } from '../../utils/storageService';
+import { resolveAuthoritativeActorRole } from '../../store/slices/storeBootstrapSlice';
 import type {
   IGeneralSystemType,
   IMachineFamily,
@@ -459,4 +460,89 @@ export function normalizeBomPolicyTags(raw: unknown): MaterialPolicyTag[] {
     }
   }
   return out.length > 0 ? out : ['REPLACING'];
+}
+
+function normalizeImportRoleToken(rawRole: unknown): string {
+  const token = normKey(rawRole);
+  if (!token) return 'VIEWER';
+  if (token === 'ADMIN' || token === 'ADMINISTRATEUR') return 'ADMIN';
+  if (
+    token === 'RESPONSABLE' ||
+    token === 'RESPONSABLE_MAINTENANCE' ||
+    token === 'CHEF' ||
+    token === 'CHEF_EQUIPE'
+  ) {
+    return 'RESPONSABLE_MAINTENANCE';
+  }
+  if (token === 'MAGASINIER' || token === 'RESPONSABLE_MAGASIN' || token === 'RMG') {
+    return 'RESPONSABLE_MAGASIN';
+  }
+  if (token === 'TECHNICIEN' || token === 'TECHNICIAN' || token === 'TECH') return 'TECHNICIEN';
+  if (token === 'OPERATEUR' || token === 'OPERATOR') return 'OPERATEUR';
+  return 'VIEWER';
+}
+
+/**
+ * Resolves the authoritative actor role for UnifiedImportPipeline operations without allowing
+ * caller-supplied `options.actorRole` to escalate privileges above an active signed session.
+ * In headless unit tests with no active browser session, defaults to `options.actorRole || 'ADMIN'`.
+ */
+export function resolveImportActorRole(explicitRole?: unknown): string {
+  const resolved = resolveAuthoritativeActorRole(explicitRole, 'ADMIN');
+  return normalizeImportRoleToken(resolved || 'ADMIN');
+}
+
+/**
+ * Evaluates RBAC authorization for UnifiedImportPipeline bundles across both `MERGE` and `REPLACE_CATALOG`:
+ * - `REPLACE_CATALOG` and `DEMO_BUNDLE` strictly require `ADMIN`.
+ * - `REF_PDR` and `ENTREPOT_BOM` `MERGE` permit `ADMIN`, `RESPONSABLE_MAINTENANCE`, or `RESPONSABLE_MAGASIN`.
+ * - All other bundles (`REF_PARC`, `REF_PERSONNEL`, `ASSETS_MACHINES`, `PM_CATALOG`, `CM_CATALOG`) require `ADMIN` or `RESPONSABLE_MAINTENANCE`.
+ * - `VIEWER`, `TECHNICIEN`, and `OPERATEUR` are strictly denied on every bundle.
+ */
+export function evaluateImportBundleRbac(
+  bundleType: PipelineBundleType,
+  mode: ImportMode,
+  actorRole: string
+): { allowed: boolean; message?: string } {
+  const role = normalizeImportRoleToken(actorRole);
+
+  if (mode === 'REPLACE_CATALOG' && role !== 'ADMIN') {
+    return {
+      allowed: false,
+      message: 'Accès refusé : le mode REPLACE_CATALOG est strictement réservé au rôle ADMIN.',
+    };
+  }
+
+  if (bundleType === 'DEMO_BUNDLE') {
+    if (role !== 'ADMIN' && role !== 'RESPONSABLE_MAINTENANCE') {
+      return {
+        allowed: false,
+        message: `Accès refusé : le rôle '${role}' n'est pas autorisé à charger le paquet DEMO_BUNDLE.`,
+      };
+    }
+    return { allowed: true };
+  }
+
+  if (bundleType === 'REF_PDR' || bundleType === 'ENTREPOT_BOM') {
+    if (
+      role === 'ADMIN' ||
+      role === 'RESPONSABLE_MAINTENANCE' ||
+      role === 'RESPONSABLE_MAGASIN'
+    ) {
+      return { allowed: true };
+    }
+    return {
+      allowed: false,
+      message: `Accès refusé : le rôle '${role}' n'est pas autorisé à importer le paquet ${bundleType}.`,
+    };
+  }
+
+  if (role === 'ADMIN' || role === 'RESPONSABLE_MAINTENANCE') {
+    return { allowed: true };
+  }
+
+  return {
+    allowed: false,
+    message: `Accès refusé : le rôle '${role}' n'est pas autorisé à importer le paquet ${bundleType}.`,
+  };
 }

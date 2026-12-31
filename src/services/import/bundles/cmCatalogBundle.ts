@@ -17,10 +17,12 @@ import {
 import {
   cleanStr,
   DEFAULT_CM_CATEGORY_LABELS,
+  evaluateImportBundleRbac,
   FORBIDDEN_CM_CATALOG_ROOT_KEYS,
   FORBIDDEN_CM_CATALOG_ROW_KEYS,
   normKey,
   notifyPipelineCommitSync,
+  resolveImportActorRole,
 } from '../pipelineShared';
 
 /**
@@ -38,7 +40,7 @@ export function validateAndCommitCmCatalogBundle(
   const origin: ImportSourceOrigin = options.origin || 'JSON_BUNDLE';
   const commitPolicy: ImportCommitPolicy = options.commitPolicy || 'ATOMIC';
   const dryRun = Boolean(options.dryRun);
-  const actorRole = normKey(options.actorRole || 'ADMIN');
+  const actorRole = resolveImportActorRole(options.actorRole);
 
   const store = useGmaoStore.getState();
   const existingPanneCategories =
@@ -70,13 +72,14 @@ export function validateAndCommitCmCatalogBundle(
     },
   });
 
-  if (mode === 'REPLACE_CATALOG' && actorRole !== 'ADMIN') {
+  const rbac = evaluateImportBundleRbac('CM_CATALOG', mode, actorRole);
+  if (!rbac.allowed) {
     rejected.push({
       stage: '07_PANNE_CATEGORIES',
       entity: 'CM_CATALOG',
       row: 0,
       code: 'RBAC_DENIED',
-      message: 'Accès refusé : le mode REPLACE_CATALOG est strictement réservé au rôle ADMIN.',
+      message: rbac.message || 'Accès refusé pour l’import CM_CATALOG.',
       blocking: true,
     });
     return abortReport();

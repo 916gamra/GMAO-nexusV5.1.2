@@ -15,7 +15,30 @@ import { validateMachineDocumentUpload } from '../../domain/documents/machineDoc
 import { safeId } from '../../utils/safeId';
 import { AuthService } from '../../core/security/AuthService';
 import { AuthorizationService } from '../../core/security/AuthorizationService';
-import { resolveActiveActorContext } from './storeBootstrapSlice';
+import {
+  resolveActiveActorContext,
+  resolveActiveSessionRole,
+  trackRemovedEntityIds,
+} from './storeBootstrapSlice';
+
+const SUPERVISOR_OPS_ROLES = new Set([
+  'ADMIN',
+  'ADMINISTRATEUR',
+  'RESPONSABLE_MAINTENANCE',
+]);
+const READ_ONLY_OPS_ROLES = new Set(['VIEWER', 'OBSERVATEUR', 'VISITEUR']);
+
+function canMutateOperationalShopfloor(): boolean {
+  const sessionRole = resolveActiveSessionRole();
+  if (!sessionRole) return true;
+  return !READ_ONLY_OPS_ROLES.has(sessionRole);
+}
+
+function canMutateOperationalSupervisor(): boolean {
+  const sessionRole = resolveActiveSessionRole();
+  if (!sessionRole) return true;
+  return SUPERVISOR_OPS_ROLES.has(sessionRole);
+}
 
 function assertMachineDocumentPermission(permissions: string[]): boolean {
   const currentUser = new AuthService().getCurrentUser();
@@ -42,6 +65,7 @@ export const createOperationalExcellenceSlice = (set: StoreSet, get: StoreGet) =
   setAtelierNotes: (updater: StateUpdater<IAtelierNote[]>) =>
     set((state) => {
       const next = typeof updater === 'function' ? updater(state.atelierNotes) : updater;
+      trackRemovedEntityIds('atelierNotes', state.atelierNotes || [], next || []);
       const saved = OperationalExcellenceRepo.saveAtelierNotes(next);
       return { atelierNotes: saved };
     }),
@@ -55,6 +79,7 @@ export const createOperationalExcellenceSlice = (set: StoreSet, get: StoreGet) =
     assignee?: string;
     dueDate?: string;
   }): IAtelierNote | null => {
+    if (!canMutateOperationalShopfloor()) return null;
     const cleanTitle = String(input.title || '').trim();
     if (!cleanTitle) return null;
     const actor = resolveActiveActorContext();
@@ -90,6 +115,7 @@ export const createOperationalExcellenceSlice = (set: StoreSet, get: StoreGet) =
     noteId: string,
     patch: Partial<Pick<IAtelierNote, 'title' | 'description' | 'priority' | 'status' | 'machineCode' | 'zoneId' | 'assignee' | 'dueDate' | 'convertedTo'>>
   ): IAtelierNote | null => {
+    if (!canMutateOperationalShopfloor()) return null;
     const current = get().atelierNotes || [];
     const target = current.find((n) => n.id === noteId);
     if (!target) return null;
@@ -112,10 +138,12 @@ export const createOperationalExcellenceSlice = (set: StoreSet, get: StoreGet) =
   },
 
   handleDeleteAtelierNote: (noteId: string): boolean => {
+    if (!canMutateOperationalSupervisor()) return false;
     const current = get().atelierNotes || [];
     const target = current.find((n) => n.id === noteId);
     if (!target) return false;
     const next = current.filter((n) => n.id !== noteId);
+    trackRemovedEntityIds('atelierNotes', current, next);
     OperationalExcellenceRepo.saveAtelierNotes(next);
     set({ atelierNotes: next });
     get().appendAuditEvent({
@@ -133,6 +161,7 @@ export const createOperationalExcellenceSlice = (set: StoreSet, get: StoreGet) =
     type: 'DI' | 'PM',
     refId: string
   ): IAtelierNote | null => {
+    if (!canMutateOperationalShopfloor()) return null;
     const actor = resolveActiveActorContext();
     return get().handleUpdateAtelierNote(noteId, {
       status: 'CONVERTIE' as AtelierNoteStatus,
@@ -153,6 +182,7 @@ export const createOperationalExcellenceSlice = (set: StoreSet, get: StoreGet) =
   setShiftHandovers: (updater: StateUpdater<IShiftHandoverRecord[]>) =>
     set((state) => {
       const next = typeof updater === 'function' ? updater(state.shiftHandovers) : updater;
+      trackRemovedEntityIds('shiftHandovers', state.shiftHandovers || [], next || []);
       const saved = OperationalExcellenceRepo.saveShiftHandovers(next);
       return { shiftHandovers: saved };
     }),
@@ -166,6 +196,7 @@ export const createOperationalExcellenceSlice = (set: StoreSet, get: StoreGet) =
     safetyLotoNotes?: string;
     handoverNotes: string;
   }): IShiftHandoverRecord | null => {
+    if (!canMutateOperationalShopfloor()) return null;
     const cleanNotes = String(input.handoverNotes || '').trim();
     if (!cleanNotes) return null;
     const actor = resolveActiveActorContext();
@@ -195,6 +226,7 @@ export const createOperationalExcellenceSlice = (set: StoreSet, get: StoreGet) =
   },
 
   handleAcknowledgeShiftHandover: (handoverId: string): IShiftHandoverRecord | null => {
+    if (!canMutateOperationalShopfloor()) return null;
     const current = get().shiftHandovers || [];
     const target = current.find((h) => h.id === handoverId);
     if (!target || target.acknowledgedAt) return target || null;
@@ -230,6 +262,7 @@ export const createOperationalExcellenceSlice = (set: StoreSet, get: StoreGet) =
     }),
 
   handleSaveMachinePlantPosition: (machineCode: string, xPct: number, yPct: number, zoneId?: string) => {
+    if (!canMutateOperationalSupervisor()) return;
     const cleanCode = String(machineCode || '').trim();
     if (!cleanCode) return;
     const clamped = clampPlantPosition(xPct, yPct);
@@ -252,7 +285,9 @@ export const createOperationalExcellenceSlice = (set: StoreSet, get: StoreGet) =
   },
 
   handleResetPlantLayout2D: () => {
+    if (!canMutateOperationalSupervisor()) return;
     const actor = resolveActiveActorContext();
+    const prevCustomCount = Object.keys(get().plantLayout2D?.positions || {}).length;
     const next: IPlantLayout2DConfig = {
       positions: {},
       updatedAt: new Date().toISOString(),
@@ -264,7 +299,7 @@ export const createOperationalExcellenceSlice = (set: StoreSet, get: StoreGet) =
       actionType: 'PLANT_LAYOUT_2D_RESET',
       entityType: 'PLANT_LAYOUT_2D',
       entityId: 'GLOBAL',
-      before: { customCount: Object.keys(get().plantLayout2D?.positions || {}).length },
+      before: { customCount: prevCustomCount },
       after: { customCount: 0 },
     });
   },
@@ -277,6 +312,7 @@ export const createOperationalExcellenceSlice = (set: StoreSet, get: StoreGet) =
   setMachineDocuments: (updater: StateUpdater<IMachineDocument[]>) =>
     set((state) => {
       const next = typeof updater === 'function' ? updater(state.machineDocuments) : updater;
+      trackRemovedEntityIds('machineDocuments', state.machineDocuments || [], next || []);
       const saved = OperationalExcellenceRepo.saveMachineDocuments(next);
       return { machineDocuments: saved };
     }),
@@ -366,6 +402,7 @@ export const createOperationalExcellenceSlice = (set: StoreSet, get: StoreGet) =
     const target = current.find((d) => d.id === docId);
     if (!target) return false;
     const next = current.filter((d) => d.id !== docId);
+    trackRemovedEntityIds('machineDocuments', current, next);
     OperationalExcellenceRepo.saveMachineDocuments(next);
     set({ machineDocuments: next });
     get().appendAuditEvent({

@@ -28,10 +28,12 @@ import {
 } from '../types/unifiedImportTypes';
 import {
   cleanStr,
+  evaluateImportBundleRbac,
   FORBIDDEN_PM_CATALOG_ROOT_KEYS,
   FORBIDDEN_PM_CATALOG_ROW_KEYS,
   normKey,
   notifyPipelineCommitSync,
+  resolveImportActorRole,
 } from '../pipelineShared';
 
 /**
@@ -53,7 +55,7 @@ export function validateAndCommitPmCatalogBundle(
   const origin: ImportSourceOrigin = options.origin || 'JSON_BUNDLE';
   const commitPolicy: ImportCommitPolicy = options.commitPolicy || 'ATOMIC';
   const dryRun = Boolean(options.dryRun);
-  const actorRole = normKey(options.actorRole || 'ADMIN');
+  const actorRole = resolveImportActorRole(options.actorRole);
 
   const store = useGmaoStore.getState();
   const existingActions = options.existingPreventiveActions ?? store.preventiveActions ?? [];
@@ -68,15 +70,33 @@ export function validateAndCommitPmCatalogBundle(
   const warnings: ImportIssue[] = [];
   const accepted: AcceptedStageRecord[] = [];
 
-  if (mode === 'REPLACE_CATALOG' && actorRole !== 'ADMIN') {
+  const rbac = evaluateImportBundleRbac('PM_CATALOG', mode, actorRole);
+  if (!rbac.allowed) {
     rejected.push({
       stage: '05_PM_ACTIONS',
       entity: 'PM_CATALOG',
       row: 0,
       code: 'RBAC_DENIED',
-      message: 'Le mode REPLACE_CATALOG sur PM_CATALOG est réservé au rôle ADMIN.',
+      message: rbac.message || 'Accès refusé pour l’import PM_CATALOG.',
       blocking: true,
     });
+    return {
+      bundleType: 'PM_CATALOG',
+      success: false,
+      dryRun,
+      origin,
+      mode,
+      commitPolicy,
+      committed: false,
+      accepted,
+      rejected,
+      warnings,
+      durationMs: Date.now() - startTime,
+      staging: {
+        nextActions: [...existingActions],
+        nextGuides: [...existingGuides],
+      },
+    };
   }
 
   if (!input || typeof input !== 'object') {

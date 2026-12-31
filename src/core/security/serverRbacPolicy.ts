@@ -117,6 +117,14 @@ export const MAINTENANCE_DELETE_SUPERVISOR_ENTITIES = new Set<string>([
   'needRequests',
 ]);
 
+export const G5_DELETE_SUPERVISOR_ENTITIES = new Set<string>([
+  'atelierNotes',
+  'shiftHandovers',
+  'oeeShiftLogs',
+  'tpmFuguaiTags',
+  'metrologyMeasurements',
+]);
+
 export const FIELD_WRITABLE_ENTITIES = new Set<string>([
   'correctiveInterventions',
   'preventiveTasks',
@@ -814,13 +822,14 @@ export function canRoleMutateEntity(
 
   if (
     httpMethod === 'DELETE' &&
-    MAINTENANCE_DELETE_SUPERVISOR_ENTITIES.has(targetEntity) &&
+    (MAINTENANCE_DELETE_SUPERVISOR_ENTITIES.has(targetEntity) ||
+      G5_DELETE_SUPERVISOR_ENTITIES.has(targetEntity)) &&
     role !== 'ADMIN' &&
     role !== 'RESPONSABLE_MAINTENANCE'
   ) {
     return {
       allowed: false,
-      reason: `Role '${role}' cannot hard-delete maintenance record '${targetEntity}' (requires ADMIN or RESPONSABLE_MAINTENANCE).`,
+      reason: `Role '${role}' cannot hard-delete maintenance or shopfloor record '${targetEntity}' (requires ADMIN or RESPONSABLE_MAINTENANCE).`,
     };
   }
 
@@ -849,11 +858,12 @@ export function canRoleMutateEntity(
         targetEntity === 'preventiveExecutions' ||
         targetEntity === 'cbmManualRules' ||
         targetEntity === 'workshopOrders' ||
-        targetEntity === 'needRequests')
+        targetEntity === 'needRequests' ||
+        targetEntity === 'metrologyMeasurements')
     ) {
       return {
         allowed: false,
-        reason: `Role 'OPERATEUR' is not authorized to mutate maintenance entity '${targetEntity}' (restricted to DI reporting and meter readings).`,
+        reason: `Role 'OPERATEUR' is not authorized to mutate maintenance/metrology entity '${targetEntity}' (restricted to DI reporting, meter readings, and shopfloor observations).`,
       };
     }
     if (ASSET_CATALOG_ENTITIES.has(targetEntity)) {
@@ -889,11 +899,13 @@ export function canRoleMutateEntity(
       targetEntity === 'preventiveExecutions' ||
       targetEntity === 'meterReadings' ||
       targetEntity === 'cbmManualRules' ||
-      targetEntity === 'workshopOrders'
+      targetEntity === 'workshopOrders' ||
+      targetEntity === 'oeeShiftLogs' ||
+      targetEntity === 'metrologyMeasurements'
     ) {
       return {
         allowed: false,
-        reason: `Role 'RESPONSABLE_MAGASIN' is not authorized to mutate maintenance execution entity '${targetEntity}' (scoped to stock, warehouse, and need handoff).`,
+        reason: `Role 'RESPONSABLE_MAGASIN' is not authorized to mutate maintenance/shopfloor execution entity '${targetEntity}' (scoped to stock, warehouse, and need handoff).`,
       };
     }
     if (targetEntity === 'machines' && (httpMethod === 'POST' || httpMethod === 'DELETE')) {

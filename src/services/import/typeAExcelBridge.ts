@@ -769,10 +769,29 @@ function findSheetCaseInsensitive(wb: XLSX.WorkBook, targetName: string): XLSX.W
   return undefined;
 }
 
+const UNSAFE_PROTO_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const MAX_TYPE_A_SHEET_ROWS = 50_000;
+
+function stripUnsafeProtoKeys<T>(value: T, depth = 0): T {
+  if (depth > 12 || value === null || value === undefined || typeof value !== 'object') {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUnsafeProtoKeys(item, depth + 1)) as unknown as T;
+  }
+  const clean: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (UNSAFE_PROTO_KEYS.has(k)) continue;
+    clean[k] = stripUnsafeProtoKeys(v, depth + 1);
+  }
+  return clean as T;
+}
+
 function readSheetRows(wb: XLSX.WorkBook, sheetName: string): Array<Record<string, unknown>> {
   const ws = findSheetCaseInsensitive(wb, sheetName);
   if (!ws) return [];
-  return XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: '' });
+  const rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: '' });
+  return rawRows.slice(0, MAX_TYPE_A_SHEET_ROWS).map((row) => stripUnsafeProtoKeys(row));
 }
 
 function extractExtraNonEmptyFields(
@@ -782,9 +801,9 @@ function extractExtraNonEmptyFields(
   const knownSet = new Set(knownColumns);
   const extra: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(rawRow)) {
-    if (knownSet.has(k)) continue;
+    if (UNSAFE_PROTO_KEYS.has(k) || knownSet.has(k)) continue;
     if (v !== '' && v !== undefined && v !== null) {
-      extra[k] = v;
+      extra[k] = stripUnsafeProtoKeys(v);
     }
   }
   return extra;
@@ -800,14 +819,14 @@ function parsePiecesRechangeCell(raw: unknown): {
   message?: string;
 } {
   if (Array.isArray(raw)) {
-    return { ok: true, pieces: raw as PmCatalogGuidePieceRow[] };
+    return { ok: true, pieces: stripUnsafeProtoKeys(raw) as PmCatalogGuidePieceRow[] };
   }
   const str = cleanCellStr(raw);
   if (!str) return { ok: true, pieces: [] };
 
   if (str.startsWith('[') || str.startsWith('{')) {
     try {
-      const parsed = JSON.parse(str);
+      const parsed = stripUnsafeProtoKeys(JSON.parse(str));
       if (Array.isArray(parsed)) {
         return { ok: true, pieces: parsed as PmCatalogGuidePieceRow[] };
       }
@@ -850,13 +869,13 @@ function parseFichesActionsCell(raw: unknown): {
   message?: string;
 } {
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    return { ok: true, fiches: raw as Record<string, Record<string, unknown>> };
+    return { ok: true, fiches: stripUnsafeProtoKeys(raw) as Record<string, Record<string, unknown>> };
   }
   const str = cleanCellStr(raw);
   if (!str) return { ok: true, fiches: undefined };
 
   try {
-    const parsed = JSON.parse(str);
+    const parsed = stripUnsafeProtoKeys(JSON.parse(str));
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       return { ok: true, fiches: parsed as Record<string, Record<string, unknown>> };
     }
@@ -878,7 +897,7 @@ function parseMaybeJsonStringOrArray(raw: unknown): string | string[] | undefine
   if (!str) return undefined;
   if (str.startsWith('[')) {
     try {
-      const parsed = JSON.parse(str);
+      const parsed = stripUnsafeProtoKeys(JSON.parse(str));
       if (Array.isArray(parsed)) return parsed.map((v) => String(v ?? ''));
     } catch {
       return str;
@@ -893,12 +912,12 @@ function parseSpecsJsonCell(raw: unknown): {
   message?: string;
 } {
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    return { ok: true, specs: raw as Record<string, unknown> };
+    return { ok: true, specs: stripUnsafeProtoKeys(raw) as Record<string, unknown> };
   }
   const str = cleanCellStr(raw);
   if (!str) return { ok: true, specs: undefined };
   try {
-    const parsed = JSON.parse(str);
+    const parsed = stripUnsafeProtoKeys(JSON.parse(str));
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       return { ok: true, specs: parsed as Record<string, unknown> };
     }
@@ -923,12 +942,12 @@ function parseJsonArrayCell<T = Record<string, unknown>>(
   message?: string;
 } {
   if (Array.isArray(raw)) {
-    return { ok: true, items: raw as T[] };
+    return { ok: true, items: stripUnsafeProtoKeys(raw) as T[] };
   }
   const str = cleanCellStr(raw);
   if (!str) return { ok: true, items: undefined };
   try {
-    const parsed = JSON.parse(str);
+    const parsed = stripUnsafeProtoKeys(JSON.parse(str));
     if (Array.isArray(parsed)) {
       return { ok: true, items: parsed as T[] };
     }

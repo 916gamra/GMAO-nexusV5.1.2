@@ -9,10 +9,12 @@ import type { PdrCatalogImportError } from '../../pdr/types/pdrExcelTypes';
 import refPdrOfficialTemplate from '../../../../templates/import/REF_PDR.template.json';
 import {
   cleanStr,
+  evaluateImportBundleRbac,
   FORBIDDEN_REF_PDR_ROOT_KEYS,
   FORBIDDEN_REF_PDR_ROW_KEYS,
   normKey,
   notifyPipelineCommitSync,
+  resolveImportActorRole,
 } from '../pipelineShared';
 import type {
   AcceptedStageRecord,
@@ -80,7 +82,7 @@ export function validateAndCommitRefPdrBundle(
   const origin: ImportSourceOrigin = options.origin || 'JSON_BUNDLE';
   const commitPolicy: ImportCommitPolicy = options.commitPolicy || 'ATOMIC';
   const dryRun = Boolean(options.dryRun);
-  const actorRole = normKey(options.actorRole || 'ADMIN');
+  const actorRole = resolveImportActorRole(options.actorRole);
 
   const store = useGmaoStore.getState();
   const existingGroups = options.existingPdrGroups ?? store.pdrGroups ?? [];
@@ -91,6 +93,37 @@ export function validateAndCommitRefPdrBundle(
   const rejected: ImportIssue[] = [];
   const warnings: ImportIssue[] = [];
   const accepted: AcceptedStageRecord[] = [];
+
+  const rbac = evaluateImportBundleRbac('REF_PDR', mode, actorRole);
+  if (!rbac.allowed) {
+    rejected.push({
+      stage: '04_PDR_GROUPS',
+      entity: 'REF_PDR',
+      row: 0,
+      code: 'RBAC_DENIED',
+      message: rbac.message || 'Accès refusé pour l’import REF_PDR.',
+      blocking: true,
+    });
+    return {
+      bundleType: 'REF_PDR',
+      success: false,
+      dryRun,
+      origin,
+      mode,
+      commitPolicy,
+      committed: false,
+      accepted,
+      rejected,
+      warnings,
+      durationMs: Date.now() - startTime,
+      staging: {
+        nextGroups: [...existingGroups],
+        nextTypes: [...existingTypes],
+        nextStock: [...existingStock],
+        nextDesignations: [],
+      },
+    };
+  }
 
   if (!input || typeof input !== 'object') {
     rejected.push({

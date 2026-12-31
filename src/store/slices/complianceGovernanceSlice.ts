@@ -14,7 +14,34 @@ import type {
 import { ComplianceGovernanceRepo } from '../../application/repositories/ComplianceGovernanceRepo';
 import { computeNextDueDate } from '../../domain/compliance/regulatoryControlService';
 import { safeId } from '../../utils/safeId';
-import { resolveActiveActorContext } from './storeBootstrapSlice';
+import {
+  isMachineArchivedState,
+  resolveActiveActorContext,
+  resolveActiveSessionRole,
+  trackRemovedEntityIds,
+} from './storeBootstrapSlice';
+
+const SUPERVISOR_COMPLIANCE_ROLES = new Set([
+  'ADMIN',
+  'ADMINISTRATEUR',
+  'RESPONSABLE_MAINTENANCE',
+]);
+
+function canMutateComplianceGovernance(): boolean {
+  const sessionRole = resolveActiveSessionRole();
+  if (!sessionRole) return true; // Headless unit tests without an active signed browser session
+  return SUPERVISOR_COMPLIANCE_ROLES.has(sessionRole);
+}
+
+function isIsoYmdDate(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+function isValidOptionalNonNegNumber(value: unknown): boolean {
+  if (value === undefined || value === null || value === '') return true;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0;
+}
 
 type StoreSet = (
   partial: Partial<GmaoStoreState> | ((state: GmaoStoreState) => Partial<GmaoStoreState>)
@@ -30,6 +57,7 @@ export const createComplianceGovernanceSlice = (set: StoreSet, get: StoreGet) =>
   setRegulatoryControls: (updater: StateUpdater<IRegulatoryControl[]>) =>
     set((state) => {
       const next = typeof updater === 'function' ? updater(state.regulatoryControls) : updater;
+      trackRemovedEntityIds('regulatoryControls', state.regulatoryControls || [], next || []);
       const saved = ComplianceGovernanceRepo.saveRegulatoryControls(next);
       return { regulatoryControls: saved };
     }),
@@ -51,10 +79,22 @@ export const createComplianceGovernanceSlice = (set: StoreSet, get: StoreGet) =>
     cost?: number;
     notes?: string;
   }): IRegulatoryControl | null => {
+    if (!canMutateComplianceGovernance()) return null;
     const cleanTitle = String(input.title || '').trim();
     const cleanMachine = String(input.machineCode || '').trim();
     const cleanOrganism = String(input.organism || '').trim();
     if (!cleanTitle || !cleanMachine || !cleanOrganism) return null;
+    if (!isValidOptionalNonNegNumber(input.cost)) return null;
+
+    const cleanMachineUpper = cleanMachine.toUpperCase();
+    const matchedMachine = (get().machines || []).find((m) =>
+      [m.id_machine_registered, m.id_machine, m.id, m.code]
+        .map((c) => String(c || '').trim().toUpperCase())
+        .includes(cleanMachineUpper)
+    );
+    if (matchedMachine && isMachineArchivedState(matchedMachine)) {
+      return null;
+    }
 
     const actor = resolveActiveActorContext();
     const now = new Date().toISOString();
@@ -63,6 +103,10 @@ export const createComplianceGovernanceSlice = (set: StoreSet, get: StoreGet) =>
     const nextDue =
       String(input.nextDueDate || '').trim().slice(0, 10) ||
       computeNextDueDate(lastDate, periodicityMonths);
+
+    if (isIsoYmdDate(lastDate) && isIsoYmdDate(nextDue) && nextDue < lastDate) {
+      return null;
+    }
 
     const reserves: IRegulatoryReserve[] = [];
     const reserveDesc = String(input.initialReserveDescription || '').trim();
@@ -139,9 +183,18 @@ export const createComplianceGovernanceSlice = (set: StoreSet, get: StoreGet) =>
       >
     >
   ): IRegulatoryControl | null => {
+    if (!canMutateComplianceGovernance()) return null;
+    if (!isValidOptionalNonNegNumber(patch.cost)) return null;
     const current = get().regulatoryControls || [];
     const target = current.find((c) => c.id === controlId);
     if (!target) return null;
+
+    const effectiveLast = String(patch.lastControlDate ?? target.lastControlDate ?? '').slice(0, 10);
+    const effectiveNext = String(patch.nextDueDate ?? target.nextDueDate ?? '').slice(0, 10);
+    if (isIsoYmdDate(effectiveLast) && isIsoYmdDate(effectiveNext) && effectiveNext < effectiveLast) {
+      return null;
+    }
+
     const updated: IRegulatoryControl = {
       ...target,
       ...patch,
@@ -161,10 +214,12 @@ export const createComplianceGovernanceSlice = (set: StoreSet, get: StoreGet) =>
   },
 
   handleDeleteRegulatoryControl: (controlId: string): boolean => {
+    if (!canMutateComplianceGovernance()) return false;
     const current = get().regulatoryControls || [];
     const target = current.find((c) => c.id === controlId);
     if (!target) return false;
     const next = current.filter((c) => c.id !== controlId);
+    trackRemovedEntityIds('regulatoryControls', current, next);
     ComplianceGovernanceRepo.saveRegulatoryControls(next);
     set({ regulatoryControls: next });
     get().appendAuditEvent({
@@ -181,6 +236,7 @@ export const createComplianceGovernanceSlice = (set: StoreSet, get: StoreGet) =>
     controlId: string,
     input: { description: string; severity: RegulatoryReserveSeverity; dueDate?: string }
   ): IRegulatoryReserve | null => {
+    if (!canMutateComplianceGovernance()) return null;
     const desc = String(input.description || '').trim();
     if (!desc) return null;
     const current = get().regulatoryControls || [];
@@ -221,9 +277,13 @@ export const createComplianceGovernanceSlice = (set: StoreSet, get: StoreGet) =>
     reserveId: string,
     liftNote?: string
   ): IRegulatoryControl | null => {
+    if (!canMutateComplianceGovernance()) return null;
     const current = get().regulatoryControls || [];
     const target = current.find((c) => c.id === controlId);
     if (!target) return null;
+    const existingReserve = (target.reserves || []).find((r) => r.id === reserveId);
+    if (!existingReserve) return null;
+
     const actor = resolveActiveActorContext();
     const now = new Date().toISOString();
 
@@ -252,7 +312,7 @@ export const createComplianceGovernanceSlice = (set: StoreSet, get: StoreGet) =>
       actionType: 'REGULATORY_RESERVE_LIFTED',
       entityType: 'REGULATORY_CONTROL',
       entityId: controlId,
-      before: { reserveId, status: 'OUVERTE' },
+      before: { reserveId, status: existingReserve.status },
       after: { reserveId, status: 'LEVEE', stillOpen },
     });
     return updated;
@@ -263,14 +323,20 @@ export const createComplianceGovernanceSlice = (set: StoreSet, get: StoreGet) =>
     reserveId: string,
     diRef: string
   ): IRegulatoryControl | null => {
+    if (!canMutateComplianceGovernance()) return null;
+    const cleanDiRef = String(diRef || '').trim();
+    if (!cleanDiRef) return null;
     const current = get().regulatoryControls || [];
     const target = current.find((c) => c.id === controlId);
-    if (!target || !diRef) return null;
+    if (!target) return null;
+    const existingReserve = (target.reserves || []).find((r) => r.id === reserveId);
+    if (!existingReserve) return null;
+
     const now = new Date().toISOString();
     const updated: IRegulatoryControl = {
       ...target,
       reserves: (target.reserves || []).map((r) =>
-        r.id === reserveId ? { ...r, linkedDiRef: String(diRef).trim() } : r
+        r.id === reserveId ? { ...r, linkedDiRef: cleanDiRef } : r
       ),
       updatedAt: now,
     };
@@ -281,8 +347,8 @@ export const createComplianceGovernanceSlice = (set: StoreSet, get: StoreGet) =>
       actionType: 'REGULATORY_RESERVE_LINKED_DI',
       entityType: 'REGULATORY_CONTROL',
       entityId: controlId,
-      before: { reserveId, linkedDiRef: null },
-      after: { reserveId, linkedDiRef: diRef },
+      before: { reserveId, linkedDiRef: existingReserve.linkedDiRef || null },
+      after: { reserveId, linkedDiRef: cleanDiRef },
     });
     return updated;
   },
@@ -295,6 +361,7 @@ export const createComplianceGovernanceSlice = (set: StoreSet, get: StoreGet) =>
   setSupplierContracts: (updater: StateUpdater<ISupplierContract[]>) =>
     set((state) => {
       const next = typeof updater === 'function' ? updater(state.supplierContracts) : updater;
+      trackRemovedEntityIds('supplierContracts', state.supplierContracts || [], next || []);
       const saved = ComplianceGovernanceRepo.saveSupplierContracts(next);
       return { supplierContracts: saved };
     }),
@@ -315,10 +382,23 @@ export const createComplianceGovernanceSlice = (set: StoreSet, get: StoreGet) =>
     coveredMachineCodes?: string[];
     notes?: string;
   }): ISupplierContract | null => {
+    if (!canMutateComplianceGovernance()) return null;
     const cleanName = String(input.supplierName || '').trim();
     if (!cleanName) return null;
+    if (!isValidOptionalNonNegNumber(input.annualCost)) return null;
+    const respHours = Number(input.slaResponseHours);
+    const resHours = Number(input.slaResolutionHours);
+    if (!Number.isFinite(respHours) || respHours < 0 || !Number.isFinite(resHours) || resHours < 0) {
+      return null;
+    }
+
     const actor = resolveActiveActorContext();
     const now = new Date().toISOString();
+    const startDate = String(input.startDate || now.slice(0, 10)).slice(0, 10);
+    const endDate = String(input.endDate || computeNextDueDate(now.slice(0, 10), 12)).slice(0, 10);
+    if (isIsoYmdDate(startDate) && isIsoYmdDate(endDate) && endDate < startDate) {
+      return null;
+    }
 
     const record: ISupplierContract = {
       id: safeId('SUP'),
@@ -331,10 +411,10 @@ export const createComplianceGovernanceSlice = (set: StoreSet, get: StoreGet) =>
       ...(input.contactName ? { contactName: String(input.contactName).trim().slice(0, 100) } : {}),
       ...(input.contactPhone ? { contactPhone: String(input.contactPhone).trim().slice(0, 40) } : {}),
       ...(input.contactEmail ? { contactEmail: String(input.contactEmail).trim().slice(0, 120) } : {}),
-      startDate: String(input.startDate || now.slice(0, 10)).slice(0, 10),
-      endDate: String(input.endDate || computeNextDueDate(now.slice(0, 10), 12)).slice(0, 10),
-      slaResponseHours: Math.max(0, Number(input.slaResponseHours) || 0),
-      slaResolutionHours: Math.max(0, Number(input.slaResolutionHours) || 0),
+      startDate,
+      endDate,
+      slaResponseHours: respHours,
+      slaResolutionHours: resHours,
       ...(Number.isFinite(Number(input.annualCost)) && Number(input.annualCost) > 0
         ? { annualCost: Number(input.annualCost) }
         : {}),
@@ -368,6 +448,7 @@ export const createComplianceGovernanceSlice = (set: StoreSet, get: StoreGet) =>
   },
 
   handleToggleSupplierContractActive: (contractId: string): ISupplierContract | null => {
+    if (!canMutateComplianceGovernance()) return null;
     const current = get().supplierContracts || [];
     const target = current.find((c) => c.id === contractId);
     if (!target) return null;
@@ -390,10 +471,12 @@ export const createComplianceGovernanceSlice = (set: StoreSet, get: StoreGet) =>
   },
 
   handleDeleteSupplierContract: (contractId: string): boolean => {
+    if (!canMutateComplianceGovernance()) return false;
     const current = get().supplierContracts || [];
     const target = current.find((c) => c.id === contractId);
     if (!target) return false;
     const next = current.filter((c) => c.id !== contractId);
+    trackRemovedEntityIds('supplierContracts', current, next);
     ComplianceGovernanceRepo.saveSupplierContracts(next);
     set({ supplierContracts: next });
     get().appendAuditEvent({
@@ -415,6 +498,7 @@ export const createComplianceGovernanceSlice = (set: StoreSet, get: StoreGet) =>
     set((state) => {
       const next =
         typeof updater === 'function' ? updater(state.technicianHabilitations) : updater;
+      trackRemovedEntityIds('technicianHabilitations', state.technicianHabilitations || [], next || []);
       const saved = ComplianceGovernanceRepo.saveTechnicianHabilitations(next);
       return { technicianHabilitations: saved };
     }),
@@ -431,12 +515,19 @@ export const createComplianceGovernanceSlice = (set: StoreSet, get: StoreGet) =>
     certificateNumber?: string;
     notes?: string;
   }): ITechnicianHabilitation | null => {
+    if (!canMutateComplianceGovernance()) return null;
     const techId = String(input.technicianId || '').trim();
     const cleanCode = String(input.code || '').trim();
     if (!techId || !cleanCode) return null;
 
     const actor = resolveActiveActorContext();
     const now = new Date().toISOString();
+    const issuedDate = String(input.issuedDate || now.slice(0, 10)).slice(0, 10);
+    const expiryDate = String(input.expiryDate || computeNextDueDate(now.slice(0, 10), 36)).slice(0, 10);
+    if (isIsoYmdDate(issuedDate) && isIsoYmdDate(expiryDate) && expiryDate < issuedDate) {
+      return null;
+    }
+
     const record: ITechnicianHabilitation = {
       id: safeId('HAB'),
       technicianId: techId,
@@ -445,8 +536,8 @@ export const createComplianceGovernanceSlice = (set: StoreSet, get: StoreGet) =>
       code: cleanCode.slice(0, 60),
       label: String(input.label || cleanCode).trim().slice(0, 140),
       ...(input.organism ? { organism: String(input.organism).trim().slice(0, 120) } : {}),
-      issuedDate: String(input.issuedDate || now.slice(0, 10)).slice(0, 10),
-      expiryDate: String(input.expiryDate || computeNextDueDate(now.slice(0, 10), 36)).slice(0, 10),
+      issuedDate,
+      expiryDate,
       ...(input.certificateNumber
         ? { certificateNumber: String(input.certificateNumber).trim().slice(0, 80) }
         : {}),
@@ -475,10 +566,12 @@ export const createComplianceGovernanceSlice = (set: StoreSet, get: StoreGet) =>
   },
 
   handleDeleteTechnicianHabilitation: (habilitationId: string): boolean => {
+    if (!canMutateComplianceGovernance()) return false;
     const current = get().technicianHabilitations || [];
     const target = current.find((h) => h.id === habilitationId);
     if (!target) return false;
     const next = current.filter((h) => h.id !== habilitationId);
+    trackRemovedEntityIds('technicianHabilitations', current, next);
     ComplianceGovernanceRepo.saveTechnicianHabilitations(next);
     set({ technicianHabilitations: next });
     get().appendAuditEvent({
@@ -502,14 +595,17 @@ export const createComplianceGovernanceSlice = (set: StoreSet, get: StoreGet) =>
       duree_garantie_mois?: number | null;
     }
   ): boolean => {
+    if (!canMutateComplianceGovernance()) return false;
     const cleanCode = String(machineCode || '').trim();
     if (!cleanCode) return false;
+    if (!isValidOptionalNonNegNumber(payload.duree_garantie_mois)) return false;
+
     const currentMachines = get().machines || [];
     const target = currentMachines.find(
       (m) =>
         String(m.id_machine_registered || m.id_machine || m.code || '').trim() === cleanCode
     );
-    if (!target) return false;
+    if (!target || isMachineArchivedState(target)) return false;
 
     const beforeWarranty = {
       date_fin_garantie: target.date_fin_garantie || null,

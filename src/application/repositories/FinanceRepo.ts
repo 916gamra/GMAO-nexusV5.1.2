@@ -12,7 +12,43 @@ import {
 } from '../../domain/finance/entities/FinancialBudget';
 import { AuditRepo } from './AuditRepo';
 import { SecurityService } from '../../core/security/SecurityService';
+import { PermissionError } from '../../core/errors/ApplicationError';
+import { resolveAuthoritativeActorRole } from '../../store/slices/storeBootstrapSlice';
 import { getCurrencyConfig, saveCurrencyConfig } from '../../utils/currencyService';
+
+function safeFiniteNonNeg(value: unknown, fallback = 0): number {
+  const num = Number(value);
+  return Number.isFinite(num) && num >= 0 ? num : fallback;
+}
+
+function safeFiniteClamped(value: unknown, min: number, max: number, fallback: number): number {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.max(min, Math.min(max, num));
+}
+
+function isFinanceManagerRole(role: string): boolean {
+  const norm = String(role || '').trim().toUpperCase();
+  return (
+    norm === 'ADMIN' ||
+    norm === 'ADMINISTRATEUR' ||
+    norm === 'RESPONSABLE' ||
+    norm === 'RESPONSABLE_MAINTENANCE' ||
+    norm === 'CHEF' ||
+    norm === 'CHEF_EQUIPE'
+  );
+}
+
+function assertFinanceManageRbac(actionLabel: string, systemBypass = false): void {
+  if (systemBypass) return;
+  const activeRole = resolveAuthoritativeActorRole();
+  if (!activeRole) return; // Headless unit test without active signed browser session
+  if (!isFinanceManagerRole(activeRole)) {
+    throw new PermissionError(
+      `Accès refusé : le rôle '${activeRole}' ne dispose pas du privilège finance.manage (${actionLabel}).`
+    );
+  }
+}
 
 export interface FinanceActorInput {
   id?: string;
@@ -42,7 +78,7 @@ function resolveFinanceAuditActor(
   if (actorInput && typeof actorInput === 'object') {
     const name = String(actorInput.name || sessionName || fallbackUpdatedBy || 'ADMIN').trim();
     const id = String(actorInput.id || sessionId || name).trim();
-    const role = String(actorInput.role || sessionRole || 'RESPONSABLE').trim().toUpperCase();
+    const role = resolveAuthoritativeActorRole(actorInput.role, sessionRole || 'RESPONSABLE') || 'RESPONSABLE';
     return { updatedBy: name, actorId: id, actorName: name, actorRole: role };
   }
 
@@ -55,9 +91,10 @@ function resolveFinanceAuditActor(
 
 function sanitizeSeries(arr: unknown, len: number): number[] {
   if (!Array.isArray(arr)) return Array(len).fill(0);
-  return Array.from({ length: len }, (_, i) =>
-    Math.max(0, Math.round((Number(arr[i]) || 0) * 100) / 100)
-  );
+  return Array.from({ length: len }, (_, i) => {
+    const num = Number(arr[i]);
+    return Number.isFinite(num) && num >= 0 ? Math.round(num * 100) / 100 : 0;
+  });
 }
 
 function normalizeBudgetRecord(
@@ -182,22 +219,29 @@ export const FinanceRepo = {
     actorInput?: string | FinanceActorInput
   ): FiscalBudgetConfig {
     const clean = sanitizeObject(budget || {}) as Partial<FiscalBudgetConfig>;
-    const fiscalYear = Number(clean.fiscalYear) || new Date().getFullYear();
+    const resolvedActor = resolveFinanceAuditActor(actorInput, clean.updatedBy);
+    const updatedBy = resolvedActor.updatedBy;
+    const isSystemResetOrDemo = updatedBy === 'FACTORY_RESET' || updatedBy === 'DEMO_SEED';
+    assertFinanceManageRbac('saveFinancialBudget', isSystemResetOrDemo);
+
+    const rawYear = Number(clean.fiscalYear);
+    const fiscalYear =
+      Number.isFinite(rawYear) && rawYear >= 2000 && rawYear <= 2100
+        ? Math.round(rawYear)
+        : new Date().getFullYear();
     const byYear = readBudgetsByYearMap();
     const prevSaved =
       byYear[String(fiscalYear)] ||
       (storageService.getItem(STORAGE_KEYS.FINANCIAL_BUDGETS) as Partial<FiscalBudgetConfig> | null);
 
-    const allocatedPreventive = Math.max(0, Number(clean.allocatedPreventive) || 0);
-    const allocatedCorrective = Math.max(0, Number(clean.allocatedCorrective) || 0);
-    const allocatedExternal = Math.max(0, Number(clean.allocatedExternal) || 0);
-    const allocatedSparesStock = Math.max(0, Number(clean.allocatedSparesStock) || 0);
+    const allocatedPreventive = safeFiniteNonNeg(clean.allocatedPreventive, 0);
+    const allocatedCorrective = safeFiniteNonNeg(clean.allocatedCorrective, 0);
+    const allocatedExternal = safeFiniteNonNeg(clean.allocatedExternal, 0);
+    const allocatedSparesStock = safeFiniteNonNeg(clean.allocatedSparesStock, 0);
     const periodMode: BudgetPeriodMode =
       clean.periodMode === 'MONTHLY' || clean.periodMode === 'QUARTERLY' ? clean.periodMode : 'ANNUAL';
-    const burnWarningPercent = Math.max(50, Math.min(100, Number(clean.burnWarningPercent ?? 90)));
+    const burnWarningPercent = safeFiniteClamped(clean.burnWarningPercent, 50, 100, 90);
     const updatedAt = clean.updatedAt || new Date().toISOString();
-    const resolvedActor = resolveFinanceAuditActor(actorInput, clean.updatedBy);
-    const updatedBy = resolvedActor.updatedBy;
     const baseCurrencyCode = getCurrencyConfig().baseCurrencyCode || 'MAD';
 
     const monthlyAllocations = clean.monthlyAllocations
@@ -248,13 +292,16 @@ export const FinanceRepo = {
       allocatedCorrective,
       allocatedExternal,
       allocatedSparesStock,
-      technicianHourlyRate: Math.max(0, Number(clean.technicianHourlyRate ?? EMPTY_FISCAL_BUDGET.technicianHourlyRate)),
-      productionDowntimeCostPerHour: Math.max(
-        0,
-        Number(clean.productionDowntimeCostPerHour ?? EMPTY_FISCAL_BUDGET.productionDowntimeCostPerHour)
+      technicianHourlyRate: safeFiniteNonNeg(
+        clean.technicianHourlyRate,
+        EMPTY_FISCAL_BUDGET.technicianHourlyRate
       ),
-      berThresholdPercent: Math.max(10, Math.min(200, Number(clean.berThresholdPercent) || 70)),
-      defaultVatRate: Math.max(0, Math.min(100, Number(clean.defaultVatRate ?? 20))),
+      productionDowntimeCostPerHour: safeFiniteNonNeg(
+        clean.productionDowntimeCostPerHour,
+        EMPTY_FISCAL_BUDGET.productionDowntimeCostPerHour
+      ),
+      berThresholdPercent: safeFiniteClamped(clean.berThresholdPercent, 10, 200, 70),
+      defaultVatRate: safeFiniteClamped(clean.defaultVatRate, 0, 100, 20),
       periodMode,
       burnWarningPercent,
       ...(monthlyAllocations ? { monthlyAllocations } : {}),
@@ -338,6 +385,7 @@ export const FinanceRepo = {
     },
     actorInput?: string | FinanceActorInput
   ): HistoricalExchangeRate[] {
+    assertFinanceManageRbac('saveExchangeRate');
     const clean = sanitizeObject(input || {}) as {
       sourceCurrency?: string;
       rate?: number;
@@ -402,6 +450,7 @@ export const FinanceRepo = {
     rateId: string,
     actorInput?: string | FinanceActorInput
   ): HistoricalExchangeRate[] {
+    assertFinanceManageRbac('deleteExchangeRate');
     const cleanId = String(rateId || '').trim();
     const current = this.getExchangeRates();
     const target = current.find((r) => r.id === cleanId);

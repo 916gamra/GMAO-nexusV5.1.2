@@ -10,11 +10,13 @@ import {
   buildTemplateIndex,
   buildZoneIndex,
   cleanStr,
+  evaluateImportBundleRbac,
   FORBIDDEN_ASSETS_MACHINES_ROOT_KEYS,
   FORBIDDEN_MACHINE_ROW_EMBEDDED_KEYS,
   FORBIDDEN_PSEUDO_ZONES,
   normKey,
   notifyPipelineCommitSync,
+  resolveImportActorRole,
   resolveZoneWithCompatibility,
 } from '../pipelineShared';
 import type {
@@ -52,7 +54,7 @@ export function validateAndCommitAssetsMachinesBundle(
   const origin: ImportSourceOrigin = options.origin || 'JSON_BUNDLE';
   const commitPolicy: ImportCommitPolicy = options.commitPolicy || 'ATOMIC';
   const dryRun = Boolean(options.dryRun);
-  const actorRole = normKey(options.actorRole || 'ADMIN');
+  const actorRole = resolveImportActorRole(options.actorRole);
 
   const store = useGmaoStore.getState();
   const existingZones = options.existingZones ?? store.zones ?? [];
@@ -90,13 +92,14 @@ export function validateAndCommitAssetsMachinesBundle(
     },
   });
 
-  if (mode === 'REPLACE_CATALOG' && actorRole !== 'ADMIN') {
+  const rbac = evaluateImportBundleRbac('ASSETS_MACHINES', mode, actorRole);
+  if (!rbac.allowed) {
     rejected.push({
       stage: '03_MACHINES',
       entity: 'MACHINES',
       row: 0,
       code: 'RBAC_DENIED',
-      message: 'Accès refusé : le mode REPLACE_CATALOG est strictement réservé au rôle ADMIN.',
+      message: rbac.message || 'Accès refusé pour l’import ASSETS_MACHINES.',
       blocking: true,
     });
     return abortReport();

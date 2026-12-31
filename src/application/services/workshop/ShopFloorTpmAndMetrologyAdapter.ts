@@ -15,6 +15,51 @@ import { STORAGE_KEYS } from '../../../infrastructure/persistence/storageKeys';
 import { safeId } from '../../../utils/safeId';
 import { storageService } from '../../../utils/storageService';
 import { serverSyncService } from '../../../services/serverSyncService';
+import { resolveAuthoritativeActorRole } from '../../../store/slices/storeBootstrapSlice';
+
+function checkShopFloorRole(
+  requirement: 'SUPERVISOR' | 'FIELD_METROLOGY' | 'NON_VIEWER'
+): { ok: true } | { ok: false; error: string } {
+  const role = resolveAuthoritativeActorRole();
+  if (!role) return { ok: true }; // Headless test without active signed session
+  const upper = role.toUpperCase();
+  const isSupervisor =
+    upper === 'ADMIN' ||
+    upper === 'ADMINISTRATEUR' ||
+    upper === 'RESPONSABLE' ||
+    upper === 'RESPONSABLE_MAINTENANCE' ||
+    upper === 'CHEF' ||
+    upper === 'CHEF_EQUIPE';
+
+  if (requirement === 'SUPERVISOR') {
+    if (!isSupervisor) {
+      return {
+        ok: false,
+        error: `Accès refusé : le rôle '${upper}' ne peut pas modifier le parc d'instruments de métrologie.`,
+      };
+    }
+    return { ok: true };
+  }
+
+  if (requirement === 'FIELD_METROLOGY') {
+    const isTech = upper === 'TECHNICIEN' || upper === 'TECHNICIAN' || upper === 'TECH';
+    if (!isSupervisor && !isTech) {
+      return {
+        ok: false,
+        error: `Accès refusé : le rôle '${upper}' ne peut pas enregistrer de relevé métrologique.`,
+      };
+    }
+    return { ok: true };
+  }
+
+  if (upper === 'VIEWER' || upper === 'OBSERVATEUR' || upper === 'VISITEUR') {
+    return {
+      ok: false,
+      error: `Accès refusé : le rôle '${upper}' est en lecture seule sur les étiquettes TPM Fuguai.`,
+    };
+  }
+  return { ok: true };
+}
 
 export interface MetrologyInstrumentRecord extends MeasuringInstrument {
   readonly unit: string;
@@ -204,6 +249,8 @@ export class ShopFloorTpmAndMetrologyAdapter {
   }):
     | { readonly ok: true; readonly tag: FuguaiTagRecord; readonly tags: FuguaiTagRecord[] }
     | { readonly ok: false; readonly error: string } {
+    const auth = checkShopFloorRole('NON_VIEWER');
+    if (auth.ok === false) return { ok: false, error: auth.error };
     const cleanDesc = params.description.trim();
     if (cleanDesc.length < 3) {
       return {
@@ -240,6 +287,8 @@ export class ShopFloorTpmAndMetrologyAdapter {
   }):
     | { readonly ok: true; readonly tag: FuguaiTagRecord; readonly tags: FuguaiTagRecord[] }
     | { readonly ok: false; readonly error: string } {
+    const auth = checkShopFloorRole('NON_VIEWER');
+    if (auth.ok === false) return { ok: false, error: auth.error };
     const current = this.loadFuguaiTags();
     const existing = current.find((t) => t.tagId === params.tagId);
     if (!existing) {
@@ -269,6 +318,8 @@ export class ShopFloorTpmAndMetrologyAdapter {
   }):
     | { readonly ok: true; readonly tag: FuguaiTagRecord; readonly tags: FuguaiTagRecord[] }
     | { readonly ok: false; readonly error: string } {
+    const auth = checkShopFloorRole('NON_VIEWER');
+    if (auth.ok === false) return { ok: false, error: auth.error };
     const current = this.loadFuguaiTags();
     const existing = current.find((t) => t.tagId === params.tagId);
     if (!existing) {
@@ -311,6 +362,8 @@ export class ShopFloorTpmAndMetrologyAdapter {
         readonly instruments: MetrologyInstrumentRecord[];
       }
     | { readonly ok: false; readonly error: string } {
+    const auth = checkShopFloorRole('SUPERVISOR');
+    if (auth.ok === false) return { ok: false, error: auth.error };
     const cleanSerial = params.serialNumber.trim();
     const cleanDesignation = params.designation.trim();
     const cleanUnit = params.unit.trim() || 'mm';
@@ -321,7 +374,7 @@ export class ShopFloorTpmAndMetrologyAdapter {
     if (!cleanDesignation) {
       return { ok: false, error: 'La désignation de l’instrument est requise.' };
     }
-    if (!Number.isFinite(params.calibrationExpiryEpochMs)) {
+    if (!Number.isFinite(params.calibrationExpiryEpochMs) || params.calibrationExpiryEpochMs <= 0) {
       return { ok: false, error: 'La date d’expiration de calibration est invalide.' };
     }
     if (!Number.isFinite(params.expandedUncertainty) || params.expandedUncertainty < 0) {
@@ -377,6 +430,8 @@ export class ShopFloorTpmAndMetrologyAdapter {
         readonly instruments: MetrologyInstrumentRecord[];
       }
     | { readonly ok: false; readonly error: string } {
+    const auth = checkShopFloorRole('SUPERVISOR');
+    if (auth.ok === false) return { ok: false, error: auth.error };
     const current = this.loadInstruments();
     const target = current.find((inst) => inst.instrumentId === params.instrumentId);
     if (!target) {
@@ -422,6 +477,8 @@ export class ShopFloorTpmAndMetrologyAdapter {
         readonly measurements: MetrologyMeasurementLogRecord[];
       }
     | { readonly ok: false; readonly error: string } {
+    const auth = checkShopFloorRole('FIELD_METROLOGY');
+    if (auth.ok === false) return { ok: false, error: auth.error };
     if (
       !Number.isFinite(params.measuredValue) ||
       !Number.isFinite(params.lowerSpecLimit) ||

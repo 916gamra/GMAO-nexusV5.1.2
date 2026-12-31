@@ -5,12 +5,14 @@ import refPersonnelOfficialTemplate from '../../../../templates/import/REF_PERSO
 import {
   buildZoneIndex,
   cleanStr,
+  evaluateImportBundleRbac,
   FORBIDDEN_GATEWAY_PERSONNEL_CODES,
   FORBIDDEN_PERSONNEL_AUTH_KEYS,
   FORBIDDEN_PSEUDO_ZONES,
   FORBIDDEN_REF_PERSONNEL_ROOT_KEYS,
   normKey,
   notifyPipelineCommitSync,
+  resolveImportActorRole,
   resolveZoneWithCompatibility,
 } from '../pipelineShared';
 import type {
@@ -46,7 +48,7 @@ export function validateAndCommitRefPersonnelBundle(
   const origin: ImportSourceOrigin = options.origin || 'JSON_BUNDLE';
   const commitPolicy: ImportCommitPolicy = options.commitPolicy || 'ATOMIC';
   const dryRun = Boolean(options.dryRun);
-  const actorRole = normKey(options.actorRole || 'ADMIN');
+  const actorRole = resolveImportActorRole(options.actorRole);
 
   const store = useGmaoStore.getState();
   const existingZones = options.existingZones ?? store.zones ?? [];
@@ -82,13 +84,14 @@ export function validateAndCommitRefPersonnelBundle(
     },
   });
 
-  if (mode === 'REPLACE_CATALOG' && actorRole !== 'ADMIN') {
+  const rbac = evaluateImportBundleRbac('REF_PERSONNEL', mode, actorRole);
+  if (!rbac.allowed) {
     rejected.push({
       stage: '02_PERSONNEL',
       entity: 'REF_PERSONNEL',
       row: 0,
       code: 'RBAC_DENIED',
-      message: 'Accès refusé : le mode REPLACE_CATALOG est strictement réservé au rôle ADMIN.',
+      message: rbac.message || 'Accès refusé pour l’import REF_PERSONNEL.',
       blocking: true,
     });
     return abortReport();

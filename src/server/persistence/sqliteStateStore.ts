@@ -12,6 +12,7 @@ import {
 } from '../../core/security/auditChain.ts';
 import { serverLogger } from '../serverLogger.ts';
 import { validateProjectedStockInvariant } from '../stockInvariantGuard.ts';
+import { validateProjectedLotoInvariant } from '../lotoInvariantGuard.ts';
 import { createDefaultState, hydrateInitialDbState } from './stateStore.ts';
 import {
   ALLOWED_ENTITIES,
@@ -48,6 +49,7 @@ export const FORBIDDEN_STREAM_IMPORT_ENTITIES = new Set<string>([
   'authAccounts',
   'users',
   'auditEvents',
+  'currencyConfig',
 ]);
 
 const UNSAFE_OBJECT_KEYS = new Set<string>(['__proto__', 'constructor', 'prototype']);
@@ -1519,6 +1521,22 @@ export function createSqliteStateStore(params: {
             409,
             'Streaming import rejected because it would result in negative stock.',
             { violations: guard.violations.slice(0, 10) }
+          );
+        }
+      }
+
+      // LOTO safety invariant guard before committing correctiveInterventions
+      if (entityKey === 'correctiveInterventions') {
+        const lotoGuard = validateProjectedLotoInvariant({
+          previousCorrective: existingList,
+          nextCorrective: nextList,
+        });
+        if (!lotoGuard.valid) {
+          throw new ImportStreamError(
+            'LOTO_CONSISTENCY_VIOLATION',
+            409,
+            'Streaming import rejected because it violates LOTO work-order safety invariants.',
+            { violations: lotoGuard.violations.slice(0, 10) }
           );
         }
       }

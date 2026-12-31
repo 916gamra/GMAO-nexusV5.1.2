@@ -359,6 +359,17 @@ const CATEGORY_META: Array<{ key: BudgetCategoryKey; labelFr: string; labelAr: s
  * Excludes unapproved Maker-Checker claims, rejected records, and skipped/cancelled interventions
  * so provisional field reports never inflate official fiscal KPIs or BER thresholds.
  */
+function safeFinNonNeg(value: unknown, fallback = 0): number {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+
+function safeFinClamped(value: unknown, min: number, max: number, fallback: number): number {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
 export function isUnapprovedFinancialRecord(
   record: FinancialRecordLike | null | undefined
 ): boolean {
@@ -376,6 +387,8 @@ export function isUnapprovedFinancialRecord(
     status === 'REJETEE' ||
     status === 'REJECTED' ||
     status === 'ANNULE' ||
+    status === 'ANNULÉ' ||
+    status === 'CANCELLED' ||
     status === 'SKIPPED'
   );
 }
@@ -477,14 +490,16 @@ export class FinancialCalculationService {
     currency: 'MAD' | 'USD' | 'EUR' | string,
     rates: HistoricalExchangeRate[] = []
   ): { amountMAD: number; appliedRate: number } {
-    const num = Math.max(0, Number(amount) || 0);
+    const num = safeFinNonNeg(amount, 0);
     const curr = String(currency || 'MAD').toUpperCase().trim();
     if (curr === 'MAD' || curr === 'DH' || !curr) {
       return { amountMAD: num, appliedRate: 1 };
     }
 
     const matched = rates.find((r) => r.sourceCurrency === curr);
-    const rate = matched ? matched.rate : curr === 'EUR' ? 10.85 : curr === 'USD' ? 9.95 : 1;
+    const fallbackRate = curr === 'EUR' ? 10.85 : curr === 'USD' ? 9.95 : 1;
+    const rawRate = matched ? Number(matched.rate) : fallbackRate;
+    const rate = Number.isFinite(rawRate) && rawRate > 0 ? rawRate : fallbackRate;
     return {
       amountMAD: Math.round(num * rate * 100) / 100,
       appliedRate: rate,
@@ -512,13 +527,17 @@ export class FinancialCalculationService {
     const externalList = params.sortiesExterne || [];
     const stock = params.stockItems || [];
 
-    const techRate = Math.max(0, Number(budget.technicianHourlyRate ?? 55));
-    const downtimeRatePerHour = Math.max(0, Number(budget.productionDowntimeCostPerHour ?? 2500));
-    const berThreshold = Math.max(10, Number(budget.berThresholdPercent || 70));
-    const burnWarningPercent = Math.max(50, Math.min(100, Number(budget.burnWarningPercent ?? 90)));
+    const techRate = safeFinNonNeg(budget.technicianHourlyRate, 55);
+    const downtimeRatePerHour = safeFinNonNeg(budget.productionDowntimeCostPerHour, 2500);
+    const berThreshold = safeFinClamped(budget.berThresholdPercent, 10, 500, 70);
+    const burnWarningPercent = safeFinClamped(budget.burnWarningPercent, 50, 100, 90);
     const periodMode: BudgetPeriodMode =
       budget.periodMode === 'MONTHLY' || budget.periodMode === 'QUARTERLY' ? budget.periodMode : 'ANNUAL';
-    const currentYear = Number(budget.fiscalYear) || new Date().getFullYear();
+    const rawYear = Number(budget.fiscalYear);
+    const currentYear =
+      Number.isFinite(rawYear) && rawYear >= 1990 && rawYear <= 2100
+        ? Math.round(rawYear)
+        : new Date().getFullYear();
 
     // Map machine code -> zone for accurate zone-by-month cost aggregation
     const machineZoneMap = new Map<string, string>();
@@ -536,7 +555,7 @@ export class FinancialCalculationService {
     const stockPriceMap = new Map<string, number>();
     stock.forEach((item) => {
       if (!item) return;
-      const pmp = Math.max(0, Number(item.prix_unitaire ?? item.pmp ?? item.prix ?? item.unitPrice ?? 0));
+      const pmp = safeFinNonNeg(item.prix_unitaire ?? item.pmp ?? item.prix ?? item.unitPrice, 0);
       if (pmp <= 0) return;
       const keys = [item.ref, item.ref_article, item.code_article, item.reference, item.code, item.id];
       keys.forEach((k) => {
@@ -591,26 +610,26 @@ export class FinancialCalculationService {
       const mchId = String(ex.machineCode || ex.id_machine || ex.code_machine || '')
         .trim()
         .toUpperCase();
-      const durMin = Math.max(
-        0,
-        Number(ex.durationMinutes ?? ex.duree_minutes ?? ex.duree_execution ?? ex.duree_reelle_min ?? 0)
+      const durMin = safeFinNonNeg(
+        ex.durationMinutes ?? ex.duree_minutes ?? ex.duree_execution ?? ex.duree_reelle_min,
+        0
       );
 
-      let partsCost = Number(ex.sparesCost ?? ex.pieces_cout ?? ex.cout_pieces ?? 0);
+      let partsCost = safeFinNonNeg(ex.sparesCost ?? ex.pieces_cout ?? ex.cout_pieces, 0);
       if (partsCost <= 0 && Array.isArray(ex.sparesUsed) && ex.sparesUsed.length > 0) {
         partsCost = ex.sparesUsed.reduce((sum: number, sp: FinancialSpareLineLike) => {
-          const qty = Math.max(0, Number(sp.qty ?? sp.quantite ?? 1));
+          const qty = safeFinNonNeg(sp.qty ?? sp.quantite, 1);
           const refKey = String(sp.ref || sp.code_article || '').trim().toUpperCase();
-          const unitPr = Math.max(
-            0,
-            Number(sp.unitPrice ?? sp.prix_unitaire ?? sp.prix ?? (refKey ? stockPriceMap.get(refKey) : 0) ?? 0)
+          const unitPr = safeFinNonNeg(
+            sp.unitPrice ?? sp.prix_unitaire ?? sp.prix ?? (refKey ? stockPriceMap.get(refKey) : 0),
+            0
           );
           return sum + qty * unitPr;
         }, 0);
       }
 
       const laborCost = (durMin / 60) * techRate;
-      const explicitTotal = Number(ex.totalCost ?? ex.cout_total ?? 0);
+      const explicitTotal = safeFinNonNeg(ex.totalCost ?? ex.cout_total, 0);
       const exTotal = explicitTotal > 0 ? explicitTotal : partsCost + laborCost;
 
       if (mchId) {
@@ -650,33 +669,36 @@ export class FinancialCalculationService {
         .toUpperCase();
 
       // FIN-P0/P1: Labor duration from explicit fields or parsed duration string (without 45m fallback if 0)
-      let durMin = Math.max(
-        0,
-        Number(
-          ci.duree_intervention_min ??
-            ci.temps_intervention_mins ??
-            ci.temps_minutes ??
-            ci.duree_minutes ??
-            ci.dureeMinutes ??
-            0
-        )
+      let durMin = safeFinNonNeg(
+        ci.duree_intervention_min ??
+          ci.temps_intervention_mins ??
+          ci.temps_minutes ??
+          ci.duree_minutes ??
+          ci.dureeMinutes,
+        0
       );
       if (durMin === 0 && (ci.temps_intervention_calc || ci.temps_intervention || ci.duree)) {
-        durMin = AvailabilityCalculationService.parseDurationStringMinutes(
-          ci.temps_intervention_calc || ci.temps_intervention || ci.duree
+        durMin = safeFinNonNeg(
+          AvailabilityCalculationService.parseDurationStringMinutes(
+            ci.temps_intervention_calc || ci.temps_intervention || ci.duree
+          ),
+          0
         );
       }
 
       // FIN-P0/P1: Downtime ONLY when stoppage is explicitly recorded on BT
-      let dtMin = Math.max(
-        0,
-        Number(ci.duree_arret_minutes ?? ci.temps_arret_min ?? ci.temps_arret_minutes ?? 0)
+      let dtMin = safeFinNonNeg(
+        ci.duree_arret_minutes ?? ci.temps_arret_min ?? ci.temps_arret_minutes,
+        0
       );
-      if (dtMin === 0 && typeof ci.downtimeHours === 'number' && ci.downtimeHours > 0) {
+      if (dtMin === 0 && typeof ci.downtimeHours === 'number' && Number.isFinite(ci.downtimeHours) && ci.downtimeHours > 0) {
         dtMin = Math.round(ci.downtimeHours * 60);
       }
       if (dtMin === 0 && (ci.temps_arret || ci.duree_arret)) {
-        dtMin = AvailabilityCalculationService.parseDurationStringMinutes(ci.temps_arret || ci.duree_arret);
+        dtMin = safeFinNonNeg(
+          AvailabilityCalculationService.parseDurationStringMinutes(ci.temps_arret || ci.duree_arret),
+          0
+        );
       }
       if (dtMin === 0 && (ci.arret_machine === true || ci.arret_machine === 'OUI')) {
         dtMin = durMin;
@@ -686,25 +708,25 @@ export class FinancialCalculationService {
       let partsCost = 0;
       if (Array.isArray(ci.pieces_utilisees) && ci.pieces_utilisees.length > 0) {
         partsCost = ci.pieces_utilisees.reduce((sum: number, p: FinancialSpareLineLike) => {
-          const q = Math.max(0, Number(p.quantite ?? p.qte ?? (p as any).qty ?? 1));
+          const q = safeFinNonNeg(p.quantite ?? p.qte ?? (p as any).qty, 1);
           const refKey = String(p.ref || p.ref_article || p.code_article || p.code || '').trim().toUpperCase();
-          const pr = Math.max(
-            0,
-            Number(p.prix_unitaire ?? p.prix ?? (refKey ? stockPriceMap.get(refKey) : 0) ?? 0)
+          const pr = safeFinNonNeg(
+            p.prix_unitaire ?? p.prix ?? (refKey ? stockPriceMap.get(refKey) : 0),
+            0
           );
           return sum + q * pr;
         }, 0);
-      } else if (ci.cout_pieces !== undefined && Number(ci.cout_pieces) > 0) {
-        partsCost = Number(ci.cout_pieces) || 0;
+      } else if (ci.cout_pieces !== undefined) {
+        partsCost = safeFinNonNeg(ci.cout_pieces, 0);
       } else if (ci.pdr_ref) {
         const refKey = String(ci.pdr_ref).trim().toUpperCase();
-        const q = Math.max(0, Number(ci.pdr_quantite ?? 1));
-        const pr = Math.max(0, Number(ci.prix_unitaire ?? stockPriceMap.get(refKey) ?? 0));
+        const q = safeFinNonNeg(ci.pdr_quantite, 1);
+        const pr = safeFinNonNeg(ci.prix_unitaire ?? stockPriceMap.get(refKey), 0);
         partsCost = q * pr;
       }
 
       const laborCost = (durMin / 60) * techRate;
-      const explicitTotal = Number(ci.cout_total ?? 0);
+      const explicitTotal = safeFinNonNeg(ci.cout_total, 0);
       const ciTotal = explicitTotal > 0 ? explicitTotal : partsCost + laborCost;
 
       if (mchId) {
@@ -736,9 +758,9 @@ export class FinancialCalculationService {
 
     externalList.forEach((se) => {
       if (!se || isUnapprovedFinancialRecord(se)) return;
-      const cost = Math.max(
-        0,
-        Number(se.cout_reel ?? se.cout_bobinage ?? se.prix_reparation ?? se.cout_estime ?? se.cout ?? 0)
+      const cost = safeFinNonNeg(
+        se.cout_reel ?? se.cout_bobinage ?? se.prix_reparation ?? se.cout_estime ?? se.cout,
+        0
       );
       const mchId = String(se.id_machine || se.machine_cible || se.code_machine || '')
         .trim()
@@ -770,11 +792,12 @@ export class FinancialCalculationService {
       if (!matchesFiscalYear(mvt, currentYear)) return;
 
       const type = String(mvt.type || '').toUpperCase();
-      const qte = Math.abs(Number(mvt.quantite || 0));
+      const rawQty = Number(mvt.quantite ?? 0);
+      const qte = Number.isFinite(rawQty) ? Math.abs(rawQty) : 0;
       const refKey = String(mvt.ref || mvt.ref_article || mvt.code_article || '').trim().toUpperCase();
-      const unitPrice = Math.max(
-        0,
-        Number(mvt.prix_unitaire ?? mvt.prix ?? (refKey ? stockPriceMap.get(refKey) : 0) ?? 0)
+      const unitPrice = safeFinNonNeg(
+        mvt.prix_unitaire ?? mvt.prix ?? (refKey ? stockPriceMap.get(refKey) : 0),
+        0
       );
       const total = qte * unitPrice;
 
@@ -793,12 +816,12 @@ export class FinancialCalculationService {
     let stockValuationPMP_MAD = 0;
     stock.forEach((item) => {
       if (isStockItemArchived(item)) return;
-      const qte = Math.max(0, Number(item.stockActuel ?? item.quantite ?? 0));
-      const pmp = Math.max(0, Number(item.prix_unitaire ?? item.pmp ?? item.prix ?? 0));
+      const qte = safeFinNonNeg(item.stockActuel ?? item.quantite, 0);
+      const pmp = safeFinNonNeg(item.prix_unitaire ?? item.pmp ?? item.prix, 0);
       stockValuationPMP_MAD += qte * pmp;
     });
     stockValuationPMP_MAD = Math.round(stockValuationPMP_MAD * 100) / 100;
-    const vatRate = Math.max(0, Number(budget.defaultVatRate ?? 20));
+    const vatRate = safeFinClamped(budget.defaultVatRate, 0, 100, 20);
     const stockValuationWithVAT_MAD = Math.round(stockValuationPMP_MAD * (1 + vatRate / 100) * 100) / 100;
 
     // 6. كلفة توقف الإنتاج (Downtime Financial Impact)
@@ -852,7 +875,7 @@ export class FinancialCalculationService {
         );
         const hasValidYear = Number.isFinite(rawYear) && rawYear > 1970 && rawYear <= currentYear;
         const anneeMiseEnService: number | null = hasValidYear ? rawYear : null;
-        const dureeDeVieAns = Math.max(1, Number(m.duree_vie_ans || m.duree_amortissement || 10));
+        const dureeDeVieAns = safeFinClamped(m.duree_vie_ans || m.duree_amortissement, 1, 100, 10);
         const ageYears: number | null =
           anneeMiseEnService !== null ? Math.max(1, currentYear - anneeMiseEnService) : null;
 
@@ -954,8 +977,8 @@ export class FinancialCalculationService {
       allocatedRaw: number,
       actualRaw: number
     ): BudgetVarianceItem => {
-      const allocated = Math.max(0, Math.round((Number(allocatedRaw) || 0) * 100) / 100);
-      const actual = Math.max(0, Math.round((Number(actualRaw) || 0) * 100) / 100);
+      const allocated = Math.round(safeFinNonNeg(allocatedRaw, 0) * 100) / 100;
+      const actual = Math.round(safeFinNonNeg(actualRaw, 0) * 100) / 100;
       const variance = Math.round((allocated - actual) * 100) / 100;
 
       if (allocated === 0) {
@@ -992,10 +1015,10 @@ export class FinancialCalculationService {
     };
 
     const annualAllocationsByKey: Record<BudgetCategoryKey, number> = {
-      preventive: Math.max(0, Number(budget.allocatedPreventive) || 0),
-      corrective: Math.max(0, Number(budget.allocatedCorrective) || 0),
-      external: Math.max(0, Number(budget.allocatedExternal) || 0),
-      spares: Math.max(0, Number(budget.allocatedSparesStock) || 0),
+      preventive: safeFinNonNeg(budget.allocatedPreventive, 0),
+      corrective: safeFinNonNeg(budget.allocatedCorrective, 0),
+      external: safeFinNonNeg(budget.allocatedExternal, 0),
+      spares: safeFinNonNeg(budget.allocatedSparesStock, 0),
     };
 
     const annualActualsByKey: Record<BudgetCategoryKey, number> = {
@@ -1032,7 +1055,7 @@ export class FinancialCalculationService {
     const getMonthCategoryAllocated = (catKey: BudgetCategoryKey, monthIdxZero: number): number => {
       const customSeries = budget.monthlyAllocations?.[catKey];
       if (Array.isArray(customSeries) && customSeries.length === 12) {
-        const sumCustom = customSeries.reduce((acc, v) => acc + (Number(v) || 0), 0);
+        const sumCustom = customSeries.reduce((acc, v) => acc + safeFinNonNeg(v, 0), 0);
         if (sumCustom > 0 || periodMode === 'MONTHLY') {
           const val = Number(customSeries[monthIdxZero]);
           if (Number.isFinite(val) && val >= 0 && sumCustom > 0) {
@@ -1130,7 +1153,7 @@ export class FinancialCalculationService {
     const getQuarterCategoryAllocated = (catKey: BudgetCategoryKey, qIdxZero: number): number => {
       const customQ = budget.quarterlyAllocations?.[catKey];
       if (Array.isArray(customQ) && customQ.length === 4) {
-        const sumCustom = customQ.reduce((acc, v) => acc + (Number(v) || 0), 0);
+        const sumCustom = customQ.reduce((acc, v) => acc + safeFinNonNeg(v, 0), 0);
         if (sumCustom > 0) {
           const val = Number(customQ[qIdxZero]);
           if (Number.isFinite(val) && val >= 0) {

@@ -293,11 +293,43 @@ export interface ReportAssetMetaSource {
   [key: string]: unknown;
 }
 
+const EXCLUDED_CANCELLED_OR_SKIPPED_STATUSES = new Set([
+  'ANNULE',
+  'ANNULÉ',
+  'CANCELLED',
+  'REJECTED',
+  'REJETEE',
+  'SKIPPED',
+]);
+
+function safeReportNonNeg(value: unknown, fallback = 0): number {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+
 /** Returns true when a field claim or intervention is still unapproved in the Maker-Checker workflow. */
 export function isUnapprovedFieldClaim(record: UnapprovedClaimLike | null | undefined): boolean {
   const status = String(record?.validation_status || '').trim().toUpperCase();
   const wfStatus = String(record?.statut || record?.etat || '').trim().toUpperCase();
   return UNAPPROVED_VALIDATION_STATUSES.has(status) || wfStatus === 'EN_ATTENTE_VALIDATION';
+}
+
+/**
+ * Returns true when an intervention, execution, movement, or external repair is cancelled,
+ * rejected, or skipped so it never pollutes official executive KPIs or maintenance costs.
+ */
+export function isExcludedCancelledOrSkippedRecord(
+  record: UnapprovedClaimLike | null | undefined
+): boolean {
+  if (!record || typeof record !== 'object') return true;
+  const valStatus = String(record.validation_status || '').trim().toUpperCase();
+  const wfStatus = String(record.statut || record.etat || record.status || '')
+    .trim()
+    .toUpperCase();
+  return (
+    EXCLUDED_CANCELLED_OR_SKIPPED_STATUSES.has(valStatus) ||
+    EXCLUDED_CANCELLED_OR_SKIPPED_STATUSES.has(wfStatus)
+  );
 }
 
 /**
@@ -308,8 +340,7 @@ export function resolveCorrectiveBtCosts(
   ci: ReportCorrectiveLike,
   stockPriceMap: Map<string, number>
 ): { sparesCost: number; workshopCost: number } {
-  const workshopRaw = Number(ci?.cout_atelier ?? 0);
-  const workshopCost = Number.isFinite(workshopRaw) && workshopRaw > 0 ? workshopRaw : 0;
+  const workshopCost = safeReportNonNeg(ci?.cout_atelier, 0);
 
   let sparesCost = 0;
   const explicitPdrRaw = ci?.pdr_cost ?? ci?.cout_pdr ?? ci?.cout_pieces;
@@ -323,20 +354,18 @@ export function resolveCorrectiveBtCosts(
   } else if (Array.isArray(ci?.pieces_utilisees) && ci.pieces_utilisees.length > 0) {
     ci.pieces_utilisees.forEach((p: ReportCorrectivePieceLike) => {
       const pRef = String(p?.ref || p?.code_article || '').trim().toUpperCase();
-      const pQty = Number(p?.quantite ?? p?.qte ?? p?.qty ?? 0);
-      const pPrice =
-        Number(p?.prix_unitaire ?? p?.prix ?? p?.unitPrice ?? 0) ||
-        (pRef ? stockPriceMap.get(pRef) || 0 : 0);
+      const pQty = safeReportNonNeg(p?.quantite ?? p?.qte ?? p?.qty, 0);
+      const explicitPiecePrice = safeReportNonNeg(p?.prix_unitaire ?? p?.prix ?? p?.unitPrice, 0);
+      const pPrice = explicitPiecePrice > 0 ? explicitPiecePrice : pRef ? stockPriceMap.get(pRef) || 0 : 0;
       if (pQty > 0 && pPrice > 0) {
         sparesCost += pQty * pPrice;
       }
     });
   } else {
     const pdrRef = String(ci?.pdr_ref || ci?.pdr || '').trim().toUpperCase();
-    const qty = Number(ci?.pdr_quantite ?? ci?.quantite ?? (pdrRef ? 1 : 0));
-    const unitPrice =
-      Number(ci?.pdr_prix ?? ci?.prix_unitaire ?? 0) ||
-      (pdrRef ? stockPriceMap.get(pdrRef) || 0 : 0);
+    const qty = safeReportNonNeg(ci?.pdr_quantite ?? ci?.quantite, pdrRef ? 1 : 0);
+    const explicitSinglePrice = safeReportNonNeg(ci?.pdr_prix ?? ci?.prix_unitaire, 0);
+    const unitPrice = explicitSinglePrice > 0 ? explicitSinglePrice : pdrRef ? stockPriceMap.get(pdrRef) || 0 : 0;
     if (qty > 0 && unitPrice > 0) {
       sparesCost = qty * unitPrice;
     }
@@ -344,14 +373,14 @@ export function resolveCorrectiveBtCosts(
 
   // Fallback for legacy records without explicit PDR fields: subtract cout_atelier from cout_total
   if (sparesCost === 0 && !(Number.isFinite(explicitPdr) && explicitPdr === 0)) {
-    const legacyTotal = Number(ci?.cout_total ?? 0);
-    if (Number.isFinite(legacyTotal) && legacyTotal > workshopCost) {
+    const legacyTotal = safeReportNonNeg(ci?.cout_total, 0);
+    if (legacyTotal > workshopCost) {
       sparesCost = Number((legacyTotal - workshopCost).toFixed(2));
     }
   }
 
   return {
-    sparesCost: Number(sparesCost.toFixed(2)),
+    sparesCost: Number(safeReportNonNeg(sparesCost, 0).toFixed(2)),
     workshopCost: Number(workshopCost.toFixed(2)),
   };
 }
@@ -593,7 +622,10 @@ export class MonthlyReportCalculationService {
     (stockItems || []).forEach((item) => {
       if (!item || typeof item !== 'object') return;
       const ref = String(item.ref || item.reference || item.code_article || 'REF').trim();
-      const price = Number(item.prix_unitaire ?? item.prixUnitaire ?? item.prix_achat_ht ?? item.prix ?? item.unitPrice ?? 0);
+      const price = safeReportNonNeg(
+        item.prix_unitaire ?? item.prixUnitaire ?? item.prix_achat_ht ?? item.prix ?? item.unitPrice,
+        0
+      );
 
       // Keep archived prices available in lookup map for historical movement cost attribution
       if (ref && price > 0) {
@@ -603,14 +635,15 @@ export class MonthlyReportCalculationService {
       if (isStockItemArchived(item)) return;
 
       activeStockItemsCount++;
-      const stock = Number(item.stockActuel ?? item.stock ?? item.stockInitial ?? 0);
+      const rawStock = Number(item.stockActuel ?? item.stock ?? item.stockInitial ?? 0);
+      const stock = Number.isFinite(rawStock) ? rawStock : 0;
       const rawSeuil = item.seuil ?? item.stockMin;
       const seuil =
         rawSeuil !== undefined && rawSeuil !== null && String(rawSeuil).trim() !== ''
-          ? Math.max(0, Number(rawSeuil) || 0)
+          ? safeReportNonNeg(rawSeuil, 0)
           : 0;
 
-      stockValuationTotal += Math.max(0, stock) * (price > 0 ? price : 0);
+      stockValuationTotal += Math.max(0, stock) * price;
 
       if (stock <= 0) {
         ruptureCount++;
@@ -645,13 +678,15 @@ export class MonthlyReportCalculationService {
     const consumedPartsMap = new Map<string, ConsumedPartSummary>();
 
     (mouvements || []).forEach((m) => {
-      if (!m || isUnapprovedFieldClaim(m)) return;
+      if (!m || isUnapprovedFieldClaim(m) || isExcludedCancelledOrSkippedRecord(m)) return;
       const typeStr = String(m.type || '').trim().toLowerCase();
       const ref = String(m.ref || m.reference || m.id_article || 'PDR').trim();
       const fallbackPrice = stockPriceMap.get(ref.toUpperCase()) || 0;
-      const qty = Math.abs(Number(m.quantite || 1));
-      const price = Number(m.prix_unitaire ?? m.prix_achat_ht ?? m.prix ?? 0) || fallbackPrice;
-      const cost = qty * (price > 0 ? price : 0);
+      const rawQty = Number(m.quantite ?? 1);
+      const qty = Number.isFinite(rawQty) ? Math.abs(rawQty) : 0;
+      const explicitPrice = safeReportNonNeg(m.prix_unitaire ?? m.prix_achat_ht ?? m.prix, 0);
+      const price = explicitPrice > 0 ? explicitPrice : fallbackPrice;
+      const cost = qty * price;
 
       // Check open purchase orders (Commandes en attente)
       const isOrder =
@@ -789,6 +824,10 @@ export class MonthlyReportCalculationService {
         if (matchesClassFilter(meta.assetClass)) {
           excludedUnapprovedCorrectiveInMonth++;
         }
+        return;
+      }
+
+      if (isExcludedCancelledOrSkippedRecord(ci)) {
         return;
       }
 
@@ -931,12 +970,16 @@ export class MonthlyReportCalculationService {
         excludedUnapprovedPreventiveInMonth++;
         return false;
       }
+      if (isExcludedCancelledOrSkippedRecord(e)) {
+        return false;
+      }
       return true;
     });
 
     monthExecutions.forEach((exec) => {
       const meta = resolveRecordAssetMeta(exec, 'machineCode');
-      const exOfficialCost = Number(exec.totalCost ?? exec.sparesCost ?? 0) || 0;
+      const exOfficialCost = safeReportNonNeg(exec.totalCost ?? exec.sparesCost, 0);
+      const exDurationMin = safeReportNonNeg(exec.durationMinutes, 0);
       const costRow = ensureMachineCostRow(meta);
       costRow.preventiveCount++;
       costRow.preventiveCost = Number((costRow.preventiveCost + exOfficialCost).toFixed(2));
@@ -945,7 +988,7 @@ export class MonthlyReportCalculationService {
       );
       const tEntry = ensureTech(exec.executorName || 'Technicien');
       tEntry.preventiveCount++;
-      tEntry.totalHours = Number((tEntry.totalHours + (Number(exec.durationMinutes) || 0) / 60).toFixed(1));
+      tEntry.totalHours = Number((tEntry.totalHours + exDurationMin / 60).toFixed(1));
     });
 
     const technicianBreakdown = Array.from(techMap.values()).sort(
@@ -954,10 +997,10 @@ export class MonthlyReportCalculationService {
 
     const preventiveExecutedCount = monthExecutions.length;
     const preventiveTotalCost = monthExecutions.reduce(
-      (sum, e) => sum + (Number(e.totalCost ?? e.sparesCost ?? 0) || 0),
+      (sum, e) => sum + safeReportNonNeg(e.totalCost ?? e.sparesCost, 0),
       0
     );
-    const totalMinutes = monthExecutions.reduce((sum, e) => sum + (Number(e.durationMinutes) || 0), 0);
+    const totalMinutes = monthExecutions.reduce((sum, e) => sum + safeReportNonNeg(e.durationMinutes, 0), 0);
     const preventiveLaborHours = Number((totalMinutes / 60).toFixed(1));
 
     const hasRegisteredMachines = (machines || []).length > 0;
@@ -1023,7 +1066,7 @@ export class MonthlyReportCalculationService {
     let externalBobinageCount = 0;
     let externalBobinageCost = 0;
     (sortiesExterne || []).forEach((se) => {
-      if (!se || isUnapprovedFieldClaim(se)) return;
+      if (!se || isUnapprovedFieldClaim(se) || isExcludedCancelledOrSkippedRecord(se)) return;
       const seDate = normalizeDateToYMD(
         se.date_montage ||
           se.date_arrivee_reelle ||
@@ -1037,8 +1080,10 @@ export class MonthlyReportCalculationService {
       if (seDate && seDate.startsWith(targetMonth)) {
         const meta = resolveRecordAssetMeta(se, 'id_machine');
         if (!matchesClassFilter(meta.assetClass)) return;
-        const extCost =
-          Number(se.cout_bobinage ?? se.cout_reparation ?? se.cout ?? se.montant ?? 0) || 0;
+        const extCost = safeReportNonNeg(
+          se.cout_bobinage ?? se.cout_reparation ?? se.cout ?? se.montant,
+          0
+        );
         externalBobinageCount++;
         externalBobinageCost += extCost;
         const costRow = ensureMachineCostRow(meta);
@@ -1142,8 +1187,10 @@ export class MonthlyReportCalculationService {
    * Helper to compute delta and trend between two numeric values
    */
   static calculateDelta(current: number, previous: number): MonthOverMonthDelta {
-    const curr = Number(current) || 0;
-    const prev = Number(previous) || 0;
+    const rawCurr = Number(current);
+    const rawPrev = Number(previous);
+    const curr = Number.isFinite(rawCurr) ? rawCurr : 0;
+    const prev = Number.isFinite(rawPrev) ? rawPrev : 0;
     const diff = Number((curr - prev).toFixed(2));
 
     if (prev === 0) {

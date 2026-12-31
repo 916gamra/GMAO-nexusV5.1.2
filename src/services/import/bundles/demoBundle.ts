@@ -11,7 +11,11 @@ import {
   ImportSourceOrigin,
   UnifiedImportOptions,
 } from '../types/unifiedImportTypes';
-import { normKey, notifyPipelineCommitSync } from '../pipelineShared';
+import {
+  evaluateImportBundleRbac,
+  notifyPipelineCommitSync,
+  resolveImportActorRole,
+} from '../pipelineShared';
 import { validateAndCommitRefParcBundle } from './refParcBundle';
 import { validateAndCommitRefPersonnelBundle } from './refPersonnelBundle';
 import { validateAndCommitAssetsMachinesBundle } from './assetsMachinesBundle';
@@ -41,7 +45,57 @@ export function validateAndCommitDemoBundle(
   const origin: ImportSourceOrigin = options.origin || 'DEMO_BUNDLE';
   const commitPolicy: ImportCommitPolicy = options.commitPolicy || 'ATOMIC';
   const dryRun = Boolean(options.dryRun);
-  const actorRole = normKey(options.actorRole || 'ADMIN');
+  const actorRole = resolveImportActorRole(options.actorRole);
+
+  const rbac = evaluateImportBundleRbac('DEMO_BUNDLE', mode, actorRole);
+  if (!rbac.allowed) {
+    return {
+      bundleType: 'DEMO_BUNDLE',
+      success: false,
+      dryRun,
+      origin,
+      mode,
+      commitPolicy,
+      committed: false,
+      accepted: [],
+      rejected: [
+        {
+          stage: '01_ZONES',
+          entity: 'DEMO_BUNDLE',
+          row: 0,
+          code: 'RBAC_DENIED',
+          message: rbac.message || 'Accès refusé pour DEMO_BUNDLE.',
+          blocking: true,
+        },
+      ],
+      warnings: [],
+      durationMs: Date.now() - startTime,
+      staging: {
+        nextZones: options.existingZones ?? [],
+        nextFamilies: options.existingFamilies ?? [],
+        nextTemplates: options.existingTemplates ?? [],
+        nextGeneralSystemTypes: options.existingGeneralSystemTypes ?? [],
+        nextTechnicians: options.existingTechnicians ?? [],
+        nextOperations: options.existingOperations ?? [],
+        nextUsers: options.existingUsers ?? [],
+        nextMachines: options.existingMachines ?? [],
+        nextGroups: options.existingPdrGroups ?? [],
+        nextTypes: options.existingStockTypes ?? [],
+        nextStock: options.existingStock ?? [],
+        nextDesignations: [],
+        nextActions: options.existingPreventiveActions ?? [],
+        nextGuides: options.existingPreventiveGuides ?? [],
+        nextCompGroups: options.existingCompGroups ?? [],
+        nextCompFamilies: options.existingCompFamilies ?? [],
+        nextCompTemplates: options.existingCompTemplates ?? [],
+        nextPartGroups: options.existingPartGroups ?? [],
+        nextPartTypes: options.existingPartTypes ?? [],
+        nextPartDesignations: options.existingPartDesignations ?? [],
+        nextPanneCategories: options.existingPanneCategories ?? {},
+        nextActionsByPanne: options.existingActionsByPanne ?? {},
+      },
+    };
+  }
 
   const stageOpts: UnifiedImportOptions = {
     ...options,

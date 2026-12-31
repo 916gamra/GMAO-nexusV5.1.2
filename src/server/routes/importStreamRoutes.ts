@@ -1,5 +1,8 @@
 import type express from 'express';
-import { normalizeServerRole } from '../../core/security/serverRbacPolicy.ts';
+import {
+  canRoleMutateEntity,
+  normalizeServerRole,
+} from '../../core/security/serverRbacPolicy.ts';
 import {
   ImportStreamError,
   MAX_IMPORT_CHUNK_ROWS,
@@ -240,6 +243,19 @@ export function mountImportStreamRoutes(
       });
     }
 
+    const rbacCheck = canRoleMutateEntity(
+      actor.role,
+      entity,
+      mode === 'REPLACE' ? 'DELETE' : 'POST'
+    );
+    if (!rbacCheck.allowed) {
+      return res.status(403).json({
+        success: false,
+        code: 'IMPORT_ENTITY_RBAC_DENIED',
+        message: rbacCheck.reason || `Role '${actor.role}' cannot stream-import '${entity}'.`,
+      });
+    }
+
     try {
       const batch = store.startImportBatch({
         entity,
@@ -317,6 +333,21 @@ export function mountImportStreamRoutes(
           success: false,
           code: 'IMPORT_REPLACE_REQUIRES_ADMIN',
           message: 'Only ADMIN sessions may commit a REPLACE streaming import.',
+        });
+      }
+
+      const commitRbacCheck = canRoleMutateEntity(
+        actor.role,
+        existing.entity,
+        existing.mode === 'REPLACE' ? 'DELETE' : 'POST'
+      );
+      if (!commitRbacCheck.allowed) {
+        return res.status(403).json({
+          success: false,
+          code: 'IMPORT_ENTITY_RBAC_DENIED',
+          message:
+            commitRbacCheck.reason ||
+            `Role '${actor.role}' is not authorized to commit streaming import for '${existing.entity}'.`,
         });
       }
 
