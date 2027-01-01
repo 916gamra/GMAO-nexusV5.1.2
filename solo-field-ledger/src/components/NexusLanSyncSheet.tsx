@@ -475,6 +475,33 @@ export const NexusLanSyncSheet: React.FC<NexusLanSyncSheetProps> = ({
                         </p>
                       )}
 
+                      {entry.status === 'conflict' &&
+                        entry.stockViolations &&
+                        entry.stockViolations.length > 0 && (
+                          <ul
+                            data-testid={`outbox-violations-${entry.envelopeId}`}
+                            className="rounded-xl bg-rose-50/90 border border-rose-200 px-2.5 py-1.5 space-y-1 text-[10.5px] font-mono text-[#9F1239]"
+                          >
+                            {entry.stockViolations.map((v) => (
+                              <li
+                                key={`${entry.envelopeId}-${v.ref}`}
+                                className="flex items-center justify-between gap-2 tabular-nums"
+                              >
+                                <span className="font-bold truncate">{v.ref}</span>
+                                <span className="shrink-0">
+                                  {v.available !== undefined ? `Dispo: ${v.available}` : ''}
+                                  {v.available !== undefined && v.projectedStock !== undefined
+                                    ? ' · '
+                                    : ''}
+                                  {v.projectedStock !== undefined
+                                    ? `Projeté: ${v.projectedStock}`
+                                    : ''}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+
                       <div className="flex items-center justify-end gap-1.5 pt-1">
                         {entry.status !== 'acked' && entry.status !== 'sending' && (
                           <button

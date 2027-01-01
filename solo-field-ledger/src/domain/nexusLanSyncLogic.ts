@@ -21,6 +21,12 @@ export interface NexusReturnIngestionSummary {
   totalApplied: number;
 }
 
+export interface NexusStockViolation {
+  ref: string;
+  projectedStock?: number;
+  available?: number;
+}
+
 export interface NexusOutboxEntry {
   envelopeId: string;
   payload: FieldLedgerReturnPayloadV1;
@@ -33,6 +39,7 @@ export interface NexusOutboxEntry {
   lastHttpStatus?: number;
   lastErrorCode?: string;
   lastError?: string;
+  stockViolations?: NexusStockViolation[];
   governanceMode?: 'COORDINATOR_DIRECT' | 'MAKER_CHECKER_PENDING' | string;
   alreadyIngested?: boolean;
   serverVersion?: number;
@@ -60,7 +67,7 @@ export type NexusPushOutcome =
       httpStatus: number;
       code?: string;
       message: string;
-      violations?: Array<{ ref: string; projectedStock?: number; available?: number }>;
+      violations?: NexusStockViolation[];
     }
   | {
       kind: 'invalid';
@@ -248,6 +255,7 @@ export function transitionOutboxEntryOnResult(
         lastHttpStatus: outcome.httpStatus,
         lastErrorCode: undefined,
         lastError: undefined,
+        stockViolations: undefined,
         governanceMode: outcome.governanceMode ?? entry.governanceMode,
         alreadyIngested: outcome.alreadyIngested,
         serverVersion: outcome.version ?? entry.serverVersion,
@@ -266,7 +274,25 @@ export function transitionOutboxEntryOnResult(
         lastError: outcome.message,
       };
 
-    case 'conflict':
+    case 'conflict': {
+      const normalizedViolations: NexusStockViolation[] = Array.isArray(outcome.violations)
+        ? outcome.violations
+            .map((v): NexusStockViolation | null => {
+              if (!v || typeof v !== 'object') return null;
+              const ref = String(v.ref || '').trim();
+              if (!ref) return null;
+              const projectedStock =
+                typeof v.projectedStock === 'number' && Number.isFinite(v.projectedStock)
+                  ? v.projectedStock
+                  : undefined;
+              const available =
+                typeof v.available === 'number' && Number.isFinite(v.available)
+                  ? v.available
+                  : undefined;
+              return { ref, projectedStock, available };
+            })
+            .filter((v): v is NexusStockViolation => v !== null)
+        : [];
       return {
         ...entry,
         status: 'conflict',
@@ -276,7 +302,9 @@ export function transitionOutboxEntryOnResult(
         lastHttpStatus: outcome.httpStatus,
         lastErrorCode: outcome.code || 'STOCK_NEGATIVE_PREVENTED',
         lastError: outcome.message,
+        stockViolations: normalizedViolations.length > 0 ? normalizedViolations : undefined,
       };
+    }
 
     case 'invalid':
       return {

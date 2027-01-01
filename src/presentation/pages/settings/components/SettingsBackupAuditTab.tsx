@@ -53,6 +53,12 @@ import {
   mergeAndDeduplicateAuditEvents,
   countDeduplicatedAuditEvents,
 } from '../utils/settingsAuditHelpers';
+import { useAuth } from '../../../../context/AuthContext';
+import {
+  AuthorizationService,
+  type AuthActor,
+} from '../../../../core/security/AuthorizationService';
+import { ROLES, normalizeRole } from '../../../../core/security/Roles';
 
 export interface AccessLogEntry {
   id?: string;
@@ -147,6 +153,9 @@ export interface SettingsBackupAuditTabProps {
   handleClearErrorReports?: () => void;
   handleClearAnalytics?: () => void;
   showToast?: (message: string, type?: string) => void;
+  currentUser?: AuthActor | null;
+  canManageSettings?: boolean;
+  canBackupSettings?: boolean;
 }
 
 /**
@@ -208,7 +217,31 @@ export default function SettingsBackupAuditTab({
   handleClearErrorReports,
   handleClearAnalytics,
   showToast,
+  currentUser,
+  canManageSettings,
+  canBackupSettings,
 }: SettingsBackupAuditTabProps) {
+  const auth = useAuth();
+  const effectiveUser = (
+    currentUser !== undefined ? currentUser : auth?.user ?? auth?.currentUser ?? null
+  ) as AuthActor | null;
+  const isAdmin =
+    Boolean(effectiveUser) &&
+    normalizeRole(effectiveUser.role) === ROLES.ADMIN &&
+    AuthorizationService.hasPermission(effectiveUser, 'settings.manage') &&
+    AuthorizationService.hasPermission(effectiveUser, 'users.manage');
+  const effectiveCanManage =
+    typeof canManageSettings === 'boolean'
+      ? canManageSettings
+      : Boolean(effectiveUser) &&
+        AuthorizationService.hasPermission(effectiveUser, 'settings.manage');
+  const effectiveCanBackup =
+    typeof canBackupSettings === 'boolean'
+      ? canBackupSettings || effectiveCanManage
+      : Boolean(effectiveUser) &&
+        (AuthorizationService.hasPermission(effectiveUser, 'settings.backup') ||
+          AuthorizationService.hasPermission(effectiveUser, 'settings.manage'));
+
   const storeAuditEvents = useGmaoStore((s) => s.auditEvents);
   const [entityTypeFilter, setEntityTypeFilter] = useState<string>('ALL');
   const [showTrustCenter, setShowTrustCenter] = useState(false);
@@ -278,15 +311,17 @@ export default function SettingsBackupAuditTab({
         icon={<Shield />}
         headerRight={
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              data-testid="open-time-travel-inspector-btn"
-              onClick={() => setShowTimeTravelModal(true)}
-              className={SETTINGS_BUTTON_STYLES.secondary}
-            >
-              <History className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
-              <span>Historique Temporel &amp; Preuve Audit</span>
-            </button>
+            {isAdmin && (
+              <button
+                type="button"
+                data-testid="open-time-travel-inspector-btn"
+                onClick={() => setShowTimeTravelModal(true)}
+                className={SETTINGS_BUTTON_STYLES.secondary}
+              >
+                <History className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
+                <span>Historique Temporel &amp; Preuve Audit</span>
+              </button>
+            )}
             <button
               type="button"
               data-testid="open-trust-proof-center-btn"
@@ -435,7 +470,12 @@ export default function SettingsBackupAuditTab({
               </button>
               <button
                 type="button"
+                disabled={!effectiveCanManage}
                 onClick={() => {
+                  if (!effectiveCanManage) {
+                    showToast?.('Accès refusé : privilèges Administrateur requis.', 'error');
+                    return;
+                  }
                   void handleClearAccessLogs?.();
                 }}
                 className={SETTINGS_BUTTON_STYLES.dangerSoft}
@@ -752,7 +792,14 @@ export default function SettingsBackupAuditTab({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowBackupManagerModal(true)}
+                  disabled={!effectiveCanBackup}
+                  onClick={() => {
+                    if (!effectiveCanBackup) {
+                      showToast?.('Accès refusé : privilèges Sauvegarde ou Administrateur requis.', 'error');
+                      return;
+                    }
+                    setShowBackupManagerModal(true);
+                  }}
                   className={SETTINGS_BUTTON_STYLES.primary}
                 >
                   <Database className="w-3.5 h-3.5" />
@@ -811,6 +858,7 @@ export default function SettingsBackupAuditTab({
                             variant="circle"
                             color="sky"
                             icon={Download}
+                            disabled={!effectiveCanBackup}
                             onClick={() => handleExportBackup(backupId)}
                             title="Exporter en JSON"
                             ariaLabel="Exporter en JSON"
@@ -820,6 +868,7 @@ export default function SettingsBackupAuditTab({
                             variant="circle"
                             color="slate"
                             icon={RotateCcw}
+                            disabled={!effectiveCanBackup}
                             onClick={() => handleRestoreBackup(backupId)}
                             title="Restaurer cette version"
                             ariaLabel="Restaurer cette version"
@@ -856,6 +905,7 @@ export default function SettingsBackupAuditTab({
                 </button>
                 <button
                   type="button"
+                  disabled={!effectiveCanManage}
                   onClick={handleRepairData}
                   className={SETTINGS_BUTTON_STYLES.secondary}
                 >
@@ -946,7 +996,7 @@ export default function SettingsBackupAuditTab({
                   <button
                     type="button"
                     onClick={handlePurgePreventiveOrphans}
-                    disabled={preventiveOrphans.length === 0}
+                    disabled={!effectiveCanManage || preventiveOrphans.length === 0}
                     className={SETTINGS_BUTTON_STYLES.danger}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -955,7 +1005,7 @@ export default function SettingsBackupAuditTab({
                   <button
                     type="button"
                     onClick={() => handleBulkRelink?.('preventive')}
-                    disabled={preventiveOrphans.length === 0}
+                    disabled={!effectiveCanManage || preventiveOrphans.length === 0}
                     className={SETTINGS_BUTTON_STYLES.primary}
                   >
                     <Link2 className="w-3.5 h-3.5" />
@@ -989,7 +1039,7 @@ export default function SettingsBackupAuditTab({
                   <button
                     type="button"
                     onClick={handlePurgeCorrectiveOrphans}
-                    disabled={correctiveOrphans.length === 0}
+                    disabled={!effectiveCanManage || correctiveOrphans.length === 0}
                     className={SETTINGS_BUTTON_STYLES.danger}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -998,7 +1048,7 @@ export default function SettingsBackupAuditTab({
                   <button
                     type="button"
                     onClick={() => handleBulkRelink?.('corrective')}
-                    disabled={correctiveOrphans.length === 0}
+                    disabled={!effectiveCanManage || correctiveOrphans.length === 0}
                     className={SETTINGS_BUTTON_STYLES.primary}
                   >
                     <Link2 className="w-3.5 h-3.5" />
@@ -1032,7 +1082,7 @@ export default function SettingsBackupAuditTab({
                   <button
                     type="button"
                     onClick={handlePurgeSystemGeneralBomLeaks}
-                    disabled={systemGeneralBomLeaks.length === 0}
+                    disabled={!effectiveCanManage || systemGeneralBomLeaks.length === 0}
                     className={SETTINGS_BUTTON_STYLES.danger}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -1261,7 +1311,12 @@ export default function SettingsBackupAuditTab({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  disabled={!effectiveCanManage}
                   onClick={async () => {
+                    if (!effectiveCanManage) {
+                      showToast?.('Accès refusé : privilèges Administrateur requis.', 'error');
+                      return;
+                    }
                     await syncQueueService.processQueue({ ignoreBackoff: true });
                     refreshPerformanceMetrics?.();
                   }}
@@ -1271,7 +1326,12 @@ export default function SettingsBackupAuditTab({
                 </button>
                 <button
                   type="button"
+                  disabled={!effectiveCanManage}
                   onClick={async () => {
+                    if (!effectiveCanManage) {
+                      showToast?.('Accès refusé : privilèges Administrateur requis.', 'error');
+                      return;
+                    }
                     const ok = await confirmAction({
                       title: "Vider la file d'attente de synchronisation",
                       message:
@@ -1340,12 +1400,15 @@ export default function SettingsBackupAuditTab({
         onNotify={showToast}
       />
 
-      <TimeTravelInspectorModal
-        open={showTimeTravelModal}
-        onClose={() => setShowTimeTravelModal(false)}
-        auditEvents={allDeduplicatedAuditEvents}
-        onNotify={showToast}
-      />
+      {isAdmin && (
+        <TimeTravelInspectorModal
+          open={showTimeTravelModal}
+          onClose={() => setShowTimeTravelModal(false)}
+          auditEvents={allDeduplicatedAuditEvents}
+          currentUser={effectiveUser}
+          onNotify={showToast}
+        />
+      )}
     </div>
   );
 }

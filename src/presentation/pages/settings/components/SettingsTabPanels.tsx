@@ -40,6 +40,7 @@ export interface SettingsTabPanelsProps {
   setActiveTab: (tab: string) => void;
   allowedTabIds: string[];
   canManageSettings: boolean;
+  canBackupSettings: boolean;
   rawStock: IStockItem[];
   mouvements: IMouvement[];
   machines: IMachine[];
@@ -85,6 +86,7 @@ export default function SettingsTabPanels({
   setActiveTab,
   allowedTabIds,
   canManageSettings,
+  canBackupSettings,
   rawStock,
   mouvements,
   machines,
@@ -162,12 +164,21 @@ export default function SettingsTabPanels({
           onOpenBackupAuditTab={
             allowedTabIds.includes('backup-audit') ? () => setActiveTab('backup-audit') : undefined
           }
-          onOpenBackupManager={() => lifecycle.setShowBackupManagerModal(true)}
-          onOpenIntegrityTab={() => {
-            setActiveTab('backup-audit');
-            lifecycle.setAuditSubTab('integrity');
-            lifecycle.runIntegrityCheck();
-          }}
+          canBackup={canBackupSettings || canManageSettings}
+          onOpenBackupManager={
+            canBackupSettings || canManageSettings
+              ? () => lifecycle.setShowBackupManagerModal(true)
+              : undefined
+          }
+          onOpenIntegrityTab={
+            allowedTabIds.includes('backup-audit')
+              ? () => {
+                  setActiveTab('backup-audit');
+                  lifecycle.setAuditSubTab('integrity');
+                  lifecycle.runIntegrityCheck();
+                }
+              : undefined
+          }
           showToast={showToast}
         />
       )}
@@ -214,6 +225,8 @@ export default function SettingsTabPanels({
           linkedFileHandle={linkedFileHandle}
           linkedFileName={linkedFileName}
           handleSaveSettings={injection.handleSaveSettings}
+          canManageSettings={canManageSettings}
+          canBackupSettings={canBackupSettings}
           showToast={showToast}
         />
       )}
@@ -311,6 +324,9 @@ export default function SettingsTabPanels({
             allowedTabIds.includes('directory') ? () => setActiveTab('directory') : undefined
           }
           linkedFileName={linkedFileName}
+          currentUser={currentUser}
+          canManageSettings={canManageSettings}
+          canBackupSettings={canBackupSettings}
           showToast={showToast}
         />
       )}

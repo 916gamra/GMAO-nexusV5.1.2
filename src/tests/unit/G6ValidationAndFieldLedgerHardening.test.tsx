@@ -2,18 +2,28 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { I18nProvider } from '../../i18n/I18nContext';
+import AuthContext from '../../context/AuthContext';
 import { useGmaoStore } from '../../store/useGmaoStore';
 import {
   clampMakerCheckerRecordForRole,
   clampMakerCheckerCollectionForRole,
 } from '../../core/security/serverRbacPolicy';
 import { isPartAlreadyDeductedByStoreBon } from '../../store/slices/storeBootstrapSlice';
-import { shouldInvalidateSessionOnAuthError } from '../../../solo-field-ledger/src/domain/nexusLanSyncLogic';
+import {
+  createOutboxEntry,
+  shouldInvalidateSessionOnAuthError,
+  transitionOutboxEntryOnResult,
+} from '../../../solo-field-ledger/src/domain/nexusLanSyncLogic';
+import {
+  formatPlantLocalIsoDate,
+  selectValidationCenterQueues,
+} from '../../core/security/validationReconciliation';
 import ValidationStatusBadge, {
   getValidationStatusMeta,
 } from '../../presentation/components/common/ValidationStatusBadge';
 import DetailedTaskListView from '../../presentation/pages/preventive/components/DetailedTaskListView';
 import PreventiveExecutionsHistoryView from '../../presentation/pages/preventive/components/PreventiveExecutionsHistoryView';
+import ValidationCenterView from '../../presentation/pages/validation/ValidationCenterView';
 
 function resetG6StoreFixture() {
   if (typeof window !== 'undefined' && window.sessionStorage) {
@@ -534,6 +544,157 @@ describe('G6 — Validation Center (Maker-Checker), Audit Diffs, Idempotency & U
     expect(historyText).toMatch(/Rejetées \(1\)/i);
     expect(historyText).toContain('À VALIDER');
     expect(historyText).toContain('REJETÉ');
-    expect(historyText).toContain('APPROUVÉ');
+    expect(historyText).toContain('VALIDÉ');
+  });
+
+  it('G6-M1: persists structured stockViolations[] on outbox conflict and clears on ack', () => {
+    const base = createOutboxEntry(
+      {
+        schema: 'GMAO_FIELD_LEDGER_RETURN_V1',
+        envelopeId: 'ENV-G6-M1-01',
+        exportedAt: '2026-04-21T10:00:00.000Z',
+        source: 'FIELD_LEDGER',
+        operator: { fullName: 'Karim' },
+        zones: [],
+        machines: [],
+        records: [],
+        stockMovements: [],
+      },
+      '2026-04-21T10:00:00.000Z'
+    );
+
+    const conflicted = transitionOutboxEntryOnResult(
+      base,
+      {
+        kind: 'conflict',
+        httpStatus: 409,
+        code: 'STOCK_NEGATIVE_PREVENTED',
+        message: 'Solde négatif bloqué',
+        violations: [
+          { ref: 'PDR-6205', projectedStock: -3, available: 2 },
+          { ref: 'PDR-JNT-10', projectedStock: -1, available: 0 },
+        ],
+      },
+      Date.parse('2026-04-21T10:01:00.000Z')
+    );
+
+    expect(conflicted.status).toBe('conflict');
+    expect(conflicted.stockViolations).toEqual([
+      { ref: 'PDR-6205', projectedStock: -3, available: 2 },
+      { ref: 'PDR-JNT-10', projectedStock: -1, available: 0 },
+    ]);
+
+    const acked = transitionOutboxEntryOnResult(
+      conflicted,
+      {
+        kind: 'acked',
+        httpStatus: 201,
+        envelopeId: 'ENV-G6-M1-01',
+        alreadyIngested: false,
+      },
+      Date.parse('2026-04-21T10:05:00.000Z')
+    );
+    expect(acked.stockViolations).toBeUndefined();
+  });
+
+  it('G6-M3: evaluates approvedToday against plant-local timezone boundary rather than raw UTC prefix', () => {
+    // 2026-04-21T23:30:00.000Z is 2026-04-22 01:30 in Europe/Paris (UTC+2 CEST)
+    // and still 2026-04-21 19:30 in America/New_York (UTC-4 EDT).
+    const lateUtcStamp = '2026-04-21T23:30:00.000Z';
+    expect(formatPlantLocalIsoDate(lateUtcStamp, 'Europe/Paris')).toBe('2026-04-22');
+    expect(formatPlantLocalIsoDate(lateUtcStamp, 'America/New_York')).toBe('2026-04-21');
+    // Date-only strings stay untouched regardless of timezone
+    expect(formatPlantLocalIsoDate('2026-04-21', 'America/New_York')).toBe('2026-04-21');
+
+    const parisNow = new Date('2026-04-22T08:00:00.000Z'); // 2026-04-22 in Paris
+    const parisQueues = selectValidationCenterQueues({
+      correctiveInterventions: [
+        { id: 'BT-LATE', validation_status: 'APPROVED', validated_at: lateUtcStamp },
+      ],
+      timeZone: 'Europe/Paris',
+      now: parisNow,
+    });
+    expect(parisQueues.approvedTodayCorrective).toBe(1);
+    expect(parisQueues.totalApprovedToday).toBe(1);
+
+    const nyQueues = selectValidationCenterQueues({
+      correctiveInterventions: [
+        { id: 'BT-LATE', validation_status: 'APPROVED', validated_at: lateUtcStamp },
+      ],
+      timeZone: 'America/New_York',
+      now: parisNow, // 04:00 EDT on 2026-04-22 in New York -> lateUtcStamp was 2026-04-21 EDT
+    });
+    expect(nyQueues.approvedTodayCorrective).toBe(0);
+    expect(nyQueues.totalApprovedToday).toBe(0);
+  });
+
+  it('G6-L1: ValidationCenterView exposes a direct Rejetés filter toggle button in the filter bar', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    act(() => {
+      root.render(
+        <I18nProvider>
+          <AuthContext.Provider
+            value={{
+              user: { id: 'USR-ADMIN', name: 'Admin', role: 'ADMIN' },
+            }}
+          >
+            <ValidationCenterView
+              correctiveInterventions={[
+                {
+                  id: 'BT-PEND-L1',
+                  num_bt: 'BT-PEND-L1',
+                  code_machine: 'MCH-01',
+                  nom_machine: 'Presse 01',
+                  anomalie: 'Fuite vérin',
+                  statut: 'EN_ATTENTE_VALIDATION',
+                  validation_status: 'PENDING_VALIDATION',
+                  submitted_by_name: 'Karim',
+                },
+                {
+                  id: 'BT-REJ-L1',
+                  num_bt: 'BT-REJ-L1',
+                  code_machine: 'MCH-01',
+                  nom_machine: 'Presse 01',
+                  anomalie: 'Déclaration doublon rejetée',
+                  statut: 'EN_COURS',
+                  validation_status: 'REJECTED',
+                  validation_note: 'Doublon confirmé',
+                  submitted_by_name: 'Karim',
+                },
+              ] as any}
+              preventiveExecutions={[]}
+              sortieDemands={[]}
+              stockItems={[]}
+              mouvements={[]}
+              machines={[{ id: 'MCH-01', code: 'MCH-01', nom: 'Presse 01' } as any]}
+            />
+          </AuthContext.Provider>
+        </I18nProvider>
+      );
+    });
+
+    const rejectedBtn = container.querySelector(
+      '[data-testid="vc-filter-rejected-btn"]'
+    ) as HTMLButtonElement | null;
+    expect(rejectedBtn).not.toBeNull();
+    expect(rejectedBtn?.textContent).toContain('Rejetés (1)');
+    expect(rejectedBtn?.getAttribute('aria-pressed')).toBe('false');
+    // Rejected BT hidden by default in active queue
+    expect(container.textContent).not.toContain('BT-REJ-L1');
+
+    act(() => {
+      rejectedBtn?.click();
+    });
+
+    expect(rejectedBtn?.getAttribute('aria-pressed')).toBe('true');
+    expect(container.textContent).toContain('BT-REJ-L1');
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
   });
 });

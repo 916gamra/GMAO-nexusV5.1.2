@@ -21,6 +21,8 @@ import { AutoBackupService } from '../../../../core/backup/AutoBackupService';
 import { folderSyncService, type FolderSyncStatusSnapshot } from '../../../../application/folderStore';
 import { SettingsSectionCard, SETTINGS_BUTTON_STYLES } from './settingsUi';
 import StorageAuthorityClarityCard from './StorageAuthorityClarityCard';
+import { useAuth } from '../../../../context/AuthContext';
+import { AuthorizationService, type AuthActor } from '../../../../core/security/AuthorizationService';
 
 const STORAGE_CEILING_KEY = STORAGE_KEYS.STORAGE_CEILING_MB;
 
@@ -53,8 +55,18 @@ export default function SettingsOverviewTab({
   onOpenBackupAuditTab,
   onOpenBackupManager,
   onOpenIntegrityTab,
+  canBackup,
   showToast,
 }: any) {
+  const auth = useAuth();
+  const effectiveUser = (auth?.user ?? auth?.currentUser ?? null) as AuthActor | null;
+  const effectiveCanBackup =
+    typeof canBackup === 'boolean'
+      ? canBackup
+      : Boolean(effectiveUser) &&
+        (AuthorizationService.hasPermission(effectiveUser, 'settings.backup') ||
+          AuthorizationService.hasPermission(effectiveUser, 'settings.manage'));
+
   const effectiveStorageKb = Number(storageUsage?.kb ?? localStorageSizeKB ?? 0);
   const effectiveRawStockCount = rawStockCount ?? (Array.isArray(rawStock) ? rawStock.length : 0);
   const effectiveMouvementsCount =
@@ -216,7 +228,7 @@ export default function SettingsOverviewTab({
         linkedFileName={linkedFileName}
         onOpenDirectoryTab={onOpenDirectoryTab}
         onOpenBackupAuditTab={onOpenBackupAuditTab}
-        onOpenBackupManager={onOpenBackupManager}
+        onOpenBackupManager={effectiveCanBackup ? onOpenBackupManager : undefined}
         onOpenIntegrityTab={onOpenIntegrityTab}
       />
 
@@ -418,27 +430,31 @@ export default function SettingsOverviewTab({
         icon={<ShieldAlert />}
         headerRight={
           <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => {
-                const ok = AutoBackupService.exportFullBackupJSON();
-                if (showToast) {
-                  showToast(
-                    ok
-                      ? 'Snapshot JSON opérationnel téléchargé avec succès.'
-                      : "Erreur lors de l'export du Snapshot JSON.",
-                    ok ? 'success' : 'error'
-                  );
-                }
-              }}
-              className={SETTINGS_BUTTON_STYLES.primary}
-            >
-              <Download className="w-4 h-4" />
-              <span>Exporter Snapshot JSON</span>
-            </button>
-            {onOpenBackupManager && (
+            {effectiveCanBackup && (
               <button
                 type="button"
+                data-testid="overview-export-snapshot-btn"
+                onClick={() => {
+                  const ok = AutoBackupService.exportFullBackupJSON();
+                  if (showToast) {
+                    showToast(
+                      ok
+                        ? 'Snapshot JSON opérationnel téléchargé avec succès.'
+                        : "Erreur lors de l'export du Snapshot JSON.",
+                      ok ? 'success' : 'error'
+                    );
+                  }
+                }}
+                className={SETTINGS_BUTTON_STYLES.primary}
+              >
+                <Download className="w-4 h-4" />
+                <span>Exporter Snapshot JSON</span>
+              </button>
+            )}
+            {effectiveCanBackup && onOpenBackupManager && (
+              <button
+                type="button"
+                data-testid="overview-open-backup-manager-btn"
                 onClick={onOpenBackupManager}
                 className={SETTINGS_BUTTON_STYLES.secondary}
               >

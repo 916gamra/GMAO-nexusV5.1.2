@@ -34,14 +34,14 @@ export default function SyncButtons({
   const { t, language } = useI18n();
   const { user: currentUser } = useAuth();
   const canPushToServer =
-    !currentUser ||
-    (!AuthorizationService.isReadOnly(currentUser) &&
-      (AuthorizationService.hasPermission(currentUser, 'settings.backup') ||
-        AuthorizationService.hasPermission(currentUser, 'stock.export')));
+    Boolean(currentUser) &&
+    !AuthorizationService.isReadOnly(currentUser) &&
+    (AuthorizationService.hasPermission(currentUser, 'settings.backup') ||
+      AuthorizationService.hasPermission(currentUser, 'stock.export'));
   const canRestoreFromServer =
-    !currentUser ||
-    AuthorizationService.hasPermission(currentUser, 'settings.restore') ||
-    AuthorizationService.hasPermission(currentUser, 'settings.manage');
+    Boolean(currentUser) &&
+    (AuthorizationService.hasPermission(currentUser, 'settings.restore') ||
+      AuthorizationService.hasPermission(currentUser, 'settings.manage'));
 
   const [actionLoading, setActionLoading] = useState<'push' | 'pull' | 'check' | null>(null);
   const [serverOnline, setServerOnline] = useState<boolean>(true);
@@ -166,6 +166,13 @@ export default function SyncButtons({
   };
 
   const handleSmartMerge = async () => {
+    if (!canPushToServer || !canRestoreFromServer) {
+      notify(
+        'Action non autorisée : privilèges de synchronisation et restauration requis pour fusionner avec le serveur.',
+        'error'
+      );
+      return;
+    }
     setActionLoading('push');
     try {
       const res = await serverSyncService.mergeWithServer({ customState: state });
@@ -284,7 +291,7 @@ export default function SyncButtons({
             <button
               type="button"
               onClick={() => handleSaveToServer(false)}
-              disabled={actionLoading !== null}
+              disabled={actionLoading !== null || !canPushToServer}
               className="w-full py-2.5 px-4 rounded-full bg-sky-800 hover:bg-sky-900 text-white border border-sky-900 text-xs font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.10),inset_0_1px_0_rgba(255,255,255,0.12)] hover:shadow-[0_3px_8px_-2px_rgba(15,23,42,0.14)] active:translate-y-px active:scale-[0.99] transition-all duration-150 flex items-center justify-between cursor-pointer disabled:opacity-50"
             >
               <span className="flex items-center gap-2">
@@ -303,7 +310,7 @@ export default function SyncButtons({
             <button
               type="button"
               onClick={() => handleRestoreFromServer(false)}
-              disabled={actionLoading !== null}
+              disabled={actionLoading !== null || !canRestoreFromServer}
               className="w-full py-2.5 px-4 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 hover:text-slate-950 dark:hover:text-white border border-slate-300/95 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600 text-xs font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.05),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-none hover:shadow-[0_2px_6px_-1px_rgba(15,23,42,0.08)] active:bg-slate-100 active:scale-[0.99] transition-all duration-150 flex items-center justify-between cursor-pointer disabled:opacity-50"
             >
               <span className="flex items-center gap-2">
@@ -381,7 +388,7 @@ export default function SyncButtons({
             <button
               type="button"
               onClick={() => handleSaveToServer(false)}
-              disabled={actionLoading !== null}
+              disabled={actionLoading !== null || !canPushToServer}
               className="flex items-center justify-center gap-2 px-4.5 py-2.5 rounded-full bg-sky-800 hover:bg-sky-900 text-white border border-sky-900 text-xs font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.10),inset_0_1px_0_rgba(255,255,255,0.12)] hover:shadow-[0_3px_8px_-2px_rgba(15,23,42,0.14)] active:translate-y-px active:scale-[0.99] transition-all duration-150 cursor-pointer disabled:opacity-50 min-h-[40px]"
             >
               {actionLoading === 'push' ? (
@@ -395,7 +402,7 @@ export default function SyncButtons({
             <button
               type="button"
               onClick={() => handleRestoreFromServer(false)}
-              disabled={actionLoading !== null}
+              disabled={actionLoading !== null || !canRestoreFromServer}
               className="flex items-center justify-center gap-2 px-4.5 py-2.5 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 hover:text-slate-950 dark:hover:text-white border border-slate-300/95 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600 text-xs font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.05),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-none hover:shadow-[0_2px_6px_-1px_rgba(15,23,42,0.08)] active:bg-slate-100 active:scale-[0.99] transition-all duration-150 cursor-pointer disabled:opacity-50 min-h-[40px]"
             >
               {actionLoading === 'pull' ? (

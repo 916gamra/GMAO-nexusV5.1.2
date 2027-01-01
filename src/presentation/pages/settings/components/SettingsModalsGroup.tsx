@@ -29,6 +29,8 @@ import type { useSettingsDataLifecycle } from '../hooks/useSettingsDataLifecycle
 export interface SettingsModalsGroupProps {
   auditMatching: ReturnType<typeof useSettingsAuditMatching>;
   lifecycle: ReturnType<typeof useSettingsDataLifecycle>;
+  canManageSettings?: boolean;
+  canBackupSettings?: boolean;
   rawStock: IStockItem[];
   setRawStock?: (val: StateUpdater<IStockItem[]>) => void;
   mouvements: IMouvement[];
@@ -49,6 +51,8 @@ export interface SettingsModalsGroupProps {
 export default function SettingsModalsGroup({
   auditMatching,
   lifecycle,
+  canManageSettings = false,
+  canBackupSettings = false,
   rawStock,
   setRawStock,
   mouvements,
@@ -62,6 +66,8 @@ export default function SettingsModalsGroup({
   types,
   showToast,
 }: SettingsModalsGroupProps) {
+  const canOpenBackupManager = Boolean(canBackupSettings || canManageSettings);
+
   return (
     <>
       <AuditZoneModal
@@ -119,7 +125,7 @@ export default function SettingsModalsGroup({
         onConfirm={auditMatching.handleConfirmBulkRelink}
       />
 
-      {lifecycle.showBackupManagerModal && (
+      {lifecycle.showBackupManagerModal && canOpenBackupManager && (
         <BackupManagerModal
           isOpen={lifecycle.showBackupManagerModal}
           onClose={() => lifecycle.setShowBackupManagerModal(false)}

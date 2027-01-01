@@ -415,4 +415,42 @@ describe('G6 — Field Ledger LAN Return Hardening (Immutability, RBAC Meters, A
     expect(returnRes.status).toBe(403);
     expect(returnRes.json?.code).toBe('ACTOR_ARCHIVED');
   });
+
+  it('G6-M2: rejects oversized Field-Ledger envelope arrays with 400 FIELD_LEDGER_ENVELOPE_LIMIT_EXCEEDED', async () => {
+    await startInstance();
+    const coordToken = await loginAs('coord_g6', COORD_PASS);
+
+    const oversizedRecords = Array.from({ length: 501 }, (_, idx) => ({
+      id: `REC-OVER-${idx}`,
+      machineId: 'MCH-01',
+      machineCode: 'MCH-01',
+      type: 'corrective' as const,
+      date: '2026-04-21',
+      title: `Anomalie #${idx}`,
+    }));
+
+    const res = await sendHttpRequest({
+      port,
+      method: 'POST',
+      path: '/api/gmao/field-ledger/return',
+      headers: { Authorization: `Bearer ${coordToken}` },
+      body: {
+        schema: 'GMAO_FIELD_LEDGER_RETURN_V1',
+        envelopeId: 'ENV-G6-OVERSIZED-01',
+        exportedAt: '2026-04-21T13:00:00.000Z',
+        source: 'FIELD_LEDGER',
+        operator: { fullName: 'Admin G6', employeeId: 'USR-COORD', role: 'ADMIN' },
+        zones: [],
+        machines: [],
+        records: oversizedRecords,
+        stockMovements: [],
+      },
+    });
+
+    expect(res.status).toBe(400);
+    expect(res.json?.code).toBe('FIELD_LEDGER_ENVELOPE_LIMIT_EXCEEDED');
+    expect(res.json?.field).toBe('records');
+    expect(res.json?.limit).toBe(500);
+    expect(res.json?.received).toBe(501);
+  });
 });

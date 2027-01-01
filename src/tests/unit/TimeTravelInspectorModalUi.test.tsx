@@ -87,6 +87,7 @@ describe('TimeTravelInspectorModal UI integration', () => {
           setShowBackupManagerModal={vi.fn()}
           handleExportBackup={vi.fn()}
           handleRestoreBackup={vi.fn()}
+          currentUser={{ id: 'u-admin', name: 'A. Mansouri', role: 'ADMIN' }}
           showToast={onNotify}
         />
       );
@@ -126,6 +127,7 @@ describe('TimeTravelInspectorModal UI integration', () => {
           setShowBackupManagerModal={vi.fn()}
           handleExportBackup={vi.fn()}
           handleRestoreBackup={vi.fn()}
+          currentUser={{ id: 'u-admin', name: 'A. Mansouri', role: 'ADMIN' }}
           showToast={onNotify}
         />
       );

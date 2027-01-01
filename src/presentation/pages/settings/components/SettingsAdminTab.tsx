@@ -17,6 +17,7 @@ import {
 import { storageService } from '../../../../utils/storageService';
 import { SecurityService } from '../../../../core/security/SecurityService';
 import { LicenseGateService } from '../../../../core/security/LicenseGateService';
+import { AuthorizationService, type AuthActor } from '../../../../core/security/AuthorizationService';
 import { useAuth } from '../../../../context/AuthContext';
 import Action3DButton from '../../../components/common/Action3DButton';
 import { useModalDialogA11y } from '../../../hooks/useModalDialogA11y';
@@ -45,6 +46,13 @@ export default function SettingsAdminTab({
   onNavigateToUsers,
 }: any) {
   const auth = useAuth() || {};
+  const effectiveUser = (
+    currentUser !== undefined ? currentUser : auth.user ?? auth.currentUser ?? null
+  ) as (AuthActor & { name?: string; avatar?: string; username?: string }) | null;
+  const isAdmin =
+    Boolean(effectiveUser) &&
+    AuthorizationService.hasPermission(effectiveUser, 'settings.manage') &&
+    AuthorizationService.hasPermission(effectiveUser, 'users.manage');
   const licenseRecord = auth.licenseRecord || LicenseGateService.getLicenseRecord();
   const isLicenseActive = Boolean(
     auth.isLicenseActive ?? LicenseGateService.isLicenseActive()
@@ -122,6 +130,10 @@ export default function SettingsAdminTab({
 
   const handleConfirmVaultModal = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isAdmin) {
+      showToast?.('Accès refusé : privilèges Administrateur requis pour cette opération.', 'error');
+      return;
+    }
     const licenseKeyInput = vaultModal.masterPin.trim();
     if (!licenseKeyInput) {
       showToast?.("Veuillez saisir le code d'activation local.", 'error');
@@ -197,6 +209,30 @@ export default function SettingsAdminTab({
     (acc: any) => acc?.isActive === false
   ).length;
 
+  if (!isAdmin) {
+    return (
+      <div data-testid="settings-admin-access-denied" className="space-y-4 max-w-full overflow-hidden">
+        <SettingsSectionCard
+          title="Accès Administrateur Requis (Fail-Closed)"
+          description="La gestion de la licence locale, du coffre-fort cryptographique, des comptes système et du mode d'exploitation est strictement réservée au rôle ADMIN."
+          icon={<Lock />}
+          tone="danger"
+        >
+          <div className="p-4 rounded-xl bg-rose-50/70 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800/70 text-xs text-rose-900 dark:text-rose-200 font-semibold flex items-center gap-2.5">
+            <ShieldAlert className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
+            <span>
+              Session actuelle :{' '}
+              <code className="font-mono font-bold">
+                {effectiveUser?.role ? String(effectiveUser.role) : 'NON AUTHENTIFIÉ'}
+              </code>
+              . Connectez-vous avec un compte Administrateur pour accéder à cet onglet.
+            </span>
+          </div>
+        </SettingsSectionCard>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6 max-w-full overflow-hidden">
       {/* 1. Header Card - Local Activation Code Status & Dual-Key Gate Summary */}
@@ -214,14 +250,14 @@ export default function SettingsAdminTab({
         headerRight={
           <div className="bg-slate-50/80 dark:bg-slate-800/80 px-3.5 py-2 rounded-2xl border border-slate-200/90 dark:border-slate-700 flex items-center gap-3 shrink-0">
             <div className="w-9 h-9 rounded-full bg-sky-800 dark:bg-sky-700 text-white font-extrabold text-xs flex items-center justify-center font-mono shadow-xs">
-              {currentUser?.avatar || 'AD'}
+              {effectiveUser?.avatar || 'AD'}
             </div>
             <div>
               <div className="text-[10px] uppercase tracking-wider text-slate-400 dark:text-slate-500 font-bold">
                 Session Active
               </div>
               <div className="text-xs font-extrabold text-slate-900 dark:text-slate-100 font-mono">
-                {currentUser?.name || 'Administrateur'}
+                {effectiveUser?.name || effectiveUser?.username || 'ADMIN'}
               </div>
               <div
                 className={`text-[10px] font-mono font-bold ${
@@ -317,6 +353,10 @@ export default function SettingsAdminTab({
             <button
               type="button"
               onClick={async () => {
+                if (!isAdmin) {
+                  showToast?.('Accès refusé : privilèges Administrateur requis.', 'error');
+                  return;
+                }
                 try {
                   if (auth.activateLicenseAndAdmin) {
                     await auth.activateLicenseAndAdmin({
@@ -496,6 +536,10 @@ export default function SettingsAdminTab({
             <button
               type="button"
               onClick={async () => {
+                if (!isAdmin) {
+                  showToast?.('Accès refusé : privilèges Administrateur requis.', 'error');
+                  return;
+                }
                 try {
                   if (!currentMasterPin.trim()) {
                     showToast?.("Veuillez saisir le code d'activation local actuel.", 'error');

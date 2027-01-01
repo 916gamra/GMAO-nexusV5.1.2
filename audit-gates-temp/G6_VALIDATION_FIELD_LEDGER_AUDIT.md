@@ -22,15 +22,15 @@
 
 ---
 
-## 2) جدول الملاحظات المتوسطة والمنخفضة لقائد المشروع (`MEDIUM` & `LOW` — مؤجّلة للمراجعة)
+## 2) جدول الملاحظات المتوسطة والمنخفضة المُصلحة (`MEDIUM` & `LOW` — G6-RESIDUAL FIXED)
 
-| المعرّف | الخطورة | الملف / الموضع | الوصف والتوصية | الحالة |
-| :--- | :---: | :--- | :--- | :--- |
-| **G6-M1** | **MEDIUM** | `solo-field-ledger/src/hooks/useNexusLanSync.ts:440-480` | عند فشل إرسال مظروف برمز `409 STOCK_NEGATIVE_PREVENTED`، يحتفظ الـ Outbox بـ `lastError` و`lastErrorCode` لكنه لا يخزّن مصفوفة `violations` المفصّلة (`ref`, `projectedStock`, `available`) لعرض تصحيح لكل قطعة على الهاتف. | موثّقة لقائد المشروع |
-| **G6-M2** | **MEDIUM** | `src/server/routes/fieldLedgerRoutes.ts:348-368` | لا يوجد حد أقصى لعدد العناصر داخل مصفوفات المظروف الواحد (`records`, `stockMovements`, `zones`) بخلاف حد حجم الجسم العام في Express؛ يُستحسن فرض سقف صريح (مثلاً 2000 سجل/مظروف) لحماية `withStateMutationLock` على الأجهزة الضعيفة. | موثّقة لقائد المشروع |
-| **G6-M3** | **MEDIUM** | `src/core/security/validationReconciliation.ts:1070-1120` | مؤشر `approvedToday` يقارن بادئة `validated_at` بتوقيت UTC (`new Date().toISOString().slice(0, 10)`)، ما قد يسبب انزياحاً طفيفاً (± يوم) قرب منتصف الليل للمصانع خارج توقيت UTC. | موثّقة لقائد المشروع |
-| **G6-L1** | **LOW** | `src/presentation/pages/validation/ValidationCenterView.tsx:260-324` | محطة الاعتماد تخفي السجلات المرفوضة (`REJECTED`) افتراضياً حتى ينقر المشرف على بطاقة KPI `Rejetés`؛ إضافة عدّاد صريح في شريط الفلاتر يرفع وضوح المراجعة. | موثّقة لقائد المشروع |
-| **G6-L2** | **LOW** | `src/presentation/pages/preventive/components/PreventiveExecutionsHistoryView.tsx:644-661` | يعرض جدول سجل التنفيذ الوقائي شارات Tailwind مخصّصة (`À VALIDER`, `REJETÉ`, `APPROUVÉ`) بدل توحيدها عبر المكوّن المرجعي `<ValidationStatusBadge />` المستخدم في العلاجي. | موثّقة لقائد المشروع |
+| المعرّف | الخطورة | الملف / الموضع | الوصف والإصلاح المُطبّق | اختبار الإثبات | الحالة |
+| :--- | :---: | :--- | :--- | :--- | :--- |
+| **G6-M1** | **MEDIUM** | `solo-field-ledger/src/domain/nexusLanSyncLogic.ts`, `solo-field-ledger/src/platform/nexusLanClient.ts`, `solo-field-ledger/src/hooks/useNexusLanSync.ts`, `solo-field-ledger/src/components/NexusLanSyncSheet.tsx` | عند تلقي `409 STOCK_NEGATIVE_PREVENTED` يتم حفظ مصفوفة `stockViolations[]` المهيكلة (`ref`, `projectedStock`, `available`) في `NexusOutboxEntry` (ومسحها عند الاعتماد `acked` أو إعادة المحاولة `retryEntry`)، وعرضها مباشرة على بطاقة المظروف المتعارض في `NexusLanSyncSheet.tsx`. | `nexusLanSyncLogic.node.test.ts` + `G6ValidationAndFieldLedgerHardening.test.tsx` (`G6-M1`) | **FIXED** |
+| **G6-M2** | **MEDIUM** | `src/server/routes/fieldLedgerRoutes.ts` | فرض حدود صريحة لحجم مصفوفات مظروف العودة (`FIELD_LEDGER_ENVELOPE_LIMITS`: `zones: 200`, `machines: 500`, `records: 500`, `stockMovements: 500`) مع رفض صريح `400 FIELD_LEDGER_ENVELOPE_LIMIT_EXCEEDED` متضمّن `field`, `limit`, `received`. | `G6FieldLedgerLanHardening.test.ts` (`G6-M2`) | **FIXED** |
+| **G6-M3** | **MEDIUM** | `src/core/security/validationReconciliation.ts` | استبدال مقارنة بادئة UTC الخام بدالة `formatPlantLocalIsoDate(dateInput, timeZone)` المعتمدة على المنطقة الزمنية المحلية للمصنع/المضيف (`Intl.DateTimeFormat().resolvedOptions().timeZone` مع دعم تمرير `timeZone` صريح والحفاظ على تواريخ `YYYY-MM-DD` دون إزاحة). | `G6ValidationAndFieldLedgerHardening.test.tsx` (`G6-M3`) | **FIXED** |
+| **G6-L1** | **LOW** | `src/presentation/pages/validation/ValidationCenterView.tsx` | إضافة زر تصفية مرئي مباشر `Rejetés (N)` (`data-testid="vc-filter-rejected-btn"`, `aria-pressed`) داخل شريط الفلاتر دون الاقتصار على النقر على بطاقة KPI. | `G6ValidationAndFieldLedgerHardening.test.tsx` (`G6-L1`) | **FIXED** |
+| **G6-L2** | **LOW** | `src/presentation/pages/preventive/components/PreventiveExecutionsHistoryView.tsx` | استبدال شارات الحالة المخصّصة في جدول سجل التنفيذ الوقائي بالمكوّن المشترك `<ValidationStatusBadge compact showNote={false} showNature={false} />` مع افتراض `APPROVED` للسجلات التاريخية المعتمدة. | `G6ValidationAndFieldLedgerHardening.test.tsx` (`G6-H5` / `G6-L2`) | **FIXED** |
 
 ---
 

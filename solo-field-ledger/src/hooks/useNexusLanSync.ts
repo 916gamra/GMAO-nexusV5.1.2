@@ -635,6 +635,8 @@ export function useNexusLanSync({
         status: 'pending',
         nextRetryAtIso: new Date().toISOString(),
         lastError: undefined,
+        lastErrorCode: undefined,
+        stockViolations: undefined,
       };
       await persistAndSetEntry(reset);
       if (!isOnlineRef.current) {

@@ -10,12 +10,18 @@ export function mergeAndDeduplicateAuditEvents(
   legacyAuditLogs: readonly LegacyAuditLogEntry[] | null | undefined,
   entityTypeFilter: string = 'ALL'
 ): Array<IAuditEvent | LegacyAuditLogEntry> {
-  const fromStore = Array.isArray(storeAuditEvents) ? storeAuditEvents.filter(Boolean) : [];
+  const rawStore = Array.isArray(storeAuditEvents) ? storeAuditEvents.filter(Boolean) : [];
   const storeIds = new Set<string>();
-  for (const item of fromStore) {
-    if (typeof item?.id === 'string' && item.id.trim()) {
-      storeIds.add(item.id.trim());
+  const fromStore: IAuditEvent[] = [];
+  for (const item of rawStore) {
+    const rawId = typeof item?.id === 'string' ? item.id.trim() : '';
+    if (rawId) {
+      if (storeIds.has(rawId)) {
+        continue;
+      }
+      storeIds.add(rawId);
     }
+    fromStore.push(item);
   }
 
   const seenLegacyIds = new Set<string>();

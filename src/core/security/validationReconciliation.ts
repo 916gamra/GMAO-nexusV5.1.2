@@ -1146,9 +1146,64 @@ export interface ValidationCenterQueuesResult<
 }
 
 /**
+ * Resolves a calendar date (`YYYY-MM-DD`) in the plant's local timezone rather than raw UTC.
+ * Timezone source precedence:
+ *  1. Explicit `timeZone` IANA override (e.g. `'Africa/Casablanca'`, `'Europe/Paris'`)
+ *  2. Runtime host/browser local timezone (`Intl.DateTimeFormat().resolvedOptions().timeZone`)
+ *  3. Local `Date` component fallback (`getFullYear`/`getMonth`/`getDate`) when `Intl` is unavailable.
+ *
+ * Date-only inputs (`YYYY-MM-DD`) are preserved verbatim without timezone shift.
+ */
+export function formatPlantLocalIsoDate(
+  dateInput: Date | string | number = new Date(),
+  timeZone?: string
+): string {
+  if (typeof dateInput === 'string') {
+    const trimmed = dateInput.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+      return trimmed;
+    }
+  }
+
+  const parsed = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (!Number.isFinite(parsed.getTime())) {
+    return '';
+  }
+
+  try {
+    const resolvedTz =
+      (typeof timeZone === 'string' && timeZone.trim()) ||
+      Intl.DateTimeFormat().resolvedOptions().timeZone ||
+      undefined;
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: resolvedTz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(parsed);
+    const year = parts.find((p) => p.type === 'year')?.value;
+    const month = parts.find((p) => p.type === 'month')?.value;
+    const day = parts.find((p) => p.type === 'day')?.value;
+    if (year && month && day) {
+      return `${year}-${month}-${day}`;
+    }
+  } catch {
+    // Fallback to local Date components below
+  }
+
+  const y = parsed.getFullYear();
+  const m = String(parsed.getMonth() + 1).padStart(2, '0');
+  const d = String(parsed.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/**
  * Pure selector aggregating all pending, clarification, rejected & approved-today
  * Maker-Checker queues for the unified desktop Validation Center (`Centre de validation / À valider`).
  * Preserves concrete caller array types via generics so downstream UI views keep full entity typings.
+ *
+ * Day KPIs (`approvedToday*`) evaluate timestamps against the plant-local calendar date boundary
+ * via `formatPlantLocalIsoDate` (explicit `timeZone` or host/browser local timezone).
  */
 export function selectValidationCenterQueues<
   TCorrective extends ReconciliationCorrectiveBt = ReconciliationCorrectiveBt,
@@ -1159,16 +1214,20 @@ export function selectValidationCenterQueues<
   preventiveExecutions = [],
   sortieDemands = [],
   todayIsoDate,
+  timeZone,
+  now,
 }: {
   correctiveInterventions?: TCorrective[];
   preventiveExecutions?: TPrevExec[];
   sortieDemands?: TDemand[];
   todayIsoDate?: string;
+  timeZone?: string;
+  now?: Date;
 }): ValidationCenterQueuesResult<TCorrective, TPrevExec, TDemand> {
   const todayPrefix =
     typeof todayIsoDate === 'string' && todayIsoDate.trim().length >= 10
       ? todayIsoDate.trim().slice(0, 10)
-      : new Date().toISOString().slice(0, 10);
+      : formatPlantLocalIsoDate(now ?? new Date(), timeZone);
 
   const pendingCorrective = (correctiveInterventions || []).filter(
     (bt) =>
@@ -1210,7 +1269,8 @@ export function selectValidationCenterQueues<
     const rawStamp = String(record?.validated_at || '').trim();
     if (!rawStamp) return false;
     hasAnyApprovedTimestamp = true;
-    return rawStamp.slice(0, 10) === todayPrefix;
+    const stampLocalDay = formatPlantLocalIsoDate(rawStamp, timeZone);
+    return Boolean(stampLocalDay) && stampLocalDay === todayPrefix;
   };
 
   const approvedTodayCorrective = (correctiveInterventions || []).filter(isApprovedToday).length;

@@ -30,6 +30,8 @@ import {
 import { serverSyncService } from '../../../../services/serverSyncService';
 import type { ServerSecretStatusValue, ServerSecurityEnvStatus } from '../../../../server/types';
 import { SettingsSectionCard, SETTINGS_BUTTON_STYLES, SETTINGS_INPUT_CLASS } from './settingsUi';
+import { useAuth } from '../../../../context/AuthContext';
+import { AuthorizationService, type AuthActor } from '../../../../core/security/AuthorizationService';
 
 const AUTO_BACKUP_INTERVAL_PRESETS = [
   { label: '1h', minutes: 60 },
@@ -81,7 +83,23 @@ export default function SettingsDirectoryTab({
   onDirectLink,
   handleSaveSettings,
   showToast,
+  canManageSettings,
+  canBackupSettings,
 }: any) {
+  const auth = useAuth();
+  const effectiveUser = (auth?.user ?? auth?.currentUser ?? null) as AuthActor | null;
+  const effectiveCanManage =
+    typeof canManageSettings === 'boolean'
+      ? canManageSettings
+      : Boolean(effectiveUser) &&
+        AuthorizationService.hasPermission(effectiveUser, 'settings.manage');
+  const effectiveCanBackup =
+    typeof canBackupSettings === 'boolean'
+      ? canBackupSettings || effectiveCanManage
+      : Boolean(effectiveUser) &&
+        (AuthorizationService.hasPermission(effectiveUser, 'settings.backup') ||
+          AuthorizationService.hasPermission(effectiveUser, 'settings.manage'));
+
   const [nodeMode, setNodeModeState] = useState<NetworkNodeMode>(() =>
     networkConfigService.getNodeMode()
   );
@@ -137,6 +155,10 @@ export default function SettingsDirectoryTab({
   };
 
   const handleApplyMdnsConfig = async () => {
+    if (!effectiveCanManage) {
+      showToast?.('Accès refusé : privilèges Administrateur requis pour modifier mDNS.', 'error');
+      return;
+    }
     setSavingMdns(true);
     try {
       const updated = await networkConfigService.updateMdnsConfig({
@@ -166,6 +188,13 @@ export default function SettingsDirectoryTab({
   };
 
   const handleApplyHostConfig = async () => {
+    if (!effectiveCanManage) {
+      showToast?.(
+        'Accès refusé : privilèges Administrateur requis pour modifier la configuration Hôte.',
+        'error'
+      );
+      return;
+    }
     const parsedRetention = Number.parseInt(backupRetentionDraft.trim(), 10);
     const minRetention = hostInfo?.hostConfig?.minBackupRetention ?? 1;
     const maxRetention = hostInfo?.hostConfig?.maxBackupRetention ?? 100;
@@ -233,6 +262,13 @@ export default function SettingsDirectoryTab({
   };
 
   const handleTriggerManualSqliteBackup = async () => {
+    if (!effectiveCanBackup) {
+      showToast?.(
+        'Accès refusé : privilèges Sauvegarde ou Administrateur requis pour lancer une sauvegarde SQLite.',
+        'error'
+      );
+      return;
+    }
     setTriggeringBackup(true);
     try {
       const res = await serverSyncService.triggerDatabaseBackup();
@@ -336,6 +372,13 @@ export default function SettingsDirectoryTab({
   );
 
   const handleSwitchNodeMode = (mode: NetworkNodeMode) => {
+    if (!effectiveCanManage) {
+      showToast?.(
+        'Accès refusé : privilèges Administrateur requis pour changer le mode Hôte / Client LAN.',
+        'error'
+      );
+      return;
+    }
     networkConfigService.setNodeMode(mode);
     setNodeModeState(mode);
     showToast?.(
@@ -347,6 +390,13 @@ export default function SettingsDirectoryTab({
   };
 
   const handleSaveLanClientUrl = () => {
+    if (!effectiveCanManage) {
+      showToast?.(
+        'Accès refusé : privilèges Administrateur requis pour modifier le serveur Hôte LAN.',
+        'error'
+      );
+      return;
+    }
     const normalized = networkConfigService.setRemoteHostUrl(remoteHostInput);
     setRemoteHostInput(normalized);
     void refreshHostInfo();
@@ -359,6 +409,13 @@ export default function SettingsDirectoryTab({
   };
 
   const handleSaveCustomIp = (val: string) => {
+    if (!effectiveCanManage) {
+      showToast?.(
+        "Accès refusé : privilèges Administrateur requis pour modifier l'IP LAN Hôte.",
+        'error'
+      );
+      return;
+    }
     setCustomIpInput(val);
     networkConfigService.setCustomHostIp(val);
   };
@@ -419,8 +476,10 @@ export default function SettingsDirectoryTab({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
                 type="button"
+                data-testid="lan-mode-host-btn"
+                disabled={!effectiveCanManage}
                 onClick={() => handleSwitchNodeMode('HOST')}
-                className={`p-4 rounded-xl border text-left transition-all duration-150 cursor-pointer flex items-start gap-3 ${
+                className={`p-4 rounded-xl border text-left transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-start gap-3 ${
                   nodeMode === 'HOST'
                     ? 'bg-white dark:bg-slate-800 border-sky-700/75 dark:border-sky-500 text-slate-950 dark:text-white shadow-[0_2px_8px_-2px_rgba(15,23,42,0.08)] ring-1 ring-sky-700/15 dark:ring-sky-500/25'
                     : 'bg-slate-50/75 dark:bg-slate-800/40 border-slate-200/90 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600'
@@ -446,8 +505,10 @@ export default function SettingsDirectoryTab({
 
               <button
                 type="button"
+                data-testid="lan-mode-client-btn"
+                disabled={!effectiveCanManage}
                 onClick={() => handleSwitchNodeMode('LAN_CLIENT')}
-                className={`p-4 rounded-xl border text-left transition-all duration-150 cursor-pointer flex items-start gap-3 ${
+                className={`p-4 rounded-xl border text-left transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-start gap-3 ${
                   nodeMode === 'LAN_CLIENT'
                     ? 'bg-white dark:bg-slate-800 border-sky-700/75 dark:border-sky-500 text-slate-950 dark:text-white shadow-[0_2px_8px_-2px_rgba(15,23,42,0.08)] ring-1 ring-sky-700/15 dark:ring-sky-500/25'
                     : 'bg-slate-50/75 dark:bg-slate-800/40 border-slate-200/90 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600'
@@ -525,10 +586,11 @@ export default function SettingsDirectoryTab({
                     </label>
                     <input
                       type="text"
+                      disabled={!effectiveCanManage}
                       value={customIpInput}
                       onChange={(e) => handleSaveCustomIp(e.target.value)}
                       placeholder={hostInfo?.primaryIp || 'Ex: 192.168.1.50'}
-                      className={`${SETTINGS_INPUT_CLASS} bg-white dark:bg-slate-900 font-mono`}
+                      className={`${SETTINGS_INPUT_CLASS} bg-white dark:bg-slate-900 font-mono disabled:opacity-50`}
                     />
                   </div>
                   <div>
@@ -644,7 +706,7 @@ export default function SettingsDirectoryTab({
                       <button
                         type="button"
                         onClick={handleApplyMdnsConfig}
-                        disabled={savingMdns}
+                        disabled={savingMdns || !effectiveCanManage}
                         className={`${SETTINGS_BUTTON_STYLES.secondary} py-1.5 px-3 text-[11px] shrink-0`}
                       >
                         <Save className="w-3.5 h-3.5" />
@@ -845,7 +907,7 @@ export default function SettingsDirectoryTab({
                           type="button"
                           data-testid="lan-host-trigger-backup-btn"
                           onClick={handleTriggerManualSqliteBackup}
-                          disabled={triggeringBackup}
+                          disabled={triggeringBackup || !effectiveCanBackup}
                           className={`${SETTINGS_BUTTON_STYLES.secondary} py-1.5 px-3 text-[11px]`}
                         >
                           <HardDriveDownload className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
@@ -858,7 +920,7 @@ export default function SettingsDirectoryTab({
                           type="button"
                           data-testid="lan-host-apply-config-btn"
                           onClick={handleApplyHostConfig}
-                          disabled={savingHostConfig}
+                          disabled={savingHostConfig || !effectiveCanManage}
                           className={`${SETTINGS_BUTTON_STYLES.primary} py-1.5 px-3 text-[11px]`}
                         >
                           <Save className="w-3.5 h-3.5" />
@@ -885,13 +947,17 @@ export default function SettingsDirectoryTab({
                 <div className="flex flex-col sm:flex-row gap-2">
                   <input
                     type="text"
+                    data-testid="lan-remote-host-input"
+                    disabled={!effectiveCanManage}
                     value={remoteHostInput}
                     onChange={(e) => setRemoteHostInput(e.target.value)}
                     placeholder="nexus-host.local:3000"
-                    className={`${SETTINGS_INPUT_CLASS} flex-1 bg-white dark:bg-slate-900 font-mono`}
+                    className={`${SETTINGS_INPUT_CLASS} flex-1 bg-white dark:bg-slate-900 font-mono disabled:opacity-50`}
                   />
                   <button
                     type="button"
+                    data-testid="lan-remote-host-save-btn"
+                    disabled={!effectiveCanManage}
                     onClick={handleSaveLanClientUrl}
                     className={SETTINGS_BUTTON_STYLES.primary}
                   >
@@ -1090,6 +1156,7 @@ export default function SettingsDirectoryTab({
             </span>
             <button
               type="button"
+              disabled={!effectiveCanManage}
               onClick={handleSaveSettings}
               className={SETTINGS_BUTTON_STYLES.primary}
             >

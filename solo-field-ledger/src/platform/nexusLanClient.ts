@@ -381,6 +381,25 @@ export async function pushNexusFieldReturn(params: {
     }
 
     if (res.status === 409) {
+      const rawViolations = Array.isArray(body.violations) ? body.violations : [];
+      const violations = rawViolations
+        .map((item) => {
+          if (!item || typeof item !== 'object') return null;
+          const rec = item as Record<string, unknown>;
+          const ref = String(rec.ref ?? rec.sku ?? '').trim();
+          if (!ref) return null;
+          const rawProjected = Number(rec.projectedStock);
+          const rawAvailable = Number(rec.available ?? rec.availableStock ?? rec.stockActuel);
+          return {
+            ref,
+            projectedStock: Number.isFinite(rawProjected) ? rawProjected : undefined,
+            available: Number.isFinite(rawAvailable) ? rawAvailable : undefined,
+          };
+        })
+        .filter(
+          (v): v is { ref: string; projectedStock: number | undefined; available: number | undefined } =>
+            v !== null
+        );
       return {
         kind: 'conflict',
         httpStatus: 409,
@@ -389,9 +408,7 @@ export async function pushNexusFieldReturn(params: {
           typeof body.message === 'string' && body.message
             ? body.message
             : 'Conflit serveur (409) : solde stock négatif bloqué par le routeur Nexus.',
-        violations: Array.isArray(body.violations)
-          ? (body.violations as Array<{ ref: string; projectedStock?: number; available?: number }>)
-          : undefined,
+        violations: violations.length > 0 ? violations : undefined,
       };
     }
 

@@ -362,6 +362,7 @@ export default function SettingsView({
             setActiveTab={setActiveTab}
             allowedTabIds={allowedTabIds}
             canManageSettings={canManageSettings}
+            canBackupSettings={canBackupSettings}
             rawStock={rawStock}
             mouvements={mouvements}
             machines={machines}
@@ -407,6 +408,8 @@ export default function SettingsView({
       <SettingsModalsGroup
         auditMatching={auditMatching}
         lifecycle={lifecycle}
+        canManageSettings={canManageSettings}
+        canBackupSettings={canBackupSettings}
         rawStock={rawStock}
         setRawStock={setRawStock}
         mouvements={mouvements}

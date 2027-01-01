@@ -14,12 +14,13 @@
 | **G3** | المخزون (PDR)، الحركات، Maker-Checker، التموين (PO)، الخروج الخارجي، والمستودع (Entrepôt) | 3/3 مُصلح | 4/4 مُصلح | 2/2 مُصلح | 1/1 مُصلح | **مغلقة 100% (0 متبقّي)** | [`G3_STOCK_ENTREPOT_AUDIT.md`](./G3_STOCK_ENTREPOT_AUDIT.md) |
 | **G4** | الصيانة الوقائية والعلاجية: LOTO، FSM، Maker-Checker، العدادات، الورشة، طلبات الحاجة، Field-Ledger | 3/3 مُصلح | 5/5 مُصلح | 2/2 مُصلح | 1/1 مُصلح | **مغلقة 100% (0 متبقّي)** | [`G4_PREVENTIVE_CORRECTIVE_AUDIT.md`](./G4_PREVENTIVE_CORRECTIVE_AUDIT.md) |
 | **G5** | المالية، التقارير التنفيذية، الأعمدة الصناعية (TPM/OEE/ILUO/المترولوجيا/الحوكمة)، وبوابات الاستيراد/التصدير والتدفق | 4/4 مُصلح | 5/5 مُصلح | 2/2 مُصلح | 1/1 مُصلح | **مغلقة 100% (0 متبقّي)** | [`G5_FINANCE_PILLARS_INGESTION_AUDIT.md`](./G5_FINANCE_PILLARS_INGESTION_AUDIT.md) |
-| **G6** | محطة الاعتماد (`Validation Center` / Maker-Checker) ومسار العودة الميدانية (`Field Ledger LAN Return`) | 2/2 مُصلح | 5/5 مُصلح | 3 موثّقة للقائد | 2 موثّقة للقائد | **CRITICAL/HIGH مغلقة 100% (0 حرج/عالي)** | [`G6_VALIDATION_FIELD_LEDGER_AUDIT.md`](./G6_VALIDATION_FIELD_LEDGER_AUDIT.md) |
+| **G6** | محطة الاعتماد (`Validation Center` / Maker-Checker) ومسار العودة الميدانية (`Field Ledger LAN Return`) | 2/2 مُصلح | 5/5 مُصلح | 3/3 مُصلح | 2/2 مُصلح | **مغلقة 100% (0 متبقّي)** | [`G6_VALIDATION_FIELD_LEDGER_AUDIT.md`](./G6_VALIDATION_FIELD_LEDGER_AUDIT.md) |
+| **G7** | وحدة الإعدادات ولوحة التحكم (`Settings`: Overview, Injection/Demo, LAN Directory, Admin, Backup/Audit/TimeTravel, JSON, Coordinator, Fail-Closed) | 4/4 مُصلح | 4/4 مُصلح | 4 موثّق (مؤجّل) | 2 موثّق (مؤجّل) | **مغلقة (CRITICAL/HIGH 100%)** | [`G7_SETTINGS_AUDIT.md`](./G7_SETTINGS_AUDIT.md) |
 
 ---
 
 ## قواعد الحوكمة أثناء التدقيق
-1. لا يُعاد فتح مرحلة مغلقة (`G0` / `G1` / `G2` / `G3` / `G4` / `G5` / `G6`) إلا عند ظهور انحدار فعلي مثبت باختبار فاشل.
+1. لا يُعاد فتح مرحلة مغلقة (`G0` / `G1` / `G2` / `G3` / `G4` / `G5` / `G6` / `G7`) إلا عند ظهور انحدار فعلي مثبت باختبار فاشل.
 2. لا تُعدّل معادلات المخزون (`IncrementalStockIndex` / `StockCalculationService`) إلا ببرهان اختبار فاشل على خطأ عددي.
 3. كل إصلاح يُوثّق بالمعرّف، درجة الخطورة، الملفات المتأثرة، التغيير الفعلي، واختبار الانحدار الذي يثبته.
 4. عند الانتهاء من جميع المراحل والتحقق الشامل، يُحذف المجلد `audit-gates-temp/` بالكامل.

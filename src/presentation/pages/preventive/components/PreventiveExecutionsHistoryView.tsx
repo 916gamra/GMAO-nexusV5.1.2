@@ -19,6 +19,7 @@ import { Logger } from '../../../../core/logger/LoggerService';
 import { useModalDialogA11y } from '../../../hooks/useModalDialogA11y';
 import type { PreventiveExecutionRecord } from '../../../../types/preventive';
 import PeriodFilterBar from '../../../components/common/PeriodFilterBar';
+import ValidationStatusBadge from '../../../components/common/ValidationStatusBadge';
 import { type PeriodFilterState, isDateInPeriod } from '../../../../utils/datePeriodUtils';
 import { useI18n } from '../../../../i18n/I18nContext';
 import { confirmAction } from '../../../../utils/confirmAction';
@@ -568,7 +569,6 @@ export default function PreventiveExecutionsHistoryView({
                   const valStatus = exec.validation_status || 'APPROVED';
                   const isPending = valStatus === 'PENDING_VALIDATION';
                   const isClarify = valStatus === 'NEEDS_CLARIFICATION';
-                  const isRejected = valStatus === 'REJECTED';
                   const displayedSpares =
                     exec.sparesUsed && exec.sparesUsed.length > 0
                       ? exec.sparesUsed
@@ -655,23 +655,15 @@ export default function PreventiveExecutionsHistoryView({
                       </td>
                       {showValidationWorkflow && (
                         <td className="py-3 px-4 text-center whitespace-nowrap">
-                          {isPending ? (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-black bg-purple-100 text-purple-900 border border-purple-300">
-                              À VALIDER
-                            </span>
-                          ) : isClarify ? (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-black bg-rose-100 text-rose-900 border border-rose-300">
-                              À CLARIFIER
-                            </span>
-                          ) : isRejected ? (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-black bg-slate-200 text-slate-700">
-                              REJETÉ
-                            </span>
-                          ) : (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                              APPROUVÉ
-                            </span>
-                          )}
+                          <ValidationStatusBadge
+                            record={{
+                              ...exec,
+                              validation_status: exec.validation_status || 'APPROVED',
+                            }}
+                            compact
+                            showNote={false}
+                            showNature={false}
+                          />
                         </td>
                       )}
                       <td className="py-3 px-4 text-center whitespace-nowrap font-mono tabular-nums font-medium text-slate-700">

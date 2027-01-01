@@ -113,7 +113,7 @@ test('outbox transitions cover acked, duplicate replay, 401/403 auth, 409 confli
   const [requeued] = requeueAuthBlockedEntries([authBlocked], '2026-12-26T10:02:00.000Z');
   assert.equal(requeued.status, 'pending');
 
-  // 4. Stock negative conflict (409) -> conflict (never auto-retried)
+  // 4. Stock negative conflict (409) -> conflict (never auto-retried) with structured stockViolations (G6-M1)
   const conflict = transitionOutboxEntryOnResult(
     requeued,
     {
@@ -121,11 +121,18 @@ test('outbox transitions cover acked, duplicate replay, 401/403 auth, 409 confli
       httpStatus: 409,
       code: 'STOCK_NEGATIVE_PREVENTED',
       message: 'Stock insuffisant pour PDR-01',
+      violations: [
+        { ref: 'PDR-01', projectedStock: -2, available: 1 },
+        { ref: '   ', projectedStock: -1, available: 0 },
+      ],
     },
     nowMs + 10000
   );
   assert.equal(conflict.status, 'conflict');
   assert.equal(conflict.lastHttpStatus, 409);
+  assert.deepEqual(conflict.stockViolations, [
+    { ref: 'PDR-01', projectedStock: -2, available: 1 },
+  ]);
 
   // 5. Invalid schema (400) -> failed
   const failed = transitionOutboxEntryOnResult(
@@ -135,9 +142,9 @@ test('outbox transitions cover acked, duplicate replay, 401/403 auth, 409 confli
   );
   assert.equal(failed.status, 'failed');
 
-  // 6. Acked (including idempotent duplicate replay)
+  // 6. Acked (including idempotent duplicate replay) clears stale stockViolations
   const acked = transitionOutboxEntryOnResult(
-    requeued,
+    conflict,
     {
       kind: 'acked',
       httpStatus: 200,
@@ -152,6 +159,7 @@ test('outbox transitions cover acked, duplicate replay, 401/403 auth, 409 confli
   assert.equal(acked.alreadyIngested, true);
   assert.equal(acked.serverVersion, 9);
   assert.equal(acked.lastError, undefined);
+  assert.equal(acked.stockViolations, undefined);
 });
 
 test('selectNextFlushableEntry picks oldest due pending envelope in FIFO order and skips blocked states', () => {

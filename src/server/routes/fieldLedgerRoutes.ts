@@ -25,6 +25,13 @@ import type {
 
 const MAX_ENVELOPE_ID_LENGTH = 200;
 
+export const FIELD_LEDGER_ENVELOPE_LIMITS = {
+  zones: 200,
+  machines: 500,
+  records: 500,
+  stockMovements: 500,
+} as const;
+
 export interface FieldLedgerEnvelopeStore {
   hasFieldLedgerEnvelope: (envelopeId: string) => boolean;
   listRecentFieldLedgerEnvelopes: (limit: number) => FieldLedgerEnvelopeRecord[];
@@ -388,6 +395,31 @@ export function mountFieldLedgerRoutes(
           error: 'Bad Request',
           code: 'INVALID_FIELD_LEDGER_PAYLOAD',
           message: `Invalid envelopeId: must be between 1 and ${MAX_ENVELOPE_ID_LENGTH} characters.`,
+        });
+      }
+
+      const arrayChecks: Array<{
+        field: keyof typeof FIELD_LEDGER_ENVELOPE_LIMITS;
+        length: number;
+      }> = [
+        { field: 'zones', length: rawPayload.zones.length },
+        { field: 'machines', length: rawPayload.machines.length },
+        { field: 'records', length: rawPayload.records.length },
+        { field: 'stockMovements', length: rawPayload.stockMovements.length },
+      ];
+      const exceeded = arrayChecks.find(
+        (c) => c.length > FIELD_LEDGER_ENVELOPE_LIMITS[c.field]
+      );
+      if (exceeded) {
+        const limit = FIELD_LEDGER_ENVELOPE_LIMITS[exceeded.field];
+        return res.status(400).json({
+          success: false,
+          error: 'Bad Request',
+          code: 'FIELD_LEDGER_ENVELOPE_LIMIT_EXCEEDED',
+          field: exceeded.field,
+          limit,
+          received: exceeded.length,
+          message: `Envelope collection "${exceeded.field}" exceeds maximum allowed length (${exceeded.length} > ${limit}). Split into smaller envelopes.`,
         });
       }
 

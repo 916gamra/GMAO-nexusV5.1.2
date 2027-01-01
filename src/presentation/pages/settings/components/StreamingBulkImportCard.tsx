@@ -106,7 +106,7 @@ export default function StreamingBulkImportCard({
 }: StreamingBulkImportCardProps) {
   const actorRole = String(currentUser?.role || '').trim().toUpperCase();
   const isAdmin = actorRole === 'ADMIN';
-  const canStreamImport = !actorRole || STREAM_ALLOWED_ROLES.has(actorRole);
+  const canStreamImport = Boolean(actorRole) && STREAM_ALLOWED_ROLES.has(actorRole);
 
   const [entity, setEntity] = useState<string>('stock');
   const [mode, setMode] = useState<StreamImportMode>('MERGE');
@@ -367,7 +367,7 @@ export default function StreamingBulkImportCard({
           <div className="px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/70 text-[11px] font-semibold text-amber-900 dark:text-amber-200 flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0 text-amber-700 dark:text-amber-400" />
             <span>
-              Votre rôle actuel (<code className="font-mono">{actorRole}</code>) est en lecture seule pour les imports massifs serveur.
+              Votre rôle actuel (<code className="font-mono">{actorRole || 'ANONYME'}</code>) est en lecture seule pour les imports massifs serveur.
             </span>
           </div>
         )}

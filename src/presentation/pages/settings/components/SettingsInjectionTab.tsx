@@ -24,6 +24,7 @@ import {
 import { SettingsSectionCard, SETTINGS_BUTTON_STYLES } from './settingsUi';
 import StreamingBulkImportCard from './StreamingBulkImportCard';
 import { confirmAction } from '../../../../utils/confirmAction';
+import { AuthorizationService, type AuthActor } from '../../../../core/security/AuthorizationService';
 import {
   exportAssetsMachinesBundle,
   exportCmCatalogBundle,
@@ -160,7 +161,10 @@ export default function SettingsInjectionTab({
   const [selectedDemoSection, setSelectedDemoSection] = useState('all');
 
   const actorRole = String(currentUser?.role || '').trim().toUpperCase();
-  const isAdmin = actorRole === 'ADMIN';
+  const canManageSettings =
+    Boolean(currentUser) &&
+    AuthorizationService.hasPermission(currentUser as AuthActor, 'settings.manage');
+  const isAdmin = canManageSettings && actorRole === 'ADMIN';
   const [importMode, setImportMode] = useState<ImportMode>('MERGE');
   const effectiveMode: ImportMode =
     importMode === 'REPLACE_CATALOG' && isAdmin ? 'REPLACE_CATALOG' : 'MERGE';
@@ -361,6 +365,13 @@ export default function SettingsInjectionTab({
 
   const handleRunPipeline = async (kind: TypeAExcelBundleKind, dryRun: boolean) => {
     setParseError(null);
+    if (!canManageSettings || !actorRole) {
+      const deniedMsg =
+        "Accès refusé : privilèges d'administration (settings.manage) requis pour exécuter le pipeline d'ingestion.";
+      setParseError(deniedMsg);
+      showToast?.(deniedMsg, 'error');
+      return;
+    }
     const rawText = bundleTextByKind[kind] || '';
     if (!rawText.trim()) {
       setParseError(
@@ -393,9 +404,9 @@ export default function SettingsInjectionTab({
       mode: effectiveMode,
       origin: originByKind[kind] || 'JSON_BUNDLE',
       dryRun,
-      actorRole: effectiveMode === 'REPLACE_CATALOG' ? actorRole : actorRole || 'ADMIN',
-      actorId: String(currentUser?.id || currentUser?.username || 'ADMIN'),
-      actorName: String(currentUser?.name || currentUser?.username || 'Settings Pipeline UI'),
+      actorRole,
+      actorId: String(currentUser?.id || currentUser?.username || ''),
+      actorName: String(currentUser?.name || currentUser?.username || ''),
     };
 
     let report: ImportReport<any>;
@@ -447,6 +458,10 @@ export default function SettingsInjectionTab({
   };
 
   const handleApplyDemoSwitch = (nextActive: boolean) => {
+    if (!canManageSettings) {
+      showToast?.('Accès refusé : privilèges Administrateur requis.', 'error');
+      return;
+    }
     if (typeof onToggleDemoMode === 'function') {
       void onToggleDemoMode(nextActive, selectedDemoSection);
       return;
@@ -672,11 +687,12 @@ export default function SettingsInjectionTab({
             <select
               aria-label="Mode d'import structuré"
               value={effectiveMode}
+              disabled={!canManageSettings}
               onChange={(e) =>
                 setImportMode(e.target.value === 'REPLACE_CATALOG' ? 'REPLACE_CATALOG' : 'MERGE')
               }
               data-testid="select-import-mode"
-              className="text-xs font-extrabold text-slate-900 dark:text-white bg-transparent focus:outline-none cursor-pointer"
+              className="text-xs font-extrabold text-slate-900 dark:text-white bg-transparent focus:outline-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               title="MERGE fusionne sans suppression ; REPLACE_CATALOG (ADMIN uniquement) remplace le catalogue en bloquant toute suppression référencée."
             >
               <option value="MERGE" className="dark:bg-slate-900">
@@ -804,6 +820,7 @@ export default function SettingsInjectionTab({
                 </button>
                 <button
                   type="button"
+                  disabled={!canManageSettings}
                   onClick={() => handleRunPipeline(card.kind, true)}
                   className={SETTINGS_BUTTON_STYLES.secondary}
                   data-testid={`btn-dryrun-${card.testIdSlug}`}
@@ -813,6 +830,7 @@ export default function SettingsInjectionTab({
                 </button>
                 <button
                   type="button"
+                  disabled={!canManageSettings}
                   onClick={() => handleRunPipeline(card.kind, false)}
                   className={
                     effectiveMode === 'REPLACE_CATALOG'

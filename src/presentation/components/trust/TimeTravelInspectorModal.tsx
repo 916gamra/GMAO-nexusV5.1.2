@@ -42,11 +42,18 @@ import {
   type ZeroTrustTamperProofReport,
 } from '../../../application/services/forensics/TimeTravelForensicService';
 import TimeTravelSnapshotDetailPane from './TimeTravelSnapshotDetailPane';
+import { useAuth } from '../../../context/AuthContext';
+import {
+  AuthorizationService,
+  type AuthActor,
+} from '../../../core/security/AuthorizationService';
+import { ROLES, normalizeRole } from '../../../core/security/Roles';
 
 export interface TimeTravelInspectorModalProps {
   readonly open: boolean;
   readonly onClose: () => void;
   readonly auditEvents: readonly ForensicAuditInput[];
+  readonly currentUser?: AuthActor | null;
   readonly onNotify?: (message: string, type?: string) => void;
 }
 
@@ -83,12 +90,23 @@ export default function TimeTravelInspectorModal({
   open,
   onClose,
   auditEvents,
+  currentUser,
   onNotify,
 }: Readonly<TimeTravelInspectorModalProps>) {
+  const auth = useAuth();
+  const effectiveUser = (
+    currentUser !== undefined ? currentUser : auth?.user ?? auth?.currentUser ?? null
+  ) as AuthActor | null;
+  const isAdmin =
+    Boolean(effectiveUser) &&
+    normalizeRole(effectiveUser.role) === ROLES.ADMIN &&
+    AuthorizationService.hasPermission(effectiveUser, 'settings.manage') &&
+    AuthorizationService.hasPermission(effectiveUser, 'users.manage');
+
   const dialogRef = useRef<HTMLDialogElement>(null);
   const bodyScrollRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  useModalDialogA11y({ open, onClose, dialogRef });
+  useModalDialogA11y({ open: open && isAdmin, onClose, dialogRef });
 
   const liveWalContext = useMemo<ForensicWalContext>(
     () => buildForensicWalFromAuditEvents(auditEvents),
@@ -128,6 +146,7 @@ export default function TimeTravelInspectorModal({
   }, [activeContext.timeline, entityFilter]);
 
   const handleSealAndVerify = useCallback(async () => {
+    if (!isAdmin) return;
     setSealingNxwl(true);
     setArchiveError(null);
     try {
@@ -144,17 +163,18 @@ export default function TimeTravelInspectorModal({
     } finally {
       setSealingNxwl(false);
     }
-  }, [activeContext.store, onNotify]);
+  }, [activeContext.store, isAdmin, onNotify]);
 
   const handleExportNxwl = useCallback(() => {
-    if (!sealReport || sealReport.envelopeBytes.byteLength === 0) return;
+    if (!isAdmin || !sealReport || sealReport.envelopeBytes.byteLength === 0) return;
     const dateTag = new Date(sealReport.meta.flushedAtMs).toISOString().slice(0, 10);
     const filename = `NEXUS_FORENSIC_WAL_SEQ${sealReport.meta.flushedSeq}_${dateTag}.nxwl`;
     triggerBinaryDownload(sealReport.envelopeBytes, filename);
     onNotify?.(`Archive binaire .nxwl exportée : ${filename}`, 'success');
-  }, [sealReport, onNotify]);
+  }, [isAdmin, sealReport, onNotify]);
 
   const handleRunTamperProof = useCallback(async () => {
+    if (!isAdmin) return;
     setRunningTamperProof(true);
     try {
       const report = await runZeroTrustTamperProof(activeContext.store, Date.now());
@@ -162,11 +182,11 @@ export default function TimeTravelInspectorModal({
     } finally {
       setRunningTamperProof(false);
     }
-  }, [activeContext.store]);
+  }, [activeContext.store, isAdmin]);
 
   const handleImportNxwlFile = useCallback(
     async (file: File | null) => {
-      if (!file) return;
+      if (!isAdmin || !file) return;
       setArchiveError(null);
       const buffer = await file.arrayBuffer();
       const parsed = await inspectNxwlBinaryArchive(new Uint8Array(buffer), file.name);
@@ -184,10 +204,10 @@ export default function TimeTravelInspectorModal({
         'success'
       );
     },
-    [onNotify]
+    [isAdmin, onNotify]
   );
 
-  if (!open || typeof document === 'undefined') return null;
+  if (!open || !isAdmin || typeof document === 'undefined') return null;
 
   const canStepBack = inspection.targetSeq > activeContext.baseSeq;
   const canStepForward = inspection.targetSeq < activeContext.headSeq;

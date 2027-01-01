@@ -1371,13 +1371,30 @@ export default function ValidationCenterView({
                 setStatusFocus('ACTIVE_QUEUES');
               }}
               className={`h-8 px-3 rounded-xl text-xs font-extrabold border transition cursor-pointer flex items-center gap-1.5 shadow-2xs active:scale-95 ${
-                includeClarifications
+                includeClarifications && statusFocus !== 'REJECTED_ONLY'
                   ? 'bg-amber-500 text-slate-950 border-amber-500'
                   : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
               }`}
             >
               <AlertTriangle className="w-3.5 h-3.5" />
               <span>Inclure À clarifier ({queues.totalClarification})</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="vc-filter-rejected-btn"
+              aria-pressed={statusFocus === 'REJECTED_ONLY'}
+              onClick={() => {
+                setStatusFocus((prev) => (prev === 'REJECTED_ONLY' ? 'ACTIVE_QUEUES' : 'REJECTED_ONLY'));
+              }}
+              className={`h-8 px-3 rounded-xl text-xs font-extrabold border transition cursor-pointer flex items-center gap-1.5 shadow-2xs active:scale-95 ${
+                statusFocus === 'REJECTED_ONLY'
+                  ? 'bg-rose-600 text-white border-rose-600'
+                  : 'bg-rose-50/70 text-rose-800 border-rose-200 hover:bg-rose-100'
+              }`}
+            >
+              <ShieldAlert className="w-3.5 h-3.5" />
+              <span>Rejetés ({queues.totalRejected})</span>
             </button>
 
             {(searchQuery || sectionFilter !== 'ALL' || statusFocus !== 'ACTIVE_QUEUES' || !includeClarifications) && (

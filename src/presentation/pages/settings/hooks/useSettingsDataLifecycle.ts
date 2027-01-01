@@ -166,6 +166,10 @@ export function useSettingsDataLifecycle({
   }, [originalJsonText, activeTab]);
 
   const handleDownloadJSON = () => {
+    if (!canManageSettings) {
+      showToast?.('Accès refusé : privilèges Administrateur requis pour exporter les tables JSON.', 'error');
+      return;
+    }
     try {
       const blob = new Blob([jsonText], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -232,6 +236,10 @@ export function useSettingsDataLifecycle({
   }, []);
 
   const handleExportErrorReports = () => {
+    if (!canManageSettings && !canBackupSettings) {
+      showToast?.('Accès refusé : privilèges Administrateur ou Sauvegarde requis.', 'error');
+      return;
+    }
     const jsonStr = errorTracker.exportReportsAsJson();
     const blob = new Blob([jsonStr], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -244,12 +252,20 @@ export function useSettingsDataLifecycle({
   };
 
   const handleClearErrorReports = () => {
+    if (!canManageSettings) {
+      showToast?.('Accès refusé : privilèges Administrateur requis pour vider les erreurs.', 'error');
+      return;
+    }
     errorTracker.clearReports();
     refreshTelemetry();
     showToast?.('Journal des erreurs vidé avec succès', 'success');
   };
 
   const handleClearAnalytics = () => {
+    if (!canManageSettings) {
+      showToast?.('Accès refusé : privilèges Administrateur requis pour réinitialiser les analytics.', 'error');
+      return;
+    }
     analytics.clearEvents();
     refreshTelemetry();
     showToast?.('Journal des événements analytics réinitialisé', 'success');
@@ -607,6 +623,10 @@ export function useSettingsDataLifecycle({
   };
 
   const handleExportBackup = async (id: string) => {
+    if (!canManageSettings && !canBackupSettings) {
+      showToast?.('Accès refusé : privilèges Administrateur ou Sauvegarde requis.', 'error');
+      return;
+    }
     try {
       await backupService.exportBackup(id);
       showToast?.('Export réussi !', 'success');
