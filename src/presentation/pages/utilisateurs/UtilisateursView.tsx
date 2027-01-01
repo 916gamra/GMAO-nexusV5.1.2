@@ -904,7 +904,7 @@ export default function UtilisateursView({
     if (canManageAccounts) {
       if (result === 'ARCHIVED') {
         toggleAccountActive?.(userToDelete.id, false);
-      } else {
+      } else if (result === 'DELETED') {
         removePersonnelAuthAccount?.(userToDelete.id);
       }
     }

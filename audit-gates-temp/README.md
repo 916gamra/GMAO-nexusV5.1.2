@@ -9,7 +9,7 @@
 | المرحلة | النطاق | CRITICAL | HIGH | MEDIUM | LOW | الحالة | ملف التوثيق |
 | :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- |
 | **G0** | الأساسيات، عقد التخزين، التصفير (`clearAllForRealFactory`) | 0 مفتوح | 0 مفتوح | 0 مفتوح | 0 مفتوح | **مغلقة وموثّقة مسبقاً** | — (أُغلقت قبل إنشاء هذا السجل) |
-| **G1** | الطبقة المرجعية: Zones، Personnel Roster، Auth Accounts، RBAC Parity، قوائم الحركات | 2/2 مُصلح | 3/3 مُصلح | 1 ملاحظة توثيقية | 1 ملاحظة توثيقية | **مغلقة (CRITICAL=0, HIGH=0)** | [`G1_REFERENTIAL_AUTH_AUDIT.md`](./G1_REFERENTIAL_AUTH_AUDIT.md) |
+| **G1** | الطبقة المرجعية: Zones، Personnel Roster، Auth Accounts، RBAC Parity، قوائم الحركات | 2/2 مُصلح | 3/3 مُصلح | 1/1 مُصلح | 1/1 مُصلح | **مغلقة 100% (0 متبقّي)** | [`G1_REFERENTIAL_AUTH_AUDIT.md`](./G1_REFERENTIAL_AUTH_AUDIT.md) |
 | **G2** | الأصول، الهيكلية (Line/Machine)، Families، Templates، Blueprints، Documents، BOM، General Systems | 1/1 مُصلح | 4/4 مُصلح | 3/3 مُصلح | 2/2 مُصلح | **مغلقة 100% (0 متبقّي)** | [`G2_ASSET_BLUEPRINT_AUDIT.md`](./G2_ASSET_BLUEPRINT_AUDIT.md) |
 | **G3** | المخزون (PDR)، الحركات، Maker-Checker، التموين (PO)، الخروج الخارجي، والمستودع (Entrepôt) | 3/3 مُصلح | 4/4 مُصلح | 2/2 مُصلح | 1/1 مُصلح | **مغلقة 100% (0 متبقّي)** | [`G3_STOCK_ENTREPOT_AUDIT.md`](./G3_STOCK_ENTREPOT_AUDIT.md) |
 | **G4** | الصيانة الوقائية والعلاجية: LOTO، FSM، Maker-Checker، العدادات، الورشة، طلبات الحاجة، Field-Ledger | 3/3 مُصلح | 5/5 مُصلح | 2/2 مُصلح | 1/1 مُصلح | **مغلقة 100% (0 متبقّي)** | [`G4_PREVENTIVE_CORRECTIVE_AUDIT.md`](./G4_PREVENTIVE_CORRECTIVE_AUDIT.md) |

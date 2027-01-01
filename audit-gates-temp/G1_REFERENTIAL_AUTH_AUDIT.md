@@ -1,7 +1,7 @@
 # توثيق تدقيق المرحلة G1 — الطبقة المرجعية، الموظفون، الحسابات والصلاحيات (Referential & Auth)
 
-- **الحالة:** مغلقة (`CRITICAL = 0`, `HIGH = 0`)
-- **النطاق:** `zones`، `technicians`، `operations`، `authAccounts`، `serverRbacPolicy`، `authRoutes`، `AuthService`، وروابط الربط مع الآلات والمستودع والحركات والصيانة.
+- **الحالة:** مغلقة 100% (`CRITICAL = 0`, `HIGH = 0`, `MEDIUM = 0`, `LOW = 0`)
+- **النطاق:** `zones`، `technicians`، `operations`، `authAccounts`، `serverRbacPolicy`، `authRoutes`، `AuthService`، `zoneDeleteDependencies`، `ZonesView`، وروابط الربط مع الآلات والمستودع والحركات والصيانة.
 - **ملف اختبارات الانحدار الرئيسي:** `src/tests/unit/G1ReferentialAndAuthHardening.test.tsx`
 
 ---
@@ -12,8 +12,8 @@
 | :--- | :---: | :---: | :---: |
 | **CRITICAL** | 2 | 2 | 0 |
 | **HIGH** | 3 | 3 | 0 |
-| **MEDIUM** | 1 | — (محمي وقت التشغيل؛ تحسين تنظيمي مؤجّل) | 1 |
-| **LOW** | 1 | — (محمي في المعالج؛ معاينة UI فقط) | 1 |
+| **MEDIUM** | 1 | 1 | 0 |
+| **LOW** | 1 | 1 | 0 |
 
 ---
 
@@ -71,15 +71,30 @@
 
 ---
 
-### MEDIUM / LOW (ملاحظات توثيقية مؤجّلة خارج نطاق الحرج/العالي في G1)
+### MEDIUM / LOW (2 / 2 مُصلح بالكامل)
 
-| ID | الخطورة | الحالة | الوصف والموقع |
-| :--- | :---: | :--- | :--- |
-| `G1-M1` | `MEDIUM` | موثّقة (محمية وقت التشغيل) | عند أرشفة فني أو مشغّل عبر `handleDeleteTechnician` / `handleDeleteOperation` في `src/hooks/useAppComplexHandlers.ts`، يتم الحظر فعلياً وقت الدخول وتجديد الجلسة عبر فحص الـ roster (`G1-02`)، لكن علم `isActive` داخل `authAccounts` لا يُعطّل فورياً لحظة الأرشفة ما لم تُستدعَ `syncTechnicianAccountsFromPersonnel` (لا يوجد ثغرة تجاوز بسبب حماية `G1-02`، لكنها تبقى نقطة تحسين نظافة بيانات). |
-| `G1-L1` | `LOW` | موثّقة (محمية في المعالج) | معاينة الحذف في واجهة `ZonesView.tsx` لا تعرض تفصيل كل الكيانات العشر (`sortieDemands`, `machineElementsLedger`) مثلما يفحص `handleDeleteZone` في `src/hooks/useAppComplexHandlers.ts:368-425` (الحذف الفعلي محمي بالكامل في المعالج). |
+#### `G1-M1` — تعطيل فوري لحسابات البوابة (`authAccounts.isActive = false`) وإنهاء الجلسة النشطة عند أرشفة الموظف
+- **الخطورة:** `MEDIUM`
+- **الحالة:** `FIXED & VERIFIED`
+- **المشكلة المكتشفة:** عند أرشفة فني أو مشغّل عبر `handleDeleteTechnician` / `handleDeleteOperation` (أو مسار التحديث المؤرشف `handleUpdateTechnician` / `handleUpdateOperation`)، كان الدخول محجوباً وقت التشغيل (`G1-02`) لكن علم `isActive` داخل `authAccounts` لم يكن يتحول إلى `false` فورياً دون استدعاء مزامنة منفصل.
+- **الإصلاح المُطبّق:**
+  - `src/core/security/AuthService.ts`: إضافة الدالة المتكافئة عند التكرار (idempotent) `deactivatePersonnelAuthAccounts(personnelIdentifiers)` لتعطيل جميع الحسابات المرتبطة (`isActive: false`) دون حذف السجل (حفاظاً على نسبة أوامر العمل وسجل التدقيق)، مع حماية حساب `admin` الرئيسي، وإنهاء الجلسة النشطة فوراً (`logout()`) إذا كانت تعود للموظف المؤرشف.
+  - `src/hooks/useAppComplexHandlers.ts`: استدعاء `deactivateLinkedPortalAccounts(...)` فورياً داخل `handleDeleteTechnician` (فرع الأرشفة)، `handleDeleteOperation` (فرع الأرشفة)، و`handleUpdateTechnician` / `handleUpdateOperation` عند تمرير حالة أرشفة (`isArchivedPersonnel`).
+  - `src/presentation/pages/utilisateurs/UtilisateursView.tsx`: تقييد استدعاء `removePersonnelAuthAccount` على نتيجة `'DELETED'` فقط (`else if (result === 'DELETED')`) منعاً لتأثر الحساب عند نتيجة `'DENIED'`.
+- **الاختبار:** `G1ReferentialAndAuthHardening.test.tsx` (`G1-M1`).
+
+#### `G1-L1` — توحيد فحص تبعيات حذف المنطقة (10 كيانات) بين المعالج ونافذة التأكيد في `ZonesView`
+- **الخطورة:** `LOW`
+- **الحالة:** `FIXED & VERIFIED`
+- **المشكلة المكتشفة:** نافذة تأكيد حذف المنطقة في `ZonesView.tsx` كانت تفحص 4 مجموعات فقط بينما يفحص `handleDeleteZone` 10 مجموعات كاملة، ما خلق تبايناً بين معاينة الواجهة وحكم المعالج.
+- **الإصلاح المُطبّق:**
+  - `src/domain/referentiel/zoneDeleteDependencies.ts`: إنشاء الدالة النقية المشتركة `collectZoneDeleteDependencies(zoneOrId, snapshots)` ومصفوفة `ZONE_DEPENDENCY_KEYS` التي تفحص الكيانات العشرة الموحّدة (`machines`, `technicians`, `operations`, `warehouseItems`, `correctiveInterventions`, `preventiveTasks`, `preventiveExecutions`, `mouvements`, `sortieDemands`, `machineElementsLedger`).
+  - `src/hooks/useAppComplexHandlers.ts`: استهلاك `collectZoneDeleteDependencies` مباشرة داخل `handleDeleteZone` بدل التكرار الموضعي.
+  - `src/presentation/router/useAppRouterProps.ts` و`src/presentation/pages/referentiel/ZonesView.tsx`: تمرير `mouvements` و`sortieDemands` و`machineElementsLedger` إلى `ZonesView` وعرض جميع التبعيات ديناميكياً وتعطيل زر الحذف عبر نفس الدالة المشتركة.
+- **الاختبار:** `G1ReferentialAndAuthHardening.test.tsx` (`G1-L1`).
 
 ---
 
 ## 3. التحقق المُنفّذ لـ G1
-- `src/tests/unit/G1ReferentialAndAuthHardening.test.tsx` — ناجح بالكامل.
-- اختبارات مساندة: `ZoneUsersEquipmentPhaseA.test.ts`, `ZoneUsersEquipmentPhaseC.test.ts`, `GroupZoneUsersEquipmentHardening.test.tsx`, `Phase1RbacAndFieldRosterSeparation.test.ts`.
+- `src/tests/unit/G1ReferentialAndAuthHardening.test.tsx` — ناجح بالكامل (يشمل `G1-01..G1-05` + `G1-M1` + `G1-L1`).
+- اختبارات مساندة: `Round3StateAndWiringFixes.test.ts`, `Phase1RbacAndFieldRosterSeparation.test.tsx`, `GroupZoneUsersEquipmentHardening.test.tsx`, `ZoneUsersEquipmentPhaseA.test.ts`, `ZoneUsersEquipmentPhaseC.test.ts`.

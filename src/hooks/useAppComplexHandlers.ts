@@ -22,6 +22,7 @@ import { AuthorizationService } from '../core/security/AuthorizationService';
 import { safeId } from '../utils/safeId';
 import { reconcileTechnicianReassignment } from '../application/services/ZoneEquipmentPhaseCService';
 import { isArchivedPersonnel } from '../application/services/ZoneOperationalAnalyticsService';
+import { collectZoneDeleteDependencies } from '../domain/referentiel/zoneDeleteDependencies';
 import {
   instantiatePmTasksFromCompTemplate,
   isWarehouseComponentMountedOnMachine,
@@ -102,6 +103,16 @@ export function useAppComplexHandlers({
       return false;
     }
     return true;
+  };
+
+  const deactivateLinkedPortalAccounts = (
+    identifiers: readonly (string | null | undefined)[]
+  ): void => {
+    try {
+      new AuthService().deactivatePersonnelAuthAccounts(identifiers);
+    } catch {
+      // Non-blocking: server & client runtime checks still enforce ACTOR_ARCHIVED
+    }
   };
 
   const validateMachineParentAssignment = (
@@ -506,69 +517,39 @@ export function useAppComplexHandlers({
   const handleDeleteZone = (id) => {
     if (!assertPdrPermission('zone.delete', 'supprimer une zone')) return false;
     const targetZone = (zones || []).find((z) => z.id_zone === id || z.code_zone === id);
-    const resolvedId = String(targetZone?.id_zone || targetZone?.code_zone || id || '').trim();
-    const zIdNorm = String(targetZone?.id_zone || id || '').trim().toUpperCase();
-    const zCodeNorm = String(targetZone?.code_zone || targetZone?.code || id || '').trim().toUpperCase();
-    const matchesZoneToken = (val: unknown) => {
-      const v = String(val || '').trim().toUpperCase();
-      if (!v || v === 'ALL') return false;
-      return Boolean((zIdNorm && v === zIdNorm) || (zCodeNorm && v === zCodeNorm));
-    };
-    const matchesZone = (val: unknown) => {
-      const raw = String(val || '').trim();
-      if (!raw) return false;
-      return raw.split(',').some((token) => matchesZoneToken(token));
-    };
-    const machinesCount = activeMachines.filter(
-      (m) => matchesZone(m.id_zone_default) || matchesZone(m.id_zone)
-    ).length;
-    const techsCount = (technicians || []).filter((t) => matchesZone(t.id_zone)).length;
-    const opsCount = (operations || []).filter(
-      (o) =>
-        matchesZone(o.id_zone) ||
-        (Array.isArray(o.zones) && o.zones.some((zId) => matchesZone(zId)))
-    ).length;
-    const warehouseCount = (warehouseItems || []).filter(
-      (w: any) => matchesZone(w.id_zone_default) || matchesZone(w.id_zone)
-    ).length;
-    const correctiveCount = (correctiveInterventions || []).filter(
-      (ci: any) => matchesZone(ci?.id_zone) || matchesZone(ci?.zone)
-    ).length;
-    const preventiveTasksCount = (preventiveTasks || []).filter((pt: any) =>
-      matchesZone(pt?.id_zone)
-    ).length;
-    const preventiveExecsCount = (preventiveExecutions || []).filter((ex: any) =>
-      matchesZone(ex?.id_zone)
-    ).length;
-    const mouvementsCount = (mouvements || []).filter((m: any) => matchesZone(m?.id_zone)).length;
-    const sortieDemandsCount = (sortieDemands || []).filter((sd: any) =>
-      matchesZone(sd?.id_zone)
-    ).length;
-    const bomLedgerCount = (machineElementsLedger || []).filter((el: any) =>
-      matchesZone(el?.id_zone)
-    ).length;
+    const depReport = collectZoneDeleteDependencies(id, {
+      zones,
+      machines: activeMachines,
+      technicians,
+      operations,
+      warehouseItems,
+      correctiveInterventions,
+      preventiveTasks,
+      preventiveExecutions,
+      mouvements,
+      sortieDemands,
+      machineElementsLedger,
+    });
+    const resolvedId = depReport.zoneId;
 
-    const depParts: string[] = [];
-    if (machinesCount > 0) depParts.push(`${machinesCount} machine(s)`);
-    if (techsCount > 0) depParts.push(`${techsCount} technicien(s)`);
-    if (opsCount > 0) depParts.push(`${opsCount} opérateur(s)/responsable(s)`);
-    if (warehouseCount > 0) depParts.push(`${warehouseCount} article(s) entrepôt`);
-    if (correctiveCount > 0) depParts.push(`${correctiveCount} BT correctif(s)`);
-    if (preventiveTasksCount > 0) depParts.push(`${preventiveTasksCount} tâche(s) PM`);
-    if (preventiveExecsCount > 0) depParts.push(`${preventiveExecsCount} exécution(s) PM`);
-    if (mouvementsCount > 0) depParts.push(`${mouvementsCount} mouvement(s)`);
-    if (sortieDemandsCount > 0) depParts.push(`${sortieDemandsCount} demande(s) de sortie`);
-    if (bomLedgerCount > 0) depParts.push(`${bomLedgerCount} élément(s) BOM`);
-
-    if (depParts.length > 0) {
-      showToast?.(
-        `Suppression refusée : la zone ${resolvedId} est référencée par ${depParts.join(', ')}. Réaffectez ou détachez ces enregistrements d'abord.`,
-        'warning'
-      );
+    if (depReport.isBlocked) {
+      showToast?.(depReport.summaryMessage, 'warning');
       return false;
     }
+
+    const matchesTargetZone = (val: unknown) => {
+      const v = String(val || '').trim().toUpperCase();
+      if (!v || v === 'ALL') return false;
+      return Boolean(
+        (depReport.zIdNorm && v === depReport.zIdNorm) ||
+          (depReport.zCodeNorm && v === depReport.zCodeNorm)
+      );
+    };
+
     setZones((prev) =>
-      (prev || []).filter((z) => !matchesZoneToken(z?.id_zone) && !matchesZoneToken(z?.code_zone || z?.code))
+      (prev || []).filter(
+        (z) => !matchesTargetZone(z?.id_zone) && !matchesTargetZone(z?.code_zone || z?.code)
+      )
     );
     appendAuditEvent?.({
       actionType: 'ZONE_DELETED',
@@ -654,6 +635,17 @@ export function useAppComplexHandlers({
         )
       );
     }
+    if (isArchivedPersonnel(updatedOp)) {
+      deactivateLinkedPortalAccounts([
+        id,
+        oldOp?.id_operation,
+        oldOp?.id,
+        oldOp?.code,
+        updatedOp?.id_operation,
+        updatedOp?.id,
+        updatedOp?.code,
+      ]);
+    }
     appendAuditEvent?.({
       actionType: 'OPERATION_UPDATED',
       entityType: 'OPERATION',
@@ -735,6 +727,12 @@ export function useAppComplexHandlers({
             : o
         )
       );
+      deactivateLinkedPortalAccounts([
+        id,
+        targetOp?.id_operation,
+        targetOp?.id,
+        targetOp?.code,
+      ]);
       appendAuditEvent?.({
         actionType: 'OPERATION_ARCHIVED',
         entityType: 'OPERATION',
@@ -2422,6 +2420,18 @@ export function useAppComplexHandlers({
       );
     }
 
+    if (isArchivedPersonnel(updatedTech)) {
+      deactivateLinkedPortalAccounts([
+        id,
+        oldTech?.id_technician,
+        oldTech?.id,
+        oldTech?.code,
+        updatedTech?.id_technician,
+        updatedTech?.id,
+        updatedTech?.code,
+      ]);
+    }
+
     appendAuditEvent?.({
       actionType: 'TECHNICIAN_UPDATED',
       entityType: 'TECHNICIAN',
@@ -2511,6 +2521,12 @@ export function useAppComplexHandlers({
             : t
         )
       );
+      deactivateLinkedPortalAccounts([
+        id,
+        targetTech?.id_technician,
+        targetTech?.id,
+        targetTech?.code,
+      ]);
       appendAuditEvent?.({
         actionType: 'TECHNICIAN_ARCHIVED',
         entityType: 'TECHNICIAN',

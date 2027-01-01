@@ -15,10 +15,10 @@ import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
 import { useModalDialogA11y } from '../../hooks/useModalDialogA11y';
 import { lazyWithRetry } from '../../../utils/lazyWithRetry';
 import { buildZoneDirectoryIndex } from '../../../domain/referentiel/zoneUsersEquipmentLookupIndex';
+import { collectZoneDeleteDependencies } from '../../../domain/referentiel/zoneDeleteDependencies';
 import {
   computeZoneOperationalAnalytics,
   getCanonicalZoneKey,
-  matchesZoneRef,
 } from '../../../application/services/ZoneOperationalAnalyticsService';
 
 const PlantLayout2D = lazyWithRetry(
@@ -35,6 +35,9 @@ export interface ZonesViewProps {
   correctiveInterventions?: any[];
   preventiveTasks?: any[];
   preventiveExecutions?: any[];
+  mouvements?: any[];
+  sortieDemands?: any[];
+  machineElementsLedger?: any[];
   sortiesExterne?: any[];
   stockItems?: any[];
   search?: string;
@@ -58,6 +61,9 @@ export default function ZonesView({
   correctiveInterventions = [],
   preventiveTasks = [],
   preventiveExecutions = [],
+  mouvements = [],
+  sortieDemands = [],
+  machineElementsLedger = [],
   sortiesExterne = [],
   stockItems = [],
   search: externalSearch = '',
@@ -142,9 +148,6 @@ export default function ZonesView({
   const safeOps = Array.isArray(operations) ? operations : [];
   const safeMachines = Array.isArray(machines) ? machines : [];
   const safeWarehouse = Array.isArray(warehouseItems) ? warehouseItems : [];
-
-  const matchesZoneValue = (val: unknown, z: any, includeLibelle = false) =>
-    matchesZoneRef(val, z, includeLibelle);
 
   const zoneDirIndex = useMemo(
     () => buildZoneDirectoryIndex(safeZones, safeTechs, safeOps, { includeAll: false }),
@@ -1541,16 +1544,19 @@ export default function ZonesView({
         </div>
       )}
       {toDelete && (() => {
-        const staffSnap = zoneDirIndex.getZoneStaff(toDelete.id_zone || toDelete.code_zone || '');
-        const linkedMachinesCount = safeMachines.filter(
-          (m) => matchesZoneValue(m.id_zone_default, toDelete, true) || matchesZoneValue(m.id_zone, toDelete, true)
-        ).length;
-        const linkedTechsCount = staffSnap.linkedTechsTotal;
-        const linkedOpsCount = staffSnap.linkedOpsTotal;
-        const linkedWhCount = safeWarehouse.filter(
-          (w) => matchesZoneValue(w.id_zone, toDelete) || matchesZoneValue(w.id_zone_default, toDelete)
-        ).length;
-        const totalLinked = linkedMachinesCount + linkedTechsCount + linkedOpsCount + linkedWhCount;
+        const depReport = collectZoneDeleteDependencies(toDelete, {
+          zones: safeZones,
+          machines: safeMachines,
+          technicians: safeTechs,
+          operations: safeOps,
+          warehouseItems: safeWarehouse,
+          correctiveInterventions,
+          preventiveTasks,
+          preventiveExecutions,
+          mouvements,
+          sortieDemands,
+          machineElementsLedger,
+        });
 
         return (
           <div className="fixed inset-0 z-50 bg-slate-900/55 dark:bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -1569,14 +1575,15 @@ export default function ZonesView({
               <p className="text-sm text-center text-slate-600 dark:text-slate-300">
                 {t('zones.modal.delete_confirm')}
               </p>
-              {totalLinked > 0 && (
+              {depReport.isBlocked && (
                 <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/70 text-xs font-semibold text-amber-800 dark:text-amber-300 space-y-1">
                   <div className="font-bold">Suppression bloquée (éléments rattachés) :</div>
                   <ul className="list-disc list-inside text-[11px] font-medium space-y-0.5 tabular-nums">
-                    {linkedMachinesCount > 0 && <li>{linkedMachinesCount} machine(s)</li>}
-                    {linkedTechsCount > 0 && <li>{linkedTechsCount} technicien(s)</li>}
-                    {linkedOpsCount > 0 && <li>{linkedOpsCount} opérateur(s) / responsable(s)</li>}
-                    {linkedWhCount > 0 && <li>{linkedWhCount} élément(s) d&apos;entrepôt</li>}
+                    {depReport.items.map((dep) => (
+                      <li key={dep.key} data-dependency-key={dep.key}>
+                        {dep.label}
+                      </li>
+                    ))}
                   </ul>
                 </div>
               )}
@@ -1590,14 +1597,14 @@ export default function ZonesView({
                 </button>
                 <button
                   type="button"
-                  disabled={totalLinked > 0}
+                  disabled={depReport.isBlocked}
                   onClick={() => {
-                    if (!canDelete || totalLinked > 0) return;
+                    if (!canDelete || depReport.isBlocked) return;
                     onDeleteZone?.(toDelete.id_zone || toDelete.code_zone);
                     setToDelete(null);
                   }}
                   className={`flex-1 h-10 rounded-xl text-white text-xs font-semibold ${
-                    totalLinked > 0
+                    depReport.isBlocked
                       ? 'bg-slate-300 dark:bg-slate-700 text-slate-500 dark:text-slate-400 cursor-not-allowed'
                       : 'bg-rose-600 hover:bg-rose-700 cursor-pointer'
                   }`}

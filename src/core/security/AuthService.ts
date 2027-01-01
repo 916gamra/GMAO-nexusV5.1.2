@@ -888,6 +888,110 @@ export class AuthService {
   }
 
   /**
+   * Immediately deactivate all portal auth accounts linked to an archived personnel member
+   * without deleting the account record (preserves audit/WO attribution).
+   * Idempotent on repeated calls and immediately terminates the active session if it belongs
+   * to the archived member.
+   */
+  deactivatePersonnelAuthAccounts(
+    personnelIdentifiers: string | readonly (string | null | undefined)[] | null | undefined
+  ): number {
+    const rawList = Array.isArray(personnelIdentifiers)
+      ? personnelIdentifiers
+      : [personnelIdentifiers];
+    const targets = new Set(
+      rawList
+        .map((v) => String(v ?? '').trim().toLowerCase())
+        .filter((v) => v.length > 0)
+    );
+    if (targets.size === 0) return 0;
+
+    const matchesIdentifier = (candidate: {
+      id?: unknown;
+      username?: unknown;
+      code?: unknown;
+      personnelId?: unknown;
+    }): boolean => {
+      const idNorm = String(candidate.id ?? '').trim().toLowerCase();
+      const userNorm = String(candidate.username ?? '').trim().toLowerCase();
+      const codeNorm = String(candidate.code ?? '').trim().toLowerCase();
+      const persNorm = String(candidate.personnelId ?? '').trim().toLowerCase();
+
+      for (const token of targets) {
+        if (
+          persNorm === token ||
+          codeNorm === token ||
+          idNorm === token ||
+          idNorm === `acct-${token}` ||
+          userNorm === token
+        ) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const users = this.getStoredUsersList();
+    let mutated = false;
+    let matchedCount = 0;
+    const matchedAccounts: Array<{ id?: string; username?: string; personnelId?: string | null }> =
+      [];
+
+    const nextUsers = users.map((u) => {
+      if (u.role === 'ADMIN' && u.username === 'admin') {
+        return u;
+      }
+      if (!matchesIdentifier(u)) {
+        return u;
+      }
+      matchedCount += 1;
+      matchedAccounts.push({
+        id: u.id,
+        username: u.username,
+        personnelId: u.personnelId ?? null,
+      });
+      if (u.isActive !== false) {
+        mutated = true;
+        return {
+          ...u,
+          isActive: false,
+        };
+      }
+      return u;
+    });
+
+    if (mutated) {
+      this.saveStoredUsersList(nextUsers, true);
+    }
+
+    const currentSession = this.getCurrentUser();
+    if (currentSession) {
+      const sessionIsProtectedAdmin =
+        currentSession.role === 'ADMIN' &&
+        String(currentSession.username || '').trim().toLowerCase() === 'admin';
+
+      if (!sessionIsProtectedAdmin) {
+        const sessionMatchesDirect = matchesIdentifier(currentSession);
+        const sessionMatchesAccount = matchedAccounts.some((acc) => {
+          const curId = String(currentSession.id || '').trim().toLowerCase();
+          const curUser = String(currentSession.username || '').trim().toLowerCase();
+          const curPers = String(currentSession.personnelId || '').trim().toLowerCase();
+          return Boolean(
+            (acc.id && curId === String(acc.id).trim().toLowerCase()) ||
+              (acc.username && curUser === String(acc.username).trim().toLowerCase()) ||
+              (acc.personnelId && curPers === String(acc.personnelId).trim().toLowerCase())
+          );
+        });
+        if (sessionMatchesDirect || sessionMatchesAccount) {
+          this.logout();
+        }
+      }
+    }
+
+    return matchedCount;
+  }
+
+  /**
    * Remove a personnel-linked login account when the person is deleted from UtilisateursView.
    */
   removePersonnelAuthAccount(personnelId: string | null | undefined): boolean {

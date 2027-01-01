@@ -14,6 +14,13 @@ import { hashPasswordPBKDF2, signServerSession } from '../../core/security/serve
 import { useAppEntityActions } from '../../hooks/useAppEntityActions';
 import { ExternalMovementContextSections } from '../../presentation/pages/movements/components/ExternalMovementContextSections';
 import { SortieInterneContextSection } from '../../presentation/pages/movements/components/SortieInterneContextSection';
+import ZonesView from '../../presentation/pages/referentiel/ZonesView';
+import { I18nProvider } from '../../i18n/I18nContext';
+import AuthContext from '../../context/AuthContext';
+import {
+  ZONE_DEPENDENCY_KEYS,
+  collectZoneDeleteDependencies,
+} from '../../domain/referentiel/zoneDeleteDependencies';
 
 const LICENSE_KEY = 'NX-G1TEST-2026-9999';
 const ADMIN_PASS = 'AdminPass2026!';
@@ -747,6 +754,469 @@ describe('G1 Referential, Roster, Auth & Cross-Links Hardening (G1-01..G1-05)', 
         });
         expect(container.textContent).toContain('Actif Karim');
         expect(container.textContent).not.toContain('Archive Omar');
+      } finally {
+        React.act(() => {
+          root.unmount();
+        });
+        container.remove();
+      }
+    });
+  });
+
+  describe('G1-M1 — Immediate portal auth account deactivation on personnel archive', () => {
+    it('immediately sets isActive=false on linked authAccounts when archiving technician or operation via handlers without calling manual sync, preserves account record, and is idempotent', async () => {
+      const auth = new AuthService();
+      await auth.activateLicenseAndAdmin({
+        licenseKey: LICENSE_KEY,
+        adminPassword: ADMIN_PASS,
+      });
+      await auth.upsertPersonnelAuthAccount({
+        personnelId: 'TECH-M1',
+        nom: 'Technicien M1',
+        username: 'tech.m1',
+        role: 'TECHNICIEN',
+        plainPassword: TECH_PASS,
+        isActive: true,
+      });
+      await auth.upsertPersonnelAuthAccount({
+        personnelId: 'OP-M1',
+        nom: 'Operateur M1',
+        username: 'op.m1',
+        role: 'OPERATEUR',
+        plainPassword: RESP_PASS,
+        isActive: true,
+      });
+      await auth.login('admin', ADMIN_PASS, LICENSE_KEY);
+
+      const syncTechSpy = vi.spyOn(AuthService.prototype, 'syncTechnicianAccountsFromPersonnel');
+      const syncOpSpy = vi.spyOn(AuthService.prototype, 'syncOperationAccountsFromPersonnel');
+
+      const setTechnicians = vi.fn();
+      const setOperations = vi.fn();
+      const harness = renderHookViaComponent(() =>
+        useAppEntityActions({
+          gmaoState: {
+            zones: [],
+            setZones: vi.fn(),
+            operations: [{ id_operation: 'OP-M1', nom: 'Operateur M1', is_active: true }],
+            setOperations,
+            technicians: [{ id_technician: 'TECH-M1', nom: 'Technicien M1', is_active: true }],
+            setTechnicians,
+            machines: [],
+            setMachines: vi.fn(),
+            mouvements: [
+              { id: 'MV-1', technicien: 'Technicien M1', operation: 'Operateur M1' },
+            ],
+            setMouvements: vi.fn(),
+            types: [],
+            setTypes: vi.fn(),
+            rawStock: [],
+            setRawStock: vi.fn(),
+            designations: [],
+            setDesignations: vi.fn(),
+            families: [],
+            setFamilies: vi.fn(),
+            templates: [],
+            setTemplates: vi.fn(),
+            blueprints: [],
+            setBlueprints: vi.fn(),
+            warehouseItems: [],
+            setWarehouseItems: vi.fn(),
+            compGroups: [],
+            setCompGroups: vi.fn(),
+            compFamilies: [],
+            setCompFamilies: vi.fn(),
+            compTemplates: [],
+            setCompTemplates: vi.fn(),
+            partGroups: [],
+            setPartGroups: vi.fn(),
+            partTypes: [],
+            setPartTypes: vi.fn(),
+            partDesignations: [],
+            setPartDesignations: vi.fn(),
+            preventiveTasks: [],
+            setPreventiveTasks: vi.fn(),
+            preventiveExecutions: [],
+            setPreventiveExecutions: vi.fn(),
+            correctiveInterventions: [],
+            setCorrectiveInterventions: vi.fn(),
+            sortiesExterne: [],
+            setSortiesExterne: vi.fn(),
+            sortieDemands: [],
+            setSortieDemands: vi.fn(),
+            machineElementsLedger: [],
+            setMachineElementsLedger: vi.fn(),
+            appendAuditEvent: vi.fn(),
+          },
+          showToast: vi.fn(),
+          setCurrentTab: vi.fn(),
+        })
+      );
+
+      try {
+        // 1. Archive technician via handleDeleteTechnician
+        const techResult = harness.current().handleDeleteTechnician('TECH-M1');
+        expect(techResult).toBe('ARCHIVED');
+        expect(syncTechSpy).not.toHaveBeenCalled();
+
+        const techAcctAfter = auth
+          .getStoredUsersList()
+          .find((u) => u.personnelId === 'TECH-M1');
+        expect(techAcctAfter).toBeDefined();
+        expect(techAcctAfter?.isActive).toBe(false);
+
+        // Idempotent re-archive leaves account intact with isActive === false
+        expect(harness.current().handleDeleteTechnician('TECH-M1')).toBe('ARCHIVED');
+        const techAcctAfterSecond = auth
+          .getStoredUsersList()
+          .find((u) => u.personnelId === 'TECH-M1');
+        expect(techAcctAfterSecond).toBeDefined();
+        expect(techAcctAfterSecond?.isActive).toBe(false);
+
+        // 2. Archive operation via handleDeleteOperation
+        const opResult = harness.current().handleDeleteOperation('OP-M1');
+        expect(opResult).toBe('ARCHIVED');
+        expect(syncOpSpy).not.toHaveBeenCalled();
+
+        const opAcctAfter = auth
+          .getStoredUsersList()
+          .find((u) => u.personnelId === 'OP-M1');
+        expect(opAcctAfter).toBeDefined();
+        expect(opAcctAfter?.isActive).toBe(false);
+
+        // 3. Available accounts visibility: excluded by default, visible with isActive=false for admin view
+        expect(auth.getAvailableAccounts(false).some((a) => a.personnelId === 'TECH-M1')).toBe(
+          false
+        );
+        expect(auth.getAvailableAccounts(false).some((a) => a.personnelId === 'OP-M1')).toBe(false);
+        const adminAccounts = auth.getAvailableAccounts(true);
+        expect(adminAccounts.find((a) => a.personnelId === 'TECH-M1')?.isActive).toBe(false);
+        expect(adminAccounts.find((a) => a.personnelId === 'OP-M1')?.isActive).toBe(false);
+
+        // 4. Admin session stays intact while switchSessionToUser & login reject archived/inactive accounts
+        expect(auth.getCurrentUser()?.username).toBe('admin');
+        expect(() => auth.switchSessionToUser('tech.m1')).toThrow(/désactivé|archivé/i);
+        expect(() => auth.switchSessionToUser('op.m1')).toThrow(/désactivé|archivé/i);
+        await expect(auth.login('tech.m1', TECH_PASS, LICENSE_KEY)).rejects.toThrow(
+          /désactivé|archivé/i
+        );
+        await expect(auth.login('op.m1', RESP_PASS, LICENSE_KEY)).rejects.toThrow(
+          /désactivé|archivé/i
+        );
+      } finally {
+        harness.unmount();
+      }
+    });
+
+    it('immediately deactivates linked auth account via handleUpdateTechnician archive path and ends active session if archived user is logged in', async () => {
+      const auth = new AuthService();
+      await auth.activateLicenseAndAdmin({
+        licenseKey: LICENSE_KEY,
+        adminPassword: ADMIN_PASS,
+      });
+      await auth.upsertPersonnelAuthAccount({
+        personnelId: 'TECH-M1-LIVE',
+        nom: 'Technicien Live',
+        username: 'tech.live',
+        role: 'TECHNICIEN',
+        plainPassword: TECH_PASS,
+        isActive: true,
+      });
+      await auth.upsertPersonnelAuthAccount({
+        personnelId: 'RESP-M1',
+        nom: 'Responsable M1',
+        username: 'resp.m1',
+        role: 'RESPONSABLE_MAINTENANCE',
+        plainPassword: RESP_PASS,
+        isActive: true,
+      });
+
+      // 1. RESPONSABLE_MAINTENANCE archives technician via handleUpdateTechnician
+      await auth.login('resp.m1', RESP_PASS, LICENSE_KEY);
+      const harness = renderHookViaComponent(() =>
+        useAppEntityActions({
+          gmaoState: {
+            zones: [],
+            setZones: vi.fn(),
+            operations: [],
+            setOperations: vi.fn(),
+            technicians: [
+              { id_technician: 'TECH-M1-LIVE', nom: 'Technicien Live', is_active: true },
+            ],
+            setTechnicians: vi.fn(),
+            machines: [],
+            setMachines: vi.fn(),
+            mouvements: [],
+            setMouvements: vi.fn(),
+            types: [],
+            setTypes: vi.fn(),
+            rawStock: [],
+            setRawStock: vi.fn(),
+            designations: [],
+            setDesignations: vi.fn(),
+            families: [],
+            setFamilies: vi.fn(),
+            templates: [],
+            setTemplates: vi.fn(),
+            blueprints: [],
+            setBlueprints: vi.fn(),
+            warehouseItems: [],
+            setWarehouseItems: vi.fn(),
+            compGroups: [],
+            setCompGroups: vi.fn(),
+            compFamilies: [],
+            setCompFamilies: vi.fn(),
+            compTemplates: [],
+            setCompTemplates: vi.fn(),
+            partGroups: [],
+            setPartGroups: vi.fn(),
+            partTypes: [],
+            setPartTypes: vi.fn(),
+            partDesignations: [],
+            setPartDesignations: vi.fn(),
+            preventiveTasks: [],
+            setPreventiveTasks: vi.fn(),
+            preventiveExecutions: [],
+            setPreventiveExecutions: vi.fn(),
+            correctiveInterventions: [],
+            setCorrectiveInterventions: vi.fn(),
+            sortiesExterne: [],
+            setSortiesExterne: vi.fn(),
+            sortieDemands: [],
+            setSortieDemands: vi.fn(),
+            machineElementsLedger: [],
+            setMachineElementsLedger: vi.fn(),
+            appendAuditEvent: vi.fn(),
+          },
+          showToast: vi.fn(),
+          setCurrentTab: vi.fn(),
+        })
+      );
+
+      try {
+        harness.current().handleUpdateTechnician('TECH-M1-LIVE', {
+          id_technician: 'TECH-M1-LIVE',
+          nom: 'Technicien Live',
+          is_active: false,
+          actif: false,
+          statut: 'ARCHIVE',
+        });
+        const acct = auth
+          .getStoredUsersList()
+          .find((u) => u.personnelId === 'TECH-M1-LIVE');
+        expect(acct).toBeDefined();
+        expect(acct?.isActive).toBe(false);
+      } finally {
+        harness.unmount();
+      }
+
+      // 2. If the archived user holds the active session, deactivation immediately terminates it
+      auth.toggleAccountActive('TECH-M1-LIVE', true);
+      await auth.login('tech.live', TECH_PASS, LICENSE_KEY);
+      expect(auth.getCurrentUser()?.username).toBe('tech.live');
+
+      const deactivatedCount = auth.deactivatePersonnelAuthAccounts(['TECH-M1-LIVE']);
+      expect(deactivatedCount).toBe(1);
+      expect(auth.getCurrentUser()).toBeNull();
+      expect(
+        auth.getStoredUsersList().find((u) => u.personnelId === 'TECH-M1-LIVE')?.isActive
+      ).toBe(false);
+    });
+  });
+
+  describe('G1-L1 — Shared 10-entity zone delete dependency helper & ZonesView modal parity', () => {
+    it('scans all 10 canonical entity keys consistently and matches handleDeleteZone toast message', () => {
+      expect(ZONE_DEPENDENCY_KEYS).toEqual([
+        'machines',
+        'technicians',
+        'operations',
+        'warehouseItems',
+        'correctiveInterventions',
+        'preventiveTasks',
+        'preventiveExecutions',
+        'mouvements',
+        'sortieDemands',
+        'machineElementsLedger',
+      ]);
+
+      const snapshots = {
+        zones: [{ id_zone: 'Z-10', code_zone: 'ZONE-10', libelle: 'Zone 10' }],
+        machines: [
+          { id_machine_registered: 'M-1', id_zone_default: 'Z-10' },
+          { id_machine_registered: 'M-ALL', id_zone_default: 'ALL' },
+        ],
+        technicians: [{ id_technician: 'T-1', id_zone: 'Z-01, ZONE-10' }],
+        operations: [{ id_operation: 'O-1', zones: ['Z-10'] }],
+        warehouseItems: [{ id: 'W-1', id_zone: 'Z-10' }],
+        correctiveInterventions: [{ id: 'BT-1', zone: 'ZONE-10' }],
+        preventiveTasks: [{ id: 'PT-1', id_zone: 'Z-10' }],
+        preventiveExecutions: [{ id: 'PE-1', id_zone: 'Z-10' }],
+        mouvements: [{ id: 'MV-1', id_zone: 'Z-10' }],
+        sortieDemands: [
+          { id: 'SD-1', id_zone: 'Z-10' },
+          { id: 'SD-2', id_zone: 'ZONE-10' },
+        ],
+        machineElementsLedger: [{ id: 'EL-1', id_zone: 'Z-10' }],
+      };
+
+      const report = collectZoneDeleteDependencies('Z-10', snapshots);
+      expect(report.isBlocked).toBe(true);
+      expect(report.zoneId).toBe('Z-10');
+      expect(report.totalCount).toBe(11);
+      expect(report.counts).toEqual({
+        machines: 1,
+        technicians: 1,
+        operations: 1,
+        warehouseItems: 1,
+        correctiveInterventions: 1,
+        preventiveTasks: 1,
+        preventiveExecutions: 1,
+        mouvements: 1,
+        sortieDemands: 2,
+        machineElementsLedger: 1,
+      });
+      expect(report.items.map((i) => i.key)).toEqual([...ZONE_DEPENDENCY_KEYS]);
+
+      const showToast = vi.fn();
+      const setZones = vi.fn();
+      const harness = renderHookViaComponent(() =>
+        useAppEntityActions({
+          gmaoState: {
+            zones: snapshots.zones,
+            setZones,
+            operations: snapshots.operations,
+            setOperations: vi.fn(),
+            technicians: snapshots.technicians,
+            setTechnicians: vi.fn(),
+            machines: snapshots.machines,
+            setMachines: vi.fn(),
+            mouvements: snapshots.mouvements,
+            setMouvements: vi.fn(),
+            types: [],
+            setTypes: vi.fn(),
+            rawStock: [],
+            setRawStock: vi.fn(),
+            designations: [],
+            setDesignations: vi.fn(),
+            families: [],
+            setFamilies: vi.fn(),
+            templates: [],
+            setTemplates: vi.fn(),
+            blueprints: [],
+            setBlueprints: vi.fn(),
+            warehouseItems: snapshots.warehouseItems,
+            setWarehouseItems: vi.fn(),
+            compGroups: [],
+            setCompGroups: vi.fn(),
+            compFamilies: [],
+            setCompFamilies: vi.fn(),
+            compTemplates: [],
+            setCompTemplates: vi.fn(),
+            partGroups: [],
+            setPartGroups: vi.fn(),
+            partTypes: [],
+            setPartTypes: vi.fn(),
+            partDesignations: [],
+            setPartDesignations: vi.fn(),
+            preventiveTasks: snapshots.preventiveTasks,
+            setPreventiveTasks: vi.fn(),
+            preventiveExecutions: snapshots.preventiveExecutions,
+            setPreventiveExecutions: vi.fn(),
+            correctiveInterventions: snapshots.correctiveInterventions,
+            setCorrectiveInterventions: vi.fn(),
+            sortiesExterne: [],
+            setSortiesExterne: vi.fn(),
+            sortieDemands: snapshots.sortieDemands,
+            setSortieDemands: vi.fn(),
+            machineElementsLedger: snapshots.machineElementsLedger,
+            setMachineElementsLedger: vi.fn(),
+            appendAuditEvent: vi.fn(),
+          },
+          showToast,
+          setCurrentTab: vi.fn(),
+        })
+      );
+      try {
+        expect(harness.current().handleDeleteZone('Z-10')).toBe(false);
+        expect(setZones).not.toHaveBeenCalled();
+        expect(showToast).toHaveBeenCalledWith(report.summaryMessage, 'warning');
+      } finally {
+        harness.unmount();
+      }
+    });
+
+    it('renders sortieDemands and machineElementsLedger dependencies in ZonesView delete modal and blocks deletion', async () => {
+      const auth = new AuthService();
+      await auth.activateLicenseAndAdmin({
+        licenseKey: LICENSE_KEY,
+        adminPassword: ADMIN_PASS,
+      });
+      await auth.login('admin', ADMIN_PASS, LICENSE_KEY);
+
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      const root = createRoot(container);
+      const onDeleteZone = vi.fn();
+
+      try {
+        React.act(() => {
+          root.render(
+            <AuthContext.Provider
+              value={{
+                user: { id: 'admin', username: 'admin', role: 'ADMIN', name: 'Admin' },
+                currentUser: { id: 'admin', username: 'admin', role: 'ADMIN', name: 'Admin' },
+              }}
+            >
+              <I18nProvider>
+                <ZonesView
+                  zones={[{ id_zone: 'Z-BOM-01', code_zone: 'Z-BOM-01', libelle: 'Atelier BOM' }]}
+                  machines={[]}
+                  technicians={[]}
+                  operations={[]}
+                  warehouseItems={[]}
+                  correctiveInterventions={[]}
+                  preventiveTasks={[]}
+                  preventiveExecutions={[]}
+                  mouvements={[]}
+                  sortieDemands={[
+                    { id: 'SD-101', id_zone: 'Z-BOM-01' },
+                    { id: 'SD-102', id_zone: 'Z-BOM-01' },
+                  ]}
+                  machineElementsLedger={[{ id: 'EL-101', id_zone: 'Z-BOM-01' }]}
+                  onDeleteZone={onDeleteZone}
+                />
+              </I18nProvider>
+            </AuthContext.Provider>
+          );
+        });
+
+        // Open delete modal for Z-BOM-01
+        const rowDeleteBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+          (b.getAttribute('aria-label') || '').toLowerCase().includes('supprimer')
+        );
+        expect(rowDeleteBtn).toBeTruthy();
+
+        React.act(() => {
+          rowDeleteBtn!.click();
+        });
+
+        const dialog = container.querySelector('[role="dialog"][aria-modal="true"]');
+        expect(dialog).toBeTruthy();
+        expect(dialog!.textContent).toContain('2 demande(s) de sortie');
+        expect(dialog!.textContent).toContain('1 élément(s) BOM');
+        expect(dialog!.querySelector('[data-dependency-key="sortieDemands"]')).toBeTruthy();
+        expect(dialog!.querySelector('[data-dependency-key="machineElementsLedger"]')).toBeTruthy();
+
+        const confirmDeleteBtn = Array.from(dialog!.querySelectorAll('button')).find((b) =>
+          (b.textContent || '').toLowerCase().includes('supprimer')
+        );
+        expect(confirmDeleteBtn).toBeTruthy();
+        expect(confirmDeleteBtn!.hasAttribute('disabled')).toBe(true);
+
+        React.act(() => {
+          confirmDeleteBtn!.click();
+        });
+        expect(onDeleteZone).not.toHaveBeenCalled();
       } finally {
         React.act(() => {
           root.unmount();
