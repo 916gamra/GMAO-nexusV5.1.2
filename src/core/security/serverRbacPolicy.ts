@@ -1016,6 +1016,18 @@ export function clampMakerCheckerRecordForRole<TRecord extends ServerMakerChecke
     return record;
   }
   const wasAlreadyApproved = isRecordApprovedOnServer(existingServerRecord);
+  if (wasAlreadyApproved && existingServerRecord && typeof existingServerRecord === 'object') {
+    const hasCanonicalServerIdentity =
+      existingServerRecord.id !== undefined ||
+      existingServerRecord.num_bt !== undefined ||
+      existingServerRecord.code !== undefined ||
+      Object.keys(existingServerRecord).length > 1;
+    if (hasCanonicalServerIdentity) {
+      return { ...(existingServerRecord as TRecord) };
+    }
+    return record;
+  }
+
   const recAny = record as Record<string, unknown>;
   const hasClosureStatut =
     entityKey === 'correctiveInterventions' &&
@@ -1057,23 +1069,31 @@ export function clampMakerCheckerCollectionForRole<TRecord extends ServerMakerCh
     return items;
   }
 
-  const approvedOnServerIds = new Set(
-    (Array.isArray(currentServerList) ? currentServerList : [])
-      .filter((item) => isRecordApprovedOnServer(item))
-      .map((item) => String(item.id || item.num_bt || item.code || '').trim())
-      .filter(Boolean)
-  );
+  const approvedOnServerById = new Map<string, ServerMakerCheckerRecord>();
+  for (const item of Array.isArray(currentServerList) ? currentServerList : []) {
+    if (!item || typeof item !== 'object' || !isRecordApprovedOnServer(item)) continue;
+    const keys = [item.id, item.num_bt, item.code]
+      .map((k) => String(k || '').trim())
+      .filter(Boolean);
+    for (const key of keys) {
+      approvedOnServerById.set(key, item);
+    }
+  }
 
   return items.map((item) => {
     if (!item || typeof item !== 'object') return item;
-    const itemId = String(item.id || item.num_bt || item.code || '').trim();
-    const wasAlreadyApproved = Boolean(itemId && approvedOnServerIds.has(itemId));
-    return clampMakerCheckerRecordForRole(
-      role,
-      entityKey,
-      item,
-      wasAlreadyApproved ? { validation_status: 'APPROVED' } : null
-    );
+    const candidateKeys = [item.id, item.num_bt, item.code]
+      .map((k) => String(k || '').trim())
+      .filter(Boolean);
+    let existingApproved: ServerMakerCheckerRecord | null = null;
+    for (const key of candidateKeys) {
+      const found = approvedOnServerById.get(key);
+      if (found) {
+        existingApproved = found;
+        break;
+      }
+    }
+    return clampMakerCheckerRecordForRole(role, entityKey, item, existingApproved);
   });
 }
 

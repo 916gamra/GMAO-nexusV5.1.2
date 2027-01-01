@@ -50,6 +50,7 @@ const STATUT_BADGES: Record<string, string> = {
   'En retard': 'bg-rose-50 text-rose-700 border-rose-200 shadow-2xs animate-pulse',
   'En attente validation': 'bg-purple-50 text-purple-800 border-purple-200 shadow-2xs',
   'À clarifier': 'bg-amber-50 text-amber-800 border-amber-300 shadow-2xs',
+  'Rejeté': 'bg-rose-50 text-rose-800 border-rose-300 shadow-2xs',
 };
 
 /**
@@ -281,6 +282,8 @@ export default function DetailedTaskListView({
         ? 'À valider'
         : effectiveEtat === 'À clarifier'
         ? 'À clarifier'
+        : effectiveEtat === 'Rejeté'
+        ? 'Rejeté'
         : t('preventive.table.status.todo', 'À faire');
     const displayedMeter =
       liveMeter !== undefined && Number.isFinite(Number(liveMeter))

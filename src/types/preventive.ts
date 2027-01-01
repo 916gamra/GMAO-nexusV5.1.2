@@ -150,6 +150,7 @@ export interface PreventiveExecutionRecord {
   validated_by_name?: string;
   validated_at?: string;
   validation_note?: string;
+  validated_with_edits?: boolean;
   stock_deducted?: boolean;
   skip_stock_deduction?: boolean;
   emitted_movement_ids?: string[];

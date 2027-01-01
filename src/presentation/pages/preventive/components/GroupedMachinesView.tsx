@@ -539,6 +539,10 @@ export default function GroupedMachinesView({
                                       ? 'bg-rose-50 text-rose-800 border-rose-200 animate-pulse'
                                       : effectiveEtat === 'En attente validation'
                                       ? 'bg-purple-50 text-purple-800 border-purple-200'
+                                      : effectiveEtat === 'À clarifier'
+                                      ? 'bg-amber-50 text-amber-800 border-amber-300'
+                                      : effectiveEtat === 'Rejeté'
+                                      ? 'bg-rose-50 text-rose-800 border-rose-300'
                                       : 'bg-blue-50 text-blue-800 border-blue-200'
                                   }`}
                                 >

@@ -1069,7 +1069,10 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
       const currentExecs = get().preventiveExecutions || [];
       const existing = currentExecs.find((e) => String(e.id) === String(executionId));
       if (!existing) return null;
-      if (String(existing.validation_status || '').toUpperCase() === 'APPROVED') {
+      if (
+        String(existing.validation_status || '').toUpperCase() === 'APPROVED' ||
+        existing.stock_deducted === true
+      ) {
         return null;
       }
 
@@ -1169,6 +1172,15 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
         : existing.sparesProposed || [];
 
       const sparesUsed = normalizePreventiveSparesList(rawApproved, stockMap);
+      const claimedSpares = normalizePreventiveSparesList(existing.sparesProposed || [], stockMap);
+      const sparesKey = (list: Array<{ ref: string; qty: number }>) =>
+        list
+          .map((s) => `${String(s.ref || '').trim().toUpperCase()}:${Number(s.qty || 0)}`)
+          .sort()
+          .join('|');
+      const editedByAdmin =
+        (Array.isArray(decisionData?.approvedSpares) || Array.isArray(decisionData?.sparesUsed)) &&
+        sparesKey(claimedSpares) !== sparesKey(sparesUsed);
       const skipDeduction = Boolean(decisionData?.skipStockDeduction || existing.skip_stock_deduction);
       const currentMovements = get().mouvements || [];
       const explicitStoreBon = String(
@@ -1208,7 +1220,8 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
                 !isPartAlreadyDeductedByStoreBon(
                   currentMovements,
                   explicitStoreBon,
-                  sp.ref
+                  sp.ref,
+                  existing.id
                 )
             )
             .map((sp) => {
@@ -1359,6 +1372,7 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
         validated_by_name: validatorName,
         validated_at: nowIso,
         validation_note: validationNote,
+        validated_with_edits: editedByAdmin,
         stock_deducted: !skipDeduction && emittedIds.length > 0,
         skip_stock_deduction: skipDeduction,
         emitted_movement_ids: emittedIds,
@@ -1512,9 +1526,22 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
         actionType: 'VALIDATION_APPROVED',
         entityType: 'PREVENTIVE_EXECUTION',
         entityId: existing.id,
-        before: { validation_status: existing.validation_status },
+        before: {
+          validation_status: existing.validation_status,
+          ...(editedByAdmin
+            ? {
+                sparesProposed: claimedSpares.map((s) => ({ ref: s.ref, qty: s.qty })),
+              }
+            : {}),
+        },
         after: {
           validation_status: 'APPROVED',
+          validated_with_edits: editedByAdmin,
+          ...(editedByAdmin
+            ? {
+                sparesUsed: sparesUsed.map((s) => ({ ref: s.ref, qty: s.qty })),
+              }
+            : {}),
           sparesCost,
           totalCost,
           emitted_movement_ids: emittedIds,

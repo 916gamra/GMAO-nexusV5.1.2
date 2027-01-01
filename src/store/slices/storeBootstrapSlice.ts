@@ -337,12 +337,12 @@ export function isPartAlreadyDeductedByStoreBon(
   mouvements: Array<Partial<IMouvement>>,
   numBonSaisi: unknown,
   ref: unknown,
-  sourceBtId?: unknown
+  sourceEntityId?: unknown
 ): boolean {
   const cleanBon = String(numBonSaisi || '').trim().toUpperCase();
-  const cleanBtId = String(sourceBtId || '').trim();
+  const cleanSourceId = String(sourceEntityId || '').trim();
   const cleanRef = String(ref || '').trim().toUpperCase();
-  if ((!cleanBon && !cleanBtId) || !cleanRef) return false;
+  if ((!cleanBon && !cleanSourceId) || !cleanRef) return false;
   return (mouvements || []).some((m) => {
     if (!m) return false;
     const mType = String(m.type || '').trim().toLowerCase();
@@ -350,9 +350,14 @@ export function isPartAlreadyDeductedByStoreBon(
     const mBon = String(m.code_bon || '').trim().toUpperCase();
     const mTechBon = String(m.num_bon_saisi_par_tech || '').trim().toUpperCase();
     const mBtId = String(m.source_bt_id || '').trim();
+    const mPmExecId = String((m as Record<string, unknown>).source_preventive_execution_id || '').trim();
+    const mDemandId = String((m as Record<string, unknown>).source_demand_id || '').trim();
     const bonMatches = Boolean(cleanBon && (mBon === cleanBon || mTechBon === cleanBon));
-    const btMatches = Boolean(cleanBtId && mBtId === cleanBtId);
-    if (!bonMatches && !btMatches) return false;
+    const sourceMatches = Boolean(
+      cleanSourceId &&
+        (mBtId === cleanSourceId || mPmExecId === cleanSourceId || mDemandId === cleanSourceId)
+    );
+    if (!bonMatches && !sourceMatches) return false;
     const mRef = String(m.ref || m.code_article || m.reference || '').trim().toUpperCase();
     return mRef === cleanRef;
   });

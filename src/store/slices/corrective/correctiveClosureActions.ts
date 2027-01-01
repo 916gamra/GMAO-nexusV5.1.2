@@ -257,6 +257,7 @@ export function createCorrectiveClosureActions(get: StoreGet): CorrectiveClosure
       const existingStatus = WorkOrderStateMachine.normalizeStatus(existing.statut);
       if (
         String(existing.validation_status || '').toUpperCase() === 'APPROVED' ||
+        existing.stock_deducted === true ||
         existingStatus === 'CLOTURE' ||
         existingStatus === 'ANNULE'
       ) {
@@ -378,8 +379,19 @@ export function createCorrectiveClosureActions(get: StoreGet): CorrectiveClosure
         existing.pdr_utilisees ??
         [];
       const approvedPieces = normalizePdrItems(rawApproved);
-      const editedByAdmin =
-        Boolean(decisionData?.pieces_utilisees) && !areSamePdrLists(claimedPieces, approvedPieces);
+      const piecesEdited =
+        Boolean(decisionData?.pieces_utilisees || decisionData?.approvedItems) &&
+        !areSamePdrLists(claimedPieces, approvedPieces);
+      const prevActionText = String(existing.action_realisee || '').trim();
+      const nextActionText = String(decisionData?.action_realisee ?? existing.action_realisee ?? '').trim();
+      const actionEdited =
+        decisionData?.action_realisee !== undefined && nextActionText !== prevActionText;
+      const prevNatureNorm = normalizeInterventionNature(existing.intervention_nature) || '';
+      const nextNatureNorm =
+        normalizeInterventionNature(decisionData?.intervention_nature ?? existing.intervention_nature) || '';
+      const natureEdited =
+        decisionData?.intervention_nature !== undefined && nextNatureNorm !== prevNatureNorm;
+      const editedByAdmin = piecesEdited || actionEdited || natureEdited;
 
       const currentMovements = get().mouvements || [];
       const stockMap = new Map<string, any>();
@@ -617,7 +629,17 @@ export function createCorrectiveClosureActions(get: StoreGet): CorrectiveClosure
         actionType: 'VALIDATION_APPROVED',
         entityType: 'CORRECTIVE_BT',
         entityId: String(existing.id || id),
-        before: { validation_status: existing.validation_status, statut: existing.statut },
+        before: {
+          validation_status: existing.validation_status,
+          statut: existing.statut,
+          ...(editedByAdmin
+            ? {
+                action_realisee: prevActionText,
+                intervention_nature: prevNatureNorm || undefined,
+                pieces_claimed: claimedPieces.map((p) => ({ ref: p.ref, quantite: p.quantite })),
+              }
+            : {}),
+        },
         after: {
           validation_status: 'APPROVED',
           statut: 'CLOTURE',
@@ -626,6 +648,13 @@ export function createCorrectiveClosureActions(get: StoreGet): CorrectiveClosure
           cout_arret_production: tcoBreakdown.coutArretProduction,
           cout_total_tco: tcoBreakdown.coutTotalTco,
           validated_with_edits: editedByAdmin,
+          ...(editedByAdmin
+            ? {
+                action_realisee: nextActionText,
+                intervention_nature: nextNatureNorm || undefined,
+                pieces_utilisees: approvedPieces.map((p) => ({ ref: p.ref, quantite: p.quantite })),
+              }
+            : {}),
           skip_stock_deduction: skipDeduction,
           emitted_movement_ids: emittedIds,
           ...(reviewDirectExecMode ? { executionMode: reviewDirectExecMode } : {}),

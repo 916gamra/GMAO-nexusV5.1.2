@@ -196,6 +196,7 @@ export function shouldInvalidateSessionOnAuthError(
     upperCode.includes('SESSION') ||
     upperCode.includes('TOKEN_EXPIRED') ||
     upperCode.includes('TOKEN_INVALID') ||
+    upperCode === 'ACTOR_ARCHIVED' ||
     upperCode === 'UNAUTHORIZED'
   );
 }

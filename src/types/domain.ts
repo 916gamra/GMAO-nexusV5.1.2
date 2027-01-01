@@ -315,6 +315,7 @@ export interface ISortieDemand {
   commentaire?: string;
   motif?: string;
   items: ISortieDemandItem[];
+  items_claimed?: ISortieDemandItem[];
   validation_status: ValidationWorkflowStatus | string;
   discrepancy_status?: 'NONE' | 'QTY_ADJUSTED' | 'PARTIAL' | string;
   submitted_by_id?: string;
@@ -324,6 +325,7 @@ export interface ISortieDemand {
   validated_by_name?: string;
   validated_at?: string;
   validation_note?: string;
+  validated_with_edits?: boolean;
   stock_deducted?: boolean;
   emitted_movement_ids?: string[];
   /** Phase 3 — Dual Attribution & Anti-Gaming Proxy Sortie fields */

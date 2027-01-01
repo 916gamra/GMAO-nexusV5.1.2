@@ -213,6 +213,14 @@ export function mountFieldLedgerRoutes(
   app.get('/api/gmao/field-ledger/snapshot', (req, res) => {
     const gmaoReq = req as GmaoApiRequest;
     const actor = gmaoReq.resolvedServerActor;
+    if (actor?.isArchivedActor || actor?.identityStatus === 'ARCHIVED') {
+      return res.status(403).json({
+        success: false,
+        error: 'Forbidden',
+        code: 'ACTOR_ARCHIVED',
+        message: 'Actor profile is archived/inactive and cannot access Field-Ledger snapshot.',
+      });
+    }
     if (!actor?.sessionVerified || actor.identityStatus !== 'VERIFIED') {
       return res.status(403).json({
         success: false,
@@ -276,8 +284,17 @@ export function mountFieldLedgerRoutes(
     const gmaoReq = req as GmaoApiRequest;
     const actor = gmaoReq.resolvedServerActor;
     const role = normalizeServerRole(actor?.effectiveRole);
+    if (actor?.isArchivedActor || actor?.identityStatus === 'ARCHIVED') {
+      return res.status(403).json({
+        success: false,
+        error: 'Forbidden',
+        code: 'ACTOR_ARCHIVED',
+        message: 'Actor profile is archived/inactive and cannot inspect Field-Ledger envelopes.',
+      });
+    }
     if (
       !actor?.sessionVerified ||
+      actor.identityStatus !== 'VERIFIED' ||
       (role !== 'ADMIN' && role !== 'RESPONSABLE_MAINTENANCE')
     ) {
       return res.status(403).json({
@@ -327,6 +344,14 @@ export function mountFieldLedgerRoutes(
     withStateMutationLock(async () => {
       const gmaoReq = req as GmaoApiRequest;
       const actor = gmaoReq.resolvedServerActor;
+      if (actor?.isArchivedActor || actor?.identityStatus === 'ARCHIVED') {
+        return res.status(403).json({
+          success: false,
+          error: 'Forbidden',
+          code: 'ACTOR_ARCHIVED',
+          message: 'Actor profile is archived/inactive and cannot ingest Field-Ledger returns.',
+        });
+      }
       if (!actor?.sessionVerified || actor.identityStatus !== 'VERIFIED') {
         return res.status(403).json({
           success: false,
@@ -437,8 +462,12 @@ export function mountFieldLedgerRoutes(
 
         const canMutateCorrective = isCoordinator || isFieldRole;
         const canMutatePreventive = isCoordinator || role === 'TECHNICIEN';
+        const canMutateMeters = isCoordinator || isFieldRole;
+        const ingestedAt = new Date().toISOString();
 
         // 2. Corrective BTs — inject Dual Attribution & Maker-Checker clamp for field roles; ignore for storekeepers
+        let effectiveCorrectiveAdded = 0;
+        let effectiveCorrectiveUpdated = 0;
         const finalCorrective: ServerRecord[] = !canMutateCorrective
           ? prevCorrective
           : (reconciled.nextCorrectiveInterventions as unknown as ServerRecord[]).map((bt) => {
@@ -452,6 +481,25 @@ export function mountFieldLedgerRoutes(
           if (!isNew && !wasUpdated) return bt;
 
           if (isFieldRole) {
+            // G6-C1: Already-approved, closed, cancelled, or stock-deducted BTs are strictly immutable for field roles
+            if (prevBt) {
+              const prevStatutUpper = String(prevBt.statut || '').trim().toUpperCase();
+              const prevValUpper = String(prevBt.validation_status || '').trim().toUpperCase();
+              const isTerminalOrApproved =
+                prevStatutUpper === 'CLOTURE' ||
+                prevStatutUpper === 'ANNULE' ||
+                prevValUpper === 'APPROVED' ||
+                prevBt.stock_deducted === true;
+              if (isTerminalOrApproved) {
+                return prevBt;
+              }
+              // Prevent field roles from hijacking another technician's pending/open BT
+              const ownerId = String(prevBt.executed_by_id || prevBt.submitted_by_id || '').trim().toUpperCase();
+              if (ownerId && ownerId !== actorId.trim().toUpperCase()) {
+                return prevBt;
+              }
+            }
+
             const clamped: ServerRecord = clampMakerCheckerRecordForRole<ServerRecord>(
               role,
               'correctiveInterventions',
@@ -462,27 +510,23 @@ export function mountFieldLedgerRoutes(
               },
               prevBt ?? null
             );
-            const wasAlreadyApproved =
-              prevBt &&
-              (String(prevBt.statut || '').toUpperCase() === 'CLOTURE' ||
-                String(prevBt.validation_status || '').toUpperCase() === 'APPROVED');
-            const clampedStatus = wasAlreadyApproved
-              ? String(prevBt?.statut || 'CLOTURE')
-              : String(clamped.statut || 'EN_COURS');
-            const clampedClosed = wasAlreadyApproved ? 'OUI' : 'NON';
-            const clampedValidation = wasAlreadyApproved
-              ? 'APPROVED'
-              : String(clamped.validation_status || 'PENDING_VALIDATION');
-            if (!wasAlreadyApproved) makerCheckerClampedCount += 1;
+            const clampedStatus = String(clamped.statut || 'EN_COURS');
+            const clampedValidation = String(clamped.validation_status || 'PENDING_VALIDATION');
+            makerCheckerClampedCount += 1;
+            if (isNew) effectiveCorrectiveAdded += 1;
+            else effectiveCorrectiveUpdated += 1;
 
             return {
               ...clamped,
               statut: clampedStatus,
               status: clampedStatus,
-              action_fermee: clampedClosed,
+              action_fermee: 'NON',
               validation_status: clampedValidation,
-              stock_deducted: wasAlreadyApproved ? Boolean(prevBt?.stock_deducted) : false,
+              stock_deducted: false,
               intervenant: actorName,
+              submitted_by_id: actorId,
+              submitted_by_name: actorName,
+              submitted_at: ingestedAt,
               recorded_by_id: actorId,
               recorded_by_name: actorName,
               recorded_by_role: role,
@@ -492,7 +536,7 @@ export function mountFieldLedgerRoutes(
             };
           }
 
-          // Coordinator / Admin / Magasinier — resolve executor from Field Roster (Dual Attribution)
+          // Coordinator / Admin — resolve executor from Field Roster (Dual Attribution)
           const resolvedExec = resolveExecutorFromRoster(
             typeof bt.intervenant === 'string' ? bt.intervenant : rawPayload.operator?.fullName,
             technicians,
@@ -502,6 +546,8 @@ export function mountFieldLedgerRoutes(
           const isProxy =
             resolvedExec.id.toUpperCase() !== actorId.toUpperCase() &&
             resolvedExec.name.toUpperCase() !== actorName.toUpperCase();
+          if (isNew) effectiveCorrectiveAdded += 1;
+          else effectiveCorrectiveUpdated += 1;
 
           return {
             ...bt,
@@ -539,6 +585,9 @@ export function mountFieldLedgerRoutes(
               executorName: actorName,
               validation_status: String(clampedPm.validation_status || 'PENDING_VALIDATION'),
               stock_deducted: false,
+              submitted_by_id: actorId,
+              submitted_by_name: actorName,
+              submitted_at: ingestedAt,
               recorded_by_id: actorId,
               recorded_by_name: actorName,
               recorded_by_role: role,
@@ -653,9 +702,13 @@ export function mountFieldLedgerRoutes(
                 date: String(mov.date || new Date().toISOString().slice(0, 10)),
                 technicien: actorName,
                 id_technician: actorId,
+                submitted_by_id: actorId,
+                submitted_by_name: actorName,
+                submitted_at: ingestedAt,
                 id_machine_registered: mov.id_machine_registered || undefined,
                 validation_status: 'PENDING_VALIDATION',
                 stock_deducted: false,
+                stock_effect: 'RESERVED',
                 recorded_by_id: actorId,
                 recorded_by_name: actorName,
                 recorded_by_role: role,
@@ -672,7 +725,7 @@ export function mountFieldLedgerRoutes(
                     prix_unitaire: toFiniteNumber(mov.prix_unitaire),
                   },
                 ],
-                created_at: new Date().toISOString(),
+                created_at: ingestedAt,
               },
               null
             );
@@ -683,13 +736,15 @@ export function mountFieldLedgerRoutes(
           }
         }
 
-        const effectiveCorrectiveAdded = canMutateCorrective ? reconciled.summary.correctiveAdded : 0;
-        const effectiveCorrectiveUpdated = canMutateCorrective ? reconciled.summary.correctiveUpdated : 0;
         const effectivePreventiveAdded = canMutatePreventive ? reconciled.summary.preventiveAdded : 0;
+        const effectiveMetersUpdated = canMutateMeters ? reconciled.summary.metersUpdated : 0;
+        const finalMachines: ServerRecord[] = canMutateMeters
+          ? (reconciled.nextMachines as unknown as ServerRecord[])
+          : prevMachines;
 
         const ingestionSummary: FieldLedgerReturnIngestionSummary = {
           zonesAdded: effectiveZonesAdded,
-          metersUpdated: reconciled.summary.metersUpdated,
+          metersUpdated: effectiveMetersUpdated,
           correctiveAdded: effectiveCorrectiveAdded,
           correctiveUpdated: effectiveCorrectiveUpdated,
           preventiveAdded: effectivePreventiveAdded,
@@ -699,7 +754,7 @@ export function mountFieldLedgerRoutes(
           skippedUnauthorizedMovements,
           totalApplied:
             effectiveZonesAdded +
-            reconciled.summary.metersUpdated +
+            effectiveMetersUpdated +
             effectiveCorrectiveAdded +
             effectiveCorrectiveUpdated +
             effectivePreventiveAdded +
@@ -707,8 +762,11 @@ export function mountFieldLedgerRoutes(
             pendingSortieDemandsCreated,
         };
 
-        const governanceMode = isCoordinator ? 'COORDINATOR_DIRECT' : 'MAKER_CHECKER_PENDING';
-        const ingestedAt = new Date().toISOString();
+        const governanceMode = isCoordinator
+          ? 'COORDINATOR_DIRECT'
+          : role === 'RESPONSABLE_MAGASIN'
+          ? 'STOREKEEPER_DIRECT'
+          : 'MAKER_CHECKER_PENDING';
         const operatorName = String(rawPayload.operator?.fullName || actorName).trim();
         const source = String(rawPayload.source || 'FIELD_LEDGER').trim() || 'FIELD_LEDGER';
 
@@ -735,7 +793,7 @@ export function mountFieldLedgerRoutes(
         // In SQLite mode, envelope idempotency is persisted transactionally in the indexed
         // `gmao_field_ledger_envelopes` table (preventing unbounded `dbState.auditEvents` growth).
         dbState.zones = finalZones;
-        dbState.machines = reconciled.nextMachines as unknown as ServerRecord[];
+        dbState.machines = finalMachines;
         dbState.correctiveInterventions = finalCorrective;
         dbState.preventiveExecutions = finalPreventiveExecs;
         dbState.mouvements = finalMouvements;

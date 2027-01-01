@@ -125,7 +125,12 @@ export default function PreventiveExecutionsHistoryView({
     () => executions.filter((e) => e.validation_status === 'NEEDS_CLARIFICATION').length,
     [executions]
   );
-  const showValidationWorkflow = !isSoloDirect || pendingCount > 0 || clarificationCount > 0;
+  const rejectedCount = useMemo(
+    () => executions.filter((e) => e.validation_status === 'REJECTED').length,
+    [executions]
+  );
+  const showValidationWorkflow =
+    !isSoloDirect || pendingCount > 0 || clarificationCount > 0 || rejectedCount > 0;
 
   const availableTechnicians = useMemo(() => {
     const names = new Set<string>();
@@ -436,6 +441,14 @@ export default function PreventiveExecutionsHistoryView({
                   badgeClass:
                     clarificationCount > 0
                       ? 'bg-rose-100 text-rose-900 border-rose-300 font-black'
+                      : '',
+                },
+                {
+                  key: 'REJECTED',
+                  label: `Rejetées (${rejectedCount})`,
+                  badgeClass:
+                    rejectedCount > 0
+                      ? 'bg-rose-50 text-rose-800 border-rose-200 font-bold'
                       : '',
                 },
                 { key: 'APPROVED', label: 'Approuvées & Déstockées' },

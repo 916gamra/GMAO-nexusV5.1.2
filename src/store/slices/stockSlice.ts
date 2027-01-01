@@ -489,7 +489,10 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
       const currentDemands = get().sortieDemands || [];
       const existing = currentDemands.find((d) => String(d.id) === String(demandId));
       if (!existing) return null;
-      if (String(existing.validation_status || '').toUpperCase() === 'APPROVED') {
+      if (
+        String(existing.validation_status || '').toUpperCase() === 'APPROVED' ||
+        existing.stock_deducted === true
+      ) {
         return null;
       }
 
@@ -498,6 +501,10 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
       const hasActiveSession = Boolean(resolveActiveSessionRole());
       const explicitValidatorId = decisionData?.validated_by_id || decisionData?.reviewer_id;
       const decision = String(decisionData?.decision || 'APPROVED').trim().toUpperCase();
+      if (decision !== 'APPROVED' && decision !== 'REJECTED' && decision !== 'NEEDS_CLARIFICATION') {
+        Logger.warn(`[StockSlice] Rejected unrecognized validation decision: ${decision}`);
+        return null;
+      }
       const validatorId = String(explicitValidatorId || actor.actorId).trim();
       const validatorName = String(
         decisionData?.validated_by_name ||
@@ -691,12 +698,18 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
         return updatedDemand;
       }
 
-      // Standard approval: emit 1 Sortie movement per approved item after atomic stock sufficiency check
+      const claimedItems: ISortieDemandItem[] = Array.isArray(existing.items) ? existing.items : [];
       const approvedItems: ISortieDemandItem[] = Array.isArray(decisionData?.approvedItems)
         ? decisionData.approvedItems
-        : Array.isArray(existing.items)
-        ? existing.items
-        : [];
+        : claimedItems;
+      const demandItemsKey = (list: ISortieDemandItem[]) =>
+        list
+          .map((it) => `${String(it?.ref || '').trim().toUpperCase()}:${Number(it?.quantite || 0)}`)
+          .sort()
+          .join('|');
+      const editedByAdmin =
+        Array.isArray(decisionData?.approvedItems) &&
+        demandItemsKey(claimedItems) !== demandItemsKey(approvedItems);
       const officialBonCode = String(
         decisionData?.code_bon_magasin || existing.code_bon_tech || `BS-${Date.now().toString().slice(-5)}`
       ).trim();
@@ -729,7 +742,8 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
             !isPartAlreadyDeductedByStoreBon(
               currentMovements,
               existing.code_bon_tech || officialBonCode,
-              it.ref
+              it.ref,
+              existing.id
             )
         )
         .map((it) => {
@@ -811,15 +825,17 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
       updatedDemand = {
         ...existing,
         items: approvedItems,
+        ...(editedByAdmin ? { items_claimed: claimedItems } : {}),
         code_bon_magasin: officialBonCode,
         validation_status: 'APPROVED',
         validated_by_id: validatorId,
         validated_by_name: validatorName,
         validated_at: nowIso,
         validation_note: validationNote,
+        validated_with_edits: editedByAdmin,
         stock_deducted: newMovements.length > 0,
         stock_effect: newMovements.length > 0 ? 'APPLIED' : 'NONE',
-        discrepancy_status: decisionData?.approvedItems ? 'ADJUSTED' : 'MATCH',
+        discrepancy_status: editedByAdmin ? 'ADJUSTED' : 'MATCH',
         emitted_movement_ids: emittedIds,
       };
 
@@ -834,9 +850,22 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
         actionType: 'VALIDATION_APPROVED',
         entityType: 'SORTIE_DEMAND',
         entityId: existing.id,
-        before: { validation_status: existing.validation_status },
+        before: {
+          validation_status: existing.validation_status,
+          ...(editedByAdmin
+            ? {
+                items: claimedItems.map((it) => ({ ref: it.ref, quantite: it.quantite })),
+              }
+            : {}),
+        },
         after: {
           validation_status: 'APPROVED',
+          validated_with_edits: editedByAdmin,
+          ...(editedByAdmin
+            ? {
+                items: approvedItems.map((it) => ({ ref: it.ref, quantite: it.quantite })),
+              }
+            : {}),
           code_bon_magasin: officialBonCode,
           emitted_movement_ids: emittedIds,
           ...(directExecMode ? { executionMode: directExecMode } : {}),
