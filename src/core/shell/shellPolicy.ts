@@ -323,6 +323,13 @@ export function useAppShell() {
   }, []);
 
   useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.setAttribute('data-device-mode', policy.mode);
+      document.documentElement.setAttribute('data-resolved-shell', policy.resolved);
+    }
+  }, [policy.mode, policy.resolved]);
+
+  useEffect(() => {
     refreshPolicy();
 
     const handleResize = () => {
@@ -338,7 +345,7 @@ export function useAppShell() {
       const incomingMode = customEvent?.detail?.deviceMode;
       if (isValidShellMode(incomingMode)) {
         try {
-          window.localStorage.setItem(SHELL_OVERRIDE_STORAGE_KEY, incomingMode);
+          getSafeLocalStorage()?.setItem(SHELL_OVERRIDE_STORAGE_KEY, incomingMode);
         } catch {
           // ignore
         }

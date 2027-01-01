@@ -20,7 +20,11 @@ import {
 } from '../../../../core/security/validationReconciliation';
 import { hasPreventiveExecutionAnomaly } from '../../../../application/services/MachineHealthPassportService';
 import { buildShiftOrWeeklyReport } from '../../../../application/services/MonthlyReportCalculationService';
-import { useWorkspaceProfile } from '../../../../core/workspace/workspaceProfile';
+import {
+  canLaunchSoloFieldLedger,
+  useWorkspaceProfile,
+} from '../../../../core/workspace/workspaceProfile';
+import { AuthorizationService } from '../../../../core/security/AuthorizationService';
 import { launchFieldLedgerPreferLan } from '../../../../services/fieldLedgerLanClient';
 import { filterActiveMachines } from '../../../../utils/activeMachines';
 import ShellModeSwitcher from '../../common/ShellModeSwitcher';
@@ -279,6 +283,10 @@ export default function SupervisoryMobileCockpit({
 
     const reviewerName =
       currentUser?.name || currentUser?.nom || currentUser?.username || profile.roleBadge;
+    const reviewerId = String(
+      currentUser?.id || currentUser?.personnelId || currentUser?.username || ''
+    ).trim();
+    const reviewerRole = String(currentUser?.role || '').trim();
     const { kind, record } = selectedItem;
 
     if (kind === 'CORRECTIVE' && profile.canValidateCorrective) {
@@ -287,8 +295,11 @@ export default function SupervisoryMobileCockpit({
         : Array.isArray(record.pieces_utilisees)
         ? record.pieces_utilisees
         : [];
-      reviewCorrective(record.id, {
+      const result = reviewCorrective(record.id, {
         decision,
+        actorRole: reviewerRole,
+        reviewer_id: reviewerId || undefined,
+        validated_by_id: reviewerId || undefined,
         reviewer_name: reviewerName,
         validated_by_name: reviewerName,
         validation_note: reviewNote.trim(),
@@ -296,6 +307,13 @@ export default function SupervisoryMobileCockpit({
         pieces_utilisees: pieces,
         skipStockDeduction,
       });
+      if (!result) {
+        showToast?.(
+          'Validation BT refusée (contrôle RBAC, séparation des tâches SoD ou stock insuffisant).',
+          'error'
+        );
+        return;
+      }
       showToast?.(
         decision === 'APPROVED'
           ? `BT ${record.num_bt || record.id} approuvé et clôturé.`
@@ -308,8 +326,11 @@ export default function SupervisoryMobileCockpit({
         : Array.isArray(record.sparesUsed)
         ? record.sparesUsed
         : [];
-      reviewPreventive(record.id, {
+      const result = reviewPreventive(record.id, {
         decision,
+        actorRole: reviewerRole,
+        reviewer_id: reviewerId || undefined,
+        validated_by_id: reviewerId || undefined,
         reviewer_name: reviewerName,
         validated_by_name: reviewerName,
         validation_note: reviewNote.trim(),
@@ -317,6 +338,13 @@ export default function SupervisoryMobileCockpit({
         skipStockDeduction,
         createFollowUpDi: decision === 'APPROVED' && createFollowUpDi,
       });
+      if (!result) {
+        showToast?.(
+          'Validation préventive refusée (contrôle RBAC, séparation des tâches SoD ou stock insuffisant).',
+          'error'
+        );
+        return;
+      }
       showToast?.(
         decision === 'APPROVED'
           ? `Exécution préventive ${record.taskCode || record.id} approuvée${
@@ -326,25 +354,41 @@ export default function SupervisoryMobileCockpit({
         'success'
       );
     } else if (kind === 'SORTIE' && profile.canValidateSortieDemand) {
-      reviewSortieDemand(record.id, {
+      const result = reviewSortieDemand(record.id, {
         decision,
+        actorRole: reviewerRole,
+        validated_by_id: reviewerId || undefined,
         validated_by_name: reviewerName,
         validation_note: reviewNote.trim(),
         code_bon_magasin: codeBonMagasin.trim() || record.id,
         approvedItems: Array.isArray(record.items) ? record.items : [],
       });
+      if (!result) {
+        showToast?.(
+          'Validation sortie magasin refusée (contrôle RBAC, séparation des tâches SoD ou stock insuffisant).',
+          'error'
+        );
+        return;
+      }
       showToast?.(
         decision === 'APPROVED'
           ? `Demande de sortie ${record.id} validée au magasin.`
           : `Décision enregistrée (${decision}).`,
         'success'
       );
+    } else {
+      showToast?.('Accès refusé : votre rôle ne permet pas cette validation.', 'error');
+      return;
     }
 
     setSelectedItem(null);
   };
 
   const handleCreateOperatorDi = () => {
+    if (!profile.canReportBreakdown) {
+      showToast?.('Accès refusé : votre rôle ne permet pas de déclarer une panne.', 'error');
+      return;
+    }
     if (!diMachineCode.trim() || !diAnomalie.trim()) {
       showToast?.('Sélectionnez une machine et décrivez l’anomalie.', 'warning');
       return;
@@ -469,8 +513,8 @@ export default function SupervisoryMobileCockpit({
             </button>
           )}
 
-          {/* Solo Expert One-Tap Field Ledger (One UI) Launcher */}
-          {workspaceProfile.preset === 'SOLO_EXPERT' && (
+          {/* Solo Expert One-Tap Field Ledger (One UI) Launcher — G8-C1 fail-closed ADMIN/SOLO_DIRECT only */}
+          {canLaunchSoloFieldLedger(currentUser?.role, workspaceProfile) && (
             <button
               type="button"
               data-testid="supervisory-launch-solo-field-ledger-btn"
@@ -806,16 +850,19 @@ export default function SupervisoryMobileCockpit({
                         <b>{radarMetrics.shiftSorties7d}</b>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCurrentTab('shift_weekly_report');
-                        setMode('desktop');
-                      }}
-                      className="px-2.5 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-[10.5px] font-bold shrink-0 cursor-pointer"
-                    >
-                      Rapport Poste
-                    </button>
+                    {AuthorizationService.canAccessTab(currentUser, 'shift_weekly_report') && (
+                      <button
+                        type="button"
+                        data-testid="supervisory-radar-shift-report-btn"
+                        onClick={() => {
+                          setCurrentTab('shift_weekly_report');
+                          setMode('desktop');
+                        }}
+                        className="px-2.5 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-[10.5px] font-bold shrink-0 cursor-pointer"
+                      >
+                        Rapport Poste
+                      </button>
+                    )}
                   </div>
                 </div>
               )}

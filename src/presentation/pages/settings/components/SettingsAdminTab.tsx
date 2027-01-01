@@ -24,6 +24,52 @@ import { useModalDialogA11y } from '../../../hooks/useModalDialogA11y';
 import { SettingsSectionCard, SETTINGS_BUTTON_STYLES, SETTINGS_INPUT_CLASS } from './settingsUi';
 import WorkspaceModeSelectorCard from './WorkspaceModeSelectorCard';
 
+import type { SettingsAccountSummary } from '../settingsViewTypes';
+
+export interface SettingsAdminAccountLike {
+  id?: string | number;
+  username?: string;
+  name?: string;
+  displayName?: string;
+  role?: string;
+  titleFr?: string;
+  active?: boolean;
+  isActive?: boolean;
+  is_active?: boolean;
+  avatar?: string;
+  technicianId?: string;
+  technician_id?: string;
+}
+
+export interface SettingsAdminTechnicianLike {
+  id?: string;
+  nom?: string;
+  name?: string;
+  statut?: string;
+  is_active?: boolean;
+}
+
+export interface SettingsAdminTabProps {
+  currentUser?: (AuthActor & { id?: string; name?: string; avatar?: string; username?: string }) | null;
+  isVaultUnlocked?: boolean;
+  isVaultExists?: boolean;
+  showToast?: (message: string, type?: string) => void;
+  getAvailableAccounts?: (
+    includeInactive?: boolean
+  ) => Array<SettingsAccountSummary | SettingsAdminAccountLike | Record<string, unknown>>;
+  setAccountsList?: (accounts: SettingsAccountSummary[]) => void;
+  currentMasterPin?: string;
+  setCurrentMasterPin?: (val: string) => void;
+  tempPin?: string;
+  setTempPin?: (val: string) => void;
+  handleResetAllAccounts?: (providedPin?: string) => Promise<void> | void;
+  accountsList?: Array<SettingsAccountSummary | SettingsAdminAccountLike>;
+  updateUserPassword?: (username: string, newPass: string, masterPin?: string) => Promise<unknown>;
+  switchSessionToUser?: (username: string, masterPin?: string) => Promise<unknown>;
+  technicians?: Array<SettingsAdminTechnicianLike | Record<string, unknown>>;
+  onNavigateToUsers?: () => void;
+}
+
 /**
  * Admin Security, Commercial License Record (`ILicenseRecord`), Dual-Key Rotation, and RBAC matrix.
  */
@@ -34,9 +80,9 @@ export default function SettingsAdminTab({
   showToast,
   getAvailableAccounts,
   setAccountsList,
-  currentMasterPin,
+  currentMasterPin = '',
   setCurrentMasterPin,
-  tempPin,
+  tempPin = '',
   setTempPin,
   handleResetAllAccounts,
   accountsList = [],
@@ -44,7 +90,7 @@ export default function SettingsAdminTab({
   switchSessionToUser,
   technicians = [],
   onNavigateToUsers,
-}: any) {
+}: SettingsAdminTabProps) {
   const auth = useAuth() || {};
   const effectiveUser = (
     currentUser !== undefined ? currentUser : auth.user ?? auth.currentUser ?? null
@@ -117,7 +163,7 @@ export default function SettingsAdminTab({
     try {
       const text = await file.text();
       const parsed = LicenseGateService.parseLicenseFilePayload(text);
-      setTempPin(parsed.licenseKey);
+      setTempPin?.(parsed.licenseKey);
       setConfirmNewLicenseKey(parsed.licenseKey);
       if (parsed.organizationLabel) {
         setOrganizationLabel(parsed.organizationLabel);
@@ -158,7 +204,9 @@ export default function SettingsAdminTab({
             `Mot de passe de @${vaultModal.targetUsername} mis à jour (séparé du code d'activation local) !`,
             'success'
           );
-          if (getAvailableAccounts) setAccountsList(getAvailableAccounts(true));
+          if (getAvailableAccounts) {
+            setAccountsList?.(getAvailableAccounts(true) as SettingsAccountSummary[]);
+          }
         }
       } else if (vaultModal.mode === 'switch_session') {
         if (switchSessionToUser) {
@@ -370,7 +418,9 @@ export default function SettingsAdminTab({
                     );
                     setInitLicenseKey('');
                     setInitAdminPass('');
-                    if (getAvailableAccounts) setAccountsList(getAvailableAccounts(true));
+                    if (getAvailableAccounts) {
+                      setAccountsList?.(getAvailableAccounts(true) as SettingsAccountSummary[]);
+                    }
                   }
                 } catch (err: any) {
                   showToast?.(err.message, 'error');
@@ -420,7 +470,7 @@ export default function SettingsAdminTab({
                 <input
                   type="password"
                   value={currentMasterPin}
-                  onChange={(e) => setCurrentMasterPin(e.target.value)}
+                  onChange={(e) => setCurrentMasterPin?.(e.target.value)}
                   placeholder="Code d'activation actuel..."
                   className={`${SETTINGS_INPUT_CLASS} font-mono font-bold`}
                 />
@@ -448,7 +498,7 @@ export default function SettingsAdminTab({
                 <input
                   type="password"
                   value={tempPin}
-                  onChange={(e) => setTempPin(e.target.value)}
+                  onChange={(e) => setTempPin?.(e.target.value)}
                   placeholder="Nouveau code (6+ chiffres ou code)"
                   className={`${SETTINGS_INPUT_CLASS} font-mono font-bold`}
                 />
@@ -575,9 +625,9 @@ export default function SettingsAdminTab({
                       `Code d'activation local renouvelé (${rotated.licenseKeyId}) — les mots de passe des comptes restent inchangés !`,
                       'success'
                     );
-                    setCurrentMasterPin('');
+                    setCurrentMasterPin?.('');
                     setAdminPasswordForRotation('');
-                    setTempPin('');
+                    setTempPin?.('');
                     setConfirmNewLicenseKey('');
                   }
                 } catch (err: any) {

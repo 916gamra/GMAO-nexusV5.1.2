@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { backupService } from '../../../../utils/BackupService';
 import { auditService } from '../../../../utils/AuditService';
 import { accessLogService } from '../../../../utils/AccessLogService';
@@ -534,15 +534,20 @@ export function useSettingsDataLifecycle({
     }
   }, []);
 
+  const runIntegrityCheckRef = useRef(runIntegrityCheck);
+  useEffect(() => {
+    runIntegrityCheckRef.current = runIntegrityCheck;
+  }, [runIntegrityCheck]);
+
   useEffect(() => {
     if (activeTab === 'backup-audit') {
       loadBackups();
       loadAuditLogs();
       loadAccessLogs();
-      runIntegrityCheck();
+      runIntegrityCheckRef.current();
       refreshPerformanceMetrics();
     }
-  }, [activeTab]);
+  }, [activeTab, loadBackups, loadAuditLogs, loadAccessLogs, refreshPerformanceMetrics]);
 
   const handleRestoreBackup = async (id: string) => {
     if (!canManageSettings && !canBackupSettings) {

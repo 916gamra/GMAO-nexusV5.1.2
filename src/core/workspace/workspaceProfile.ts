@@ -411,6 +411,67 @@ export function resolveDirectExecutionModeForActor(
   return null;
 }
 
+const FIELD_LEDGER_LAN_SUBMIT_ALLOWED_ROLES = new Set([
+  'ADMIN',
+  'ADMINISTRATEUR',
+  'SUPER_ADMIN',
+  'RESPONSABLE_MAINTENANCE',
+  'RESPONSABLE',
+  'CHEF_MAINTENANCE',
+  'MANAGER',
+  'RESPONSABLE_MAGASIN',
+  'MAGASINIER',
+  'STOREKEEPER',
+  'TECHNICIEN',
+  'TECHNICIAN',
+  'TECH',
+  'OPERATEUR',
+  'OPERATOR',
+]);
+
+/**
+ * G8-C1 (Fail-Closed):
+ * Solo Field Ledger one-tap launch buttons inside Nexus (`SOLO_EXPERT` mode)
+ * are strictly restricted to authenticated `ADMIN` actors authorized for `SOLO_DIRECT`.
+ * Never exposed to VIEWER, OPERATEUR, TECHNICIEN, RESPONSABLE_MAGASIN, or null.
+ */
+export function canLaunchSoloFieldLedger(
+  actorRole?: unknown,
+  profile: WorkspaceProfile = loadWorkspaceProfile()
+): boolean {
+  if (profile.preset !== 'SOLO_EXPERT') return false;
+  return isSoloDirectAllowedForActor(actorRole, profile);
+}
+
+/**
+ * G8-C1 (Fail-Closed):
+ * Determines whether an authenticated actor may submit a Field Ledger return envelope
+ * to the LAN server endpoint (`POST /api/gmao/field-ledger/return`, where server-side RBAC
+ * and Maker-Checker clamping apply). Explicitly rejects null, empty, VIEWER, and OBSERVATEUR.
+ */
+export function canRoleSubmitFieldLedgerReturnViaLan(actorRole?: unknown): boolean {
+  if (typeof actorRole !== 'string') return false;
+  const cleanRole = actorRole.trim().toUpperCase();
+  if (!cleanRole || cleanRole === 'VIEWER' || cleanRole === 'OBSERVATEUR') return false;
+  return FIELD_LEDGER_LAN_SUBMIT_ALLOWED_ROLES.has(cleanRole);
+}
+
+/**
+ * G8-C1 (Fail-Closed):
+ * Determines whether the browser may fall back to direct local same-browser ingestion
+ * (`reconcileFieldLedgerReturnIntoNexus`) when the LAN server is offline/unreachable.
+ * Strictly restricted to actors authorized for direct execution (`ADMIN` in `SOLO_DIRECT`,
+ * or `ADMIN`/`RESPONSABLE_MAINTENANCE` in `COORDINATOR_DIRECT`).
+ * Never allows TECHNICIEN, OPERATEUR, RESPONSABLE_MAGASIN, VIEWER, or TEAM_MAKER_CHECKER
+ * sessions to bypass Maker-Checker and stock conservation locally.
+ */
+export function canApplyLocalFieldLedgerDirectFallback(
+  actorRole?: unknown,
+  profile: WorkspaceProfile = loadWorkspaceProfile()
+): boolean {
+  return isDirectExecutionAllowedForActor(actorRole, profile);
+}
+
 /**
  * Pure navigation projection filter:
  * Determines whether a tab/sub-tab should be displayed in primary navigation for the active workspace profile.

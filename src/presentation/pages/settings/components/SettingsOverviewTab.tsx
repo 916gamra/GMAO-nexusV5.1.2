@@ -26,6 +26,45 @@ import { AuthorizationService, type AuthActor } from '../../../../core/security/
 
 const STORAGE_CEILING_KEY = STORAGE_KEYS.STORAGE_CEILING_MB;
 
+export interface SettingsOverviewTabProps {
+  storageUsage?: { kb?: number | string } | null;
+  localStorageSizeKB?: number | string;
+  totalUsedMB?: number | string;
+  allocatedCacheCeilingMB?: number;
+  idbQuotaInfo?: unknown;
+  handleCeilingChange?: (newCeiling: number) => void;
+  storagePercentage?: number | string;
+  rawStockCount?: number;
+  rawStock?: unknown[];
+  mouvementsCount?: number;
+  mouvements?: unknown[];
+  machinesCount?: number;
+  machines?: unknown[];
+  zonesCount?: number;
+  zones?: unknown[];
+  techniciansCount?: number;
+  technicians?: unknown[];
+  operations?: unknown[];
+  warehouseItems?: unknown[];
+  sortiesExterne?: unknown[];
+  preventiveCount?: number;
+  preventiveTasks?: unknown[];
+  correctiveInterventions?: unknown[];
+  linkedFileName?: string | null;
+  fileDetails?: unknown;
+  linkedFileHandle?: unknown;
+  onDownloadBlankTemplate?: () => void;
+  onExportExcel?: () => void;
+  onOpenDirectoryTab?: () => void;
+  onOpenBackupAuditTab?: () => void;
+  onOpenBackupManager?: () => void;
+  onOpenIntegrityTab?: () => void;
+  canBackup?: boolean;
+  canManageSettings?: boolean;
+  canExportWorkbook?: boolean;
+  showToast?: (message: string, type?: string) => void;
+}
+
 /**
  * Overview Tab — Storage Authority Contract (SSOT), Browser IndexedDB Diagnostics,
  * Data Volume Counters, Quick Snapshot & Excel Twin Export.
@@ -56,16 +95,31 @@ export default function SettingsOverviewTab({
   onOpenBackupManager,
   onOpenIntegrityTab,
   canBackup,
+  canManageSettings,
+  canExportWorkbook,
   showToast,
-}: any) {
+}: SettingsOverviewTabProps) {
   const auth = useAuth();
   const effectiveUser = (auth?.user ?? auth?.currentUser ?? null) as AuthActor | null;
+  const effectiveCanManage =
+    typeof canManageSettings === 'boolean'
+      ? canManageSettings
+      : Boolean(effectiveUser) &&
+        AuthorizationService.hasPermission(effectiveUser, 'settings.manage');
   const effectiveCanBackup =
     typeof canBackup === 'boolean'
       ? canBackup
       : Boolean(effectiveUser) &&
         (AuthorizationService.hasPermission(effectiveUser, 'settings.backup') ||
           AuthorizationService.hasPermission(effectiveUser, 'settings.manage'));
+  const effectiveCanConfigureStorage = effectiveCanManage || effectiveCanBackup;
+  const effectiveCanExportWorkbook =
+    typeof canExportWorkbook === 'boolean'
+      ? canExportWorkbook
+      : effectiveCanConfigureStorage &&
+        Boolean(effectiveUser) &&
+        (AuthorizationService.hasPermission(effectiveUser, 'report.export') ||
+          AuthorizationService.hasPermission(effectiveUser, 'stock.export'));
 
   const effectiveStorageKb = Number(storageUsage?.kb ?? localStorageSizeKB ?? 0);
   const effectiveRawStockCount = rawStockCount ?? (Array.isArray(rawStock) ? rawStock.length : 0);
@@ -163,6 +217,13 @@ export default function SettingsOverviewTab({
   }, [effectiveRawStockCount, effectiveMouvementsCount]);
 
   const handleCeilingChange = async (newCeiling: number) => {
+    if (!effectiveCanConfigureStorage) {
+      showToast?.(
+        'Accès refusé : privilèges Administrateur ou Sauvegarde requis pour modifier le seuil de stockage.',
+        'error'
+      );
+      return;
+    }
     setLocalCeilingMB(newCeiling);
     if (typeof onParentCeilingChange === 'function') {
       onParentCeilingChange(newCeiling);
@@ -186,6 +247,13 @@ export default function SettingsOverviewTab({
   };
 
   const handleRequestPersistentOnly = async () => {
+    if (!effectiveCanConfigureStorage) {
+      showToast?.(
+        'Accès refusé : privilèges Administrateur ou Sauvegarde requis pour verrouiller la persistance.',
+        'error'
+      );
+      return;
+    }
     setRequestingPersist(true);
     try {
       const granted = await indexedDBService.requestPersistentStorage();
@@ -303,9 +371,10 @@ export default function SettingsOverviewTab({
                 ) : (
                   <button
                     type="button"
-                    disabled={requestingPersist}
+                    data-testid="overview-request-persist-btn"
+                    disabled={requestingPersist || !effectiveCanConfigureStorage}
                     onClick={handleRequestPersistentOnly}
-                    className="inline-flex items-center gap-1 text-[10px] font-bold text-sky-800 dark:text-sky-300 bg-white dark:bg-slate-800 hover:bg-sky-50 dark:hover:bg-slate-700 px-2.5 py-0.5 rounded-full border border-sky-200 dark:border-sky-800/70 cursor-pointer transition-colors"
+                    className="inline-flex items-center gap-1 text-[10px] font-bold text-sky-800 dark:text-sky-300 bg-white dark:bg-slate-800 hover:bg-sky-50 dark:hover:bg-slate-700 px-2.5 py-0.5 rounded-full border border-sky-200 dark:border-sky-800/70 cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <Lock className="w-2.5 h-2.5" />
                     Verrouiller (Quota OS :{' '}
@@ -328,9 +397,10 @@ export default function SettingsOverviewTab({
                   <button
                     key={tier.val}
                     type="button"
-                    disabled={requestingPersist}
+                    data-testid={`overview-ceiling-btn-${tier.val}`}
+                    disabled={requestingPersist || !effectiveCanConfigureStorage}
                     onClick={() => handleCeilingChange(tier.val)}
-                    className={`py-2 px-2.5 rounded-xl text-xs font-semibold transition-all duration-150 border cursor-pointer ${
+                    className={`py-2 px-2.5 rounded-xl text-xs font-semibold transition-all duration-150 border cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                       ceilingMB === tier.val
                         ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white border-sky-700/75 dark:border-sky-500 ring-1 ring-sky-700/15 dark:ring-sky-500/25 shadow-[0_1px_3px_rgba(15,23,42,0.08)]'
                         : 'bg-white/70 dark:bg-slate-900/60 text-slate-600 dark:text-slate-300 border-slate-200/90 dark:border-slate-700 hover:bg-white dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600 hover:text-slate-900 dark:hover:text-white'
@@ -492,15 +562,18 @@ export default function SettingsOverviewTab({
               <span>Modèle Miroir Vide (Type B)</span>
             </button>
 
-            <button
-              type="button"
-              onClick={onExportExcel}
-              className={SETTINGS_BUTTON_STYLES.primary}
-              title="Type B : Classeur miroir complet (consultation externe uniquement, non réimportable)"
-            >
-              <Download className="w-4 h-4" />
-              <span>Exporter Classeur Actuel (.xlsx — Type B)</span>
-            </button>
+            {effectiveCanExportWorkbook && onExportExcel && (
+              <button
+                type="button"
+                data-testid="overview-export-excel-btn"
+                onClick={onExportExcel}
+                className={SETTINGS_BUTTON_STYLES.primary}
+                title="Type B : Classeur miroir complet (consultation externe uniquement, non réimportable)"
+              >
+                <Download className="w-4 h-4" />
+                <span>Exporter Classeur Actuel (.xlsx — Type B)</span>
+              </button>
+            )}
           </div>
         }
       >

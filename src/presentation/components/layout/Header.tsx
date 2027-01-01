@@ -36,6 +36,7 @@ import { SecurityService } from '../../../core/security/SecurityService';
 import {
   useWorkspaceProfile,
   isTabVisibleInWorkspace,
+  canLaunchSoloFieldLedger,
 } from '../../../core/workspace/workspaceProfile';
 import { launchFieldLedgerPreferLan } from '../../../services/fieldLedgerLanClient';
 import { canAccessShiftRapidEntry } from '../../../application/services/shiftRapidEntryService';
@@ -156,15 +157,14 @@ export default function Header({
   const orMachines = useGmaoStore((s) => s.machines);
   const orRawStock = useGmaoStore((s) => s.rawStock);
   const orCorrective = useGmaoStore((s) => s.correctiveInterventions);
-  const searchableCatalog = useMemo(
-    () =>
-      buildUnifiedSearchCatalog({
-        machines: orMachines || [],
-        stockItems: orRawStock || [],
-        interventions: orCorrective || [],
-      }),
-    [orMachines, orRawStock, orCorrective]
-  );
+  const searchableCatalog = useMemo(() => {
+    if (!currentUser) return [];
+    return buildUnifiedSearchCatalog({
+      machines: orMachines || [],
+      stockItems: orRawStock || [],
+      interventions: orCorrective || [],
+    }).filter((item) => AuthorizationService.canAccessTab(currentUser, item.targetTab));
+  }, [currentUser, orMachines, orRawStock, orCorrective]);
 
   const [headerClockEnabled, setHeaderClockEnabled] = useState(() => {
     return storageService.getItem(STORAGE_KEYS.HEADER_CLOCK) !== 'false';
@@ -854,7 +854,7 @@ export default function Header({
                   <span className="tracking-tight">SOLO EXPERT</span>
                 )}
               </button>
-              {Boolean(currentUser) && (
+              {canLaunchSoloFieldLedger(currentUser?.role, workspaceProfile) && (
                 <button
                   type="button"
                   data-testid="header-launch-solo-field-ledger-btn"
@@ -1019,6 +1019,13 @@ export default function Header({
             items={searchableCatalog}
             compactTrigger={isInlineTabsActive}
             onSelectItem={(item) => {
+              if (!currentUser || !AuthorizationService.canAccessTab(currentUser, item.targetTab)) {
+                showToast?.(
+                  'Accès restreint : votre rôle ne dispose pas des droits requis pour cette section.',
+                  'warning'
+                );
+                return;
+              }
               if (typeof setCurrentTab === 'function') {
                 setCurrentTab(item.targetTab);
               }

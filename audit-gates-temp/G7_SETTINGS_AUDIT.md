@@ -10,7 +10,7 @@
 > 7. وضع التشغيل `CENTRAL_COORDINATOR` (`WorkspaceModeSelectorCard`).
 > 8. سياسة الإغلاق الآمن (`RBAC Fail-Closed`) عند كون `currentUser === null`.
 >
-> **سياسة المعالجة في هذه الجولة:** إصلاح جميع الثغرات **CRITICAL** و **HIGH** فقط؛ وتوثيق **MEDIUM** و **LOW** في جدول مستقل دون تعديلها.
+> **سياسة المعالجة:** أُغلقت جميع الثغرات **CRITICAL** (4/4) و **HIGH** (4/4) وجميع المتبقّيات **MEDIUM** (4/4) و **LOW** (2/2) — المتبقّي الآن **0**.
 
 ---
 
@@ -29,16 +29,16 @@
 
 ---
 
-## 2) الملاحظات المتوسطة والمنخفضة (MEDIUM / LOW — موثّقة فقط، لم تُعدّل)
+## 2) إغلاق المتبقّيات المتوسطة والمنخفضة (G7-RESIDUAL — 6/6 CLOSED)
 
-| المعرّف | الخطورة | الملف / الموضع | الوصف | التوصية المستقبلية |
+| المعرّف | الخطورة | الملف / الموضع | الحالة والإصلاح المُنفّذ | الاختبار المثبت |
 | :--- | :---: | :--- | :--- | :--- |
-| **`G7-M1`** | **MEDIUM** | `src/presentation/pages/settings/SettingsView.tsx:161` | يبقى تبويب `appearance` متاحاً حتى عندما يكون `currentUser === null` (تفضيلات عرض محلية فقط بلا أي بيانات أعمال أو تعديل SSOT). | إظهار شريط توضيحي بأن الجلسة غير مصادق عليها أو قصر التبويب على المستخدم المصادق عليه. |
-| **`G7-M2`** | **MEDIUM** | `src/presentation/pages/settings/components/SettingsOverviewTab.tsx:153-190` | يتيح تغيير عتبة التنبيه البصرية `STORAGE_CEILING_MB` وطلب `navigator.storage.persist()` لأي مشاهد لتبويب Overview. | حصر تعديل عتبة التنبيه على `canManageSettings` (تأثيرها محصور محلياً في المتصفح حالياً). |
-| **`G7-M3`** | **MEDIUM** | `src/presentation/components/backup/BackupManagerModal.tsx:249-252` | العنوان الفرعي للنافذة لا يميّز صراحةً في السطر الأول بين snapshots المتصفح (`localStorage`/IndexedDB) ونسخ خادم SQLite `VACUUM INTO` (بخلاف `SettingsDirectoryTab` و`SettingsBackupAuditTab` الموضّحَين بوضوح). | إضافة شارة توضيحية ثابتة `Navigateur (localStorage / IndexedDB)` في رأس `BackupManagerModal`. |
-| **`G7-M4`** | **MEDIUM** | `src/presentation/pages/settings/SettingsView.tsx:337` | زر تصدير Excel في الترويسة يتحقق من `canViewSettings \|\| canBackupSettings \|\| canManageSettings` دون فحص `stock.export` أو `report.export` (آمن حالياً لأن `settings.view` محصور بـ `ADMIN`). | ربط الزر أيضاً بـ `report.export` في حال توسيع `settings.view` مستقبلاً لأدوار أخرى. |
-| **`G7-L1`** | **LOW** | `SettingsDirectoryTab.tsx`, `SettingsOverviewTab.tsx`, `SettingsAdminTab.tsx` | استخدام `: any` لتعريف `props` في هذه المكوّنات بدلاً من واجهات TypeScript صارمة. | استبدال `: any` بواجهات `interface *Props` صريحة. |
-| **`G7-L2`** | **LOW** | `src/presentation/pages/settings/hooks/useSettingsDataLifecycle.ts:529` | قائمة الاعتماديات في `useEffect` تعتمد على `[activeTab]` فقط دون إدراج الدوال المستدعاة. | توثيق أو استقرار الاعتماديات عبر `useCallback` لتفادي تحذيرات `exhaustive-deps`. |
+| **`G7-M1`** | **MEDIUM** | `src/presentation/pages/settings/SettingsView.tsx:152-170`, `SettingsTabPanels.tsx` | **مُعتمد مع تحقق Fail-Closed (ACCEPTED):** جميع التبويبات غير `appearance` محجوبة تلقائياً (`allowedTabIds = ['appearance']` عند `currentUser === null` مع تحويل فوري إلى `appearance` وحراسة كل تبويب عبر `allowedTabIds.includes(...)`). تبويب `appearance` يعرض تفضيلات المظهر المحلية فقط دون أي بيانات أعمال أو تعديل SSOT. | `G7SettingsHardening.test.tsx` (`G7-H1` / `G7-M1`) |
+| **`G7-M2`** | **MEDIUM** | `src/presentation/pages/settings/components/SettingsOverviewTab.tsx` | **مُصلح (FIXED):** تقييد `handleCeilingChange` (`STORAGE_CEILING_MB`) و`handleRequestPersistentOnly` (`navigator.storage.persist()`) بحراسة `fail-closed` (`effectiveCanConfigureStorage = effectiveCanManage \|\| effectiveCanBackup`) وتعطيل أزرار السقف وزر القفل الدائم عند غياب الصلاحية. | `G7SettingsHardening.test.tsx` (`G7-M2`) |
+| **`G7-M3`** | **MEDIUM** | `src/presentation/components/backup/BackupManagerModal.tsx:251-256` | **مُصلح (FIXED):** توضيح العنوان الفرعي (`backup-manager-scope-subtitle`) للتمييز الصريح بين `Snapshots Navigateur (localStorage / IndexedDB)` وبين `Host SQLite VACUUM INTO`. | `G7SettingsHardening.test.tsx` (`G7-M3`) |
+| **`G7-M4`** | **MEDIUM** | `src/presentation/pages/settings/SettingsView.tsx:151-155, 336`, `SettingsOverviewTab.tsx:488` | **مُصلح (FIXED):** ربط زر تصدير Excel في ترويسة الإعدادات وبطاقة Overview بشرط `canExportSettingsWorkbook` الذي يتطلب `(canBackupSettings \|\| canManageSettings)` **و** صلاحية تصدير صريحة (`report.export \|\| stock.export`) دون أي توسيع للأدوار. | `G7SettingsHardening.test.tsx` (`G7-M4`) |
+| **`G7-L1`** | **LOW** | `SettingsOverviewTab.tsx`, `SettingsDirectoryTab.tsx`, `SettingsAdminTab.tsx` | **مُصلح (FIXED):** استبدال `: any` في توقيعات الـ props بواجهات TypeScript صريحة (`SettingsOverviewTabProps`, `SettingsDirectoryTabProps`, `SettingsAdminTabProps`). | `npm run typecheck` + `typecheck:strict` |
+| **`G7-L2`** | **LOW** | `src/presentation/pages/settings/hooks/useSettingsDataLifecycle.ts:536-546` | **مُصلح (FIXED):** إكمال مصفوفة اعتماديات `useEffect` (`[activeTab, loadBackups, loadAuditLogs, loadAccessLogs, refreshPerformanceMetrics]`) وتمرير `runIntegrityCheck` عبر `useRef` دون تغيير سلوك التشغيل. | `npm run lint` + `G7SettingsHardening.test.tsx` |
 
 ---
 

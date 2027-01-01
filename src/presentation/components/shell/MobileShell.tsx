@@ -12,7 +12,10 @@ import {
   Smartphone,
 } from 'lucide-react';
 import { useAppShell } from '../../../core/shell/shellPolicy';
-import { useWorkspaceProfile } from '../../../core/workspace/workspaceProfile';
+import {
+  canLaunchSoloFieldLedger,
+  useWorkspaceProfile,
+} from '../../../core/workspace/workspaceProfile';
 import { launchFieldLedgerPreferLan } from '../../../services/fieldLedgerLanClient';
 import {
   isTechnicianRole,
@@ -165,6 +168,31 @@ export default function MobileShell({
     showToast?.(`Code scanné : ${candidateCode}`, 'info');
   };
 
+  // G8-H1 (Fail-Closed): Never render supervisory radar or plant telemetry without an authenticated session
+  if (!currentUser) {
+    return (
+      <div
+        data-testid="mobile-shell-unauthenticated"
+        className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center p-6 text-center space-y-4 font-sans"
+      >
+        <div className="max-w-sm w-full bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4 shadow-2xl">
+          <div className="text-base font-black text-white">Session Mobile Verrouillée</div>
+          <p className="text-xs text-slate-300 leading-relaxed">
+            Accès refusé (Fail-Closed) : veuillez vous authentifier pour accéder au poste mobile GMAO.
+          </p>
+          <button
+            type="button"
+            data-testid="mobile-shell-unauth-logout-btn"
+            onClick={onLogout}
+            className="w-full py-3 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer"
+          >
+            Retour à la connexion
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   // ============================================================================
   // CASE 1: SUPERVISORY / NON-TECHNICIAN ROLES ON RESOLVED === 'mobile'
   // Role-Separated Mobile Cockpit (Responsable Maintenance / Admin vs Magasinier vs Opérateur vs Observateur)
@@ -249,7 +277,7 @@ export default function MobileShell({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          {workspaceProfile.preset === 'SOLO_EXPERT' && (
+          {canLaunchSoloFieldLedger(currentUser?.role, workspaceProfile) && (
             <button
               type="button"
               onClick={() => {

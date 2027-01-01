@@ -705,7 +705,7 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
       const demandItemsKey = (list: ISortieDemandItem[]) =>
         list
           .map((it) => `${String(it?.ref || '').trim().toUpperCase()}:${Number(it?.quantite || 0)}`)
-          .sort()
+          .sort((a, b) => String(a).localeCompare(String(b)))
           .join('|');
       const editedByAdmin =
         Array.isArray(decisionData?.approvedItems) &&

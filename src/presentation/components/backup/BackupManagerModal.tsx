@@ -248,8 +248,11 @@ export default function BackupManagerModal({ isOpen, onClose, onDataRestored }) 
               <h2 id={titleId} className="text-sm font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
                 Sauvegardes &amp; Partitions GMAO
               </h2>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
-                Modèle Dual Partition (Master / Opérations) • 100% Offline
+              <p
+                data-testid="backup-manager-scope-subtitle"
+                className="text-[11px] text-slate-500 dark:text-slate-400 font-mono"
+              >
+                Snapshots Navigateur (localStorage / IndexedDB) • Distinct de Host SQLite VACUUM INTO • Dual Partition 100% Offline
               </p>
             </div>
           </div>

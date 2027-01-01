@@ -148,6 +148,11 @@ export default function SettingsView({
     Boolean(currentUser) && AuthorizationService.hasPermission(currentUser, 'settings.backup');
   const canViewSettings =
     Boolean(currentUser) && AuthorizationService.hasPermission(currentUser, 'settings.view');
+  const canExportSettingsWorkbook =
+    Boolean(currentUser) &&
+    (canBackupSettings || canManageSettings) &&
+    (AuthorizationService.hasPermission(currentUser, 'report.export') ||
+      AuthorizationService.hasPermission(currentUser, 'stock.export'));
 
   const allowedTabIds = useMemo(() => {
     const ids: string[] = [];
@@ -334,7 +339,7 @@ export default function SettingsView({
                 />
               </>
             )}
-            {onExportExcel && (canViewSettings || canBackupSettings || canManageSettings) && (
+            {onExportExcel && canExportSettingsWorkbook && (
               <Action3DButton
                 variant="circle"
                 color="emerald"
@@ -363,6 +368,7 @@ export default function SettingsView({
             allowedTabIds={allowedTabIds}
             canManageSettings={canManageSettings}
             canBackupSettings={canBackupSettings}
+            canExportWorkbook={canExportSettingsWorkbook}
             rawStock={rawStock}
             mouvements={mouvements}
             machines={machines}

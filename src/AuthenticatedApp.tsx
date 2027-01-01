@@ -48,6 +48,11 @@ import {
 } from './core/workspace/soloFieldLedgerBridge';
 import { tryPostLanFieldLedgerReturn } from './services/fieldLedgerLanClient';
 import { serverSyncService } from './services/serverSyncService';
+import {
+  canApplyLocalFieldLedgerDirectFallback,
+  canRoleSubmitFieldLedgerReturnViaLan,
+  loadWorkspaceProfile,
+} from './core/workspace/workspaceProfile';
 
 const inFlightFieldLedgerEnvelopes = new Set<string>();
 
@@ -135,8 +140,10 @@ function applyFieldLedgerReturnLocally(
 
 async function applyFieldLedgerReturnPayload(
   payload: FieldLedgerReturnPayloadV1,
+  currentUser: { role?: unknown } | null | undefined,
   showToast?: (message: string, type?: 'success' | 'warning' | 'error' | 'info') => void
 ): Promise<void> {
+  if (!currentUser || !canRoleSubmitFieldLedgerReturnViaLan(currentUser.role)) return;
   if (!isFieldLedgerReturnPayload(payload)) return;
   const envelopeId = payload.envelopeId.trim();
   if (!envelopeId) return;
@@ -144,13 +151,18 @@ async function applyFieldLedgerReturnPayload(
     return;
   }
 
+  const allowDirectLocalFallback = canApplyLocalFieldLedgerDirectFallback(
+    currentUser.role,
+    loadWorkspaceProfile()
+  );
+
   inFlightFieldLedgerEnvelopes.add(envelopeId);
   try {
     const lanAttempt = await tryPostLanFieldLedgerReturn(payload);
     if (lanAttempt.ok) {
       markFieldLedgerEnvelopeIngested(envelopeId);
       const pullRes = await serverSyncService.pullFromServer({ force: true });
-      if (!pullRes.success && !lanAttempt.response.duplicate) {
+      if (!pullRes.success && !lanAttempt.response.duplicate && allowDirectLocalFallback) {
         applyFieldLedgerReturnLocally(payload);
       }
       if (!lanAttempt.response.duplicate && lanAttempt.response.summary.totalApplied > 0) {
@@ -168,7 +180,17 @@ async function applyFieldLedgerReturnPayload(
       return;
     }
 
-    // LAN host unreachable or offline workstation: fall back seamlessly to local same-browser bridge
+    // G8-C1 (Fail-Closed): Only actors authorized for direct execution (SOLO_DIRECT / COORDINATOR_DIRECT)
+    // may apply same-browser local fallback offline. Field / Maker-Checker roles must sync through LAN server.
+    if (!allowDirectLocalFallback) {
+      showToast?.(
+        'Synchronisation locale Field Ledger bloquée hors-ligne pour ce rôle (validation serveur Maker-Checker requise).',
+        'warning'
+      );
+      return;
+    }
+
+    // LAN host unreachable or offline workstation: fall back cleanly for authorized direct-execution actor
     applyFieldLedgerReturnLocally(payload, showToast);
   } finally {
     inFlightFieldLedgerEnvelopes.delete(envelopeId);
@@ -367,15 +389,14 @@ export default function AuthenticatedApp() {
   // Bidirectional Solo Field Ledger -> Nexus SSOT return ingestion (storage + BroadcastChannel + return URL)
   useEffect(() => {
     if (typeof window === 'undefined' || !currentUser) return;
-    const normalizedRole = String(currentUser.role || '').trim().toUpperCase();
-    if (normalizedRole === 'VIEWER' || normalizedRole === 'OBSERVATEUR') {
+    if (!canRoleSubmitFieldLedgerReturnViaLan(currentUser.role)) {
       return;
     }
 
     const ingestLatestFromStorage = () => {
       const latestPayload = readFieldLedgerReturnPayloadFromStorage();
       if (latestPayload) {
-        void applyFieldLedgerReturnPayload(latestPayload, showToast);
+        void applyFieldLedgerReturnPayload(latestPayload, currentUser, showToast);
       }
     };
 
@@ -398,7 +419,7 @@ export default function AuthenticatedApp() {
       try {
         const parsed: unknown = JSON.parse(event.newValue);
         if (isFieldLedgerReturnPayload(parsed)) {
-          void applyFieldLedgerReturnPayload(parsed, showToast);
+          void applyFieldLedgerReturnPayload(parsed, currentUser, showToast);
         }
       } catch {
         // ignore malformed return payload
@@ -416,7 +437,7 @@ export default function AuthenticatedApp() {
         channel = new BroadcastChannel(SOLO_BRIDGE_CHANNEL_NAME);
         channel.onmessage = (event: MessageEvent) => {
           if (isFieldLedgerReturnPayload(event?.data)) {
-            void applyFieldLedgerReturnPayload(event.data, showToast);
+            void applyFieldLedgerReturnPayload(event.data, currentUser, showToast);
           }
         };
       } catch {

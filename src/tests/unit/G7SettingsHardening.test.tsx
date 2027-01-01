@@ -9,6 +9,7 @@ import SettingsDirectoryTab from '../../presentation/pages/settings/components/S
 import SettingsOverviewTab from '../../presentation/pages/settings/components/SettingsOverviewTab';
 import SettingsView from '../../presentation/pages/settings/SettingsView';
 import TimeTravelInspectorModal from '../../presentation/components/trust/TimeTravelInspectorModal';
+import BackupManagerModal from '../../presentation/components/backup/BackupManagerModal';
 import SyncButtons from '../../presentation/components/common/SyncButtons';
 import { useSettingsInjectionHandlers } from '../../presentation/pages/settings/hooks/useSettingsInjectionHandlers';
 import { useSettingsDataLifecycle } from '../../presentation/pages/settings/hooks/useSettingsDataLifecycle';
@@ -504,5 +505,163 @@ describe('G7 — Settings Control Plane Security & Fail-Closed Hardening', () =>
     const merged = mergeAndDeduplicateAuditEvents(storeEvents, legacyLogs, 'ALL');
     expect(merged).toHaveLength(3);
     expect(merged.map((e) => e.id)).toEqual(['evt-02', 'evt-01', 'legacy-03']);
+  });
+
+  it('G7-M2 & G7-M4: SettingsOverviewTab fails closed on STORAGE_CEILING_MB/persist and Export Excel when unauthorized', async () => {
+    const showToast = vi.fn();
+    const handleExportExcel = vi.fn();
+    storageService.setItem(STORAGE_KEYS.STORAGE_CEILING_MB, 50);
+
+    await act(async () => {
+      root.render(
+        <SettingsOverviewTab
+          canManageSettings={false}
+          canBackup={false}
+          canExportWorkbook={false}
+          onExportExcel={handleExportExcel}
+          showToast={showToast}
+        />
+      );
+    });
+
+    // G7-M4: Export Excel button must be hidden when canExportWorkbook is false
+    expect(container.querySelector('[data-testid="overview-export-excel-btn"]')).toBeNull();
+
+    // G7-M2: Persist and ceiling buttons must be disabled and no-op when unauthorized
+    const persistBtn = container.querySelector(
+      '[data-testid="overview-request-persist-btn"]'
+    ) as HTMLButtonElement | null;
+    const ceilingBtn = container.querySelector(
+      '[data-testid="overview-ceiling-btn-250"]'
+    ) as HTMLButtonElement | null;
+    expect(persistBtn?.disabled).toBe(true);
+    expect(ceilingBtn?.disabled).toBe(true);
+
+    await act(async () => {
+      ceilingBtn?.click();
+    });
+    expect(storageService.getItem(STORAGE_KEYS.STORAGE_CEILING_MB)).toBe(50);
+
+    // Authorized ADMIN can adjust ceiling & see Export Excel button
+    await act(async () => {
+      root.render(
+        <SettingsOverviewTab
+          canManageSettings={true}
+          canBackup={true}
+          canExportWorkbook={true}
+          onExportExcel={handleExportExcel}
+          showToast={showToast}
+        />
+      );
+    });
+    const exportBtn = container.querySelector(
+      '[data-testid="overview-export-excel-btn"]'
+    ) as HTMLButtonElement | null;
+    const authorizedCeilingBtn = container.querySelector(
+      '[data-testid="overview-ceiling-btn-250"]'
+    ) as HTMLButtonElement | null;
+    expect(exportBtn).not.toBeNull();
+    expect(authorizedCeilingBtn?.disabled).toBe(false);
+
+    await act(async () => {
+      authorizedCeilingBtn?.click();
+      exportBtn?.click();
+    });
+    expect(storageService.getItem(STORAGE_KEYS.STORAGE_CEILING_MB)).toBe(250);
+    expect(handleExportExcel).toHaveBeenCalledTimes(1);
+  });
+
+  it('G7-M3: BackupManagerModal subtitle explicitly distinguishes browser snapshots (localStorage / IndexedDB) from Host SQLite VACUUM INTO', async () => {
+    vi.spyOn(backupService, 'getBackupsList').mockResolvedValue([]);
+    await act(async () => {
+      root.render(
+        <BackupManagerModal
+          isOpen={true}
+          onClose={vi.fn()}
+          onDataRestored={vi.fn()}
+        />
+      );
+    });
+
+    const subtitle = document.body.querySelector('[data-testid="backup-manager-scope-subtitle"]');
+    expect(subtitle).not.toBeNull();
+    expect(subtitle?.textContent).toContain('localStorage / IndexedDB');
+    expect(subtitle?.textContent).toContain('Host SQLite VACUUM INTO');
+  });
+
+  it('Sonar S2871: stockSlice demandItemsKey & preventiveSlice sparesKey remain strictly order-stable across reordered item arrays', () => {
+    useGmaoStore.setState({
+      rawStock: [
+        { ref: 'PDR-Z', designation: 'Joint Z', stockInitial: 20, prix: 10 },
+        { ref: 'PDR-A', designation: 'Filtre A', stockInitial: 20, prix: 15 },
+      ] as any,
+      mouvements: [],
+      sortieDemands: [
+        {
+          id: 'DEM-ORDER-1',
+          date: '2026-12-28',
+          machine_code: 'M-01',
+          requested_by_id: 'TECH-1',
+          requested_by_name: 'Karim',
+          validation_status: 'PENDING_VALIDATION',
+          items: [
+            { ref: 'PDR-Z', designation: 'Joint Z', quantite: 2, prix_unitaire: 10 },
+            { ref: 'PDR-A', designation: 'Filtre A', quantite: 1, prix_unitaire: 15 },
+          ],
+        } as any,
+      ],
+      preventiveTasks: [
+        { id: 'PM-ORDER-1', id_machine: 'M-01', tache: 'Contrôle', frequence: 'Mensuel' } as any,
+      ],
+      preventiveExecutions: [
+        {
+          id: 'EXEC-ORDER-1',
+          taskId: 'PM-ORDER-1',
+          taskCode: 'PM-ORDER-1',
+          machineCode: 'M-01',
+          machineName: 'Presse 1',
+          taskDescription: 'Contrôle',
+          executedAt: '2026-12-28',
+          periodMonth: '2026-12',
+          executorName: 'Karim',
+          submitted_by_id: 'TECH-1',
+          status: 'PENDING_VALIDATION',
+          validation_status: 'PENDING_VALIDATION',
+          sparesProposed: [
+            { ref: 'PDR-Z', designation: 'Joint Z', qty: 2, unitPrice: 10 },
+            { ref: 'PDR-A', designation: 'Filtre A', qty: 1, unitPrice: 15 },
+          ],
+          sparesUsed: [],
+        } as any,
+      ],
+    });
+
+    // Reordered items with identical refs & quantities -> validated_with_edits MUST be false
+    const approvedDemand = useGmaoStore.getState().handleReviewSortieDemandValidation('DEM-ORDER-1', {
+      decision: 'APPROVED',
+      actorRole: 'RESPONSABLE_MAGASIN',
+      validated_by_id: 'MAG-1',
+      validated_by_name: 'Magasinier',
+      approvedItems: [
+        { ref: 'PDR-A', designation: 'Filtre A', quantite: 1, prix_unitaire: 15 },
+        { ref: 'PDR-Z', designation: 'Joint Z', quantite: 2, prix_unitaire: 10 },
+      ],
+    });
+    expect(approvedDemand).not.toBeNull();
+    expect(approvedDemand?.validated_with_edits).toBe(false);
+
+    const approvedExec = useGmaoStore.getState().handleReviewPreventiveExecutionValidation('EXEC-ORDER-1', {
+      decision: 'APPROVED',
+      actorRole: 'ADMIN',
+      validated_by_id: 'ADM-1',
+      validated_by_name: 'Admin',
+      skipStockDeduction: true,
+      sparesUsed: [
+        { ref: 'PDR-A', designation: 'Filtre A', qty: 1, unitPrice: 15 },
+        { ref: 'PDR-Z', designation: 'Joint Z', qty: 2, unitPrice: 10 },
+      ],
+    });
+    expect(approvedExec).not.toBeNull();
+    expect(approvedExec?.validated_with_edits).toBe(false);
   });
 });

@@ -1176,7 +1176,7 @@ export function createPreventiveSlice(set: StoreSet, get: StoreGet): PreventiveS
       const sparesKey = (list: Array<{ ref: string; qty: number }>) =>
         list
           .map((s) => `${String(s.ref || '').trim().toUpperCase()}:${Number(s.qty || 0)}`)
-          .sort()
+          .sort((a, b) => String(a).localeCompare(String(b)))
           .join('|');
       const editedByAdmin =
         (Array.isArray(decisionData?.approvedSpares) || Array.isArray(decisionData?.sparesUsed)) &&

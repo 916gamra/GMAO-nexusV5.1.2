@@ -41,6 +41,7 @@ export interface SettingsTabPanelsProps {
   allowedTabIds: string[];
   canManageSettings: boolean;
   canBackupSettings: boolean;
+  canExportWorkbook?: boolean;
   rawStock: IStockItem[];
   mouvements: IMouvement[];
   machines: IMachine[];
@@ -87,6 +88,7 @@ export default function SettingsTabPanels({
   allowedTabIds,
   canManageSettings,
   canBackupSettings,
+  canExportWorkbook,
   rawStock,
   mouvements,
   machines,
@@ -165,6 +167,8 @@ export default function SettingsTabPanels({
             allowedTabIds.includes('backup-audit') ? () => setActiveTab('backup-audit') : undefined
           }
           canBackup={canBackupSettings || canManageSettings}
+          canManageSettings={canManageSettings}
+          canExportWorkbook={canExportWorkbook}
           onOpenBackupManager={
             canBackupSettings || canManageSettings
               ? () => lifecycle.setShowBackupManagerModal(true)

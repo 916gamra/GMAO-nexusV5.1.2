@@ -69,6 +69,22 @@ function formatBackupTimestamp(iso: string | null | undefined): string {
   });
 }
 
+export interface SettingsDirectoryTabProps {
+  linkedFileHandle?: unknown;
+  linkedFileName?: string | null;
+  sharedFolderPath?: string;
+  setSharedFolderPath?: (val: string) => void;
+  autoWriteExcel?: boolean;
+  setAutoWriteExcel?: (val: boolean) => void;
+  pollingInterval?: string;
+  setPollingInterval?: (val: string) => void;
+  onDirectLink?: () => void;
+  handleSaveSettings?: () => void;
+  showToast?: (message: string, type?: string) => void;
+  canManageSettings?: boolean;
+  canBackupSettings?: boolean;
+}
+
 /**
  * Shared Network Folder, Auto-Write Mirroring, LAN Host / Client Mode & Polling Interval Configuration.
  */
@@ -85,7 +101,7 @@ export default function SettingsDirectoryTab({
   showToast,
   canManageSettings,
   canBackupSettings,
-}: any) {
+}: SettingsDirectoryTabProps) {
   const auth = useAuth();
   const effectiveUser = (auth?.user ?? auth?.currentUser ?? null) as AuthActor | null;
   const effectiveCanManage =
