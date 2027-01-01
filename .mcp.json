@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "npmscan": {
+      "type": "http",
+      "url": "https://npmscan.com/api/mcp"
+    },
+    "context7": {
+      "type": "http",
+      "url": "https://mcp.context7.com/mcp"
+    },
+    "playwright": {
+      "command": "npx",
+      "args": ["-y", "@playwright/mcp@latest"]
+    }
+  }
+}
