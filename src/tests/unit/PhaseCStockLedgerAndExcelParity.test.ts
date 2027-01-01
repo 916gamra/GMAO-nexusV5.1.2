@@ -403,7 +403,7 @@ describe('Phase C — Stock Ledger, Maker-Checker, PO Lifecycle & 3-Way Excel Pa
     expect(lotState.expiredQty).toBe(10);
 
     // FEFO picking for 6u must quarantine LOT-EXPIRED and allocate 5u from LOT-FRESH with 1u shortage
-    const pick = allocateStockSortieFifoFefo(lotState.lots, 6, 'FEFO');
+    const pick = allocateStockSortieFifoFefo(lotState.lots, 6, 'FEFO', '2026-06-15');
     expect(pick.excludedExpiredQty).toBe(10);
     expect(pick.allocatedQty).toBe(5);
     expect(pick.shortageQty).toBe(1);

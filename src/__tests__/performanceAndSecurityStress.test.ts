@@ -303,7 +303,10 @@ describe('CIOB GMAO v4 — Performance, Security (RBAC) & LAN Concurrency Stress
         // Allowed field operational entities
         expect(canRoleMutateEntity(role, 'sortieDemands', 'POST').allowed).toBe(true);
         expect(canRoleMutateEntity(role, 'correctiveInterventions', 'POST').allowed).toBe(true);
-        expect(canRoleMutateEntity(role, 'workshopOrders', 'POST').allowed).toBe(true);
+        // G4 RBAC parity: TECHNICIEN executes workshop orders, while OPERATEUR is scoped to DI/meter/shopfloor reporting
+        expect(canRoleMutateEntity(role, 'workshopOrders', 'POST').allowed).toBe(
+          role === 'TECHNICIEN'
+        );
       }
 
       // RESPONSABLE_MAGASIN can mutate stock & movements, but cannot modify users or delete machines

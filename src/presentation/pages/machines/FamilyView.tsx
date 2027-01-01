@@ -33,6 +33,27 @@ import { useI18n } from '../../../i18n/I18nContext';
 import { exportSanitizedExcelWorkbook } from '../../../utils/lazyExcelExport';
 import { useModalDialogA11y } from '../../hooks/useModalDialogA11y';
 import { useGmaoStore } from '../../../store/useGmaoStore';
+import type {
+  IBlueprint,
+  IMachine,
+  IMachineFamily,
+  IMachineTemplate,
+} from '../../../types/domain';
+
+interface FamilyViewProps {
+  families?: IMachineFamily[];
+  templates?: IMachineTemplate[];
+  machines?: IMachine[];
+  blueprints?: IBlueprint[];
+  search?: string;
+  setSearch?: (value: string) => void;
+  onAddFamily: (family: Pick<IMachineFamily, 'id_family' | 'libelle'>) => void;
+  onUpdateFamily: (id: string, patch: Partial<IMachineFamily>) => void;
+  onDeleteFamily: (id: string) => void;
+  onNavigateToTemplatesFiltered: (familyId: string) => void;
+  onQuickCreateTemplate?: (familyId: string) => void;
+  onNavigateToMachinesByFamily: (familyId: string) => void;
+}
 
 export default function FamilyView({
   families,
@@ -47,7 +68,7 @@ export default function FamilyView({
   onNavigateToTemplatesFiltered,
   onQuickCreateTemplate,
   onNavigateToMachinesByFamily,
-}: any) {
+}: FamilyViewProps) {
   const { t } = useI18n();
   const canCreate = usePermission('machine.create');
   const canEdit = usePermission('machine.edit');

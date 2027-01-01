@@ -75,7 +75,7 @@ describe('Round 3 — State & Wiring Fixes (C-02, C-03, C-04, H-01, H-03, H-05, 
     handlers.handleDeleteZone('Z-PROD-01');
     expect(setZones).not.toHaveBeenCalled();
     expect(showToast).toHaveBeenCalledWith(
-      expect.stringContaining('contient des machines ou techniciens actifs'),
+      expect.stringContaining('Suppression refusée : la zone Z-PROD-01 est référencée par 1 machine(s)'),
       'warning'
     );
 
