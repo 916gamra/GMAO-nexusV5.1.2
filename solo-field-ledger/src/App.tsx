@@ -931,19 +931,34 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [isLoaded, isMountedUnderNexusSolo, zones, machines, records, stockMovements, profile]);
 
+  // G8-L2: Lock destructive local Demo Seed & Empty Factory Reset when bridged/connected to Nexus GMAO
+  const isNexusManaged = isMountedUnderNexusSolo || nexusLanSync.isAuthenticated;
+
   const handleRestoreSeed = useCallback(async () => {
+    if (isNexusManaged) {
+      showToast(
+        'Action verrouillée en mode connecté Nexus GMAO : utilisez Paramètres Nexus pour gérer les données usine.'
+      );
+      return;
+    }
     await restoreSeedData();
     resetFilters();
     showToast('Données de démonstration restaurées.');
-  }, [resetFilters, restoreSeedData, showToast]);
+  }, [isNexusManaged, resetFilters, restoreSeedData, showToast]);
 
   const handleClearEmptyFactory = useCallback(async () => {
+    if (isNexusManaged) {
+      showToast(
+        'Action verrouillée en mode connecté Nexus GMAO : utilisez Paramètres Nexus pour gérer les données usine.'
+      );
+      return;
+    }
     await clearAllForEmptyFactory();
     resetFilters();
     setPrintRecord(null);
     setActiveDossierMachineId(null);
     showToast('Base usine vidée (0 machines, 0 fiches, 0 SKUs).');
-  }, [clearAllForEmptyFactory, resetFilters, showToast]);
+  }, [clearAllForEmptyFactory, isNexusManaged, resetFilters, showToast]);
 
   const handleExecutePmPlan = useCallback(
     (
@@ -1686,6 +1701,7 @@ export default function App() {
                     storageBackend={storageBackend}
                     storageDiagnostics={storageDiagnostics}
                     nexusLanConnected={nexusLanSync.isAuthenticated}
+                    isNexusManaged={isNexusManaged}
                     nexusLanActorLabel={
                       nexusLanSync.session
                         ? `${nexusLanSync.session.actor.name} (${nexusLanSync.session.actor.role})`

@@ -38,6 +38,23 @@ export interface PendingMakerCheckerCounts {
 export function resolveMobileSupervisoryProfile(user: any): MobileSupervisoryProfile {
   const norm = normalizeRole(user?.role || '');
 
+  if (!user || !norm) {
+    return {
+      persona: 'OBSERVATEUR',
+      normalizedRole: '',
+      roleBadge: 'NON AUTH',
+      roleLabelFr: 'Session non authentifiée',
+      titleFr: 'Accès Mobile Verrouillé',
+      subtitleFr: 'Veuillez vous authentifier pour accéder aux vues mobiles.',
+      bannerAr: 'الوصول مغلق — يرجى تسجيل الدخول أولاً.',
+      canValidateCorrective: false,
+      canValidatePreventive: false,
+      canValidateSortieDemand: false,
+      canReportBreakdown: false,
+      canForceDesktop: false,
+    };
+  }
+
   if (norm === ROLES.TECHNICIEN) {
     return {
       persona: 'TECHNICIEN',
@@ -51,7 +68,9 @@ export function resolveMobileSupervisoryProfile(user: any): MobileSupervisoryPro
       canValidatePreventive: false,
       canValidateSortieDemand: false,
       canReportBreakdown: true,
-      canForceDesktop: false,
+      // G8-M1: Single Source of Truth aligned with AuthorizationService.ROLE_ALLOWED_TABS[TECHNICIEN]
+      // and MobileShell large-screen escape hatch (tech-force-desktop-btn).
+      canForceDesktop: true,
     };
   }
 

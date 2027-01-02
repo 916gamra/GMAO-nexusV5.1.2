@@ -29,7 +29,11 @@ import { useAppViewController } from './hooks/useAppViewController';
 import { useIdleLogout, IDLE_EXPIRED_STORAGE_FLAG } from './hooks/useIdleLogout';
 import MachineQrFieldModal from './presentation/pages/machines/components/MachineQrFieldModal';
 import { useAppShell } from './core/shell/shellPolicy';
-import MobileShell from './presentation/components/shell/MobileShell';
+import {
+  resolveActiveMachineForQrScan,
+  resolveMobileQrNavigationAction,
+} from './core/shell/mobileQrNavigation';
+import MobileShell, { type MobileTabId } from './presentation/components/shell/MobileShell';
 import { getMachineAssetClass } from './utils/activeMachines';
 import { storageService } from './utils/storageService';
 import { STORAGE_KEYS } from './infrastructure/persistence/storageKeys';
@@ -339,23 +343,28 @@ export default function AuthenticatedApp() {
   // Auto Backup and Performance Monitor Initialization
   const currentUserNameRef = useRef<string>('system');
   const [scannedQrMachine, setScannedQrMachine] = useState<any | null>(null);
+  const [mobileTabRequest, setMobileTabRequest] = useState<{
+    tab: MobileTabId;
+    nonce: number;
+  } | null>(null);
 
-  // Detect ?machine_qr=<CODE> on LAN scan to open Fiche Terrain Mobile automatically
+  // Detect ?machine_qr=<CODE> on LAN scan to open Fiche Terrain Mobile automatically (G8-L1: active machines only)
   useEffect(() => {
     if (typeof window === 'undefined' || !Array.isArray(machines) || machines.length === 0) return;
     const params = new URLSearchParams(window.location.search);
     const qrCode = params.get('machine_qr');
     if (!qrCode) return;
 
-    const cleanCode = qrCode.trim().toUpperCase();
-    const matched = machines.find(
-      (m: any) =>
-        String(m.id_machine_registered || m.id || m.code || '')
-          .trim()
-          .toUpperCase() === cleanCode
-    );
-    if (matched) {
-      setScannedQrMachine(matched);
+    const resolution = resolveActiveMachineForQrScan(machines, qrCode);
+    if (resolution.status === 'ACTIVE') {
+      setScannedQrMachine(resolution.machine);
+    } else if (resolution.status === 'ARCHIVED') {
+      showToast(
+        `Machine ${resolution.machineId || resolution.candidateCode} archivée (hors service) — consultation terrain bloquée.`,
+        'warning'
+      );
+    }
+    if (resolution.status === 'ACTIVE' || resolution.status === 'ARCHIVED') {
       try {
         params.delete('machine_qr');
         const nextQuery = params.toString();
@@ -365,7 +374,7 @@ export default function AuthenticatedApp() {
         // ignore history error
       }
     }
-  }, [machines]);
+  }, [machines, showToast]);
 
   useEffect(() => {
     currentUserNameRef.current = currentUser?.name || currentUser?.nom || 'system';
@@ -651,17 +660,18 @@ export default function AuthenticatedApp() {
           onStartLiveIntervention={handleStartLiveIntervention}
           onSubmitInterventionForValidation={handleSubmitInterventionForValidation}
           onOpenMachineQrModal={(machineId) => {
-            const cleanTarget = String(machineId || '').trim().toUpperCase();
-            const found = (machines || []).find(
-              (m: any) =>
-                String(m.id_machine_registered || m.id || m.code || '')
-                  .trim()
-                  .toUpperCase() === cleanTarget
-            );
-            if (found) {
-              setScannedQrMachine(found);
+            // G8-L1: Reject archived machines on QR lookup
+            const resolution = resolveActiveMachineForQrScan(machines || [], machineId);
+            if (resolution.status === 'ACTIVE') {
+              setScannedQrMachine(resolution.machine);
+            } else if (resolution.status === 'ARCHIVED') {
+              showToast(
+                `Machine ${resolution.machineId || resolution.candidateCode} archivée (hors service) — consultation terrain bloquée.`,
+                'warning'
+              );
             }
           }}
+          externalTabRequest={mobileTabRequest}
           showToast={showToast}
           toast={toast}
           setToast={setToast}
@@ -676,9 +686,31 @@ export default function AuthenticatedApp() {
             machine={scannedQrMachine}
             initialMode="FICHE_TERRAIN"
             onClose={() => setScannedQrMachine(null)}
-            onNavigateToPreventive={() => setCurrentTab('preventive')}
+            onNavigateToPreventive={() => {
+              // G8-M2: RBAC-guarded & shell-aware navigation from Mobile QR Modal
+              const nav = resolveMobileQrNavigationAction(currentUser, 'preventive');
+              if (!nav.allowed) {
+                showToast('Accès refusé au module Préventif pour ce profil.', 'warning');
+                return;
+              }
+              setScannedQrMachine(null);
+              setCurrentTab('preventive');
+              if (nav.action === 'MOBILE_INTERNAL_TAB') {
+                setMobileTabRequest({ tab: nav.mobileTab, nonce: Date.now() });
+              } else {
+                shell.setMode('desktop');
+              }
+            }}
             onNavigateToQuickSortie={(m) => {
+              // G8-M2: RBAC-guarded & shell-aware navigation to Quick Sortie (Desktop workflow)
+              const nav = resolveMobileQrNavigationAction(currentUser, 'quick_sortie');
+              if (!nav.allowed) {
+                showToast('Accès refusé aux Sorties PDR pour ce profil.', 'warning');
+                return;
+              }
+              setScannedQrMachine(null);
               navigation?.handleNavigateToQuickSortieFromMachine?.(m);
+              shell.setMode('desktop');
             }}
             showToast={showToast}
           />

@@ -97,6 +97,7 @@ export default function Header({
   linkedFileName,
   onDirectLink,
   onDirectSave,
+  stockItems,
   currentUser,
   onOpenShortcuts,
   onOpenShiftRapidEntry,
@@ -865,7 +866,7 @@ export default function Header({
                       currentUser,
                       zones: st.zones,
                       machines: st.machines,
-                      stockItems: st.rawStock,
+                      stockItems: Array.isArray(stockItems) ? stockItems : st.rawStock,
                       correctiveInterventions: st.correctiveInterventions,
                       preventiveTasks: st.preventiveTasks,
                     });

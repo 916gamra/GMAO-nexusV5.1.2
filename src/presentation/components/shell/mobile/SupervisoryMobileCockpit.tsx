@@ -536,17 +536,19 @@ export default function SupervisoryMobileCockpit({
             </button>
           )}
 
-          {/* Primary CTA: Force Desktop Mode */}
+          {/* Primary CTA: Force Desktop Mode — G8-M1: strictly gated by profile.canForceDesktop */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <button
-              type="button"
-              data-testid="force-desktop-mode-btn"
-              onClick={() => setMode('desktop')}
-              className="w-full py-3 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 transition cursor-pointer"
-            >
-              <Monitor className="w-4 h-4 shrink-0" />
-              <span>Forcer le mode Bureau (Desktop)</span>
-            </button>
+            {profile.canForceDesktop && (
+              <button
+                type="button"
+                data-testid="force-desktop-mode-btn"
+                onClick={() => setMode('desktop')}
+                className="w-full py-3 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 transition cursor-pointer"
+              >
+                <Monitor className="w-4 h-4 shrink-0" />
+                <span>Forcer le mode Bureau (Desktop)</span>
+              </button>
+            )}
 
             {(profile.canValidateSortieDemand ||
               profile.canValidateCorrective ||

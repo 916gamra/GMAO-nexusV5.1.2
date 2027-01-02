@@ -39,7 +39,7 @@ export default function MainLayout({
   linkedFileName,
   onDirectLink,
   onDirectSave,
-  stockItems: _stockItems,
+  stockItems,
   machines: _machines,
   zones: _zones,
   technicians: _technicians,
@@ -492,6 +492,7 @@ export default function MainLayout({
         linkedFileName={linkedFileName}
         onDirectLink={onDirectLink}
         onDirectSave={onDirectSave}
+        stockItems={stockItems}
         currentUser={user}
         onOpenShortcuts={() => setShortcutsModalOpen(true)}
         onOpenShiftRapidEntry={

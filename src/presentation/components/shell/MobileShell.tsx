@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import {
   LayoutDashboard,
   Calendar,
@@ -24,6 +24,8 @@ import {
   getTechnicianBadgeLabel,
   type TechnicianActorUser,
 } from '../../../core/security/technicianScope';
+import { resolveMobileSupervisoryProfile } from '../../../core/security/supervisoryMobileScope';
+import { resolveActiveMachineForQrScan } from '../../../core/shell/mobileQrNavigation';
 import { filterActiveMachines } from '../../../utils/activeMachines';
 import ShellModeSwitcher from '../common/ShellModeSwitcher';
 import QRScannerModal from '../common/QRScannerModal';
@@ -73,6 +75,7 @@ interface MobileShellProps {
     submissionData?: Partial<CorrectiveInterventionItem> & Record<string, unknown>
   ) => CorrectiveInterventionItem | null;
   onOpenMachineQrModal?: (machineId: string) => void;
+  externalTabRequest?: { tab: MobileTabId; nonce: number } | null;
   showToast?: (msg: string, type?: ToastState['type']) => void;
   toast?: ToastState | null;
   setToast?: (t: ToastState | null) => void;
@@ -99,6 +102,7 @@ export default function MobileShell({
   onStartLiveIntervention,
   onSubmitInterventionForValidation,
   onOpenMachineQrModal,
+  externalTabRequest = null,
   showToast,
   toast,
   setToast,
@@ -106,9 +110,20 @@ export default function MobileShell({
   const { mode, resolved, setMode } = useAppShell();
   const workspaceProfile = useWorkspaceProfile();
   const isTech = isTechnicianRole(currentUser);
+  const mobileProfile = useMemo(
+    () => resolveMobileSupervisoryProfile(currentUser),
+    [currentUser]
+  );
 
   const [activeTab, setActiveTab] = useState<MobileTabId>('today');
   const [isQrScannerOpen, setIsQrScannerOpen] = useState(false);
+
+  // G8-M2: Honor explicit tab navigation requests (e.g., from MachineQrFieldModal inside MobileShell)
+  useEffect(() => {
+    if (externalTabRequest?.tab) {
+      setActiveTab(externalTabRequest.tab);
+    }
+  }, [externalTabRequest]);
 
   // Cross-tab navigation intents from TodayTab
   const [prevInitialFilter, setPrevInitialFilter] = useState<MobilePrevFilter>('TODO');
@@ -137,35 +152,24 @@ export default function MobileShell({
     const clean = String(scannedRaw || '').trim();
     if (!clean) return;
 
-    // Support URLs with ?machine_qr=CODE, ?qr_machine=CODE, or direct machine codes
-    let candidateCode = clean;
-    try {
-      if (clean.includes('machine_qr=') || clean.includes('qr_machine=')) {
-        const u = new URL(clean, window.location.origin);
-        candidateCode =
-          u.searchParams.get('machine_qr') || u.searchParams.get('qr_machine') || clean;
-      }
-    } catch {
-      // keep raw
+    // G8-L1: Match against active machines only; reject archived assets explicitly
+    const resolution = resolveActiveMachineForQrScan(machines, clean);
+    if (resolution.status === 'ACTIVE') {
+      setIsQrScannerOpen(false);
+      onOpenMachineQrModal?.(resolution.machineId);
+      return;
     }
 
-    const normCandidate = candidateCode.trim().toLowerCase();
-    const matchedMachine = machines.find(
-      (m) =>
-        String(m.id_machine_registered || m.id || m.code || '').trim().toLowerCase() ===
-          normCandidate ||
-        String(m.designation || m.nom || '').trim().toLowerCase() === normCandidate
-    );
-
-    if (matchedMachine) {
+    if (resolution.status === 'ARCHIVED') {
       setIsQrScannerOpen(false);
-      onOpenMachineQrModal?.(
-        String(matchedMachine.id_machine_registered || matchedMachine.id || matchedMachine.code || '')
+      showToast?.(
+        `Machine ${resolution.machineId || resolution.candidateCode} archivée (hors service) — consultation terrain bloquée.`,
+        'warning'
       );
       return;
     }
 
-    showToast?.(`Code scanné : ${candidateCode}`, 'info');
+    showToast?.(`Code scanné : ${resolution.candidateCode || clean}`, 'info');
   };
 
   // G8-H1 (Fail-Closed): Never render supervisory radar or plant telemetry without an authenticated session
@@ -462,21 +466,23 @@ export default function MobileShell({
             {/* ShellPolicy Switcher (Auto / Desktop / Mobile) */}
             <ShellModeSwitcher />
 
-            {/* Force Desktop Button */}
-            <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs space-y-2.5">
-              <div className="text-xs font-bold text-slate-700">
-                Besoin des tableaux complets sur grand écran ?
+            {/* Force Desktop Button — G8-M1: strictly gated by supervisoryMobileScope SSOT */}
+            {mobileProfile.canForceDesktop && (
+              <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs space-y-2.5">
+                <div className="text-xs font-bold text-slate-700">
+                  Besoin des tableaux complets sur grand écran ?
+                </div>
+                <button
+                  type="button"
+                  data-testid="tech-force-desktop-btn"
+                  onClick={() => setMode('desktop')}
+                  className="w-full py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer"
+                >
+                  <Monitor className="w-4 h-4 text-emerald-400" />
+                  <span>Forcer le mode Bureau (Desktop)</span>
+                </button>
               </div>
-              <button
-                type="button"
-                data-testid="tech-force-desktop-btn"
-                onClick={() => setMode('desktop')}
-                className="w-full py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer"
-              >
-                <Monitor className="w-4 h-4 text-emerald-400" />
-                <span>Forcer le mode Bureau (Desktop)</span>
-              </button>
-            </div>
+            )}
 
             {/* Logout Button */}
             <button
@@ -501,6 +507,7 @@ export default function MobileShell({
           type="button"
           onClick={() => setActiveTab('today')}
           data-testid="mobile-nav-today"
+          aria-current={activeTab === 'today' ? 'page' : undefined}
           className={`py-2 rounded-xl flex flex-col items-center justify-center gap-0.5 relative transition cursor-pointer ${
             activeTab === 'today' ? 'text-emerald-700 bg-emerald-50 font-black' : 'text-slate-500'
           }`}
@@ -518,6 +525,7 @@ export default function MobileShell({
           type="button"
           onClick={() => setActiveTab('preventive')}
           data-testid="mobile-nav-preventive"
+          aria-current={activeTab === 'preventive' ? 'page' : undefined}
           className={`py-2 rounded-xl flex flex-col items-center justify-center gap-0.5 relative transition cursor-pointer ${
             activeTab === 'preventive' ? 'text-indigo-700 bg-indigo-50 font-black' : 'text-slate-500'
           }`}
@@ -535,6 +543,7 @@ export default function MobileShell({
           type="button"
           onClick={() => setActiveTab('corrective')}
           data-testid="mobile-nav-corrective"
+          aria-current={activeTab === 'corrective' ? 'page' : undefined}
           className={`py-2 rounded-xl flex flex-col items-center justify-center gap-0.5 relative transition cursor-pointer ${
             activeTab === 'corrective' ? 'text-amber-700 bg-amber-50 font-black' : 'text-slate-500'
           }`}
@@ -552,6 +561,7 @@ export default function MobileShell({
           type="button"
           onClick={() => setActiveTab('more')}
           data-testid="mobile-nav-more"
+          aria-current={activeTab === 'more' ? 'page' : undefined}
           className={`py-2 rounded-xl flex flex-col items-center justify-center gap-0.5 transition cursor-pointer ${
             activeTab === 'more' ? 'text-slate-900 bg-slate-100 font-black' : 'text-slate-500'
           }`}

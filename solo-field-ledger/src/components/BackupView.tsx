@@ -84,6 +84,7 @@ interface BackupViewProps {
   storageBackend: StorageBackendType;
   storageDiagnostics: PersistentStorageDiagnostics;
   nexusLanConnected?: boolean;
+  isNexusManaged?: boolean;
   nexusLanActorLabel?: string;
   nexusLanHostUrl?: string;
   nexusLanPendingCount?: number;
@@ -128,6 +129,7 @@ export const BackupView: React.FC<BackupViewProps> = ({
   storageBackend,
   storageDiagnostics,
   nexusLanConnected = false,
+  isNexusManaged = false,
   nexusLanActorLabel,
   nexusLanHostUrl,
   nexusLanPendingCount = 0,
@@ -1164,7 +1166,7 @@ export const BackupView: React.FC<BackupViewProps> = ({
         )}
       </motion.div>
 
-      {/* Reference Data Reset Block */}
+      {/* Reference Data Reset Block — G8-L2: locked when mounted/connected to Nexus GMAO */}
       <motion.div
         initial={{ opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
@@ -1185,76 +1187,90 @@ export const BackupView: React.FC<BackupViewProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {!confirmSeedReset ? (
-              <button
-                type="button"
-                onClick={() => setConfirmSeedReset(true)}
-                className="min-h-[44px] px-4 py-2 rounded-2xl border border-slate-200 bg-[#F2F4F7] hover:bg-slate-200/70 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>Restaurer exemples (ELV-06)</span>
-              </button>
-            ) : (
-              <div className="flex items-center gap-2">
+          {isNexusManaged || nexusLanConnected ? (
+            <div
+              data-testid="backup-nexus-managed-lock"
+              className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold"
+            >
+              <Lock className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden="true" />
+              <span>
+                Géré par Nexus GMAO (mode connecté) — démo et réinitialisation usine verrouillées ici.
+              </span>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              {!confirmSeedReset ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    onRestoreSeedData();
-                    setConfirmSeedReset(false);
-                    setSuccessMsg('Données de référence restaurées.');
-                  }}
-                  className="min-h-[44px] px-4 py-2 rounded-2xl bg-[#BE123C] text-white text-xs font-bold cursor-pointer"
+                  data-testid="btn-restore-seed"
+                  onClick={() => setConfirmSeedReset(true)}
+                  className="min-h-[44px] px-4 py-2 rounded-2xl border border-slate-200 bg-[#F2F4F7] hover:bg-slate-200/70 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
-                  Confirmer
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Restaurer exemples (ELV-06)</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmSeedReset(false)}
-                  className="min-h-[44px] px-4 py-2 rounded-2xl border border-slate-200 bg-white text-slate-600 text-xs font-semibold cursor-pointer"
-                >
-                  Annuler
-                </button>
-              </div>
-            )}
+              ) : (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="btn-confirm-restore-seed"
+                    onClick={() => {
+                      onRestoreSeedData();
+                      setConfirmSeedReset(false);
+                      setSuccessMsg('Données de référence restaurées.');
+                    }}
+                    className="min-h-[44px] px-4 py-2 rounded-2xl bg-[#BE123C] text-white text-xs font-bold cursor-pointer"
+                  >
+                    Confirmer
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmSeedReset(false)}
+                    className="min-h-[44px] px-4 py-2 rounded-2xl border border-slate-200 bg-white text-slate-600 text-xs font-semibold cursor-pointer"
+                  >
+                    Annuler
+                  </button>
+                </div>
+              )}
 
-            {onClearEmptyFactory && !confirmEmptyFactory && (
-              <button
-                type="button"
-                data-testid="btn-empty-factory"
-                onClick={() => setConfirmEmptyFactory(true)}
-                className="min-h-[44px] px-4 py-2 rounded-2xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-[#BE123C] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <span>Base usine vide (0 données)</span>
-              </button>
-            )}
+              {onClearEmptyFactory && !confirmEmptyFactory && (
+                <button
+                  type="button"
+                  data-testid="btn-empty-factory"
+                  onClick={() => setConfirmEmptyFactory(true)}
+                  className="min-h-[44px] px-4 py-2 rounded-2xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-[#BE123C] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <span>Base usine vide (0 données)</span>
+                </button>
+              )}
 
-            {onClearEmptyFactory && confirmEmptyFactory && (
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  data-testid="btn-confirm-empty-factory"
-                  onClick={async () => {
-                    await onClearEmptyFactory();
-                    setConfirmEmptyFactory(false);
-                    setSuccessMsg(
-                      'Base usine vidée (0 machines, 0 fiches, 0 SKUs) — Aucune réinjection au rechargement.'
-                    );
-                  }}
-                  className="min-h-[44px] px-4 py-2 rounded-2xl bg-[#BE123C] text-white text-xs font-bold cursor-pointer"
-                >
-                  Confirmer 0 données
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmEmptyFactory(false)}
-                  className="min-h-[44px] px-4 py-2 rounded-2xl border border-slate-200 bg-white text-slate-600 text-xs font-semibold cursor-pointer"
-                >
-                  Annuler
-                </button>
-              </div>
-            )}
-          </div>
+              {onClearEmptyFactory && confirmEmptyFactory && (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="btn-confirm-empty-factory"
+                    onClick={async () => {
+                      await onClearEmptyFactory();
+                      setConfirmEmptyFactory(false);
+                      setSuccessMsg(
+                        'Base usine vidée (0 machines, 0 fiches, 0 SKUs) — Aucune réinjection au rechargement.'
+                      );
+                    }}
+                    className="min-h-[44px] px-4 py-2 rounded-2xl bg-[#BE123C] text-white text-xs font-bold cursor-pointer"
+                  >
+                    Confirmer 0 données
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmEmptyFactory(false)}
+                    className="min-h-[44px] px-4 py-2 rounded-2xl border border-slate-200 bg-white text-slate-600 text-xs font-semibold cursor-pointer"
+                  >
+                    Annuler
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </motion.div>
     </div>
