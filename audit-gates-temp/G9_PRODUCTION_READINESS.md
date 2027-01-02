@@ -22,12 +22,12 @@
 | **G9-H2** | **HIGH** | `Zones` ➔ `Machines / Techs / PM / Stock` | دالة فحص التبعيات الموحّدة `collectZoneDeleteDependencies` وإعادة التسمية المتتالية `handleUpdateZone` كانتا تغطّيان `id_zone_default` و`id_zone` وتُغفلان حقل التوافق القديم `zone` في `machines` و`technicians` و`preventiveTasks` و`mouvements` و`sortieDemands`، مما يتيح حذف منطقة مرتبطة أو ترك مراجع يتيمة بعد إعادة التسمية. | `src/domain/referentiel/zoneDeleteDependencies.ts`, `src/hooks/useAppComplexHandlers.ts` | `src/tests/unit/G9ProductionReadiness.test.ts` (`Path 2`) | **FIXED** |
 | **G9-H3** | **HIGH** | `Settings Audit Relink` ➔ `Active Assets & Roster` | نافذة الربط الفردي للأيتام `AuditRelinkModal` ومعالج `handleExecuteRelink` كانا يعرضان ويسمحان بربط السجلات اليتيمة على آلات مؤرشفة (`ARCHIVEE`) أو تقنيين/مشغلين مؤرشفين (على خلاف `handleBulkRelink` المحمي بـ `filterActiveMachines`). أُغلق المسار عبر تصفية الواجهة وحراسة `fail-closed` في المعالج. | `src/presentation/pages/settings/components/AuditModals.tsx`, `src/presentation/pages/settings/hooks/useSettingsAuditMatching.ts` | `src/tests/unit/G9ProductionReadiness.test.ts` (`Path 5`) | **FIXED** |
 
-### ب) الملاحظات الموثّقة فقط (`MEDIUM / LOW` — غير مُعدَّلة ضمن نطاق G9)
+### ب) الملاحظات المتوسطة والمنخفضة المُصلَحة (`G9-RESIDUAL`: `MEDIUM / LOW` = 0 متبقّي)
 
-| المعرّف | الخطورة | الملف / الموقع | الوصف الموجز | الحالة |
-| :--- | :---: | :--- | :--- | :---: |
-| **G9-M1** | **MEDIUM** | `src/server/middleware/authenticateApi.ts:241-247` | فرع رفض الممثل المؤرشف (`isArchivedActor`) في المسار غير المعتمد على جلسة موقّعة يُعيد `403 Forbidden` بدون الحقل `code: 'ACTOR_ARCHIVED'` (بخلاف السطر 211 ومسارات `authRoutes`/`fieldLedgerRoutes`). | **مُوثّق فقط (غير مُعدَّل)** |
-| **G9-L1** | **LOW** | `solo-field-ledger/tsconfig.json` | تحذيرات تضييق نوع مسبقة (`TS2339`) عند تشغيل `tsc --noEmit` الداخلي لحزمة `solo-field-ledger`، دون تأثير على حزمة الإنتاج `vite build` التي تُبنى بنجاح كامل. | **مُوثّق فقط (غير مُعدَّل)** |
+| المعرّف | الخطورة | الملفات المُعدَّلة | الوصف والإصلاح | التحقق / الاختبار | الحالة |
+| :--- | :---: | :--- | :--- | :--- | :---: |
+| **G9-M1** | **MEDIUM** | `src/server/middleware/authenticateApi.ts` | إضافة الحقل الموحّد `code: 'ACTOR_ARCHIVED'` إلى استجابة الرفض `403` في الفرع غير الموقّع للممثل المؤرشف لتطابق كامل مع فرع الجلسة الموقّعة ومسارات `authRoutes` و`fieldLedgerRoutes`. | `src/tests/unit/G9LanReadiness.test.ts` (`step 6`) | **FIXED** |
+| **G9-L1** | **LOW** | `solo-field-ledger/server.ts`, `solo-field-ledger/src/App.tsx`, `BackupView.tsx`, `EditorHoldSubOrdersSection.tsx`, `EntryWizardModal.tsx`, `MachineRegistryView.tsx`, `TechnicianToolboxView.tsx` | إصلاح إعداد `hmr` في `solo-field-ledger/server.ts` وتضييق الاتحادات المميّزة (`'error' in ...`) وتمرير دوال `onChange` المحدّدة النوع في `OneUISelect` ليصبح `tsc --noEmit -p solo-field-ledger/tsconfig.json` صفري الأخطاء (`0 errors`). | `tsc --noEmit -p solo-field-ledger/tsconfig.json` + `npm run build` | **FIXED** |
 
 ---
 

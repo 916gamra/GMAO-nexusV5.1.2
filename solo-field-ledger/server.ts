@@ -49,11 +49,12 @@ async function startServer() {
       server: {
         middlewareMode: true,
         allowedHosts: true,
-        hmr: hmrDisabled ? false : true,
-        ws: {
-          server: httpServer,
-          path: '/vite-hmr',
-        },
+        hmr: hmrDisabled
+          ? false
+          : {
+              server: httpServer,
+              path: '/vite-hmr',
+            },
         watch: hmrDisabled ? null : {},
       },
       appType: 'spa',

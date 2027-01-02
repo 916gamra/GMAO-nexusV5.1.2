@@ -166,7 +166,7 @@ export const EditorHoldSubOrdersSection: React.FC<EditorHoldSubOrdersSectionProp
 
   const handleStatusChange = (so: InterventionSubOrder, nextStatus: SubOrderStatus) => {
     const check = validateSubOrderTransition(so, nextStatus);
-    if (!check.valid) {
+    if ('error' in check) {
       setGuardErrors((prev) => ({ ...prev, [so.id]: check.error }));
       return;
     }

@@ -352,5 +352,19 @@ describe('G9 — LAN Host & Field Ledger Production Readiness (Real SQLite + Exp
     });
     expect(postRevokeReturn.status).toBe(403);
     expect(postRevokeReturn.json?.code).toBe('SERVER_SESSION_INVALID');
+
+    // 6) G9-M1: Non-session request bearing archived actor identity headers ALSO returns 403 with canonical code: 'ACTOR_ARCHIVED'
+    const nonSessionArchivedRes = await sendHttpRequest({
+      port,
+      method: 'GET',
+      path: '/api/gmao/machines',
+      headers: {
+        'x-gmao-actor-id': 'TECH-ARC-G9',
+        'x-gmao-actor': 'Omar Archive',
+        'x-gmao-role': 'TECHNICIEN',
+      },
+    });
+    expect(nonSessionArchivedRes.status).toBe(403);
+    expect(nonSessionArchivedRes.json?.code).toBe('ACTOR_ARCHIVED');
   });
 });

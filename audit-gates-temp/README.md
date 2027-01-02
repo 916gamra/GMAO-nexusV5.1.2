@@ -17,7 +17,7 @@
 | **G6** | محطة الاعتماد (`Validation Center` / Maker-Checker) ومسار العودة الميدانية (`Field Ledger LAN Return`) | 2/2 مُصلح | 5/5 مُصلح | 3/3 مُصلح | 2/2 مُصلح | **مغلقة 100% (0 متبقّي)** | [`G6_VALIDATION_FIELD_LEDGER_AUDIT.md`](./G6_VALIDATION_FIELD_LEDGER_AUDIT.md) |
 | **G7** | وحدة الإعدادات ولوحة التحكم (`Settings`: Overview, Injection/Demo, LAN Directory, Admin, Backup/Audit/TimeTravel, JSON, Coordinator, Fail-Closed) | 4/4 مُصلح | 4/4 مُصلح | 4/4 مغلق (3 مُصلح + 1 مُعتمد) | 2/2 مُصلح | **مغلقة 100% (0 متبقّي)** | [`G7_SETTINGS_AUDIT.md`](./G7_SETTINGS_AUDIT.md) |
 | **G8** | الأصداف والتوجيه (`Desktop Shell` vs `MobileShell` / `SupervisoryMobileCockpit` vs `/solo-mobile/` + `shellPolicy` + Return Bridge) | 2/2 مُصلح | 4/4 مُصلح | 3/3 مُصلح | 2/2 مُصلح | **مغلقة 100% (0 متبقّي)** | [`G8_SHELLS_AUDIT.md`](./G8_SHELLS_AUDIT.md) |
-| **G9** | جاهزية التشغيل والتكامل العابر للوحدات (`End-to-End Integration`, `LAN Return`, `Sonar S2871`, `Plant LAN Smoke`) | 0 مفتوح | 3/3 مُصلح | 1 موثّق فقط | 1 موثّق فقط | **مغلقة (CRITICAL/HIGH = 0)** | [`G9_PRODUCTION_READINESS.md`](./G9_PRODUCTION_READINESS.md) |
+| **G9** | جاهزية التشغيل والتكامل العابر للوحدات (`End-to-End Integration`, `LAN Return`, `Sonar S2871`, `Plant LAN Smoke`) | 0 مفتوح | 3/3 مُصلح | 1/1 مُصلح | 1/1 مُصلح | **مغلقة 100% (0 متبقّي)** | [`G9_PRODUCTION_READINESS.md`](./G9_PRODUCTION_READINESS.md) |
 
 ---
 

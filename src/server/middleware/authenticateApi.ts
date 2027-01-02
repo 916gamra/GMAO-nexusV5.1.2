@@ -242,6 +242,7 @@ export function createAuthenticateApiMiddleware(deps: {
       return res.status(403).json({
         success: false,
         error: 'Forbidden',
+        code: 'ACTOR_ARCHIVED',
         message: 'Actor profile is archived/inactive and cannot access server state.',
       });
     }

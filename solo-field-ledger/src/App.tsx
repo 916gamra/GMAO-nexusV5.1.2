@@ -1023,7 +1023,7 @@ export default function App() {
   const handleAddFailureMode = useCallback(
     (input: Parameters<typeof addFailureModeToCatalog>[1]) => {
       const res = addFailureModeToCatalog(correctiveCatalog, input);
-      if (!res.ok) return { ok: false, error: res.error };
+      if ('error' in res) return { ok: false, error: res.error };
       setCorrectiveCatalog(res.state);
       saveCorrectiveCatalogState(res.state);
       showToast(`Mode ISO « ${input.code.toUpperCase()} » ajouté.`);
@@ -1035,7 +1035,7 @@ export default function App() {
   const handleAddFailureCause = useCallback(
     (input: Parameters<typeof addFailureCauseToCatalog>[1]) => {
       const res = addFailureCauseToCatalog(correctiveCatalog, input);
-      if (!res.ok) return { ok: false, error: res.error };
+      if ('error' in res) return { ok: false, error: res.error };
       setCorrectiveCatalog(res.state);
       saveCorrectiveCatalogState(res.state);
       showToast(`Cause « ${input.code.toUpperCase()} » ajoutée.`);
@@ -1047,7 +1047,7 @@ export default function App() {
   const handleAddMaintenanceAction = useCallback(
     (input: Parameters<typeof addMaintenanceActionToCatalog>[1]) => {
       const res = addMaintenanceActionToCatalog(correctiveCatalog, input);
-      if (!res.ok) return { ok: false, error: res.error };
+      if ('error' in res) return { ok: false, error: res.error };
       setCorrectiveCatalog(res.state);
       saveCorrectiveCatalogState(res.state);
       showToast(`Action « ${input.code.toUpperCase()} » ajoutée.`);
@@ -1059,7 +1059,7 @@ export default function App() {
   const handleAddPreventiveProcedure = useCallback(
     (input: Parameters<typeof addPreventiveProcedureToCatalog>[1]) => {
       const res = addPreventiveProcedureToCatalog(correctiveCatalog, input);
-      if (!res.ok) return { ok: false, error: res.error };
+      if ('error' in res) return { ok: false, error: res.error };
       setCorrectiveCatalog(res.state);
       saveCorrectiveCatalogState(res.state);
       showToast(`Procédure « ${res.created.code} » enregistrée.`);

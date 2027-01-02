@@ -822,7 +822,7 @@ export const TechnicianToolboxView: React.FC<TechnicianToolboxViewProps> = ({
                 </div>
               ) : (
                 <div className="p-3 rounded-2xl bg-amber-50/80 border border-amber-200 text-xs text-[#B45309] font-semibold">
-                  {ohmResult.error}
+                  {'error' in ohmResult ? ohmResult.error : ''}
                 </div>
               )}
             </div>
@@ -1045,7 +1045,7 @@ export const TechnicianToolboxView: React.FC<TechnicianToolboxViewProps> = ({
                 </div>
               ) : (
                 <div className="p-3 rounded-2xl bg-rose-50/80 border border-rose-200 text-xs text-[#BE123C] font-semibold">
-                  {motorResult.error}
+                  {'error' in motorResult ? motorResult.error : ''}
                 </div>
               )}
             </div>
@@ -1238,7 +1238,7 @@ export const TechnicianToolboxView: React.FC<TechnicianToolboxViewProps> = ({
                 </div>
               ) : (
                 <div className="p-3 rounded-2xl bg-rose-50/80 border border-rose-200 text-xs text-[#BE123C] font-semibold">
-                  {hydResult.error}
+                  {'error' in hydResult ? hydResult.error : ''}
                 </div>
               )}
             </div>
@@ -1421,7 +1421,7 @@ export const TechnicianToolboxView: React.FC<TechnicianToolboxViewProps> = ({
                 </div>
               ) : (
                 <div className="p-3 rounded-2xl bg-rose-50/80 border border-rose-200 text-xs text-[#BE123C] font-semibold">
-                  {trResult.error}
+                  {'error' in trResult ? trResult.error : ''}
                 </div>
               )}
             </div>
@@ -1465,7 +1465,7 @@ export const TechnicianToolboxView: React.FC<TechnicianToolboxViewProps> = ({
                   <OneUISelect
                     value={unitKind}
                     options={unitKindOptions}
-                    onChange={setUnitKind}
+                    onChange={(v) => setUnitKind(v as UnitKind)}
                     ariaLabel="Type de conversion"
                     sheetTitle="Choisir la conversion"
                     variant="field"
@@ -1746,7 +1746,7 @@ export const TechnicianToolboxView: React.FC<TechnicianToolboxViewProps> = ({
                   <OneUISelect
                     value={draftCategory}
                     options={noteCategoryOptions}
-                    onChange={setDraftCategory}
+                    onChange={(v) => setDraftCategory(v as TechNoteCategory)}
                     ariaLabel="Domaine technique"
                     sheetTitle="Choisir le domaine"
                     variant="field"

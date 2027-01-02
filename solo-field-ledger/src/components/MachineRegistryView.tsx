@@ -380,7 +380,7 @@ export const MachineRegistryView: React.FC<MachineRegistryViewProps> = ({
       machines
     );
 
-    if (!validation.valid) {
+    if ('error' in validation) {
       setFormError(validation.error);
       return;
     }
@@ -456,7 +456,7 @@ export const MachineRegistryView: React.FC<MachineRegistryViewProps> = ({
       zones,
       editingZoneId
     );
-    if (!validation.valid) {
+    if ('error' in validation) {
       setZoneFormError(validation.error);
       return;
     }

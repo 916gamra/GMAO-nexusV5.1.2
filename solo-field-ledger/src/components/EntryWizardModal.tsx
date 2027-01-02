@@ -552,7 +552,7 @@ export const EntryWizardModal: React.FC<EntryWizardModalProps> = ({
     setValidationError(null);
     if (nextIdx > 0) {
       const check = validateRecordInput({ machineId, date, title, type, status }, machines);
-      if (!check.valid) {
+      if ('error' in check) {
         setValidationError(check.error);
         setStepIndex(0);
         return;
@@ -599,7 +599,7 @@ export const EntryWizardModal: React.FC<EntryWizardModalProps> = ({
   const submitRecord = (openPrintPreview: boolean) => {
     setValidationError(null);
     const check = validateRecordInput({ machineId, date, title, type, status }, machines);
-    if (!check.valid) {
+    if ('error' in check) {
       setValidationError(check.error);
       setStepIndex(0);
       return;

@@ -272,7 +272,7 @@ export const BackupView: React.FC<BackupViewProps> = ({
 
     const parsed = await parseExcelOrCsvImportFile(file, machines, spareParts, zones);
     e.target.value = '';
-    if (!parsed.valid) {
+    if ('error' in parsed) {
       setErrorMsg(parsed.error);
       setPendingExcelImport(null);
       return;
@@ -374,7 +374,7 @@ export const BackupView: React.FC<BackupViewProps> = ({
       }
 
       const result = parseAndValidateBackupJson(content);
-      if (!result.valid) {
+      if ('error' in result) {
         setErrorMsg(result.error);
         setPendingImport(null);
       } else {
@@ -410,7 +410,7 @@ export const BackupView: React.FC<BackupViewProps> = ({
         decryptPassword
       );
       const result = parseAndValidateBackupJson(decryptedJson);
-      if (!result.valid) {
+      if ('error' in result) {
         setErrorMsg(result.error);
         return;
       }
