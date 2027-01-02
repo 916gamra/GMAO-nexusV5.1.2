@@ -385,6 +385,8 @@ export const DataGateway = {
   saveMouvements: StockRepo.saveMouvements.bind(StockRepo),
   saveMouvementsDurable: StockRepo.saveMouvementsDurable.bind(StockRepo),
   saveMovements: StockRepo.saveMovements.bind(StockRepo),
+  flushStockDurableCommits: StockRepo.flushDurableCommits.bind(StockRepo),
+  getStockDurableCommitStatus: StockRepo.getLastDurableCommitStatus.bind(StockRepo),
   saveSortieDemands: StockRepo.saveSortieDemands.bind(StockRepo),
   saveReplenishmentOrders: StockRepo.saveReplenishmentOrders.bind(StockRepo),
 

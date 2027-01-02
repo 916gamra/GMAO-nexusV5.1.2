@@ -952,6 +952,8 @@ export function createSqliteStateStore(params: {
   const verifyAuditIntegrity = (): AuditChainVerificationResult => {
     if (isClosed) {
       return {
+        status: 'EMPTY',
+        isCryptographicallyVerified: false,
         isValid: true,
         checkedCount: 0,
         legacyUnchainedCount: 0,

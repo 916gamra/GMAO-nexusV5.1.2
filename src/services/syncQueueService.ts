@@ -2,11 +2,12 @@ import { Logger } from '../core/logger/LoggerService';
 import { randomBytesHex } from '../core/security/nativeCrypto';
 
 export type SyncQueuePriority = 'high' | 'normal' | 'low';
-export type SyncQueueItemStatus = 'pending' | 'completed' | 'failed';
+export type SyncQueueItemStatus = 'pending' | 'syncing' | 'completed' | 'failed';
 
 export const DEFAULT_SYNC_RETRY_BASE_MS = 1_500;
 export const DEFAULT_SYNC_RETRY_MAX_MS = 60_000;
 export const DEFAULT_SYNC_RETRY_JITTER_RATIO = 0.2;
+export const DEFAULT_SYNC_LEASE_DURATION_MS = 30_000;
 export const MAX_ACKED_OP_IDS_HISTORY = 256;
 
 /**
@@ -48,6 +49,10 @@ export interface SyncQueueItem {
   nextRetryAt: string | null;
   /** `true` when the command is a JSON-serializable action replayable across browser reloads. */
   replayableAcrossReload: boolean;
+  /** Distributed execution lease owner (tab/worker instance ID) while `status === 'syncing'`, or `null`. */
+  claimOwner?: string | null;
+  /** Epoch timestamp (ms) when the current distributed execution lease expires and becomes reclaimable. */
+  leaseExpiresAt?: number | null;
 }
 
 export type SyncQueueHandler = (
@@ -195,7 +200,9 @@ function normalizeOptionalBaseRev(value: unknown): number | undefined {
  *    `inMemoryOperations` (`replayableAcrossReload = false`), but fail explicitly with an audit-safe
  *    error if orphaned after reload rather than being silently dropped.
  */
-class SyncQueueService {
+export class SyncQueueService {
+  readonly instanceId: string;
+  leaseDurationMs: number;
   queue: SyncQueueItem[];
   /** Same-session closure fallback map; cleared on page reload (kept for legacy callers/tests). */
   inMemoryOperations: Map<number, () => Promise<unknown> | unknown>;
@@ -218,7 +225,14 @@ class SyncQueueService {
   maxRetryDelayMs: number;
   subscribers: Set<SyncQueueSubscriber>;
 
-  constructor() {
+  constructor(options: { instanceId?: string; leaseDurationMs?: number; attachListeners?: boolean } = {}) {
+    this.instanceId = options.instanceId?.trim() || `sync-tab-${generateSyncOpId()}`;
+    this.leaseDurationMs =
+      typeof options.leaseDurationMs === 'number' &&
+      Number.isFinite(options.leaseDurationMs) &&
+      options.leaseDurationMs > 0
+        ? options.leaseDurationMs
+        : DEFAULT_SYNC_LEASE_DURATION_MS;
     this.queue = [];
     this.inMemoryOperations = new Map();
     this.operationHandlers = new Map();
@@ -239,7 +253,9 @@ class SyncQueueService {
     this.baseRetryDelayMs = DEFAULT_SYNC_RETRY_BASE_MS;
     this.maxRetryDelayMs = DEFAULT_SYNC_RETRY_MAX_MS;
     this.subscribers = new Set();
-    this.setupListeners();
+    if (options.attachListeners !== false) {
+      this.setupListeners();
+    }
   }
 
   private nextQueueNumericId(): number {
@@ -414,12 +430,19 @@ class SyncQueueService {
       metadata: raw.metadata && typeof raw.metadata === 'object' ? raw.metadata : {},
       priority: raw.priority === 'high' || raw.priority === 'low' ? raw.priority : 'normal',
       status:
-        raw.status === 'completed' || raw.status === 'failed' ? raw.status : 'pending',
+        raw.status === 'completed' || raw.status === 'failed' || raw.status === 'syncing'
+          ? raw.status
+          : 'pending',
       retries: Number.isFinite(raw.retries) ? Number(raw.retries) : 0,
       error: typeof raw.error === 'string' ? raw.error : null,
       lastAttemptAt: typeof raw.lastAttemptAt === 'string' ? raw.lastAttemptAt : null,
       nextRetryAt: typeof raw.nextRetryAt === 'string' ? raw.nextRetryAt : null,
       replayableAcrossReload: !isEphemeralClosure && opObj.type !== 'FUNCTION_CALL',
+      claimOwner: typeof raw.claimOwner === 'string' ? raw.claimOwner : null,
+      leaseExpiresAt:
+        typeof raw.leaseExpiresAt === 'number' && Number.isFinite(raw.leaseExpiresAt)
+          ? raw.leaseExpiresAt
+          : null,
     };
   }
 
@@ -641,6 +664,8 @@ class SyncQueueService {
         lastAttemptAt: null,
         nextRetryAt: null,
         replayableAcrossReload,
+        claimOwner: null,
+        leaseExpiresAt: null,
       };
 
       if (this.db) {
@@ -681,11 +706,113 @@ class SyncQueueService {
   }
 
   /**
-   * Single-flight sequential queue processor protected by `activeProcessPromise`.
+   * Atomically claims a queue item inside ONE IndexedDB `readwrite` transaction (SEC-002).
+   * Prevents two browser tabs sharing IndexedDB from executing the same pending operation concurrently,
+   * while allowing safe reclamation after `leaseExpiresAt` if an owning tab crashed mid-flight.
+   */
+  async claimItemAtomically(itemId: number, nowMs = Date.now()): Promise<SyncQueueItem | null> {
+    const db = this.db;
+    if (db) {
+      return new Promise<SyncQueueItem | null>((resolve) => {
+        try {
+          const tx = db.transaction(['queue'], 'readwrite');
+          const store = tx.objectStore('queue');
+          const getReq = store.get(itemId);
+
+          getReq.onsuccess = () => {
+            const freshRaw = getReq.result as Partial<SyncQueueItem> | undefined;
+            if (!freshRaw) {
+              // Already completed/deleted by another tab
+              this.queue = this.queue.filter((q) => q.id !== itemId);
+              resolve(null);
+              return;
+            }
+            const fresh = this.hydrateLoadedItem(freshRaw);
+            if (fresh.status === 'completed' || fresh.status === 'failed') {
+              resolve(null);
+              return;
+            }
+            if (
+              fresh.status === 'syncing' &&
+              fresh.claimOwner &&
+              fresh.claimOwner !== this.instanceId &&
+              typeof fresh.leaseExpiresAt === 'number' &&
+              fresh.leaseExpiresAt > nowMs
+            ) {
+              // Active lease held by another tab
+              resolve(null);
+              return;
+            }
+
+            const claimed: SyncQueueItem = {
+              ...fresh,
+              status: 'syncing',
+              claimOwner: this.instanceId,
+              leaseExpiresAt: nowMs + this.leaseDurationMs,
+              lastAttemptAt: new Date(nowMs).toISOString(),
+            };
+
+            const putReq = store.put(claimed);
+            let settled = false;
+            const finish = (result: SyncQueueItem | null) => {
+              if (settled) return;
+              settled = true;
+              resolve(result);
+            };
+            putReq.onsuccess = () => {
+              // Update local mirror entry immediately
+              const idx = this.queue.findIndex((q) => q.id === itemId);
+              if (idx >= 0) {
+                this.queue[idx] = claimed;
+              }
+              if (typeof tx.oncomplete === 'undefined') {
+                finish(claimed);
+              }
+            };
+            putReq.onerror = () => finish(null);
+            tx.oncomplete = () => finish(claimed);
+            tx.onerror = () => finish(null);
+            tx.onabort = () => finish(null);
+          };
+
+          getReq.onerror = () => resolve(null);
+        } catch (err) {
+          Logger.warn('[SyncQueueService] Atomic claim failed:', err);
+          resolve(null);
+        }
+      });
+    }
+
+    // Memory-only fallback (no IndexedDB instance attached)
+    const localItem = this.queue.find((q) => q.id === itemId);
+    if (!localItem) return null;
+    if (localItem.status === 'completed' || localItem.status === 'failed') return null;
+    if (
+      localItem.status === 'syncing' &&
+      localItem.claimOwner &&
+      localItem.claimOwner !== this.instanceId &&
+      typeof localItem.leaseExpiresAt === 'number' &&
+      localItem.leaseExpiresAt > nowMs
+    ) {
+      return null;
+    }
+    localItem.status = 'syncing';
+    localItem.claimOwner = this.instanceId;
+    localItem.leaseExpiresAt = nowMs + this.leaseDurationMs;
+    localItem.lastAttemptAt = new Date(nowMs).toISOString();
+    return localItem;
+  }
+
+  /**
+   * Single-flight sequential queue processor protected by `activeProcessPromise` (same tab)
+   * AND atomic IndexedDB distributed claim/lease (`claimOwner` + `leaseExpiresAt`, cross-tab, SEC-002).
    * Respects exponential backoff (`nextRetryAt`) unless `options.ignoreBackoff` is `true`.
    */
   async processQueue(options: SyncQueueProcessOptions = {}): Promise<void> {
-    if (!this.isOnline || this.queue.length === 0) {
+    if (!this.isOnline) {
+      return;
+    }
+    if (!this.db && this.queue.length === 0) {
       return;
     }
 
@@ -711,7 +838,15 @@ class SyncQueueService {
         await Promise.resolve();
         do {
           this.rerunRequested = false;
-          if (!this.isOnline || this.queue.length === 0) break;
+          if (!this.isOnline) break;
+
+          // Refresh local queue view from shared IndexedDB so cross-tab claims & new items are visible
+          if (this.db) {
+            const dbItems = await this.getQueue();
+            this.queue = dbItems;
+          }
+
+          if (this.queue.length === 0) break;
 
           Logger.debug('[SyncQueueService] 🔄 Traitement de la file de synchronisation...');
 
@@ -723,18 +858,19 @@ class SyncQueueService {
           });
 
           const nowMs = Date.now();
-          const pendingBatch = [...this.queue].filter((item) => {
-            if (item.status !== 'pending') return false;
+          const eligibleBatch = [...this.queue].filter((item) => {
+            const isReclaimableExpiredLease =
+              item.status === 'syncing' &&
+              (!item.leaseExpiresAt || item.leaseExpiresAt <= nowMs);
+            if (item.status !== 'pending' && !isReclaimableExpiredLease) return false;
             if (currentIgnoreBackoff || !item.nextRetryAt) return true;
             const dueMs = Date.parse(item.nextRetryAt);
             return !Number.isFinite(dueMs) || dueMs <= nowMs;
           });
 
-          for (const item of pendingBatch) {
+          for (const item of eligibleBatch) {
             if (!this.isOnline) break;
-            if (item.status === 'pending') {
-              await this.processItem(item);
-            }
+            await this.processItem(item);
           }
 
           if (this.rerunRequested) {
@@ -761,28 +897,34 @@ class SyncQueueService {
   }
 
   /**
-   * Executes one queued item:
+   * Executes one queued item after acquiring an exclusive distributed lease (`claimItemAtomically`):
    *  1. Resolves durable registered handler (`operationHandlers.get(op.type)`) when available
    *  2. Falls back to same-session in-memory closure if present
    *  3. Fails explicitly (fail-closed) when an orphaned closure cannot be replayed after reload
    */
   async processItem(item: SyncQueueItem): Promise<void> {
-    item.lastAttemptAt = new Date().toISOString();
+    const claimedItem = await this.claimItemAtomically(item.id);
+    if (!claimedItem) {
+      Logger.debug(
+        `[SyncQueueService] Skipping item ${item.id}: already claimed by another tab or completed.`
+      );
+      return;
+    }
 
     try {
-      Logger.debug('[SyncQueueService] ⏳ Traitement de l’opération:', item.id);
+      Logger.debug('[SyncQueueService] ⏳ Traitement de l’opération:', claimedItem.id);
 
-      const opType = String(item.operation?.type || '').trim();
+      const opType = String(claimedItem.operation?.type || '').trim();
       const registeredHandler = opType ? this.operationHandlers.get(opType) : undefined;
 
       if (typeof registeredHandler === 'function') {
-        await registeredHandler(item.operation, item);
-        this.inMemoryOperations.delete(item.id);
+        await registeredHandler(claimedItem.operation, claimedItem);
+        this.inMemoryOperations.delete(claimedItem.id);
       } else {
-        const fn = this.inMemoryOperations.get(item.id);
+        const fn = this.inMemoryOperations.get(claimedItem.id);
         if (typeof fn === 'function') {
           await fn();
-          this.inMemoryOperations.delete(item.id);
+          this.inMemoryOperations.delete(claimedItem.id);
         } else {
           throw new Error(
             `Opération hors-ligne non rejouable (${opType || 'INCONNUE'}) : aucun gestionnaire enregistré après rechargement.`
@@ -790,50 +932,59 @@ class SyncQueueService {
         }
       }
 
-      item.status = 'completed';
-      item.error = null;
-      item.nextRetryAt = null;
+      claimedItem.status = 'completed';
+      claimedItem.claimOwner = null;
+      claimedItem.leaseExpiresAt = null;
+      claimedItem.error = null;
+      claimedItem.nextRetryAt = null;
       this.lastSuccessAt = new Date().toISOString();
-      this.recordAcknowledgedOpId(item.opId);
+      this.recordAcknowledgedOpId(claimedItem.opId);
 
       if (this.db) {
-        await this.updateQueueItem(item);
+        await this.updateQueueItem(claimedItem);
       }
 
-      this.queue = this.queue.filter((q) => q.id !== item.id);
+      this.queue = this.queue.filter((q) => q.id !== claimedItem.id);
       if (this.db) {
-        await this.removeItem(item.id);
+        await this.removeItem(claimedItem.id);
       }
 
-      Logger.info('[SyncQueueService] ✅ Opération synchronisée avec succès:', item.id);
+      Logger.info('[SyncQueueService] ✅ Opération synchronisée avec succès:', claimedItem.id);
     } catch (error) {
       Logger.error('[SyncQueueService] ❌ Erreur d’exécution de l’opération:', error);
 
-      item.retries = (item.retries || 0) + 1;
-      item.error = error instanceof Error && error.message ? error.message : 'Erreur inconnue';
-      this.lastError = item.error;
+      claimedItem.claimOwner = null;
+      claimedItem.leaseExpiresAt = null;
+      claimedItem.retries = (claimedItem.retries || 0) + 1;
+      claimedItem.error = error instanceof Error && error.message ? error.message : 'Erreur inconnue';
+      this.lastError = claimedItem.error;
       this.lastErrorAt = new Date().toISOString();
 
-      if (item.retries >= this.maxRetries) {
-        item.status = 'failed';
-        item.nextRetryAt = null;
+      if (claimedItem.retries >= this.maxRetries) {
+        claimedItem.status = 'failed';
+        claimedItem.nextRetryAt = null;
         Logger.error(
-          `[SyncQueueService] ❌ Échec définitif après ${this.maxRetries} tentatives pour l’item ${item.id}`
+          `[SyncQueueService] ❌ Échec définitif après ${this.maxRetries} tentatives pour l’item ${claimedItem.id}`
         );
       } else {
-        item.status = 'pending';
-        const delayMs = computeBackoffDelayMs(item.retries, {
+        claimedItem.status = 'pending';
+        const delayMs = computeBackoffDelayMs(claimedItem.retries, {
           baseDelayMs: this.baseRetryDelayMs,
           maxDelayMs: this.maxRetryDelayMs,
         });
-        item.nextRetryAt = new Date(Date.now() + delayMs).toISOString();
+        claimedItem.nextRetryAt = new Date(Date.now() + delayMs).toISOString();
         Logger.debug(
-          `[SyncQueueService] 🔄 Nouvelle tentative programmée (${item.retries}/${this.maxRetries}) dans ${delayMs}ms`
+          `[SyncQueueService] 🔄 Nouvelle tentative programmée (${claimedItem.retries}/${this.maxRetries}) dans ${delayMs}ms`
         );
       }
 
+      const localIdx = this.queue.findIndex((q) => q.id === claimedItem.id);
+      if (localIdx >= 0) {
+        this.queue[localIdx] = claimedItem;
+      }
+
       if (this.db) {
-        await this.updateQueueItem(item);
+        await this.updateQueueItem(claimedItem);
       }
     }
   }

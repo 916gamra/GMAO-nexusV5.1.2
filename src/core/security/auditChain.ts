@@ -35,9 +35,35 @@ export interface ChainedServerAuditRecord extends ServerAuditRecord {
 export type AuditChainTamperReason =
   | 'PREVIOUS_HASH_MISMATCH'
   | 'CURRENT_HASH_MISMATCH'
-  | 'MISSING_HASH_AFTER_CHAIN_START';
+  | 'MISSING_HASH_AFTER_CHAIN_START'
+  | 'ALL_RECORDS_UNCHAINED'
+  | 'CHECKPOINT_MISMATCH';
+
+export type AuditChainStatus =
+  | 'INTACT'
+  | 'PARTIAL_LEGACY'
+  | 'LEGACY_UNVERIFIED'
+  | 'EMPTY'
+  | 'TAMPERED';
+
+export interface AuditChainCheckpoint {
+  headHash: string;
+  checkedCount: number;
+  capturedAt: string;
+  lastEntryId?: string;
+}
+
+export interface AuditChainVerificationOptions {
+  /** Optional external head checkpoint stored outside the audit log to detect full-log rewrite or hash stripping. */
+  checkpoint?: AuditChainCheckpoint | null;
+}
 
 export interface AuditChainVerificationResult {
+  /** Explicit forensic integrity status (SEC-004). Only `INTACT` denotes a 100% cryptographically verified chain. */
+  status: AuditChainStatus;
+  /** `true` only when `status === 'INTACT'` (all records cryptographically chained and verified). */
+  isCryptographicallyVerified: boolean;
+  /** `true` for intact chains (or empty/partial-legacy prefix with valid chained tail); `false` for `TAMPERED` or `LEGACY_UNVERIFIED`. */
   isValid: boolean;
   checkedCount: number;
   legacyUnchainedCount: number;
@@ -95,15 +121,41 @@ export function createChainedServerAuditEntry(
 }
 
 /**
- * Verifies an ordered audit log (oldest -> newest) for tampering, deletion, insertion, or reordering.
+ * Builds an external chain-head checkpoint that can be stored outside the audit DB/JSONL file
+ * (SEC-004) to detect full-chain rewrites, truncation, or complete hash stripping.
+ */
+export function createAuditChainCheckpoint(
+  entriesOldestFirst: ReadonlyArray<Partial<ChainedServerAuditRecord>>
+): AuditChainCheckpoint | null {
+  const verification = verifyServerAuditChain(entriesOldestFirst);
+  if (
+    (verification.status !== 'INTACT' && verification.status !== 'PARTIAL_LEGACY') ||
+    verification.checkedCount === 0
+  ) {
+    return null;
+  }
+  const lastRow = entriesOldestFirst[entriesOldestFirst.length - 1];
+  return {
+    headHash: verification.latestHash,
+    checkedCount: verification.checkedCount,
+    capturedAt: new Date().toISOString(),
+    ...(typeof lastRow?.id === 'string' ? { lastEntryId: lastRow.id } : {}),
+  };
+}
+
+/**
+ * Verifies an ordered audit log (oldest -> newest) for tampering, deletion, insertion,
+ * hash stripping (`LEGACY_UNVERIFIED`), or external checkpoint divergence (`SEC-004`).
  */
 export function verifyServerAuditChain(
-  entriesOldestFirst: ReadonlyArray<Partial<ChainedServerAuditRecord>>
+  entriesOldestFirst: ReadonlyArray<Partial<ChainedServerAuditRecord>>,
+  options: AuditChainVerificationOptions = {}
 ): AuditChainVerificationResult {
   let expectedPrev = AUDIT_CHAIN_GENESIS_HASH;
   let chainStarted = false;
   let checkedCount = 0;
   let legacyUnchainedCount = 0;
+  const verifiedHashesBySeq: string[] = [];
 
   for (let i = 0; i < entriesOldestFirst.length; i++) {
     const row = entriesOldestFirst[i];
@@ -115,6 +167,8 @@ export function verifyServerAuditChain(
     if (!hasAnyHash) {
       if (chainStarted) {
         return {
+          status: 'TAMPERED',
+          isCryptographicallyVerified: false,
           isValid: false,
           checkedCount,
           legacyUnchainedCount,
@@ -132,6 +186,8 @@ export function verifyServerAuditChain(
 
     if (!constantTimeEqual(rowPrev, expectedPrev)) {
       return {
+        status: 'TAMPERED',
+        isCryptographicallyVerified: false,
         isValid: false,
         checkedCount,
         legacyUnchainedCount,
@@ -157,6 +213,8 @@ export function verifyServerAuditChain(
 
     if (!constantTimeEqual(rowCurr, expectedCurr)) {
       return {
+        status: 'TAMPERED',
+        isCryptographicallyVerified: false,
         isValid: false,
         checkedCount,
         legacyUnchainedCount,
@@ -169,12 +227,71 @@ export function verifyServerAuditChain(
 
     expectedPrev = expectedCurr;
     checkedCount += 1;
+    verifiedHashesBySeq.push(expectedCurr);
+  }
+
+  // External checkpoint verification catches log truncation, complete hash stripping, and full-chain rewrites
+  const checkpoint = options.checkpoint;
+  if (checkpoint && checkpoint.checkedCount > 0) {
+    const hashAtCheckpoint = verifiedHashesBySeq[checkpoint.checkedCount - 1];
+    if (
+      checkedCount < checkpoint.checkedCount ||
+      !hashAtCheckpoint ||
+      !constantTimeEqual(hashAtCheckpoint, checkpoint.headHash)
+    ) {
+      return {
+        status: 'TAMPERED',
+        isCryptographicallyVerified: false,
+        isValid: false,
+        checkedCount,
+        legacyUnchainedCount,
+        reason: 'CHECKPOINT_MISMATCH',
+        latestHash: expectedPrev,
+      };
+    }
+  }
+
+  if (entriesOldestFirst.length === 0) {
+    return {
+      status: 'EMPTY',
+      isCryptographicallyVerified: false,
+      isValid: true,
+      checkedCount: 0,
+      legacyUnchainedCount: 0,
+      latestHash: expectedPrev,
+    };
+  }
+
+  // SEC-004: All records unchained (e.g., stripped hashes or purely legacy log) MUST NEVER be reported as INTACT/valid
+  if (checkedCount === 0 && legacyUnchainedCount > 0) {
+    return {
+      status: 'LEGACY_UNVERIFIED',
+      isCryptographicallyVerified: false,
+      isValid: false,
+      checkedCount: 0,
+      legacyUnchainedCount,
+      reason: 'ALL_RECORDS_UNCHAINED',
+      latestHash: expectedPrev,
+    };
+  }
+
+  if (legacyUnchainedCount > 0) {
+    return {
+      status: 'PARTIAL_LEGACY',
+      isCryptographicallyVerified: false,
+      isValid: true,
+      checkedCount,
+      legacyUnchainedCount,
+      latestHash: expectedPrev,
+    };
   }
 
   return {
+    status: 'INTACT',
+    isCryptographicallyVerified: true,
     isValid: true,
     checkedCount,
-    legacyUnchainedCount,
+    legacyUnchainedCount: 0,
     latestHash: expectedPrev,
   };
 }

@@ -234,7 +234,11 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
         }
       }
 
-      DataGateway.saveStock(next);
+      void DataGateway.saveStockDurable(next).then((res) => {
+        if (!res.ok) {
+          Logger.error('[StockSlice] Durable RAW_STOCK persistence failed (GDA-010):', res.error);
+        }
+      });
       set({ rawStock: next });
       movementRepository.bulkReplace(
         (get().mouvements || []) as any[],
@@ -274,7 +278,13 @@ export function createStockSlice(set: StoreSet, get: StoreGet): StockSliceKeys {
         return true;
       });
       trackRemovedEntityIds('mouvements', prev, next);
-      DataGateway.saveMouvements(next, { stock: get().rawStock, strict: false });
+      void DataGateway.saveMouvementsDurable(next, { stock: get().rawStock, strict: false }).then(
+        (res) => {
+          if (!res.ok) {
+            Logger.error('[StockSlice] Durable MOUVEMENTS persistence failed (GDA-010):', res.error);
+          }
+        }
+      );
       set({ mouvements: next });
       movementRepository.bulkReplace(
         next as any[],

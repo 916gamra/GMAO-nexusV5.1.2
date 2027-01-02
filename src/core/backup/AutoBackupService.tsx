@@ -587,13 +587,96 @@ export class AutoBackupService {
     filtered.unshift(metadata);
 
     const trimmedHistory = filtered.slice(0, MAX_SNAPSHOTS);
-    return Boolean(this.safeSetLocalStorage(BACKUP_STORAGE_KEY, JSON.stringify(trimmedHistory)));
+    const serialized = JSON.stringify(trimmedHistory);
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(BACKUP_STORAGE_KEY, serialized);
+        // Keep storageService RAM cache coherent without silently masking localStorage failure
+        storageService.invalidateCacheKey(BACKUP_STORAGE_KEY);
+        return true;
+      }
+      return Boolean(this.safeSetLocalStorage(BACKUP_STORAGE_KEY, serialized));
+    } catch (err) {
+      Logger.warn(
+        `[AutoBackupService] Failed to persist snapshot metadata index in localStorage (${metadata.id})`,
+        err
+      );
+      return false;
+    }
   }
 
   /**
-   * Durable async snapshot creation (GDA-003):
+   * Scans IndexedDB (`gmao_snap_*`) to recover snapshot payloads whose metadata was not
+   * indexed in `localStorage` (e.g. after a `PARTIAL` metadata write failure under quota pressure, GDA-007).
+   */
+  static async recoverUnindexedSnapshotsAsync(): Promise<{
+    recoveredCount: number;
+    snapshots: Array<Record<string, any>>;
+  }> {
+    const existing = this.listSnapshots();
+    const byId = new Map<string, Record<string, any>>();
+    for (const item of existing) {
+      if (item && typeof item.id === 'string') {
+        byId.set(item.id, item);
+      }
+    }
+
+    let recoveredCount = 0;
+    try {
+      if (indexedDBService && typeof indexedDBService.getAllEntries === 'function') {
+        const entries = await indexedDBService.getAllEntries();
+        for (const [key, value] of Object.entries(entries || {})) {
+          if (!key.startsWith('gmao_snap_') || !value || typeof value !== 'object') continue;
+          const snap = value as Record<string, any>;
+          const snapId =
+            typeof snap.id === 'string' && snap.id.trim()
+              ? snap.id.trim()
+              : key.slice('gmao_snap_'.length);
+          if (!snapId || !snap.data || typeof snap.data !== 'object') continue;
+
+          snapshotDataCache.set(snapId, { ...snap, id: snapId });
+          if (!byId.has(snapId)) {
+            byId.set(snapId, {
+              id: snapId,
+              timestamp: typeof snap.timestamp === 'number' ? snap.timestamp : Date.now(),
+              dateStr:
+                typeof snap.dateStr === 'string'
+                  ? snap.dateStr
+                  : new Date(snap.timestamp || Date.now()).toLocaleString('fr-FR'),
+              reason: typeof snap.reason === 'string' ? snap.reason : 'Snapshot récupéré (IDB)',
+              isManual: Boolean(snap.isManual),
+              counts: snap.counts && typeof snap.counts === 'object' ? snap.counts : {},
+              version: typeof snap.version === 'string' ? snap.version : APP_VERSION,
+            });
+            recoveredCount += 1;
+          }
+        }
+      }
+    } catch (err) {
+      Logger.warn('[AutoBackupService] Snapshot metadata recovery scan failed', err);
+    }
+
+    const merged = Array.from(byId.values())
+      .sort((a, b) => Number(b.timestamp || 0) - Number(a.timestamp || 0))
+      .slice(0, MAX_SNAPSHOTS);
+
+    if (recoveredCount > 0 && typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(BACKUP_STORAGE_KEY, JSON.stringify(merged));
+        storageService.invalidateCacheKey(BACKUP_STORAGE_KEY);
+      } catch (err) {
+        Logger.warn('[AutoBackupService] Could not rewrite recovered metadata index to localStorage', err);
+      }
+    }
+
+    return { recoveredCount, snapshots: merged };
+  }
+
+  /**
+   * Durable async snapshot creation (GDA-003 + GDA-007):
    * Persists full snapshot payload to IndexedDB and awaits completion BEFORE recording metadata
-   * in localStorage, preventing orphaned metadata entries if IDB write fails or the browser crashes.
+   * in localStorage. If IndexedDB succeeds but localStorage metadata fails, marks `status: 'PARTIAL'`
+   * and returns `null` rather than claiming full success for an invisible snapshot.
    */
   static async createSnapshotAsync(
     reason = 'Point de restauration automatique',
@@ -633,7 +716,25 @@ export class AutoBackupService {
       }
 
       const metaWritten = this.commitSnapshotMetadata(metadata);
-      if (!metaWritten && !idbSupported) {
+      if (!metaWritten) {
+        if (idbSupported) {
+          // Payload exists durably in IndexedDB and can be recovered via recoverUnindexedSnapshotsAsync(),
+          // but metadata indexing failed -> report PARTIAL explicitly and do not return false SUCCESS (GDA-007).
+          snapshotDataCache.set(fullSnapshot.id, fullSnapshot);
+          this.lastOperationResult = {
+            operation: 'snapshot',
+            ok: false,
+            status: 'PARTIAL',
+            reason:
+              'Payload enregistré dans IndexedDB mais échec d’indexation des métadonnées (localStorage plein). Utilisez la récupération des sauvegardes.',
+            snapshotId: fullSnapshot.id,
+            timestamp: Date.now(),
+          };
+          Logger.warn(
+            `[AutoBackupService] Partial snapshot ${fullSnapshot.id}: payload saved in IndexedDB but metadata index write failed`
+          );
+          return null;
+        }
         this.lastOperationResult = {
           operation: 'snapshot',
           ok: false,
@@ -1151,14 +1252,34 @@ export class AutoBackupService {
 
   /**
    * Safely purge operations history partition across RAM, localStorage, and IndexedDB
-   * while preserving 100% of Master Referential (GDA-004).
-   * Fails closed if durable IndexedDB deletion fails.
+   * while preserving 100% of Master Referential (GDA-004 + GDA-008).
+   * Fails closed if the pre-reset safety snapshot cannot be durably persisted (unless explicitly overridden)
+   * or if durable IndexedDB deletion fails.
    * @returns {Promise<boolean>}
    */
-  static async resetOperationsHistory(): Promise<boolean> {
+  static async resetOperationsHistory(
+    options: { allowWithoutSafetyBackup?: boolean } = {}
+  ): Promise<boolean> {
     try {
       const preResetOpsData = this.collectStorageDataForKeys(OPERATIONS_HISTORY_KEYS);
-      await this.createSnapshotAsync('Sauvegarde avant réinitialisation des opérations', false);
+      const safetySnapshot = await this.createSnapshotAsync(
+        'Sauvegarde avant réinitialisation des opérations',
+        false
+      );
+      if (!safetySnapshot && !options.allowWithoutSafetyBackup) {
+        this.lastOperationResult = {
+          operation: 'reset_operations',
+          ok: false,
+          status: 'FAILED',
+          reason:
+            'Réinitialisation bloquée : impossible de confirmer la sauvegarde de sécurité préalable (GDA-008).',
+          timestamp: Date.now(),
+        };
+        Logger.error(
+          '[AutoBackupService] Operations reset aborted: pre-reset safety snapshot failed (GDA-008)'
+        );
+        return false;
+      }
 
       const removedOk = await storageService.removeItemsBatchAsync([...OPERATIONS_HISTORY_KEYS]);
       if (!removedOk) {

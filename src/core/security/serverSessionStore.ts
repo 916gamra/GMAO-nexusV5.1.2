@@ -19,6 +19,18 @@ export interface ActiveSessionEntry {
   exp: number;
 }
 
+export interface SessionStorePersistResult {
+  ok: boolean;
+  error?: string;
+}
+
+export interface SessionStoreMutationResult {
+  ok: boolean;
+  persisted: boolean;
+  evictedSids?: string[];
+  error?: string;
+}
+
 export type SecurityTelemetryEventType =
   | 'LOGIN_SUCCESS'
   | 'LOGIN_FAIL'
@@ -149,9 +161,31 @@ export function createServerSessionStore(options: {
     };
   };
 
+  const captureMemorySnapshot = () => ({
+    revoked: new Map(revokedSessionIds),
+    active: new Map(
+      Array.from(activeBySub.entries()).map(([k, list]) => [k, list.map((entry) => ({ ...entry }))])
+    ),
+  });
+
+  const restoreMemorySnapshot = (snapshot: {
+    revoked: Map<string, number>;
+    active: Map<string, ActiveSessionEntry[]>;
+  }) => {
+    revokedSessionIds.clear();
+    for (const [k, v] of snapshot.revoked.entries()) {
+      revokedSessionIds.set(k, v);
+    }
+    activeBySub.clear();
+    for (const [k, list] of snapshot.active.entries()) {
+      activeBySub.set(k, list);
+    }
+  };
+
   // Synchronous atomic write helper for logout/login/refresh so persistence finishes
   // before HTTP response returns (survives immediate process restart in production & tests).
-  const persistSync = () => {
+  // SEC-001: Returns explicit commit status so callers fail closed when disk persistence fails.
+  const persistSync = (): SessionStorePersistResult => {
     const tmpFile = buildUniqueTmpFile();
     try {
       if (!fs.existsSync(options.dataDir)) {
@@ -161,13 +195,16 @@ export function createServerSessionStore(options: {
       const serialized = JSON.stringify(serializePayload(), null, 2);
       fs.writeFileSync(tmpFile, serialized, 'utf-8');
       fs.renameSync(tmpFile, storeFile);
+      return { ok: true };
     } catch (err) {
       try {
         if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
       } catch {
         // ignore cleanup error
       }
+      const message = err instanceof Error ? err.message : String(err);
       Logger.error('[Server][SEC-LAN-P2] Failed to persist session revocation store:', err, 'serverSessionStore');
+      return { ok: false, error: message };
     }
   };
 
@@ -258,10 +295,13 @@ export function createServerSessionStore(options: {
     sid: string,
     expSec: number,
     meta: { sub?: string; actorId?: string; ip?: string; detail?: string; skipEvent?: boolean } = {}
-  ) => {
+  ): SessionStoreMutationResult => {
     const cleanSid = String(sid || '').trim();
-    if (!cleanSid) return;
-    revokedSessionIds.set(cleanSid, Number.isFinite(expSec) ? expSec : Math.floor(Date.now() / 1000) + 3600);
+    if (!cleanSid) return { ok: false, persisted: false, error: 'Missing session ID' };
+    revokedSessionIds.set(
+      cleanSid,
+      Number.isFinite(expSec) ? expSec : Math.floor(Date.now() / 1000) + 3600
+    );
     if (meta.sub) {
       const subKey = meta.sub.trim().toUpperCase();
       const current = activeBySub.get(subKey) || [];
@@ -277,6 +317,18 @@ export function createServerSessionStore(options: {
         }
       }
     }
+
+    const persistRes = persistSync();
+    if (!persistRes.ok) {
+      // Keep the revocation active in-memory for the running process (defense-in-depth),
+      // while explicitly signaling persistence failure so HTTP callers fail closed (SEC-001).
+      return {
+        ok: false,
+        persisted: false,
+        error: persistRes.error || 'Failed to persist session revocation',
+      };
+    }
+
     if (!meta.skipEvent) {
       recordSecurityEvent('SESSION_REVOKED', {
         actorId: meta.actorId || meta.sub,
@@ -284,7 +336,7 @@ export function createServerSessionStore(options: {
         detail: meta.detail || 'Session explicitly revoked',
       });
     }
-    persistSync();
+    return { ok: true, persisted: true };
   };
 
   const registerIssuedSession = (params: {
@@ -294,7 +346,8 @@ export function createServerSessionStore(options: {
     iat: number;
     exp: number;
     ip?: string;
-  }): { evictedSids: string[] } => {
+  }): SessionStoreMutationResult & { evictedSids: string[] } => {
+    const snapshot = captureMemorySnapshot();
     const subKey = String(params.sub || '').trim().toUpperCase();
     const maxSessions = Math.max(1, resolveMaxSessions(params.role));
     const nowSec = Math.floor(Date.now() / 1000);
@@ -310,18 +363,32 @@ export function createServerSessionStore(options: {
       if (oldest) {
         revokedSessionIds.set(oldest.sid, oldest.exp);
         evictedSids.push(oldest.sid);
-        recordSecurityEvent('SESSION_LIMIT_EVICTED', {
-          actorId: params.sub,
-          ip: params.ip,
-          detail: `Evicted oldest session due to concurrent limit (${maxSessions})`,
-        });
       }
     }
 
     existing.push({ sid: params.sid, iat: params.iat, exp: params.exp });
     activeBySub.set(subKey, existing);
-    persistSync();
-    return { evictedSids };
+
+    const persistRes = persistSync();
+    if (!persistRes.ok) {
+      // SEC-001: Roll back unpersisted session issuance & evictions so RAM never diverges from disk
+      restoreMemorySnapshot(snapshot);
+      return {
+        ok: false,
+        persisted: false,
+        evictedSids: [],
+        error: persistRes.error || 'Failed to persist issued session',
+      };
+    }
+
+    for (const _evicted of evictedSids) {
+      recordSecurityEvent('SESSION_LIMIT_EVICTED', {
+        actorId: params.sub,
+        ip: params.ip,
+        detail: `Evicted oldest session due to concurrent limit (${maxSessions})`,
+      });
+    }
+    return { ok: true, persisted: true, evictedSids };
   };
 
   const rotateSession = (params: {
@@ -333,31 +400,60 @@ export function createServerSessionStore(options: {
     newIat: number;
     newExp: number;
     ip?: string;
-  }): { evictedSids: string[] } => {
+  }): SessionStoreMutationResult & { evictedSids: string[] } => {
+    const snapshot = captureMemorySnapshot();
     const subKey = String(params.sub || '').trim().toUpperCase();
+    const maxSessions = Math.max(1, resolveMaxSessions(params.role));
+    const nowSec = Math.floor(Date.now() / 1000);
+
     revokedSessionIds.set(params.oldSid, params.oldExp);
 
     const existing = (activeBySub.get(subKey) || []).filter(
-      (entry) => entry.sid !== params.oldSid && !revokedSessionIds.has(entry.sid)
+      (entry) =>
+        entry.sid !== params.oldSid &&
+        entry.sid !== params.newSid &&
+        nowSec < entry.exp &&
+        !revokedSessionIds.has(entry.sid)
     );
+    existing.sort((a, b) => a.iat - b.iat);
+
+    const evictedSids: string[] = [];
+    while (existing.length >= maxSessions) {
+      const oldest = existing.shift();
+      if (oldest) {
+        revokedSessionIds.set(oldest.sid, oldest.exp);
+        evictedSids.push(oldest.sid);
+      }
+    }
+
+    existing.push({ sid: params.newSid, iat: params.newIat, exp: params.newExp });
     activeBySub.set(subKey, existing);
 
-    const res = registerIssuedSession({
-      sub: params.sub,
-      role: params.role,
-      sid: params.newSid,
-      iat: params.newIat,
-      exp: params.newExp,
-      ip: params.ip,
-    });
+    const persistRes = persistSync();
+    if (!persistRes.ok) {
+      restoreMemorySnapshot(snapshot);
+      return {
+        ok: false,
+        persisted: false,
+        evictedSids: [],
+        error: persistRes.error || 'Failed to persist rotated session',
+      };
+    }
 
+    for (const _evicted of evictedSids) {
+      recordSecurityEvent('SESSION_LIMIT_EVICTED', {
+        actorId: params.sub,
+        ip: params.ip,
+        detail: `Evicted oldest session due to concurrent limit (${maxSessions})`,
+      });
+    }
     recordSecurityEvent('SESSION_REFRESHED', {
       actorId: params.sub,
       ip: params.ip,
       detail: 'Session token rotated',
     });
 
-    return res;
+    return { ok: true, persisted: true, evictedSids };
   };
 
   const getTelemetrySnapshot = (): SecurityTelemetrySnapshot => {

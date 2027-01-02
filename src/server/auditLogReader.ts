@@ -122,6 +122,8 @@ export async function verifyAuditJsonlChain(
   } catch (err: unknown) {
     if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') {
       return {
+        status: 'EMPTY',
+        isCryptographicallyVerified: false,
         isValid: true,
         checkedCount: 0,
         legacyUnchainedCount: 0,

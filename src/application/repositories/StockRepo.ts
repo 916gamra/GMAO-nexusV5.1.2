@@ -45,6 +45,73 @@ export interface DurableRepoResult<T> {
   error?: string;
 }
 
+export interface StockDurableCommitStatus {
+  status: 'IDLE' | 'PENDING' | 'COMMITTED' | 'FAILED';
+  key: string | null;
+  durableTier: 'indexeddb' | 'localstorage' | 'memory-only' | null;
+  error: string | null;
+  updatedAt: number;
+}
+
+let durableCommitTail: Promise<void> = Promise.resolve();
+let lastDurableCommit: StockDurableCommitStatus = {
+  status: 'IDLE',
+  key: null,
+  durableTier: null,
+  error: null,
+  updatedAt: 0,
+};
+
+function dispatchStockPersistenceError(detail: StockDurableCommitStatus): void {
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    window.dispatchEvent(new CustomEvent('gmao:stock_persistence_error', { detail }));
+  }
+}
+
+function enqueueDurableStockCommit<T>(
+  key: string,
+  clean: T[]
+): Promise<DurableRepoResult<T>> {
+  // Synchronously persist RAM mirror + tiered localStorage immediately so synchronous Zustand/UI
+  // reads stay coherent on the exact same tick, then serialize the IndexedDB durable commit.
+  lastDurableCommit = {
+    status: 'PENDING',
+    key,
+    durableTier: null,
+    error: null,
+    updatedAt: Date.now(),
+  };
+
+  const commitPromise = durableCommitTail.then(async (): Promise<DurableRepoResult<T>> => {
+    const commit = await storageService.commitDurable(key, clean);
+    const snapshot: StockDurableCommitStatus = {
+      status: commit.ok ? 'COMMITTED' : 'FAILED',
+      key,
+      durableTier: commit.durableTier,
+      error: commit.ok ? null : commit.error || 'Échec de persistance durable IndexedDB.',
+      updatedAt: Date.now(),
+    };
+    lastDurableCommit = snapshot;
+    if (!commit.ok) {
+      dispatchStockPersistenceError(snapshot);
+    }
+    return {
+      items: clean,
+      ok: commit.ok,
+      durableTier: commit.durableTier,
+      ...(commit.error ? { error: commit.error } : {}),
+    };
+  });
+
+  // Advance queue tail without propagating rejection to subsequent queued commits
+  durableCommitTail = commitPromise.then(
+    () => undefined,
+    () => undefined
+  );
+
+  return commitPromise;
+}
+
 function sanitizeMovementList<T extends MovementRefLike>(
   list: ReadonlyArray<T> = [],
   options: { stock?: ReadonlyArray<StockRefLike> | null; strict?: boolean } = {}
@@ -66,11 +133,35 @@ function sanitizeMovementList<T extends MovementRefLike>(
 /**
  * Domain repository owning spare parts catalog (`RAW_STOCK`), PDR groups/types/designations,
  * stock movements, sortie demands, replenishment POs, and external workshop exits.
+ * All stock and movement mutations participate in the serialized durable commit pipeline (GDA-010).
  */
 export const StockRepo = {
+  getLastDurableCommitStatus(): StockDurableCommitStatus {
+    return { ...lastDurableCommit };
+  },
+
+  async flushDurableCommits(): Promise<StockDurableCommitStatus> {
+    await durableCommitTail;
+    return { ...lastDurableCommit };
+  },
+
+  resetDurableCommitStateForTests(): void {
+    durableCommitTail = Promise.resolve();
+    lastDurableCommit = {
+      status: 'IDLE',
+      key: null,
+      durableTier: null,
+      error: null,
+      updatedAt: 0,
+    };
+  },
+
   saveStock<T = IStockItem>(list: ReadonlyArray<T> = []): T[] {
     const clean = Array.isArray(list) ? [...list] : [];
-    storageService.setItem(STORAGE_KEYS.RAW_STOCK, clean);
+    // Update RAM + tiered localStorage synchronously for immediate read consistency,
+    // then commit durably through the serialized IndexedDB pipeline (GDA-010).
+    storageService.setItem(STORAGE_KEYS.RAW_STOCK, clean, { skipIdbWrite: true });
+    void enqueueDurableStockCommit(STORAGE_KEYS.RAW_STOCK, clean);
     return clean;
   },
 
@@ -78,13 +169,8 @@ export const StockRepo = {
     list: ReadonlyArray<T> = []
   ): Promise<DurableRepoResult<T>> {
     const clean = Array.isArray(list) ? [...list] : [];
-    const commit = await storageService.commitDurable(STORAGE_KEYS.RAW_STOCK, clean);
-    return {
-      items: clean,
-      ok: commit.ok,
-      durableTier: commit.durableTier,
-      ...(commit.error ? { error: commit.error } : {}),
-    };
+    storageService.setItem(STORAGE_KEYS.RAW_STOCK, clean, { skipIdbWrite: true });
+    return enqueueDurableStockCommit(STORAGE_KEYS.RAW_STOCK, clean);
   },
 
   saveStockTypes<T = IType>(list: ReadonlyArray<T> = []): T[] {
@@ -115,7 +201,8 @@ export const StockRepo = {
     options: { stock?: ReadonlyArray<StockRefLike> | null; strict?: boolean } = {}
   ): T[] {
     const clean = sanitizeMovementList(list, options);
-    storageService.setItem(STORAGE_KEYS.MOUVEMENTS, clean);
+    storageService.setItem(STORAGE_KEYS.MOUVEMENTS, clean, { skipIdbWrite: true });
+    void enqueueDurableStockCommit(STORAGE_KEYS.MOUVEMENTS, clean);
     return clean;
   },
 
@@ -124,13 +211,8 @@ export const StockRepo = {
     options: { stock?: ReadonlyArray<StockRefLike> | null; strict?: boolean } = {}
   ): Promise<DurableRepoResult<T>> {
     const clean = sanitizeMovementList(list, options);
-    const commit = await storageService.commitDurable(STORAGE_KEYS.MOUVEMENTS, clean);
-    return {
-      items: clean,
-      ok: commit.ok,
-      durableTier: commit.durableTier,
-      ...(commit.error ? { error: commit.error } : {}),
-    };
+    storageService.setItem(STORAGE_KEYS.MOUVEMENTS, clean, { skipIdbWrite: true });
+    return enqueueDurableStockCommit(STORAGE_KEYS.MOUVEMENTS, clean);
   },
 
   saveMovements<T extends MovementRefLike = IMouvement>(
