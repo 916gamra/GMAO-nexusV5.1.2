@@ -17,11 +17,12 @@
 | **G6** | محطة الاعتماد (`Validation Center` / Maker-Checker) ومسار العودة الميدانية (`Field Ledger LAN Return`) | 2/2 مُصلح | 5/5 مُصلح | 3/3 مُصلح | 2/2 مُصلح | **مغلقة 100% (0 متبقّي)** | [`G6_VALIDATION_FIELD_LEDGER_AUDIT.md`](./G6_VALIDATION_FIELD_LEDGER_AUDIT.md) |
 | **G7** | وحدة الإعدادات ولوحة التحكم (`Settings`: Overview, Injection/Demo, LAN Directory, Admin, Backup/Audit/TimeTravel, JSON, Coordinator, Fail-Closed) | 4/4 مُصلح | 4/4 مُصلح | 4/4 مغلق (3 مُصلح + 1 مُعتمد) | 2/2 مُصلح | **مغلقة 100% (0 متبقّي)** | [`G7_SETTINGS_AUDIT.md`](./G7_SETTINGS_AUDIT.md) |
 | **G8** | الأصداف والتوجيه (`Desktop Shell` vs `MobileShell` / `SupervisoryMobileCockpit` vs `/solo-mobile/` + `shellPolicy` + Return Bridge) | 2/2 مُصلح | 4/4 مُصلح | 3/3 مُصلح | 2/2 مُصلح | **مغلقة 100% (0 متبقّي)** | [`G8_SHELLS_AUDIT.md`](./G8_SHELLS_AUDIT.md) |
+| **G9** | جاهزية التشغيل والتكامل العابر للوحدات (`End-to-End Integration`, `LAN Return`, `Sonar S2871`, `Plant LAN Smoke`) | 0 مفتوح | 3/3 مُصلح | 1 موثّق فقط | 1 موثّق فقط | **مغلقة (CRITICAL/HIGH = 0)** | [`G9_PRODUCTION_READINESS.md`](./G9_PRODUCTION_READINESS.md) |
 
 ---
 
 ## قواعد الحوكمة أثناء التدقيق
-1. لا يُعاد فتح مرحلة مغلقة (`G0` / `G1` / `G2` / `G3` / `G4` / `G5` / `G6` / `G7` / `G8`) إلا عند ظهور انحدار فعلي مثبت باختبار فاشل.
+1. لا يُعاد فتح مرحلة مغلقة (`G0`..`G9`) إلا عند ظهور انحدار فعلي مثبت باختبار فاشل.
 2. لا تُعدّل معادلات المخزون (`IncrementalStockIndex` / `StockCalculationService`) إلا ببرهان اختبار فاشل على خطأ عددي.
 3. كل إصلاح يُوثّق بالمعرّف، درجة الخطورة، الملفات المتأثرة، التغيير الفعلي، واختبار الانحدار الذي يثبته.
 4. عند الانتهاء من جميع المراحل والتحقق الشامل، يُحذف المجلد `audit-gates-temp/` بالكامل.

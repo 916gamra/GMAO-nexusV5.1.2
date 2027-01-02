@@ -415,7 +415,13 @@ export function useAppComplexHandlers({
     if (oldZoneIdNorm && oldZoneIdNorm !== nextZoneId) {
       setTechnicians((prev) =>
         (prev || []).map((t) =>
-          matchesOldZone(t?.id_zone) ? { ...t, id_zone: nextZoneId } : t
+          matchesOldZone(t?.id_zone) || matchesOldZone(t?.zone)
+            ? {
+                ...t,
+                ...(matchesOldZone(t?.id_zone) ? { id_zone: nextZoneId } : {}),
+                ...(matchesOldZone(t?.zone) ? { zone: nextZoneId } : {}),
+              }
+            : t
         )
       );
       setOperations((prev) =>
@@ -426,7 +432,8 @@ export function useAppComplexHandlers({
             .map((s) => s.trim())
             .filter(Boolean);
           const hasZoneInStr = zoneTokens.some((tok) => matchesOldZone(tok));
-          if (!hasZoneInArr && !hasZoneInStr) return o;
+          const hasLegacyZone = matchesOldZone(o?.zone);
+          if (!hasZoneInArr && !hasZoneInStr && !hasLegacyZone) return o;
           const nextZones = hasZoneInArr
             ? o.zones.map((zId) => (matchesOldZone(zId) ? nextZoneId : zId))
             : o.zones;
@@ -437,44 +444,65 @@ export function useAppComplexHandlers({
             ...o,
             id_zone: nextStr || (nextZones ? nextZones.join(', ') : nextZoneId),
             ...(nextZones ? { zones: nextZones } : {}),
+            ...(hasLegacyZone ? { zone: nextZoneId } : {}),
           };
         })
       );
       setMachines((prev) =>
         (prev || []).map((m) =>
-          matchesOldZone(m?.id_zone_default) || matchesOldZone(m?.id_zone)
+          matchesOldZone(m?.id_zone_default) || matchesOldZone(m?.id_zone) || matchesOldZone(m?.zone)
             ? {
                 ...m,
                 ...(matchesOldZone(m?.id_zone_default) ? { id_zone_default: nextZoneId } : {}),
                 ...(matchesOldZone(m?.id_zone) ? { id_zone: nextZoneId } : {}),
+                ...(matchesOldZone(m?.zone) ? { zone: nextZoneId } : {}),
               }
             : m
         )
       );
       setWarehouseItems?.((prev) =>
         (prev || []).map((w) =>
-          matchesOldZone(w?.id_zone) || matchesOldZone(w?.id_zone_default)
+          matchesOldZone(w?.id_zone) || matchesOldZone(w?.id_zone_default) || matchesOldZone(w?.zone)
             ? {
                 ...w,
                 ...(matchesOldZone(w?.id_zone) ? { id_zone: nextZoneId } : {}),
                 ...(matchesOldZone(w?.id_zone_default) ? { id_zone_default: nextZoneId } : {}),
+                ...(matchesOldZone(w?.zone) ? { zone: nextZoneId } : {}),
               }
             : w
         )
       );
       setMouvements((prev) =>
         (prev || []).map((m) =>
-          matchesOldZone(m?.id_zone) ? { ...m, id_zone: nextZoneId } : m
+          matchesOldZone(m?.id_zone) || matchesOldZone(m?.zone)
+            ? {
+                ...m,
+                ...(matchesOldZone(m?.id_zone) ? { id_zone: nextZoneId } : {}),
+                ...(matchesOldZone(m?.zone) ? { zone: nextZoneId } : {}),
+              }
+            : m
         )
       );
       setPreventiveTasks?.((prev) =>
         (prev || []).map((pt) =>
-          matchesOldZone(pt?.id_zone) ? { ...pt, id_zone: nextZoneId } : pt
+          matchesOldZone(pt?.id_zone) || matchesOldZone(pt?.zone)
+            ? {
+                ...pt,
+                ...(matchesOldZone(pt?.id_zone) ? { id_zone: nextZoneId } : {}),
+                ...(matchesOldZone(pt?.zone) ? { zone: nextZoneId } : {}),
+              }
+            : pt
         )
       );
       setPreventiveExecutions?.((prev) =>
         (prev || []).map((ex) =>
-          matchesOldZone(ex?.id_zone) ? { ...ex, id_zone: nextZoneId } : ex
+          matchesOldZone(ex?.id_zone) || matchesOldZone(ex?.zone)
+            ? {
+                ...ex,
+                ...(matchesOldZone(ex?.id_zone) ? { id_zone: nextZoneId } : {}),
+                ...(matchesOldZone(ex?.zone) ? { zone: nextZoneId } : {}),
+              }
+            : ex
         )
       );
       setCorrectiveInterventions?.((prev) =>
@@ -490,7 +518,13 @@ export function useAppComplexHandlers({
       );
       setSortieDemands?.((prev) =>
         (prev || []).map((sd) =>
-          matchesOldZone(sd?.id_zone) ? { ...sd, id_zone: nextZoneId } : sd
+          matchesOldZone(sd?.id_zone) || matchesOldZone(sd?.zone)
+            ? {
+                ...sd,
+                ...(matchesOldZone(sd?.id_zone) ? { id_zone: nextZoneId } : {}),
+                ...(matchesOldZone(sd?.zone) ? { zone: nextZoneId } : {}),
+              }
+            : sd
         )
       );
       setMachineElementsLedger?.((prev) =>
@@ -748,6 +782,12 @@ export function useAppComplexHandlers({
     }
 
     setOperations((prev) => prev.filter((o) => o.id_operation !== id && o.id !== id));
+    deactivateLinkedPortalAccounts([
+      id,
+      targetOp?.id_operation,
+      targetOp?.id,
+      targetOp?.code,
+    ]);
     appendAuditEvent?.({
       actionType: 'OPERATION_DELETED',
       entityType: 'OPERATION',
@@ -2544,6 +2584,12 @@ export function useAppComplexHandlers({
     }
 
     setTechnicians((prev) => prev.filter((t) => t.id_technician !== id && t.id !== id));
+    deactivateLinkedPortalAccounts([
+      id,
+      targetTech?.id_technician,
+      targetTech?.id,
+      targetTech?.code,
+    ]);
     appendAuditEvent?.({
       actionType: 'TECHNICIAN_DELETED',
       entityType: 'TECHNICIAN',

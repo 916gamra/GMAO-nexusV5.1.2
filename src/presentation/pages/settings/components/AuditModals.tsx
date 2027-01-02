@@ -2,6 +2,7 @@ import React, { useId, useRef } from 'react';
 import { MapPin, Users, Package, Link2, Layers, X } from 'lucide-react';
 import { StockCalculationService } from '../../../../domain/pdr/services/StockCalculationService';
 import { filterActiveMachines } from '../../../../utils/activeMachines';
+import { isArchivedPersonnel } from '../../../../application/services/ZoneOperationalAnalyticsService';
 import type { IMachine } from '../../../../types/domain';
 import Action3DButton from '../../../components/common/Action3DButton';
 import { useModalDialogA11y } from '../../../hooks/useModalDialogA11y';
@@ -41,6 +42,10 @@ export interface AuditTechnicianRecord {
   specialite?: string;
   contact?: string;
   avatar?: string;
+  is_active?: boolean;
+  actif?: boolean;
+  statut?: string;
+  status?: string;
 }
 
 export interface AuditOperationRecord {
@@ -49,6 +54,10 @@ export interface AuditOperationRecord {
   id_zone?: string;
   type_profil?: string;
   avatar?: string;
+  is_active?: boolean;
+  actif?: boolean;
+  statut?: string;
+  status?: string;
 }
 
 export interface AuditUserModalProps {
@@ -788,7 +797,7 @@ export function AuditRelinkModal({
           >
             <option value="">Sélectionner un élément valide...</option>
             {relinkData.entityType === 'machine' &&
-              machines.map((m) => (
+              filterActiveMachines(machines).map((m) => (
                 <option key={m.id_machine_registered} value={m.id_machine_registered}>
                   {m.id_machine_registered} — {m.designation || 'Machine'}
                 </option>
@@ -808,18 +817,22 @@ export function AuditRelinkModal({
             {relinkData.entityType === 'user' && (
               <>
                 <optgroup label="Techniciens">
-                  {technicians.map((t) => (
-                    <option key={t.id_technician || t.nom} value={t.nom}>
-                      {t.nom} ({t.id_technician || 'TECH'})
-                    </option>
-                  ))}
+                  {technicians
+                    .filter((t) => t && !isArchivedPersonnel(t))
+                    .map((t) => (
+                      <option key={t.id_technician || t.nom} value={t.nom}>
+                        {t.nom} ({t.id_technician || 'TECH'})
+                      </option>
+                    ))}
                 </optgroup>
                 <optgroup label="Opérateurs & Chefs">
-                  {operations.map((o) => (
-                    <option key={o.id_operation || o.nom} value={o.nom}>
-                      {o.nom} ({o.type_profil || 'OP'})
-                    </option>
-                  ))}
+                  {operations
+                    .filter((o) => o && !isArchivedPersonnel(o))
+                    .map((o) => (
+                      <option key={o.id_operation || o.nom} value={o.nom}>
+                        {o.nom} ({o.type_profil || 'OP'})
+                      </option>
+                    ))}
                 </optgroup>
               </>
             )}

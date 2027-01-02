@@ -125,31 +125,37 @@ export function collectZoneDeleteDependencies(
 
   const counts: Record<ZoneDependencyKey, number> = {
     machines: toSafeArray(snapshots.machines).filter(
-      (m) => matchesZone(m?.id_zone_default) || matchesZone(m?.id_zone)
+      (m) => matchesZone(m?.id_zone_default) || matchesZone(m?.id_zone) || matchesZone(m?.zone)
     ).length,
-    technicians: toSafeArray(snapshots.technicians).filter((t) => matchesZone(t?.id_zone)).length,
+    technicians: toSafeArray(snapshots.technicians).filter(
+      (t) => matchesZone(t?.id_zone) || matchesZone(t?.zone)
+    ).length,
     operations: toSafeArray(snapshots.operations).filter(
       (o) =>
         matchesZone(o?.id_zone) ||
+        matchesZone(o?.zone) ||
         (Array.isArray(o?.zones) && o.zones.some((zId: unknown) => matchesZone(zId)))
     ).length,
     warehouseItems: toSafeArray(snapshots.warehouseItems).filter(
-      (w) => matchesZone(w?.id_zone_default) || matchesZone(w?.id_zone)
+      (w) => matchesZone(w?.id_zone_default) || matchesZone(w?.id_zone) || matchesZone(w?.zone)
     ).length,
     correctiveInterventions: toSafeArray(snapshots.correctiveInterventions).filter(
       (ci) => matchesZone(ci?.id_zone) || matchesZone(ci?.zone)
     ).length,
-    preventiveTasks: toSafeArray(snapshots.preventiveTasks).filter((pt) =>
-      matchesZone(pt?.id_zone)
+    preventiveTasks: toSafeArray(snapshots.preventiveTasks).filter(
+      (pt) => matchesZone(pt?.id_zone) || matchesZone(pt?.zone)
     ).length,
-    preventiveExecutions: toSafeArray(snapshots.preventiveExecutions).filter((ex) =>
-      matchesZone(ex?.id_zone)
+    preventiveExecutions: toSafeArray(snapshots.preventiveExecutions).filter(
+      (ex) => matchesZone(ex?.id_zone) || matchesZone(ex?.zone)
     ).length,
-    mouvements: toSafeArray(snapshots.mouvements).filter((m) => matchesZone(m?.id_zone)).length,
-    sortieDemands: toSafeArray(snapshots.sortieDemands).filter((sd) => matchesZone(sd?.id_zone))
-      .length,
-    machineElementsLedger: toSafeArray(snapshots.machineElementsLedger).filter((el) =>
-      matchesZone(el?.id_zone)
+    mouvements: toSafeArray(snapshots.mouvements).filter(
+      (m) => matchesZone(m?.id_zone) || matchesZone(m?.zone)
+    ).length,
+    sortieDemands: toSafeArray(snapshots.sortieDemands).filter(
+      (sd) => matchesZone(sd?.id_zone) || matchesZone(sd?.zone)
+    ).length,
+    machineElementsLedger: toSafeArray(snapshots.machineElementsLedger).filter(
+      (el) => matchesZone(el?.id_zone) || matchesZone(el?.zone)
     ).length,
   };
 

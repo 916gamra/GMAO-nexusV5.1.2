@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { dataIntegrityService } from '../../../../services/dataIntegrityService';
 import { filterActiveMachines } from '../../../../utils/activeMachines';
+import { isArchivedPersonnel } from '../../../../application/services/ZoneOperationalAnalyticsService';
 import { StockCalculationService } from '../../../../domain/pdr/services/StockCalculationService';
 import { useGmaoStore } from '../../../../store/useGmaoStore';
 import {
@@ -402,6 +403,48 @@ export function useSettingsAuditMatching({
       showToast?.('Veuillez sélectionner un élément cible valide.', 'error');
       return;
     }
+
+    const normalizedTarget = String(relinkData.targetKey || '').trim().toUpperCase();
+    if (relinkData.entityType === 'machine') {
+      const activeMachineMatch = filterActiveMachines(machines).some(
+        (m) =>
+          String(m?.id_machine_registered || m?.code_machine || m?.id || '')
+            .trim()
+            .toUpperCase() === normalizedTarget
+      );
+      if (!activeMachineMatch) {
+        showToast?.(
+          'Rattachement refusé : la machine cible est archivée ou introuvable dans le parc actif.',
+          'error'
+        );
+        return;
+      }
+    } else if (relinkData.entityType === 'user') {
+      const activeTechMatch = (technicians || []).some(
+        (t) =>
+          t &&
+          !isArchivedPersonnel(t) &&
+          [t.nom, t.id_technician, (t as { id?: string }).id].some(
+            (token) => String(token || '').trim().toUpperCase() === normalizedTarget
+          )
+      );
+      const activeOpMatch = (operations || []).some(
+        (o) =>
+          o &&
+          !isArchivedPersonnel(o) &&
+          [o.nom, o.id_operation, (o as { id?: string }).id].some(
+            (token) => String(token || '').trim().toUpperCase() === normalizedTarget
+          )
+      );
+      if (!activeTechMatch && !activeOpMatch) {
+        showToast?.(
+          'Rattachement refusé : le membre cible est archivé ou introuvable dans le référentiel actif.',
+          'error'
+        );
+        return;
+      }
+    }
+
     const result = dataIntegrityService.relinkForeignKey({
       entityType: relinkData.entityType,
       oldKey: relinkData.oldKey,
