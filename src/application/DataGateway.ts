@@ -152,6 +152,155 @@ import seedPartGroups from '../data/warehouse/seedPartGroups.json';
 import seedPartTypes from '../data/warehouse/seedPartTypes.json';
 import seedPartDesignations from '../data/warehouse/seedPartDesignations.json';
 
+export type FactoryDataState = 'EMPTY' | 'REFERENTIAL_ONLY' | 'CUSTOM' | 'DEMO';
+
+export interface FactoryDataClassificationSnapshot {
+  isDemoMode?: boolean;
+  // Operational collections
+  rawStock?: ReadonlyArray<unknown> | null;
+  machines?: ReadonlyArray<unknown> | null;
+  preventiveTasks?: ReadonlyArray<unknown> | null;
+  preventiveExecutions?: ReadonlyArray<unknown> | null;
+  correctiveInterventions?: ReadonlyArray<unknown> | null;
+  mouvements?: ReadonlyArray<unknown> | null;
+  sortieDemands?: ReadonlyArray<unknown> | null;
+  replenishmentOrders?: ReadonlyArray<unknown> | null;
+  meterReadings?: ReadonlyArray<unknown> | null;
+  cbmManualRules?: ReadonlyArray<unknown> | null;
+  workshopOrders?: ReadonlyArray<unknown> | null;
+  needRequests?: ReadonlyArray<unknown> | null;
+  sortiesExterne?: ReadonlyArray<unknown> | null;
+  atelierNotes?: ReadonlyArray<unknown> | null;
+  shiftHandovers?: ReadonlyArray<unknown> | null;
+  machineDocuments?: ReadonlyArray<unknown> | null;
+  regulatoryControls?: ReadonlyArray<unknown> | null;
+  supplierContracts?: ReadonlyArray<unknown> | null;
+  technicianHabilitations?: ReadonlyArray<unknown> | null;
+  oeeShiftLogs?: ReadonlyArray<unknown> | null;
+  iluoPolyvalenceMatrix?: Record<string, unknown> | null;
+  tpmFuguaiTags?: ReadonlyArray<unknown> | null;
+  metrologyInstruments?: ReadonlyArray<unknown> | null;
+  metrologyMeasurements?: ReadonlyArray<unknown> | null;
+  auditEvents?: ReadonlyArray<unknown> | null;
+  // Referential / Catalog / Topology / Personnel collections (GDA-006)
+  zones?: ReadonlyArray<unknown> | null;
+  users?: ReadonlyArray<unknown> | null;
+  technicians?: ReadonlyArray<unknown> | null;
+  operations?: ReadonlyArray<unknown> | null;
+  generalSystemTypes?: ReadonlyArray<unknown> | null;
+  families?: ReadonlyArray<unknown> | null;
+  templates?: ReadonlyArray<unknown> | null;
+  blueprints?: ReadonlyArray<unknown> | null;
+  machineElementsLedger?: ReadonlyArray<unknown> | null;
+  pdrGroups?: ReadonlyArray<unknown> | null;
+  types?: ReadonlyArray<unknown> | null;
+  designations?: ReadonlyArray<unknown> | null;
+  warehouseItems?: ReadonlyArray<unknown> | null;
+  entrepotComponents?: ReadonlyArray<unknown> | null;
+  compGroups?: ReadonlyArray<unknown> | null;
+  compFamilies?: ReadonlyArray<unknown> | null;
+  compTemplates?: ReadonlyArray<unknown> | null;
+  partGroups?: ReadonlyArray<unknown> | null;
+  partTypes?: ReadonlyArray<unknown> | null;
+  partDesignations?: ReadonlyArray<unknown> | null;
+  preventiveActions?: ReadonlyArray<unknown> | null;
+  preventiveGuides?: ReadonlyArray<unknown> | null;
+  preventivePlans?: ReadonlyArray<unknown> | null;
+  correctiveTravauxAFaire?: ReadonlyArray<unknown> | null;
+  correctiveIntervenants?: ReadonlyArray<unknown> | null;
+  correctiveActionsByPanne?: Record<string, unknown> | null;
+  correctivePanneCategories?: Record<string, unknown> | null;
+  plantLayout2D?: { positions?: Record<string, unknown> } | null;
+}
+
+function hasNonEmptyArray(arr: ReadonlyArray<unknown> | null | undefined): boolean {
+  return Array.isArray(arr) && arr.length > 0;
+}
+
+function hasNonEmptyRecord(obj: Record<string, unknown> | null | undefined): boolean {
+  return Boolean(obj && typeof obj === 'object' && !Array.isArray(obj) && Object.keys(obj).length > 0);
+}
+
+/**
+ * Single authoritative classifier for plant persistence state (GDA-006).
+ * Distinguishes genuinely empty factories from referential-only setups, active custom plants, and demo mode.
+ */
+export function classifyFactoryDataState(
+  snapshot: FactoryDataClassificationSnapshot = {}
+): FactoryDataState {
+  if (snapshot.isDemoMode) return 'DEMO';
+
+  const iluo = snapshot.iluoPolyvalenceMatrix;
+  const hasIluoEntries = Boolean(
+    iluo &&
+      (hasNonEmptyRecord(iluo.levelsByTech as Record<string, unknown> | undefined) ||
+        hasNonEmptyRecord(iluo.requiredSkillsByMachine as Record<string, unknown> | undefined))
+  );
+
+  const hasOperationalData =
+    hasNonEmptyArray(snapshot.rawStock) ||
+    hasNonEmptyArray(snapshot.machines) ||
+    hasNonEmptyArray(snapshot.preventiveTasks) ||
+    hasNonEmptyArray(snapshot.preventiveExecutions) ||
+    hasNonEmptyArray(snapshot.correctiveInterventions) ||
+    hasNonEmptyArray(snapshot.mouvements) ||
+    hasNonEmptyArray(snapshot.sortieDemands) ||
+    hasNonEmptyArray(snapshot.replenishmentOrders) ||
+    hasNonEmptyArray(snapshot.meterReadings) ||
+    hasNonEmptyArray(snapshot.cbmManualRules) ||
+    hasNonEmptyArray(snapshot.workshopOrders) ||
+    hasNonEmptyArray(snapshot.needRequests) ||
+    hasNonEmptyArray(snapshot.sortiesExterne) ||
+    hasNonEmptyArray(snapshot.atelierNotes) ||
+    hasNonEmptyArray(snapshot.shiftHandovers) ||
+    hasNonEmptyArray(snapshot.machineDocuments) ||
+    hasNonEmptyArray(snapshot.regulatoryControls) ||
+    hasNonEmptyArray(snapshot.supplierContracts) ||
+    hasNonEmptyArray(snapshot.technicianHabilitations) ||
+    hasNonEmptyArray(snapshot.oeeShiftLogs) ||
+    hasIluoEntries ||
+    hasNonEmptyArray(snapshot.tpmFuguaiTags) ||
+    hasNonEmptyArray(snapshot.metrologyInstruments) ||
+    hasNonEmptyArray(snapshot.metrologyMeasurements) ||
+    hasNonEmptyArray(snapshot.auditEvents);
+
+  if (hasOperationalData) return 'CUSTOM';
+
+  const hasReferentialData =
+    hasNonEmptyArray(snapshot.zones) ||
+    hasNonEmptyArray(snapshot.users) ||
+    hasNonEmptyArray(snapshot.technicians) ||
+    hasNonEmptyArray(snapshot.operations) ||
+    hasNonEmptyArray(snapshot.generalSystemTypes) ||
+    hasNonEmptyArray(snapshot.families) ||
+    hasNonEmptyArray(snapshot.templates) ||
+    hasNonEmptyArray(snapshot.blueprints) ||
+    hasNonEmptyArray(snapshot.machineElementsLedger) ||
+    hasNonEmptyArray(snapshot.pdrGroups) ||
+    hasNonEmptyArray(snapshot.types) ||
+    hasNonEmptyArray(snapshot.designations) ||
+    hasNonEmptyArray(snapshot.warehouseItems) ||
+    hasNonEmptyArray(snapshot.entrepotComponents) ||
+    hasNonEmptyArray(snapshot.compGroups) ||
+    hasNonEmptyArray(snapshot.compFamilies) ||
+    hasNonEmptyArray(snapshot.compTemplates) ||
+    hasNonEmptyArray(snapshot.partGroups) ||
+    hasNonEmptyArray(snapshot.partTypes) ||
+    hasNonEmptyArray(snapshot.partDesignations) ||
+    hasNonEmptyArray(snapshot.preventiveActions) ||
+    hasNonEmptyArray(snapshot.preventiveGuides) ||
+    hasNonEmptyArray(snapshot.preventivePlans) ||
+    hasNonEmptyArray(snapshot.correctiveTravauxAFaire) ||
+    hasNonEmptyArray(snapshot.correctiveIntervenants) ||
+    hasNonEmptyRecord(snapshot.correctiveActionsByPanne) ||
+    hasNonEmptyRecord(snapshot.correctivePanneCategories) ||
+    hasNonEmptyRecord(snapshot.plantLayout2D?.positions);
+
+  if (hasReferentialData) return 'REFERENTIAL_ONLY';
+
+  return 'EMPTY';
+}
+
 /**
  * @namespace DataGateway
  * @description
@@ -169,6 +318,7 @@ import seedPartDesignations from '../data/warehouse/seedPartDesignations.json';
  *    snapshots and prepends immutable audit entries to `STORAGE_KEYS.AUDIT_EVENTS`.
  */
 export const DataGateway = {
+  classifyFactoryDataState,
   /**
    * Recursively sanitizes an incoming entity payload against XSS/HTML injection
    * while preserving numeric, boolean, and structural types.
@@ -227,11 +377,13 @@ export const DataGateway = {
   // 2. STOCK & MOVEMENTS (delegated to StockRepo)
   // ==========================================
   saveStock: StockRepo.saveStock.bind(StockRepo),
+  saveStockDurable: StockRepo.saveStockDurable.bind(StockRepo),
   saveStockTypes: StockRepo.saveStockTypes.bind(StockRepo),
   savePdrGroups: StockRepo.savePdrGroups.bind(StockRepo),
   loadPdrGroups: StockRepo.loadPdrGroups.bind(StockRepo),
   saveDesignations: StockRepo.saveDesignations.bind(StockRepo),
   saveMouvements: StockRepo.saveMouvements.bind(StockRepo),
+  saveMouvementsDurable: StockRepo.saveMouvementsDurable.bind(StockRepo),
   saveMovements: StockRepo.saveMovements.bind(StockRepo),
   saveSortieDemands: StockRepo.saveSortieDemands.bind(StockRepo),
   saveReplenishmentOrders: StockRepo.saveReplenishmentOrders.bind(StockRepo),
@@ -1156,41 +1308,63 @@ export const DataGateway = {
       ? (serverData.metrologyMeasurements as unknown[])
       : null;
 
-    const hasIluoEntries = Boolean(
-      iluoPolyvalenceMatrix &&
-        ((iluoPolyvalenceMatrix.levelsByTech &&
-          typeof iluoPolyvalenceMatrix.levelsByTech === 'object' &&
-          Object.keys(iluoPolyvalenceMatrix.levelsByTech as Record<string, unknown>).length > 0) ||
-          (iluoPolyvalenceMatrix.requiredSkillsByMachine &&
-            typeof iluoPolyvalenceMatrix.requiredSkillsByMachine === 'object' &&
-            Object.keys(iluoPolyvalenceMatrix.requiredSkillsByMachine as Record<string, unknown>)
-              .length > 0))
-    );
-
-    const hasData =
-      rawStock.length > 0 ||
-      machines.length > 0 ||
-      preventiveTasks.length > 0 ||
-      correctiveInterventions.length > 0 ||
-      mouvements.length > 0 ||
-      sortieDemands.length > 0 ||
-      replenishmentOrders.length > 0 ||
-      meterReadings.length > 0 ||
-      (cbmManualRules ? cbmManualRules.length > 0 : false) ||
-      workshopOrders.length > 0 ||
-      needRequests.length > 0 ||
-      atelierNotes.length > 0 ||
-      shiftHandovers.length > 0 ||
-      machineDocuments.length > 0 ||
-      regulatoryControls.length > 0 ||
-      supplierContracts.length > 0 ||
-      technicianHabilitations.length > 0 ||
-      (oeeShiftLogs ? oeeShiftLogs.length > 0 : false) ||
-      hasIluoEntries ||
-      (tpmFuguaiTags ? tpmFuguaiTags.length > 0 : false) ||
-      (metrologyInstruments ? metrologyInstruments.length > 0 : false) ||
-      (metrologyMeasurements ? metrologyMeasurements.length > 0 : false) ||
-      auditEvents.length > 0;
+    const factoryState = classifyFactoryDataState({
+      isDemoMode: false,
+      rawStock,
+      machines,
+      preventiveTasks,
+      preventiveExecutions,
+      correctiveInterventions,
+      mouvements,
+      sortieDemands,
+      replenishmentOrders,
+      meterReadings,
+      cbmManualRules,
+      workshopOrders,
+      needRequests,
+      sortiesExterne,
+      atelierNotes,
+      shiftHandovers,
+      machineDocuments,
+      regulatoryControls,
+      supplierContracts,
+      technicianHabilitations,
+      oeeShiftLogs,
+      iluoPolyvalenceMatrix,
+      tpmFuguaiTags,
+      metrologyInstruments,
+      metrologyMeasurements,
+      auditEvents,
+      zones,
+      users,
+      technicians,
+      operations,
+      generalSystemTypes,
+      families,
+      templates,
+      blueprints,
+      machineElementsLedger,
+      pdrGroups,
+      types,
+      designations,
+      warehouseItems,
+      entrepotComponents,
+      compGroups,
+      compFamilies,
+      compTemplates,
+      partGroups,
+      partTypes,
+      partDesignations,
+      preventiveActions,
+      preventiveGuides,
+      preventivePlans,
+      correctiveTravauxAFaire,
+      correctiveIntervenants,
+      correctiveActionsByPanne,
+      correctivePanneCategories,
+      plantLayout2D,
+    });
+    const hasData = factoryState !== 'EMPTY';
 
     storageService.setItem(STORAGE_KEYS.DEMO_MODE, false);
     storageService.setItem(STORAGE_KEYS.START_MODE, hasData ? 'custom' : 'empty');

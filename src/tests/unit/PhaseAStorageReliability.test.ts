@@ -196,7 +196,7 @@ describe('Phase A — Data & Storage Reliability Hardening (A-01..A-03)', () => 
 
       // Seed initial state in storageService RAM cache
       storageService.setItem(STORAGE_KEYS.MACHINES, [{ id: 'OLD-M', nom: 'Ancienne Machine' }]);
-      const snap = AutoBackupService.createSnapshot('Pre-import test', true);
+      const snap = await AutoBackupService.createSnapshotAsync('Pre-import test', true);
       expect(snap).toBeTruthy();
 
       // Import JSON backup replacing machines -> RAM cache MUST update immediately (no stale shadow)
@@ -209,7 +209,7 @@ describe('Phase A — Data & Storage Reliability Hardening (A-01..A-03)', () => 
           [STORAGE_KEYS.DEMO_MODE]: false,
         },
       });
-      expect(AutoBackupService.importFullBackupJSON(importPayload)).toBe(true);
+      expect(await AutoBackupService.importFullBackupJSON(importPayload)).toBe(true);
       await storageService.flushPendingWrites();
       expect(storageService.getItem(STORAGE_KEYS.MACHINES)).toEqual([
         expect.objectContaining({ id: 'IMP-M', nom: 'Machine Importée' }),

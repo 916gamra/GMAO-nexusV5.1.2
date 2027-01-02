@@ -31,7 +31,14 @@ function isSecurityManagedKey(key: string): boolean {
 // into Real Factory Mode ('custom') so offloaded IndexedDB data survives reload and LAN sync activates.
 const CORE_OPERATIONAL_DATA_KEYS = new Set<string>([
   STORAGE_KEYS.MACHINES,
+  STORAGE_KEYS.GENERAL_SYSTEM_TYPES,
+  STORAGE_KEYS.FAMILIES,
+  STORAGE_KEYS.TEMPLATES,
+  STORAGE_KEYS.BLUEPRINTS,
   STORAGE_KEYS.RAW_STOCK,
+  STORAGE_KEYS.STOCK_TYPES,
+  STORAGE_KEYS.PDR_GROUPS,
+  STORAGE_KEYS.DESIGNATIONS,
   STORAGE_KEYS.MOUVEMENTS,
   STORAGE_KEYS.ZONES,
   STORAGE_KEYS.PREVENTIVE_TASKS,
@@ -45,6 +52,8 @@ const CORE_OPERATIONAL_DATA_KEYS = new Set<string>([
   STORAGE_KEYS.WAREHOUSE_ITEMS,
   STORAGE_KEYS.ENTREPOT_COMPONENTS,
   STORAGE_KEYS.PERSONNEL,
+  STORAGE_KEYS.TECHNICIANS,
+  STORAGE_KEYS.OPERATIONS,
   STORAGE_KEYS.SORTIE_EXTERNE,
 ]);
 
@@ -1297,6 +1306,46 @@ export const storageService = {
   },
 
   /**
+   * Invalidates one key (or all keys when omitted) from the in-memory RAM cache so the next read
+   * reflects external mutations (e.g. another browser tab or durable IndexedDB update).
+   */
+  invalidateCacheKey(key?: string) {
+    if (typeof key === 'string' && key.length > 0) {
+      memoryCache.delete(key);
+      if (key === STORAGE_KEYS.IDB_OFFLOADED_KEYS) {
+        loadOffloadedKeysFromLocalStorage();
+      }
+      return;
+    }
+    memoryCache.clear();
+    loadOffloadedKeysFromLocalStorage();
+  },
+
+  /**
+   * Reads the latest authoritative value directly from durable storage (IndexedDB first when
+   * supported, falling back to localStorage), bypassing any stale RAM cache and refreshing it.
+   */
+  async getFreshItemAsync<T = any>(key: string, fallback: T = null as T): Promise<T> {
+    if (!key) return fallback;
+    memoryCache.delete(key);
+
+    if (key.startsWith('gmao_') && indexedDBService.isSupported()) {
+      try {
+        const idbVal = await indexedDBService.getItem(key, undefined);
+        if (idbVal !== undefined && idbVal !== null) {
+          memoryCache.set(key, { data: idbVal, _lastAccessed: Date.now() });
+          return idbVal as T;
+        }
+      } catch (err) {
+        Logger.warn(`[StorageService] getFreshItemAsync IndexedDB read failed for '${key}':`, err);
+      }
+    }
+
+    const fromLocal = this.getItem<T>(key, fallback);
+    return fromLocal;
+  },
+
+  /**
    * Clear entire memory cache and resync runtime offload/error metadata
    */
   clearCache() {
@@ -1365,3 +1414,24 @@ export const storageService = {
     }
   },
 };
+
+// Cross-tab cache coherence (GDA-005): invalidate RAM cache whenever another tab mutates localStorage
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('storage', (event: StorageEvent) => {
+    try {
+      if (event.key === null) {
+        storageService.invalidateCacheKey();
+        return;
+      }
+      if (event.key === STORAGE_KEYS.IDB_OFFLOADED_KEYS) {
+        loadOffloadedKeysFromLocalStorage();
+        return;
+      }
+      if (event.key.startsWith('gmao_')) {
+        memoryCache.delete(event.key);
+      }
+    } catch {
+      // Never throw inside a passive browser storage listener
+    }
+  });
+}

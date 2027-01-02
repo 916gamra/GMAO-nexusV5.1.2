@@ -75,18 +75,21 @@ export default function BackupManagerModal({ isOpen, onClose, onDataRestored }) 
 
   if (!isOpen) return null;
 
-  const handleCreateManual = () => {
+  const handleCreateManual = async () => {
     if (!canBackup) {
       setErrorMsg('Action non autorisée : permission de sauvegarde requise.');
       return;
     }
-    const snap = AutoBackupService.createSnapshot('Sauvegarde manuelle utilisateur', true);
+    setErrorMsg('');
+    setSuccessMsg('');
+    const snap = await AutoBackupService.createSnapshotAsync('Sauvegarde manuelle utilisateur', true);
     if (snap) {
       setSuccessMsg('Point de restauration créé avec succès !');
       refreshList();
       setTimeout(() => setSuccessMsg(''), 4000);
     } else {
-      setErrorMsg('Échec de création du point de restauration.');
+      const reason = AutoBackupService.getLastOperationResult()?.reason;
+      setErrorMsg(reason || 'Échec de création du point de restauration.');
     }
   };
 
@@ -96,6 +99,8 @@ export default function BackupManagerModal({ isOpen, onClose, onDataRestored }) 
       return;
     }
     setIsRestoring(true);
+    setErrorMsg('');
+    setSuccessMsg('');
     try {
       const ok = await AutoBackupService.restoreSnapshot(id);
       setIsRestoring(false);
@@ -111,7 +116,8 @@ export default function BackupManagerModal({ isOpen, onClose, onDataRestored }) 
           }, 1000);
         }
       } else {
-        setErrorMsg('Erreur lors de la restauration du point.');
+        const reason = AutoBackupService.getLastOperationResult()?.reason;
+        setErrorMsg(reason || 'Erreur lors de la restauration du point.');
       }
     } catch {
       setIsRestoring(false);
@@ -144,25 +150,36 @@ export default function BackupManagerModal({ isOpen, onClose, onDataRestored }) 
     AutoBackupService.exportPartitionJSON(type);
   };
 
-  const handleResetOperations = () => {
+  const handleResetOperations = async () => {
     if (!canRestore) {
       setErrorMsg('Action non autorisée : permission de restauration requise.');
       return;
     }
-    const ok = AutoBackupService.resetOperationsHistory();
-    setConfirmResetOps(false);
-    if (ok) {
-      setSuccessMsg('Historique des opérations réinitialisé avec succès (Référentiel Master préservé).');
-      refreshList();
-      if (onDataRestored) {
-        onDataRestored();
+    setIsRestoring(true);
+    setErrorMsg('');
+    setSuccessMsg('');
+    try {
+      const ok = await AutoBackupService.resetOperationsHistory();
+      setIsRestoring(false);
+      setConfirmResetOps(false);
+      if (ok) {
+        setSuccessMsg('Historique des opérations réinitialisé avec succès (Référentiel Master préservé).');
+        refreshList();
+        if (onDataRestored) {
+          onDataRestored();
+        } else {
+          setTimeout(() => {
+            window.location.reload();
+          }, 1000);
+        }
       } else {
-        setTimeout(() => {
-          window.location.reload();
-        }, 1000);
+        const reason = AutoBackupService.getLastOperationResult()?.reason;
+        setErrorMsg(reason || 'Erreur lors de la réinitialisation des opérations.');
       }
-    } else {
-      setErrorMsg('Erreur lors de la réinitialisation des opérations.');
+    } catch {
+      setIsRestoring(false);
+      setConfirmResetOps(false);
+      setErrorMsg('Erreur inattendue lors de la réinitialisation des opérations.');
     }
   };
 
@@ -199,11 +216,13 @@ export default function BackupManagerModal({ isOpen, onClose, onDataRestored }) 
     e.target.value = '';
   };
 
-  const handleConfirmFileImport = () => {
+  const handleConfirmFileImport = async () => {
     if (!canRestore || !pendingImport) return;
     setIsRestoring(true);
+    setErrorMsg('');
+    setSuccessMsg('');
     try {
-      const ok = AutoBackupService.importFullBackupJSON(pendingImport.jsonText);
+      const ok = await AutoBackupService.importFullBackupJSON(pendingImport.jsonText);
       setIsRestoring(false);
       setPendingImport(null);
       if (ok) {
@@ -211,7 +230,8 @@ export default function BackupManagerModal({ isOpen, onClose, onDataRestored }) 
         refreshList();
         if (onDataRestored) onDataRestored();
       } else {
-        setErrorMsg('Fichier de sauvegarde invalide.');
+        const reason = AutoBackupService.getLastOperationResult()?.reason;
+        setErrorMsg(reason || 'Fichier de sauvegarde invalide ou échec de persistance.');
       }
     } catch {
       setIsRestoring(false);

@@ -38,6 +38,31 @@ export function buildInitialStockMap(rawStock: ReadonlyArray<StockRefLike> = [])
   return map;
 }
 
+export interface DurableRepoResult<T> {
+  items: T[];
+  ok: boolean;
+  durableTier: 'indexeddb' | 'localstorage' | 'memory-only';
+  error?: string;
+}
+
+function sanitizeMovementList<T extends MovementRefLike>(
+  list: ReadonlyArray<T> = [],
+  options: { stock?: ReadonlyArray<StockRefLike> | null; strict?: boolean } = {}
+): T[] {
+  const { stock = null, strict = false } = options;
+  let clean: T[] = Array.isArray(list) ? [...list] : [];
+  if (strict && Array.isArray(stock) && stock.length > 0) {
+    const validRefs = new Set(
+      stock.map((s) => String(s.ref || '').trim().toUpperCase()).filter(Boolean)
+    );
+    clean = clean.filter((m) => {
+      const ref = String(m.ref || '').trim().toUpperCase();
+      return !ref || validRefs.has(ref);
+    });
+  }
+  return clean;
+}
+
 /**
  * Domain repository owning spare parts catalog (`RAW_STOCK`), PDR groups/types/designations,
  * stock movements, sortie demands, replenishment POs, and external workshop exits.
@@ -47,6 +72,19 @@ export const StockRepo = {
     const clean = Array.isArray(list) ? [...list] : [];
     storageService.setItem(STORAGE_KEYS.RAW_STOCK, clean);
     return clean;
+  },
+
+  async saveStockDurable<T = IStockItem>(
+    list: ReadonlyArray<T> = []
+  ): Promise<DurableRepoResult<T>> {
+    const clean = Array.isArray(list) ? [...list] : [];
+    const commit = await storageService.commitDurable(STORAGE_KEYS.RAW_STOCK, clean);
+    return {
+      items: clean,
+      ok: commit.ok,
+      durableTier: commit.durableTier,
+      ...(commit.error ? { error: commit.error } : {}),
+    };
   },
 
   saveStockTypes<T = IType>(list: ReadonlyArray<T> = []): T[] {
@@ -76,19 +114,23 @@ export const StockRepo = {
     list: ReadonlyArray<T> = [],
     options: { stock?: ReadonlyArray<StockRefLike> | null; strict?: boolean } = {}
   ): T[] {
-    const { stock = null, strict = false } = options;
-    let clean: T[] = Array.isArray(list) ? [...list] : [];
-    if (strict && Array.isArray(stock) && stock.length > 0) {
-      const validRefs = new Set(
-        stock.map((s) => String(s.ref || '').trim().toUpperCase()).filter(Boolean)
-      );
-      clean = clean.filter((m) => {
-        const ref = String(m.ref || '').trim().toUpperCase();
-        return !ref || validRefs.has(ref);
-      });
-    }
+    const clean = sanitizeMovementList(list, options);
     storageService.setItem(STORAGE_KEYS.MOUVEMENTS, clean);
     return clean;
+  },
+
+  async saveMouvementsDurable<T extends MovementRefLike = IMouvement>(
+    list: ReadonlyArray<T> = [],
+    options: { stock?: ReadonlyArray<StockRefLike> | null; strict?: boolean } = {}
+  ): Promise<DurableRepoResult<T>> {
+    const clean = sanitizeMovementList(list, options);
+    const commit = await storageService.commitDurable(STORAGE_KEYS.MOUVEMENTS, clean);
+    return {
+      items: clean,
+      ok: commit.ok,
+      durableTier: commit.durableTier,
+      ...(commit.error ? { error: commit.error } : {}),
+    };
   },
 
   saveMovements<T extends MovementRefLike = IMouvement>(

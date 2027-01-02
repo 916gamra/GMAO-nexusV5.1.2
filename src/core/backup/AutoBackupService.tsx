@@ -3,11 +3,24 @@ import { indexedDBService } from '../../utils/indexedDBService';
 import { storageService } from '../../utils/storageService';
 import { STORAGE_KEYS } from '../../infrastructure/persistence/storageKeys';
 import { DataGateway } from '../../application/DataGateway';
+import { movementRepository } from '../../application/MovementRepository';
 import { useGmaoStore } from '../../store/useGmaoStore';
 import { APP_NAME, APP_VERSION } from '../../config/appVersion';
 
 export const BACKUP_STORAGE_KEY = 'gmao_snapshots_history';
 export const MAX_SNAPSHOTS = 12;
+
+export type BackupOperationStatus = 'SUCCESS' | 'PARTIAL' | 'FAILED';
+
+export interface BackupOperationResult {
+  operation: 'snapshot' | 'restore_snapshot' | 'import_json' | 'reset_operations';
+  ok: boolean;
+  status: BackupOperationStatus;
+  reason?: string;
+  snapshotId?: string;
+  rolledBack?: boolean;
+  timestamp: number;
+}
 
 export const MASTER_REFERENTIAL_KEYS = [
   STORAGE_KEYS.MACHINES,
@@ -231,6 +244,33 @@ function hydrateStoreFromStorageMap(storageMap: Record<string, any>) {
   }
 }
 
+function hydrateOperationsResetInStore(emptyOpsStorageMap: Record<string, any>) {
+  const canonicalUpdates: Record<string, any> = {};
+  for (const [key, val] of Object.entries(emptyOpsStorageMap)) {
+    const canonicalProp = STORAGE_KEY_TO_CANONICAL_PROP[key];
+    if (canonicalProp) {
+      canonicalUpdates[canonicalProp] = val;
+    }
+  }
+  if (Object.keys(canonicalUpdates).length === 0) return;
+
+  try {
+    const store = useGmaoStore.getState();
+    store.applyRemoteStateUpdate(canonicalUpdates);
+
+    const initialStocks = new Map<string, number>();
+    const currentRawStock = Array.isArray(store.rawStock) ? store.rawStock : [];
+    for (const item of currentRawStock) {
+      if (item && typeof item.ref === 'string') {
+        initialStocks.set(item.ref, Number(item.stockInitial ?? 0));
+      }
+    }
+    movementRepository.bulkReplace([], initialStocks);
+  } catch (err) {
+    Logger.warn('[AutoBackupService] Store reset hydration warning', err);
+  }
+}
+
 // In-memory cache for fast, synchronous retrieval of recent snapshot payloads
 const snapshotDataCache = new Map();
 
@@ -242,6 +282,15 @@ export class AutoBackupService {
   static changeCounter = 0;
   static autoIntervalId = null;
   static isSanitized = false;
+  static lastOperationResult: BackupOperationResult | null = null;
+
+  static getLastOperationResult(): BackupOperationResult | null {
+    return this.lastOperationResult;
+  }
+
+  static clearSnapshotCacheForTests(): void {
+    snapshotDataCache.clear();
+  }
 
   /**
    * Request persistent storage to prevent automatic browser deletion of IndexedDB / LocalStorage
@@ -280,7 +329,7 @@ export class AutoBackupService {
 
         if (isCritical) {
           Logger.warn(`[AutoBackupService] CRITICAL Storage Quota Warning: ${percentage}% used (${(usage/1024/1024).toFixed(1)}MB / ${(quota/1024/1024).toFixed(1)}MB)`);
-          this.createSnapshot('Sauvegarde d\'urgence - Quota stockage > 80%', false);
+          await this.createSnapshotAsync("Sauvegarde d'urgence - Quota stockage > 80%", false);
           if (typeof window !== 'undefined') {
             window.dispatchEvent(new CustomEvent('gmao:storage_quota_critical', {
               detail: { usage, quota, percentage }
@@ -492,70 +541,220 @@ export class AutoBackupService {
     return counts;
   }
 
+  private static buildSnapshotPayload(reason: string, isManual: boolean) {
+    const data = this.collectStorageDataForKeys(CRITICAL_KEYS);
+    const counts = this.summarizeCounts(data);
+
+    const timestamp = Date.now();
+    const dateStr = new Date(timestamp).toLocaleString('fr-FR', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+
+    const snapshotId = `snap-${timestamp}-${Math.random().toString(36).substring(2, 7)}`;
+
+    const fullSnapshot = {
+      id: snapshotId,
+      timestamp,
+      dateStr,
+      reason,
+      isManual,
+      counts,
+      data,
+      version: APP_VERSION,
+    };
+
+    const metadata = {
+      id: snapshotId,
+      timestamp,
+      dateStr,
+      reason,
+      isManual,
+      counts,
+      version: APP_VERSION,
+    };
+
+    return { fullSnapshot, metadata };
+  }
+
+  private static commitSnapshotMetadata(metadata: Record<string, any>): boolean {
+    const history = this.listSnapshots();
+    const filtered = history.filter((s) => s.id !== metadata.id);
+    filtered.unshift(metadata);
+
+    const trimmedHistory = filtered.slice(0, MAX_SNAPSHOTS);
+    return Boolean(this.safeSetLocalStorage(BACKUP_STORAGE_KEY, JSON.stringify(trimmedHistory)));
+  }
+
   /**
-   * Captures the current snapshot of all application data
+   * Durable async snapshot creation (GDA-003):
+   * Persists full snapshot payload to IndexedDB and awaits completion BEFORE recording metadata
+   * in localStorage, preventing orphaned metadata entries if IDB write fails or the browser crashes.
+   */
+  static async createSnapshotAsync(
+    reason = 'Point de restauration automatique',
+    isManual = false
+  ) {
+    try {
+      this.sanitizeLegacyStorage();
+      void this.requestPersistentStorage();
+
+      const { fullSnapshot, metadata } = this.buildSnapshotPayload(reason, isManual);
+      const idbSupported =
+        Boolean(indexedDBService) &&
+        typeof indexedDBService.isSupported === 'function' &&
+        indexedDBService.isSupported();
+
+      if (idbSupported && typeof indexedDBService.setItem === 'function') {
+        let idbSaved = false;
+        try {
+          idbSaved = Boolean(await indexedDBService.setItem(`gmao_snap_${fullSnapshot.id}`, fullSnapshot));
+        } catch (idbErr) {
+          Logger.error('[AutoBackupService] IndexedDB snapshot write threw', idbErr);
+          idbSaved = false;
+        }
+
+        if (!idbSaved) {
+          this.lastOperationResult = {
+            operation: 'snapshot',
+            ok: false,
+            status: 'FAILED',
+            reason: 'Échec de persistance IndexedDB du point de restauration.',
+            snapshotId: fullSnapshot.id,
+            timestamp: Date.now(),
+          };
+          Logger.error(`[AutoBackupService] Aborted snapshot ${fullSnapshot.id}: IndexedDB commit failed`);
+          return null;
+        }
+      }
+
+      const metaWritten = this.commitSnapshotMetadata(metadata);
+      if (!metaWritten && !idbSupported) {
+        this.lastOperationResult = {
+          operation: 'snapshot',
+          ok: false,
+          status: 'FAILED',
+          reason: 'Échec d’écriture des métadonnées de sauvegarde (quota localStorage).',
+          snapshotId: fullSnapshot.id,
+          timestamp: Date.now(),
+        };
+        return null;
+      }
+
+      snapshotDataCache.set(fullSnapshot.id, fullSnapshot);
+      this.changeCounter = 0;
+      this.lastOperationResult = {
+        operation: 'snapshot',
+        ok: true,
+        status: 'SUCCESS',
+        snapshotId: fullSnapshot.id,
+        timestamp: Date.now(),
+      };
+      Logger.info(`[AutoBackupService] Durable snapshot created: ${fullSnapshot.id} (${reason})`, {
+        counts: fullSnapshot.counts,
+      });
+      return fullSnapshot;
+    } catch (err) {
+      Logger.error('[AutoBackupService] Failed to create durable snapshot', err);
+      this.lastOperationResult = {
+        operation: 'snapshot',
+        ok: false,
+        status: 'FAILED',
+        reason: err instanceof Error ? err.message : 'Erreur inattendue de sauvegarde.',
+        timestamp: Date.now(),
+      };
+      return null;
+    }
+  }
+
+  /**
+   * Captures the current snapshot of all application data (legacy sync entry point).
+   * When IndexedDB is supported, metadata commit to localStorage is deferred until IDB confirms
+   * persistence (GDA-003), eliminating orphaned metadata on crash or IDB error.
+   * Prefer `createSnapshotAsync()` in all async workflows.
    * @param {string} reason - Cause of snapshot
    * @param {boolean} isManual - Whether triggered manually
-   * @returns {object} The created snapshot metadata object
+   * @returns {object|null} The created snapshot payload object
    */
   static createSnapshot(reason = 'Point de restauration automatique', isManual = false) {
     try {
       this.sanitizeLegacyStorage();
       void this.requestPersistentStorage();
 
-      const data = this.collectStorageDataForKeys(CRITICAL_KEYS);
-      const counts = this.summarizeCounts(data);
+      const { fullSnapshot, metadata } = this.buildSnapshotPayload(reason, isManual);
+      const idbSupported =
+        Boolean(indexedDBService) &&
+        typeof indexedDBService.isSupported === 'function' &&
+        indexedDBService.isSupported();
 
-      const timestamp = Date.now();
-      const dateStr = new Date(timestamp).toLocaleString('fr-FR', {
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-      });
-
-      const snapshotId = `snap-${timestamp}-${Math.random().toString(36).substring(2, 7)}`;
-
-      const fullSnapshot = {
-        id: snapshotId,
-        timestamp,
-        dateStr,
-        reason,
-        isManual,
-        counts,
-        data,
-        version: APP_VERSION,
-      };
-
-      snapshotDataCache.set(snapshotId, fullSnapshot);
-
-      if (indexedDBService && typeof indexedDBService.setItem === 'function') {
-        indexedDBService.setItem(`gmao_snap_${snapshotId}`, fullSnapshot).catch((idbErr) => {
-          Logger.warn('[AutoBackupService] IndexedDB snapshot persistence warning', idbErr);
-        });
+      if (idbSupported && typeof indexedDBService.setItem === 'function') {
+        snapshotDataCache.set(fullSnapshot.id, fullSnapshot);
+        void indexedDBService
+          .setItem(`gmao_snap_${fullSnapshot.id}`, fullSnapshot)
+          .then((saved) => {
+            if (saved) {
+              this.commitSnapshotMetadata(metadata);
+              this.changeCounter = 0;
+              this.lastOperationResult = {
+                operation: 'snapshot',
+                ok: true,
+                status: 'SUCCESS',
+                snapshotId: fullSnapshot.id,
+                timestamp: Date.now(),
+              };
+            } else {
+              snapshotDataCache.delete(fullSnapshot.id);
+              this.lastOperationResult = {
+                operation: 'snapshot',
+                ok: false,
+                status: 'FAILED',
+                reason: 'Échec de persistance IndexedDB du point de restauration.',
+                snapshotId: fullSnapshot.id,
+                timestamp: Date.now(),
+              };
+              Logger.error(
+                `[AutoBackupService] Sync snapshot ${fullSnapshot.id} aborted: IndexedDB commit failed`
+              );
+            }
+          })
+          .catch((idbErr) => {
+            snapshotDataCache.delete(fullSnapshot.id);
+            this.lastOperationResult = {
+              operation: 'snapshot',
+              ok: false,
+              status: 'FAILED',
+              reason: 'Erreur IndexedDB lors de la sauvegarde.',
+              snapshotId: fullSnapshot.id,
+              timestamp: Date.now(),
+            };
+            Logger.warn('[AutoBackupService] IndexedDB snapshot persistence error', idbErr);
+          });
+        return fullSnapshot;
       }
 
-      const metadata = {
-        id: snapshotId,
-        timestamp,
-        dateStr,
-        reason,
-        isManual,
-        counts,
-        version: APP_VERSION,
-      };
-
-      const history = this.listSnapshots();
-      const filtered = history.filter((s) => s.id !== snapshotId);
-      filtered.unshift(metadata);
-
-      const trimmedHistory = filtered.slice(0, MAX_SNAPSHOTS);
-      this.safeSetLocalStorage(BACKUP_STORAGE_KEY, JSON.stringify(trimmedHistory));
+      // Environments without IndexedDB support (fallback / unit tests without IDB)
+      snapshotDataCache.set(fullSnapshot.id, fullSnapshot);
+      const metaWritten = this.commitSnapshotMetadata(metadata);
+      if (!metaWritten) {
+        snapshotDataCache.delete(fullSnapshot.id);
+        return null;
+      }
 
       this.changeCounter = 0;
-      Logger.info(`[AutoBackupService] Snapshot created: ${snapshotId} (${reason})`, { counts });
+      this.lastOperationResult = {
+        operation: 'snapshot',
+        ok: true,
+        status: 'SUCCESS',
+        snapshotId: fullSnapshot.id,
+        timestamp: Date.now(),
+      };
+      Logger.info(`[AutoBackupService] Snapshot created: ${fullSnapshot.id} (${reason})`, {
+        counts: fullSnapshot.counts,
+      });
       return fullSnapshot;
     } catch (err) {
       Logger.error('[AutoBackupService] Failed to create snapshot', err);
@@ -626,8 +825,9 @@ export class AutoBackupService {
   }
 
   /**
-   * Restore state from a specific snapshot
-   * @param {string} snapshotId 
+   * Restore state from a specific snapshot (GDA-001 fail-closed durability).
+   * Never mutates Zustand or returns `true` when durable persistence (`setItemsBatch`) fails.
+   * @param {string} snapshotId
    * @returns {Promise<boolean>}
    */
   static async restoreSnapshot(snapshotId) {
@@ -639,10 +839,19 @@ export class AutoBackupService {
       }
 
       if (!snapshot || !snapshot.data) {
+        this.lastOperationResult = {
+          operation: 'restore_snapshot',
+          ok: false,
+          status: 'FAILED',
+          reason: `Point de restauration introuvable ou vide (${snapshotId}).`,
+          snapshotId,
+          timestamp: Date.now(),
+        };
         throw new Error(`Snapshot ${snapshotId} not found or has no restorable data`);
       }
 
-      this.createSnapshot('Sauvegarde de sécurité avant restauration', false);
+      const preRestoreData = this.collectStorageDataForKeys(CRITICAL_KEYS);
+      await this.createSnapshotAsync('Sauvegarde de sécurité avant restauration', false);
 
       const restorableEntries: Record<string, unknown> = {};
       for (const [key, value] of Object.entries(snapshot.data)) {
@@ -653,7 +862,27 @@ export class AutoBackupService {
 
       const batchOk = await storageService.setItemsBatch(restorableEntries);
       if (!batchOk) {
-        Logger.warn('[AutoBackupService] IDB batch sync warning on restore (some keys fell back to localStorage/RAM)');
+        let rolledBack = false;
+        if (Object.keys(preRestoreData).length > 0) {
+          try {
+            rolledBack = await storageService.setItemsBatch(preRestoreData);
+          } catch {
+            rolledBack = false;
+          }
+        }
+        this.lastOperationResult = {
+          operation: 'restore_snapshot',
+          ok: false,
+          status: 'FAILED',
+          reason: 'Échec de persistance durable (IndexedDB / stockage local) lors de la restauration.',
+          snapshotId,
+          rolledBack,
+          timestamp: Date.now(),
+        };
+        Logger.error(
+          `[AutoBackupService] Restore aborted for ${snapshotId}: durable batch commit failed (rolledBack=${rolledBack})`
+        );
+        return false;
       }
 
       hydrateStoreFromStorageMap(snapshot.data);
@@ -662,10 +891,25 @@ export class AutoBackupService {
         window.dispatchEvent(new CustomEvent('gmao:state_synced', { detail: snapshot.data }));
       }
 
+      this.lastOperationResult = {
+        operation: 'restore_snapshot',
+        ok: true,
+        status: 'SUCCESS',
+        snapshotId,
+        timestamp: Date.now(),
+      };
       Logger.info(`[AutoBackupService] Successfully restored snapshot: ${snapshotId}`);
       return true;
     } catch (err) {
       Logger.error(`[AutoBackupService] Restore failed for ${snapshotId}`, err);
+      this.lastOperationResult = {
+        operation: 'restore_snapshot',
+        ok: false,
+        status: 'FAILED',
+        reason: err instanceof Error ? err.message : 'Erreur lors de la restauration.',
+        snapshotId,
+        timestamp: Date.now(),
+      };
       return false;
     }
   }
@@ -823,20 +1067,29 @@ export class AutoBackupService {
   }
 
   /**
-   * Import data from a JSON backup file
-   * @param {string} jsonText 
-   * @returns {boolean}
+   * Import data from a JSON backup file (GDA-002 async fail-closed durability).
+   * Awaits durable batch commit before mutating Zustand or returning `true`.
+   * @param {string} jsonText
+   * @returns {Promise<boolean>}
    */
-  static importFullBackupJSON(jsonText) {
+  static async importFullBackupJSON(jsonText: string): Promise<boolean> {
     try {
       const normalized = this.parseAndNormalizeBackupJSON(jsonText);
       if (!normalized.valid) {
+        this.lastOperationResult = {
+          operation: 'import_json',
+          ok: false,
+          status: 'FAILED',
+          reason: normalized.error || 'Fichier de sauvegarde invalide.',
+          timestamp: Date.now(),
+        };
         Logger.warn('[AutoBackupService] Rejected invalid backup JSON:', normalized.error);
         return false;
       }
 
       const { storageMap, partition } = normalized;
-      this.createSnapshot(`Sauvegarde avant import ${partition}`, false);
+      const preImportData = this.collectStorageDataForKeys(CRITICAL_KEYS);
+      await this.createSnapshotAsync(`Sauvegarde avant import ${partition}`, false);
 
       const criticalMap: Record<string, unknown> = {};
       for (const [key, value] of Object.entries(storageMap)) {
@@ -845,9 +1098,29 @@ export class AutoBackupService {
         }
       }
 
-      void storageService.setItemsBatch(criticalMap).catch((idbErr) => {
-        Logger.warn('[AutoBackupService] IDB batch sync warning on JSON backup import', idbErr);
-      });
+      const batchOk = await storageService.setItemsBatch(criticalMap);
+      if (!batchOk) {
+        let rolledBack = false;
+        if (Object.keys(preImportData).length > 0) {
+          try {
+            rolledBack = await storageService.setItemsBatch(preImportData);
+          } catch {
+            rolledBack = false;
+          }
+        }
+        this.lastOperationResult = {
+          operation: 'import_json',
+          ok: false,
+          status: 'FAILED',
+          reason: 'Échec de persistance durable (IndexedDB / stockage local) lors de l’importation.',
+          rolledBack,
+          timestamp: Date.now(),
+        };
+        Logger.error(
+          `[AutoBackupService] JSON backup import aborted (${partition}): durable batch commit failed (rolledBack=${rolledBack})`
+        );
+        return false;
+      }
 
       hydrateStoreFromStorageMap(storageMap);
 
@@ -855,49 +1128,99 @@ export class AutoBackupService {
         window.dispatchEvent(new CustomEvent('gmao:state_synced', { detail: storageMap }));
       }
 
-      Logger.info(`[AutoBackupService] Backup imported successfully (${partition})`);
+      this.lastOperationResult = {
+        operation: 'import_json',
+        ok: true,
+        status: 'SUCCESS',
+        timestamp: Date.now(),
+      };
+      Logger.info(`[AutoBackupService] Backup imported durably (${partition})`);
       return true;
     } catch (err) {
       Logger.error('[AutoBackupService] Failed to import JSON backup', err);
+      this.lastOperationResult = {
+        operation: 'import_json',
+        ok: false,
+        status: 'FAILED',
+        reason: err instanceof Error ? err.message : "Erreur lors de l'importation.",
+        timestamp: Date.now(),
+      };
       return false;
     }
   }
 
   /**
-   * Safely purge operations history partition while preserving 100% of Master Referential
-   * @returns {boolean}
+   * Safely purge operations history partition across RAM, localStorage, and IndexedDB
+   * while preserving 100% of Master Referential (GDA-004).
+   * Fails closed if durable IndexedDB deletion fails.
+   * @returns {Promise<boolean>}
    */
-  static resetOperationsHistory() {
+  static async resetOperationsHistory(): Promise<boolean> {
     try {
-      this.createSnapshot('Sauvegarde avant réinitialisation des opérations', false);
+      const preResetOpsData = this.collectStorageDataForKeys(OPERATIONS_HISTORY_KEYS);
+      await this.createSnapshotAsync('Sauvegarde avant réinitialisation des opérations', false);
+
+      const removedOk = await storageService.removeItemsBatchAsync([...OPERATIONS_HISTORY_KEYS]);
+      if (!removedOk) {
+        let rolledBack = false;
+        if (Object.keys(preResetOpsData).length > 0) {
+          try {
+            rolledBack = await storageService.setItemsBatch(preResetOpsData);
+          } catch {
+            rolledBack = false;
+          }
+        }
+        this.lastOperationResult = {
+          operation: 'reset_operations',
+          ok: false,
+          status: 'FAILED',
+          reason: 'Échec de purge durable (IndexedDB) de l’historique des opérations.',
+          rolledBack,
+          timestamp: Date.now(),
+        };
+        Logger.error(
+          `[AutoBackupService] Operations reset aborted: durable IndexedDB purge failed (rolledBack=${rolledBack})`
+        );
+        return false;
+      }
 
       const emptyOpsMap: Record<string, any> = {};
       for (const key of OPERATIONS_HISTORY_KEYS) {
-        try {
-          localStorage.removeItem(key);
-          if (
-            key === STORAGE_KEYS.CORRECTIVE_ACTIONS_BY_PANNE ||
-            key === STORAGE_KEYS.CORRECTIVE_PANNE_CATEGORIES
-          ) {
-            emptyOpsMap[key] = {};
-          } else if (key !== 'gmao_access_logs') {
-            emptyOpsMap[key] = [];
-          }
-        } catch {
-          // pass
+        if (
+          key === STORAGE_KEYS.CORRECTIVE_ACTIONS_BY_PANNE ||
+          key === STORAGE_KEYS.CORRECTIVE_PANNE_CATEGORIES
+        ) {
+          emptyOpsMap[key] = {};
+        } else if (key !== 'gmao_access_logs') {
+          emptyOpsMap[key] = [];
         }
       }
 
-      hydrateStoreFromStorageMap(emptyOpsMap);
+      hydrateOperationsResetInStore(emptyOpsMap);
 
       if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('gmao:state_synced', { detail: { action: 'reset_operations' } }));
+        window.dispatchEvent(
+          new CustomEvent('gmao:state_synced', { detail: { action: 'reset_operations' } })
+        );
       }
 
-      Logger.info('[AutoBackupService] Operations history partition reset successfully');
+      this.lastOperationResult = {
+        operation: 'reset_operations',
+        ok: true,
+        status: 'SUCCESS',
+        timestamp: Date.now(),
+      };
+      Logger.info('[AutoBackupService] Operations history partition reset durably');
       return true;
     } catch (err) {
       Logger.error('[AutoBackupService] Failed to reset operations partition', err);
+      this.lastOperationResult = {
+        operation: 'reset_operations',
+        ok: false,
+        status: 'FAILED',
+        reason: err instanceof Error ? err.message : 'Erreur lors de la réinitialisation.',
+        timestamp: Date.now(),
+      };
       return false;
     }
   }

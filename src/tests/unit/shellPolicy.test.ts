@@ -1640,7 +1640,7 @@ describe('ShellPolicy Engine (Single Source of Truth for Desktop vs Mobile Shell
       // Reject invalid JSON
       const badPreview = AutoBackupService.parseAndNormalizeBackupJSON('{"invalid": true}');
       expect(badPreview.valid).toBe(false);
-      expect(AutoBackupService.importFullBackupJSON('{"invalid": true}')).toBe(false);
+      expect(await AutoBackupService.importFullBackupJSON('{"invalid": true}')).toBe(false);
 
       // 3. Wipe store & storage, then restore from the exported JSON snapshot
       localStorage.clear();
@@ -1656,7 +1656,7 @@ describe('ShellPolicy Engine (Single Source of Truth for Desktop vs Mobile Shell
       });
       expect(useGmaoStore.getState().machines).toHaveLength(0);
 
-      const importedOk = AutoBackupService.importFullBackupJSON(exportedJson);
+      const importedOk = await AutoBackupService.importFullBackupJSON(exportedJson);
       expect(importedOk).toBe(true);
 
       // Verify store and localStorage were both hydrated

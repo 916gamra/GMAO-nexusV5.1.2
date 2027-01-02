@@ -40,7 +40,11 @@ export class BackupService {
 
       // Default AutoBackupService snapshot creation across all GMAO collections
       const reason = typeof dbOrReason === 'string' ? dbOrReason : 'Sauvegarde manuelle';
-      const snapshot = AutoBackupService.createSnapshot(reason, true);
+      const snapshot = await AutoBackupService.createSnapshotAsync(reason, true);
+      if (!snapshot) {
+        Logger.error('❌ Durable backup snapshot creation failed');
+        return null;
+      }
       Logger.debug('✅ Backup snapshot created successfully');
       return snapshot;
     } catch (error) {
@@ -61,15 +65,41 @@ export class BackupService {
       // Case 1: restoreBackup(db, 'backup_1234567890')
       if (dbOrSnapshotId && typeof dbOrSnapshotId === 'object' && backupId) {
         const raw = localStorage.getItem(backupId);
-        if (raw) {
-          const backup = JSON.parse(raw);
-          if (backup?.data?.articles && typeof dbOrSnapshotId.update === 'function') {
-            for (const article of backup.data.articles) {
-              await dbOrSnapshotId.update('articles', article);
+        if (!raw) {
+          Logger.warn(`❌ Legacy DB backup '${backupId}' not found in localStorage`);
+          return false;
+        }
+        const backup = JSON.parse(raw);
+        const legacyData = backup?.data;
+        if (!legacyData || typeof legacyData !== 'object') {
+          Logger.warn(`❌ Legacy DB backup '${backupId}' has invalid payload structure`);
+          return false;
+        }
+        if (typeof dbOrSnapshotId.update !== 'function') {
+          Logger.warn('❌ Database handler missing required update() method');
+          return false;
+        }
+
+        const stores: Array<'articles' | 'movements' | 'machines'> = [
+          'articles',
+          'movements',
+          'machines',
+        ];
+        let recognizedCollectionCount = 0;
+        for (const storeName of stores) {
+          if (Array.isArray(legacyData[storeName])) {
+            recognizedCollectionCount++;
+            for (const record of legacyData[storeName]) {
+              await dbOrSnapshotId.update(storeName, record);
             }
           }
         }
-        Logger.debug('✅ Backup restored from DB handler');
+        if (recognizedCollectionCount === 0) {
+          Logger.warn(`❌ Legacy DB backup '${backupId}' contains no restorable collections`);
+          return false;
+        }
+
+        Logger.debug('✅ Backup restored from DB handler (articles, movements, machines)');
         return true;
       }
 
@@ -85,7 +115,9 @@ export class BackupService {
           if (
             legacyData &&
             typeof legacyData === 'object' &&
-            (Array.isArray(legacyData.articles) || Array.isArray(legacyData.movements))
+            (Array.isArray(legacyData.articles) ||
+              Array.isArray(legacyData.movements) ||
+              Array.isArray(legacyData.machines))
           ) {
             const normalizedPayload = {
               version: APP_VERSION,
@@ -104,7 +136,7 @@ export class BackupService {
                   : {}),
               },
             };
-            const adaptedImported = AutoBackupService.importFullBackupJSON(
+            const adaptedImported = await AutoBackupService.importFullBackupJSON(
               JSON.stringify(normalizedPayload)
             );
             if (adaptedImported) {
@@ -112,7 +144,7 @@ export class BackupService {
               return true;
             }
           }
-          const imported = AutoBackupService.importFullBackupJSON(raw);
+          const imported = await AutoBackupService.importFullBackupJSON(raw);
           if (imported) {
             Logger.debug(`✅ Backup ${targetId} restored successfully via AutoBackupService`);
             return true;
@@ -120,10 +152,13 @@ export class BackupService {
           Logger.warn(`❌ Backup ${targetId} payload could not be validated by AutoBackupService`);
           return false;
         }
+        return false;
       }
 
       const res = await AutoBackupService.restoreSnapshot(targetId);
-      Logger.debug(`✅ Backup ${targetId} restored successfully`);
+      if (res) {
+        Logger.debug(`✅ Backup ${targetId} restored successfully`);
+      }
       return res;
     } catch (error) {
       Logger.error('❌ Restore failed:', error);
