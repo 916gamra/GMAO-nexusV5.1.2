@@ -1,5 +1,7 @@
 import { AutoBackupService } from '../core/backup/AutoBackupService';
 import { Logger } from '../core/logger/LoggerService';
+import { STORAGE_KEYS } from '../infrastructure/persistence/storageKeys';
+import { APP_VERSION } from '../config/appVersion';
 
 /**
  * Backup Service for GMAO Application & AutoBackup integration
@@ -78,23 +80,28 @@ export class BackupService {
       if (targetId.startsWith('backup_') || targetId.startsWith('gmao_backup_')) {
         const raw = localStorage.getItem(targetId);
         if (raw) {
-          const imported = AutoBackupService.importFullBackupJSON(raw);
-          if (imported) {
-            Logger.debug(`✅ Backup ${targetId} restored successfully via AutoBackupService`);
-            return true;
-          }
-          // Adapt legacy { data: { articles, movements, machines } } payloads to canonical SSOT import
           const backupData = JSON.parse(raw);
           const legacyData = backupData?.data;
-          if (legacyData && typeof legacyData === 'object') {
+          if (
+            legacyData &&
+            typeof legacyData === 'object' &&
+            (Array.isArray(legacyData.articles) || Array.isArray(legacyData.movements))
+          ) {
             const normalizedPayload = {
-              version: '5.1',
+              version: APP_VERSION,
               partition: 'full',
               exportDate: backupData.timestamp || new Date().toISOString(),
               data: {
-                ...(Array.isArray(legacyData.articles) ? { raw_stock_v8: legacyData.articles } : {}),
-                ...(Array.isArray(legacyData.movements) ? { mouvements_v2: legacyData.movements } : {}),
-                ...(Array.isArray(legacyData.machines) ? { machines_v2: legacyData.machines } : {}),
+                ...legacyData,
+                ...(Array.isArray(legacyData.articles)
+                  ? { [STORAGE_KEYS.RAW_STOCK]: legacyData.articles }
+                  : {}),
+                ...(Array.isArray(legacyData.movements)
+                  ? { [STORAGE_KEYS.MOUVEMENTS]: legacyData.movements }
+                  : {}),
+                ...(Array.isArray(legacyData.machines)
+                  ? { [STORAGE_KEYS.MACHINES]: legacyData.machines }
+                  : {}),
               },
             };
             const adaptedImported = AutoBackupService.importFullBackupJSON(
@@ -104,6 +111,11 @@ export class BackupService {
               Logger.debug(`✅ Legacy backup ${targetId} adapted and restored via SSOT`);
               return true;
             }
+          }
+          const imported = AutoBackupService.importFullBackupJSON(raw);
+          if (imported) {
+            Logger.debug(`✅ Backup ${targetId} restored successfully via AutoBackupService`);
+            return true;
           }
           Logger.warn(`❌ Backup ${targetId} payload could not be validated by AutoBackupService`);
           return false;

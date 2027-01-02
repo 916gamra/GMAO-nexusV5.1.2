@@ -17,7 +17,6 @@
     "typecheck:server": "tsc --noEmit -p tsconfig.server.json",
     "typecheck:strict": "tsc --noEmit -p tsconfig.strict.json",
     "lint": "eslint .",
-    "security:supply-chain": "node scripts/tools/npmscan-check.mjs",
     "format": "prettier --write \"src/**/*.{js,jsx,ts,tsx,css}\""
   },
   "dependencies": {

@@ -18,11 +18,12 @@
 | **G7** | وحدة الإعدادات ولوحة التحكم (`Settings`: Overview, Injection/Demo, LAN Directory, Admin, Backup/Audit/TimeTravel, JSON, Coordinator, Fail-Closed) | 4/4 مُصلح | 4/4 مُصلح | 4/4 مغلق (3 مُصلح + 1 مُعتمد) | 2/2 مُصلح | **مغلقة 100% (0 متبقّي)** | [`G7_SETTINGS_AUDIT.md`](./G7_SETTINGS_AUDIT.md) |
 | **G8** | الأصداف والتوجيه (`Desktop Shell` vs `MobileShell` / `SupervisoryMobileCockpit` vs `/solo-mobile/` + `shellPolicy` + Return Bridge) | 2/2 مُصلح | 4/4 مُصلح | 3/3 مُصلح | 2/2 مُصلح | **مغلقة 100% (0 متبقّي)** | [`G8_SHELLS_AUDIT.md`](./G8_SHELLS_AUDIT.md) |
 | **G9** | جاهزية التشغيل والتكامل العابر للوحدات (`End-to-End Integration`, `LAN Return`, `Sonar S2871`, `Plant LAN Smoke`) | 0 مفتوح | 3/3 مُصلح | 1/1 مُصلح | 1/1 مُصلح | **مغلقة 100% (0 متبقّي)** | [`G9_PRODUCTION_READINESS.md`](./G9_PRODUCTION_READINESS.md) |
+| **G10** | بوابة الإصدار النهائي وتشغيل المصنع (`Final Release Integrity`, `Empty->Real`, `Maker-Checker`, `KPIs/Reports`, `Backup Restore`, `Commissioning`) | 0 مفتوح | 1/1 مُصلح | 0 مفتوح | 1/1 مُصلح | **مغلقة 100% — `READY FOR PLANT SMOKE` (نهاية السلسلة، لا توجد G11)** | [`G10_FINAL_RELEASE.md`](./G10_FINAL_RELEASE.md) |
 
 ---
 
 ## قواعد الحوكمة أثناء التدقيق
-1. لا يُعاد فتح مرحلة مغلقة (`G0`..`G9`) إلا عند ظهور انحدار فعلي مثبت باختبار فاشل.
+1. لا يُعاد فتح مرحلة مغلقة (`G0`..`G10`) إلا عند ظهور انحدار فعلي مثبت باختبار فاشل.
 2. لا تُعدّل معادلات المخزون (`IncrementalStockIndex` / `StockCalculationService`) إلا ببرهان اختبار فاشل على خطأ عددي.
 3. كل إصلاح يُوثّق بالمعرّف، درجة الخطورة، الملفات المتأثرة، التغيير الفعلي، واختبار الانحدار الذي يثبته.
-4. عند الانتهاء من جميع المراحل والتحقق الشامل، يُحذف المجلد `audit-gates-temp/` بالكامل.
+4. اكتملت سلسلة التدقيق البرمجي (`G0–G10`) بالكامل ولا توجد بوابة `G11`؛ يُحذف المجلد `audit-gates-temp/` بعد إتمام الدخان البشري الميداني في المصنع.
